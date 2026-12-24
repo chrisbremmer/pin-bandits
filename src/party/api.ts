@@ -68,7 +68,7 @@ export async function ask<T = View>(op: string, body: object = {}, abort?: Abort
   const cancel = () => control.abort()
   const timer = setTimeout(cancel, 8000)
   abort?.addEventListener('abort', cancel, { once: true })
-  let response: Response
+  let response: Response, text: string
   try {
     response = await fetch('/api/party', {
       method: 'POST',
@@ -79,6 +79,8 @@ export async function ask<T = View>(op: string, body: object = {}, abort?: Abort
       // A hosted copy keeps its password cookie here.
       credentials: 'same-origin',
     })
+    // Still on the clock. A connection can die halfway through an answer.
+    text = await response.text()
   } catch {
     if (abort?.aborted) throw new Fault('Replaced by a newer request.', 'aborted')
     throw new Fault('The party server did not answer.', 'offline')
@@ -88,7 +90,7 @@ export async function ask<T = View>(op: string, body: object = {}, abort?: Abort
   }
   let data
   try {
-    data = await response.json()
+    data = JSON.parse(text)
   } catch {
     // A static host answers with a page. A tunnel answers 502 while it restarts.
     throw response.status >= 500

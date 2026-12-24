@@ -102,13 +102,30 @@ async function join(
   await expect(room(page, 'roster')).toContainText(name)
   return page
 }
-/** One cabinet input, skipping whatever it animates. */
+/** One cabinet input, skipping whatever it animates, that is sure to count. */
 async function move(page: Page, command: string) {
+  const step = (tap: { before: string; command: string } | null) =>
+    page.evaluate((tap) => {
+      const app = document.querySelector<HTMLElement>('#app')!
+      const now = [
+        app.dataset.phase,
+        document.querySelectorAll('.balls .full').length,
+        !!document.querySelector('dialog[open]'),
+      ].join()
+      document.querySelector<HTMLButtonElement>('[data-cmd=skip]')?.click()
+      // Look and tap in one go, or a late result could turn into a second drop.
+      if (tap && now === tap.before && !app.classList.contains('flight')) {
+        document.querySelector<HTMLButtonElement>(`[data-cmd="${tap.command}"]`)?.click()
+      }
+      return now
+    }, tap)
+  const before = await step(null)
   await page.locator(`[data-cmd="${command}"]:visible`).click()
-  await expect(async () => {
-    await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-cmd=skip]')?.click())
-    await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 100 })
-  }).toPass()
+  await page.waitForTimeout(200)
+  await expect(async () => expect(await step({ before, command })).not.toBe(before)).toPass({
+    timeout: 30000,
+  })
+  await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible()
   await page.waitForTimeout(200)
 }
 async function finish(page: Page, drops = 4) {

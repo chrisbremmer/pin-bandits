@@ -22,6 +22,13 @@ const moves = [
 ]
 const finish = (seed) => moves.reduce(advance, start(seed))
 const points = (g) => g.setup + g.bonus
+/** Another way to play a board that scores differently from `moves`. */
+const rival = (seed) =>
+  [2, 0, 4, 1, 3]
+    .map((lane) =>
+      moves.map((m) => (m.rail ? { ...m, rail: -1, ...(m.type === 'drop' ? { lane } : {}) } : m)),
+    )
+    .find((plan) => points(plan.reduce(advance, start(seed))) !== points(finish(seed)))
 
 /** A lobby with a clock the test can wind forward. */
 function table(options) {
@@ -541,10 +548,11 @@ test('a duel pays once, survives reconnecting, and a rematch is a new pot', () =
 })
 
 test('a higher score takes the pot', () => {
+  for (let seed = 0; seed < 30; seed++) assert.ok(rival(seed), 'board ' + seed)
   const { crew, begin } = staked(100, ['Ada', 'Bo'])
   const [a, b] = crew
   const { seed } = begin()
-  const other = moves.map((m) => (m.rail ? { ...m, rail: -1, ...(m.type === 'drop' ? { lane: 2 } : {}) } : m))
+  const other = rival(seed)
   a.run(1)
   b.ask('play', { round: 1, seed, actions: other })
   const view = a.ask('state')

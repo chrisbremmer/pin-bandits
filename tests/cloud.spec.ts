@@ -2,12 +2,13 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 
 // The Cloudflare copy in Cloudflare's own runtime, on this computer only.
 const password = 'raccoon & co'
 const running = new Set<ChildProcess>()
 const folders: string[] = []
+const visits: BrowserContext[] = []
 const state = () => {
   const folder = mkdtempSync(join(tmpdir(), 'pin-cloud-'))
   folders.push(folder)
@@ -55,8 +56,12 @@ test.beforeAll(({}, info) => {
   if (!existsSync('dist/index.html')) throw new Error('Run npm run build first.')
   next = 5300 + info.workerIndex * 10
 })
-test.afterAll(async () => {
+// Forgotten pages and servers would keep working away behind the next test.
+test.afterEach(async () => {
+  await Promise.all(visits.splice(0).map((visit) => visit.close()))
   await Promise.all([...running].map(stop))
+})
+test.afterAll(() => {
   for (const folder of folders) rmSync(folder, { recursive: true, force: true })
 })
 
@@ -66,7 +71,9 @@ const enter = async (page: Page, secret = password) => {
 }
 const room = (page: Page, id: string) => page.locator(`#party [data-party="${id}"]:visible`).first()
 async function friend(browser: Browser, url: string, size = { width: 390, height: 844 }) {
-  const page = await (await browser.newContext({ viewport: size, reducedMotion: 'reduce' })).newPage()
+  const visit = await browser.newContext({ viewport: size, reducedMotion: 'reduce' })
+  visits.push(visit)
+  const page = await visit.newPage()
   await page.goto(url)
   await enter(page)
   return page
