@@ -9,32 +9,45 @@ const table: Action[] = []
 for (let lane = 0; lane < 5; lane++) for (const rail of [-1, 1]) table.push({ type: 'drop', lane, rail })
 for (const mode of doors) table.push({ type: 'choose', mode })
 table.push({ type: 'quiet' })
-for (let gold = -1; gold < 7; gold++)
-  for (const wide of [false, true])
-    for (const rail of [-1, 1]) {
-      table.push(gold < 0 ? { type: 'volley', wide, rail } : { type: 'volley', wide, rail, gold })
-    }
+for (const wide of [false, true]) for (const rail of [-1, 1]) table.push({ type: 'volley', wide, rail })
+// These 28 slots held volleys that named their own gilded cup. The pour is a
+// separate input now, so they stay empty and decode as invalid.
+table.length = 49
 for (let hold = -1; hold < 5; hold++) table.push(hold < 0 ? { type: 'spin' } : { type: 'spin', hold })
 for (let index = 0; index < 9; index++) table.push({ type: 'pick', index })
 table.push({ type: 'respin' }, { type: 'wheel' })
 
-// Escape the last alphabet character for action variants. Older runs use pb2.
-const extra:Action[]=[{type:'wheel'},{type:'chase'}]
-for(let lane=0;lane<3;lane++) extra.push({type:'steer',lane})
-for(const nudge of [-1,1]) for(let lane=0;lane<5;lane++) for(const rail of [-1,1]) extra.push({type:'drop',lane,rail,nudge})
+// The last alphabet character escapes to a second table for 2.0 inputs.
+// Append only. Reordering either table breaks every shared code.
+const extra: Action[] = [{ type: 'wheel' }, { type: 'chase' }]
+for (let lane = 0; lane < 3; lane++) extra.push({ type: 'steer', lane })
+for (const nudge of [-1, 1])
+  for (let lane = 0; lane < 5; lane++)
+    for (const rail of [-1, 1]) extra.push({ type: 'drop', lane, rail, nudge })
+for (let room = 0; room < 3; room++) extra.push({ type: 'tunnel', room })
+for (let tool = 0; tool < 4; tool++) extra.push({ type: 'upgrade', tool })
+for (let cup = 0; cup < 7; cup++) extra.push({ type: 'gild', cup })
 function code(a: Action): string {
   switch (a.type) {
-    case 'chase': return '!1'
-    case 'steer': return '!'+alphabet[2+a.lane]
+    case 'chase':
+      return '!1'
+    case 'steer':
+      return '!' + alphabet[2 + a.lane]
+    case 'tunnel':
+      return '!' + alphabet[25 + a.room]
+    case 'upgrade':
+      return '!' + alphabet[28 + a.tool]
+    case 'gild':
+      return '!' + alphabet[32 + a.cup]
     case 'drop':
-      if(a.nudge) return '!'+alphabet[5+Number(a.nudge===1)*10+a.lane*2+Number(a.rail===1)]
+      if (a.nudge) return '!' + alphabet[5 + Number(a.nudge === 1) * 10 + a.lane * 2 + Number(a.rail === 1)]
       return alphabet[a.lane * 2 + Number(a.rail === 1)]
     case 'choose':
       return alphabet[10 + doors.indexOf(a.mode)]
     case 'quiet':
       return alphabet[16]
     case 'volley':
-      return alphabet[17 + 4 * ((a.gold ?? -1) + 1) + 2 * Number(a.wide) + Number(a.rail === 1)]
+      return alphabet[17 + 2 * Number(a.wide) + Number(a.rail === 1)]
     case 'spin':
       return alphabet[50 + (a.hold ?? -1)]
     case 'pick':
@@ -52,18 +65,27 @@ export function encode(g: Game): string {
   return '#' + version + '.' + g.seed.toString(36) + '.' + g.actions.map(code).join('') + 'z'
 }
 
+export const maxHash = 64
 export function decode(hash: string): Game {
-  if (hash.length > 40) throw new Error('Challenge too long')
-  const parts = /^#pb3\.([0-9a-z]{1,7})\.([0-9a-zA-Z_~!-]{6,24})z$/.exec(hash)
-  if (!parts) throw new Error('Unknown challenge format')
-  const seed = parseInt(parts[1], 36)
-  let g = start(seed)
-  for(let i=0;i<parts[2].length;i++){
-    const token=parts[2][i]
-    const a=token==='!'?extra[alphabet.indexOf(parts[2][++i])]:table[alphabet.indexOf(token)]
-    if(!a)throw Error('Invalid input')
-    g=advance(g,a)
+  if (hash.length > maxHash) throw new Error('Challenge too long')
+  const old = /^#pb([0-9]+)\./.exec(hash)
+  if (old && 'pb' + old[1] !== version) {
+    throw new Error(
+      Number(old[1]) < 3
+        ? 'This challenge was made with an older version of the game'
+        : 'Update the game to play this challenge',
+    )
   }
+  const parts = /^#pb3\.([0-9a-z]{1,7})\.([0-9a-zA-Z_~!-]{6,40})z$/.exec(hash)
+  if (!parts) throw new Error('Unknown challenge format')
+  let g = start(parseInt(parts[1], 36))
+  const log = parts[2]
+  for (let i = 0; i < log.length; i++) {
+    const a = log[i] === '!' ? extra[alphabet.indexOf(log[++i])] : table[alphabet.indexOf(log[i])]
+    if (!a) throw new Error('Invalid input')
+    g = advance(g, a)
+  }
+  // Re-encoding rejects non-canonical spellings of the same run.
   if (g.phase !== 'done' || encode(g) !== hash) throw new Error('Incomplete challenge')
   return g
 }

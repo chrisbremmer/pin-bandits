@@ -17,7 +17,7 @@ test('all 512 tag sets unlock monotonically', () => {
     diamond: 64,
     dynamite: 64,
     wheel: 343,
-    motherlode: 235,
+    motherlode: 46,
   })
   assert.deepEqual(unlocked([0, 0, 0]), ['getaway'])
 })
