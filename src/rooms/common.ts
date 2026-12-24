@@ -69,6 +69,9 @@ export function scoreFlag(host: HTMLElement, x: number, y: number, text: string,
   el.style.top = y + '%'
   el.textContent = text
   machine!.append(el)
+  // Keep the whole flag on the board, with room for its overshoot.
+  const half = (el.offsetWidth * 62) / machine!.clientWidth
+  el.style.left = Math.max(half, Math.min(100 - half, x)) + '%'
   el.addEventListener('animationend', () => el.remove())
 }
 

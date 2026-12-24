@@ -168,7 +168,7 @@ export const speed: Reveal = async (host, before, after, fx) => {
     readout(
       host,
       leg.crash
-        ? 'Crash! The police gain a length'
+        ? 'Crash! Police close in'
         : leg.boosted
           ? 'Turbo! You pull a length ahead'
           : turbo
