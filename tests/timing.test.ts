@@ -4,6 +4,8 @@ import { initPhysics, shoot } from '../src/physics'
 import { decode, replay } from '../src/challenge'
 import { cues, Flight, type Cue, type FlightOptions } from '../src/flight'
 import { settle } from '../src/games/getaway'
+import { gildPay, goldPaid } from '../src/games/gild'
+import { advance, start } from '../src/rules'
 
 const line = (c: Cue) => [c.kind, c.ball, c.points, c.x, c.y].join(':')
 const scene = (seed: number, step: number, theme = 'setup') => ({
@@ -60,28 +62,42 @@ test('30 / 60 / 120 Hz and a stuttering display perform one ledger in one order'
       assert.deepEqual([...log, ...rest].map(line), expected)
       assert.deepEqual(cut.finish(), [])
       const shown = cues(paths, s).reduce((n, c) => n + c.points, 0)
-      const paid = settle(paths, theme === 'setup' ? 'setup' : 'volley', s.tags, s.hits, s.gold)
-      assert.equal(shown, paid.pins + paid.pockets + paid.gilded)
+      const paid = settle(paths, theme === 'setup' ? 'setup' : 'volley', s.tags, s.hits)
+      const golden = goldPaid(
+        paths.map((p) => p.cup),
+        s.gold,
+      )
+      assert.equal(shown, paid.pins + paid.pockets + golden)
     }
 })
 
-test('every gilded cup shows exactly what the golden volley pays', async () => {
+test('a golden volley shows exactly what advance() awards for it', async () => {
   await initPhysics()
-  let found = 0
-  for (let seed = 0; seed < 30; seed++)
-    for (let gold = 0; gold < 7; gold++) {
-      const paths = [0, 1, 2, 3, 4].map((lane) => shoot(seed, 8, lane, -1))
-      const s = { ...scene(seed, 8, 'gold'), gold }
-      const paid = settle(paths, 'volley', s.tags, [], gold)
-      const list = cues(paths, s)
-      assert.equal(
-        list.reduce((n, c) => n + c.points, 0),
-        paid.pins + paid.pockets + paid.gilded,
-      )
-      assert.equal(list.filter((c) => c.gilded).length, paid.gilded / 50)
-      found += paid.gilded / 50
-    }
-  assert.ok(found > 100 && found < 210)
+  let several = 0,
+    steel = 0
+  for (let seed = 0; seed < 30; seed++) {
+    const poured = advance(start(seed, 'motherlode'), { type: 'spin' })
+    for (let cup = 0; cup < 7; cup++)
+      for (const rail of [-1, 1]) {
+        const before = advance(poured, { type: 'gild', cup })
+        const after = advance(before, { type: 'volley', wide: true, rail })
+        const won = after.events.slice(before.events.length)
+        // The set bonus belongs to the whole volley, not to a moment on the glass.
+        const paid = won.filter((e) => e.label !== 'All three symbols').reduce((n, e) => n + e.points, 0)
+        const list = cues(after.paths, { ...before, theme: before.phase })
+        assert.equal(
+          list.reduce((n, c) => n + c.points, 0),
+          paid,
+          [seed, cup, rail].join('/'),
+        )
+        const golden = list.filter((c) => c.gilded)
+        assert.equal(golden.length * gildPay[cup], won.find((e) => e.label === 'Golden cup')?.points ?? 0)
+        for (const c of golden) assert.ok(c.points > gildPay[cup])
+        if (golden.length > 1) several++
+        steel += list.filter((c) => c.kind === 'cup' && c.cup === cup && !c.gilded).length
+      }
+  }
+  assert.ok(several > 10 && steel > 10)
 })
 
 test('a nudge replaces only what comes after the gate, at any frame rate', async () => {

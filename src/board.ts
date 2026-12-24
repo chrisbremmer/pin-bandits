@@ -1,5 +1,6 @@
 import { lanes, radius, railPin, shift, shoot, type Path, type Pin, type Point } from './physics'
 import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } from './tricks'
+import { gildPay } from './games/gild'
 import { Flight, lead, type Cue, type FX, type Run } from './flight'
 import {
   arc,
@@ -18,7 +19,6 @@ import {
   look,
   machine,
   nail,
-  plate,
   poly,
   put,
   ring,
@@ -106,7 +106,6 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   const flash = new Map<Pin, number>()
   const lit = new Map<number, Pin>()
   let omitted = new Set<number>()
-  let claimed = false
   // Particles are pooled: old motes are overwritten, never reallocated.
   const motes: Mote[] = []
   let slot = 0
@@ -185,7 +184,6 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     strikes.clear()
     flash.clear()
     lit.clear()
-    claimed = false
     offer = 0
     camera = { ...calm }
     jolt = { x: 0, y: 0 }
@@ -347,7 +345,6 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     if (busy && kind === 'launch') puffs(x, y + 6, 2, '#ffd98a')
     if (kind === 'cup') {
       const cx = (cue.cup! + 0.5) * well
-      if (cue.gilded) claimed = true
       if (!cue.skipped) {
         note(
           '+' + points,
@@ -638,12 +635,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   function balls(t: number) {
     const crowd = flight!.balls.length
     const solid = view.reduced ? 0 : crowd > 4 ? 14 : 22
-    const spots: { at: Point; tint: string; size: number }[] = []
+    const spots: { at: Point; tint: string; size: number; golden: boolean }[] = []
     flight!.balls.forEach((r, i) => {
       const at = where(r, t)
       if (!at) return
       const own = colors()
       const tint = i === 0 ? own : [tints[(i - 1) % tints.length]]
+      const golden = view.gold >= 0 && !r.child
       const held = holder(r, i, t)
       if (held && held.part.kind !== 'vortex') {
         const { part, left } = held
@@ -655,7 +653,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
           c.beginPath()
           c.rect(part.x - 22, part.y - 60, 44, 60)
           c.clip()
-          put(c, steel(), at.x, at.y + sink * 14)
+          put(c, steel(golden), at.x, at.y + sink * 14)
           c.restore()
           c.globalAlpha = heat
           put(c, light('#ffdf6b'), part.x, part.y - 6, 0.5 + heat * 0.7)
@@ -671,7 +669,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         return
       }
       if (solid) trailOf(r, t, tint, solid)
-      spots.push({ at, tint: tint[0], size: held ? 0.72 + 0.28 * held.left : 1 })
+      spots.push({ at, tint: tint[0], size: held ? 0.72 + 0.28 * held.left : 1, golden })
     })
     // Balls light the brass around them.
     if (!view.reduced) {
@@ -701,8 +699,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         }
       c.globalAlpha = 1
     }
-    for (const { at, size } of spots) {
-      put(c, steel(), at.x, at.y, size)
+    for (const { at, size, golden } of spots) {
+      put(c, steel(golden), at.x, at.y, size)
     }
     // Colour bands tell split and volley balls apart without a legend.
     if (crowd > 1) for (const { at, tint, size } of spots) ring(c, at.x, at.y, radius * size + 1.5, tint, 2)
@@ -865,9 +863,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         1 + 0.18 * bounce,
       )
     }
-    if (claimed) plate(c, view.gold, false)
-    else if (view.gold >= 0) label(c, '+50', (view.gold + 0.5) * well, 648, 23, '#ffffcc', '#5a1a04', 5)
     marker(t)
+    if (view.gold >= 0) {
+      // Step above the neon marker while it stands on the same cup.
+      const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647
+      label(c, '+' + gildPay[view.gold], (view.gold + 0.5) * well, y, 25, '#fff3a8', '#5a1a04', 6)
+    }
     const ball = flight && balls(t)
     decorations()
     if (ball) chevrons(ball)

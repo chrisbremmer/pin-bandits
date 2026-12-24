@@ -5,6 +5,7 @@ import { cups, fps, initPhysics, schedules, shift, shoot, simulate, type Path } 
 import { site, venues } from '../src/tricks'
 import { unlocked } from '../src/games/setup'
 import { settle } from '../src/games/getaway'
+import { goldPaid } from '../src/games/gild'
 import { isDeepStrictEqual } from 'node:util'
 import { arch, version } from 'node:process'
 
@@ -128,9 +129,11 @@ for (let seed = 0; seed < 30; seed++) {
     [0, 2, 4],
     [1, 2, 3],
   ].flatMap((line) => [0, 1].map((side) => settle(pick(7, line, side), 'volley', tags).points))
-  const gold = [0, 1].flatMap((side) =>
-    cups.map((_, g) => settle(pick(8, [0, 1, 2, 3, 4], side), 'volley', tags, [], g).points),
-  )
+  const gold = [0, 1].flatMap((side) => {
+    const balls = pick(8, [0, 1, 2, 3, 4], side)
+    const landed = balls.map((p) => p.cup)
+    return cups.map((_, g) => settle(balls, 'volley', tags).points + goldPaid(landed, g))
+  })
   bonus.push(
     `| ${seed} | ${venues[site(seed)].name} | ${Math.round(mean(quiet))} / ${Math.max(...quiet)} | ${Math.round(mean(volley))} / ${Math.max(...volley)} | ${Math.round(mean(gold))} / ${Math.max(...gold)} |`,
   )

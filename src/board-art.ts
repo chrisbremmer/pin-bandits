@@ -785,8 +785,9 @@ export const light = (color: string) =>
     ])
     c.fillRect(-64, -64, 128, 128)
   })
-export const steel = () =>
-  stamp('ball', radius + 8, (c) => {
+/** The ball. Golden ones, launched after the pour, earn the gilded cup's gold. */
+export const steel = (golden = false) =>
+  stamp('ball' + golden, radius + 8, (c) => {
     const r = radius
     circle(c, 1.5, 4.5, r + 1, '#0007')
     circle(
@@ -794,15 +795,12 @@ export const steel = () =>
       0,
       0,
       r,
-      gradient(c.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.08, 0, 0, r), [
-        '#ffffff',
-        '#e0fcff',
-        '#83abc0',
-        '#153654',
-        '#061122',
-        '#7d9ea7',
-        '#ffe2b0',
-      ]),
+      gradient(
+        c.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.08, 0, 0, r),
+        golden
+          ? ['#ffffff', '#fff6b8', '#ffd23f', '#c67a0c', '#6b3205', '#e6a22a', '#fff0b0']
+          : ['#ffffff', '#e0fcff', '#83abc0', '#153654', '#061122', '#7d9ea7', '#ffe2b0'],
+      ),
       '#ffedcc',
       1,
     )
@@ -1308,7 +1306,7 @@ export function hardware(
   }
   rail(c, o.rail)
   deflect(c, o.delta, o.preview)
-  chutes(c, o.lanes, o.delta, l)
+  chutes(c, o.lanes, o.delta, l, o.gold >= 0)
   wells(c, l, o.gold)
 }
 function ledge(c: Ctx, p: Part, venue: number) {
@@ -1423,7 +1421,7 @@ function deflect(c: Ctx, delta: number, preview?: number) {
     circle(c, x, 89, 3, '#713215')
   }
 }
-function chutes(c: Ctx, chosen: number[], delta: number, l: Look) {
+function chutes(c: Ctx, chosen: number[], delta: number, l: Look, golden: boolean) {
   for (const [i, x] of lanes.entries()) {
     const on = chosen.includes(i)
     if (on) glow(c, x, 38, 75, '#e18a1b')
@@ -1444,12 +1442,12 @@ function chutes(c: Ctx, chosen: number[], delta: number, l: Look) {
     if (on) {
       const gap = 43 - Math.sqrt(400 - delta * delta)
       for (let j = 17; j <= gap; j += 7) circle(c, x, 46 + j, 1.9, '#fffac6')
-      put(c, steel(), x, 46)
+      put(c, steel(golden), x, 46)
     }
   }
 }
 export const well = width / 7
-export function plate(c: Ctx, i: number, hot: boolean) {
+function plate(c: Ctx, i: number, hot: boolean) {
   const x = i * well
   box(c, x + 3, 663, well - 6, 53, 6, linear(c, 0, 663, 0, 53, brass), '#200e09', 2)
   box(

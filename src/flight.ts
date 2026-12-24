@@ -2,6 +2,7 @@
 // elapsed milliseconds and performs whatever it returns, so a slow phone and a
 // fast desktop hear, see and count the same events in the same order.
 import { fps, type Path, type Pin, type Point } from './physics'
+import { gildPay } from './games/gild'
 import { ripple, site, type Impact, type Kind } from './tricks'
 
 export type FX = {
@@ -20,7 +21,7 @@ export type Cue = FX & {
   pin?: Pin
   impact?: Impact
   cup?: number
-  /** Cup shows ×2 or the gilded bonus. */
+  /** The neon marker doubled this cup, or a golden ball found the gilded one. */
   doubled?: boolean
   gilded?: boolean
 }
@@ -57,7 +58,7 @@ export function runs(paths: Path[], venue: number): Run[] {
 
 const order = { launch: 0, contact: 1, act: 2, gate: 3, cup: 4 }
 /** Scored events in the one order everybody sees. Their points add up to the
- * pins, pockets and gilded bonus that games/getaway.ts settles. */
+ * pins, pockets and golden cup that the rules award for the same shots. */
 export function cues(paths: Path[], scene: Scene): Cue[] {
   const balls = runs(paths, site(scene.seed))
   const list: (Cue & { rank: number })[] = []
@@ -102,7 +103,6 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
   list.sort((a, b) => a.time - b.time || a.ball - b.ball || a.rank - b.rank)
   const setup = scene.theme === 'setup'
   const seen = new Set(setup ? scene.tags : scene.hits)
-  let gilded = false
   return list.map(({ rank, ...cue }) => {
     if (cue.kind === 'peg' && cue.pin!.id >= 0 && !seen.has(cue.pin!.id)) {
       seen.add(cue.pin!.id)
@@ -110,9 +110,10 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
     }
     if (cue.kind === 'cup') {
       const face = [100, 50, 20, 10, 20, 50, 100][cue.cup!]
-      const first = cue.cup === scene.gold && !gilded
-      if (first) gilded = true
-      return { ...cue, doubled: cue.points > face, gilded: first, points: cue.points + (first ? 50 : 0) }
+      // Golden balls are the launched ones. Balls they split into are steel.
+      const gilded = cue.cup === scene.gold && !balls[cue.ball].child
+      const extra = gilded ? gildPay[scene.gold] : 0
+      return { ...cue, doubled: cue.points > face, gilded, points: cue.points + extra }
     }
     return cue
   })
