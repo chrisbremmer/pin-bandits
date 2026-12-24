@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Member, View } from '../src/party/api'
+import { createTill } from '../src/party/till'
 import { emptyBook, friendRows, headline, readBook, roundRows, table, tally } from '../src/party/standings'
 
 const member = (id: number, name: string, scores: (number | null)[], more: Partial<Member> = {}): Member => ({
@@ -13,6 +14,8 @@ const member = (id: number, name: string, scores: (number | null)[], more: Parti
   online: true,
   stage: 'done',
   drop: 4,
+  ready: true,
+  anted: false,
   ...more,
 })
 const room = (members: Member[], more: Partial<View> = {}): View => ({
@@ -27,6 +30,8 @@ const room = (members: Member[], more: Partial<View> = {}): View => ({
   seed: 5,
   done: true,
   over: false,
+  ante: 0,
+  settled: [],
   revision: 1,
   emotes: [],
   members,
@@ -92,4 +97,60 @@ test('damaged storage starts an empty ledger', () => {
     friends: { al: { name: 'Al', wins: 0, ties: 0, best: 0, rounds: 2 } },
     seen: ['x'],
   })
+})
+
+test('each ante and each payout reaches the bank once, whatever the room repeats', () => {
+  const kept = new Map<string, string>()
+  const store = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+  }
+  const calls: [string, string, number][] = []
+  const teller = {
+    ante: (m: string, n: number) => void calls.push(['ante', m, n]),
+    collect: (m: string, n: number) => void calls.push(['collect', m, n]),
+  }
+  const till = () =>
+    createTill(
+      () => teller,
+      () => store,
+    )
+  const live = (match: string, me: Partial<Member> = {}, settled: View['settled'] = []) =>
+    room([member(1, 'Ada', [], { anted: true, ...me }), member(2, 'Bo', [], { anted: true })], {
+      purse: { match, ante: 500, pot: 1000, open: true },
+      settled,
+    })
+  let t = till()
+  // Readying up costs nothing, and neither does watching.
+  t.sight(room([member(1, 'Ada', [])], { ante: 500 }))
+  t.sight(live('A.1', { anted: false, viewer: true }))
+  assert.deepEqual(calls, [])
+  t.sight(live('A.1'))
+  t.sight(live('A.1'))
+  t = till() // a refresh
+  t.sight(live('A.1'))
+  assert.deepEqual(calls.splice(0), [['ante', 'A.1', 500]])
+  const won = { match: 'A.1', ante: 500, payout: 1000, refund: false }
+  assert.deepEqual(t.sight(live('A.2', {}, [won])), [won])
+  assert.deepEqual(t.sight(live('A.2', {}, [won])), [])
+  t = till()
+  t.sight(live('A.2', {}, [won]))
+  assert.deepEqual(calls.splice(0), [
+    ['ante', 'A.2', 500],
+    ['collect', 'A.1', 1000],
+  ])
+  // A loss still closes the match, and a lost server returns the ante.
+  t.settle([{ match: 'A.2', ante: 500, payout: 0, refund: false }])
+  assert.equal(t.close(true), 0)
+  t.sight(live('B.1'))
+  assert.equal(t.close(true), 500)
+  t.sight(live('C.1'))
+  assert.equal(t.close(false), 0)
+  assert.deepEqual(calls, [
+    ['collect', 'A.2', 0],
+    ['ante', 'B.1', 500],
+    ['collect', 'B.1', 500],
+    ['ante', 'C.1', 500],
+    ['collect', 'C.1', 0],
+  ])
 })

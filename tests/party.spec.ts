@@ -185,6 +185,64 @@ test('a duel stays sealed, streams to a watcher, ties honestly and offers a rema
   await expect(room(bo, 'friends')).not.toContainText('Ada')
 })
 
+test('a duel with an ante asks first, holds the pot through a refresh and pays it once', async ({
+  browser,
+}) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', desktop)
+  const vi = await join(browser, code, 'Vi', wide, 'spectate')
+  await expect(room(ada, 'pot')).toHaveText('No ante')
+  await expect(bo.locator('#party [data-party^="ante:"]')).toHaveCount(0)
+  await room(ada, 'ante:500').click()
+  await expect(room(ada, 'pot')).toHaveText('Pot 1,000')
+  // The match cannot start until Bo agrees to the price on the button.
+  await expect(room(ada, 'next')).toHaveCount(0)
+  await expect(room(bo, 'ready')).toHaveText('Ready · 500 chips')
+  await expect(vi.locator('#party [data-party=ready]')).toHaveCount(0)
+  await room(bo, 'ready').click()
+  await room(ada, 'ante:2500').click()
+  await expect(room(bo, 'ready')).toHaveText('Ready · 2,500 chips')
+  await room(ada, 'ante:500').click()
+  await expect(room(bo, 'ready')).toHaveText('Ready · 500 chips')
+  await room(bo, 'ready').click()
+  await expect(room(ada, 'next')).toContainText('500 chips')
+  await room(ada, 'next').click()
+  await expect(plate(ada)).toContainText('Pot 1,000')
+  await expect(plate(bo)).toContainText('Pot 1,000')
+  await expect(room(vi, 'pot')).toHaveText('Pot 1,000')
+
+  await finish(bo)
+  await expect(receipt(bo, 'pot')).toHaveText('Pot 1,000')
+  await bo.reload()
+  await expect(room(bo, 'pot')).toHaveText('Pot 1,000', { timeout: 20000 })
+  await finish(ada)
+  // Same seed, same shots: an honest tie, so the pot is split.
+  await expect(receipt(ada, 'winnings')).toHaveText('You split it for 500 chips')
+  await expect(room(bo, 'winnings')).toHaveText('You split it for 500 chips')
+  await expect(room(vi, 'winnings')).toHaveText('Ada won 500 · Bo won 500')
+  await bo.reload()
+  await expect(room(bo, 'winnings')).toHaveText('You split it for 500 chips', { timeout: 20000 })
+  const books = await Promise.all(
+    [ada, bo, vi].map((p) => p.evaluate(() => JSON.parse(sessionStorage.getItem('pb-party-antes') ?? '{}'))),
+  )
+  expect(books.map((b) => b.closed ?? [])).toEqual([[code + '.1'], [code + '.1'], []])
+
+  // A rematch is a new pot, and calling it off returns every ante.
+  await expect(receipt(ada, 'next')).toHaveCount(0)
+  await room(bo, 'ready').click()
+  await receipt(ada, 'next').click()
+  await expect(plate(bo)).toContainText('Pot 1,000')
+  await plate(ada).click()
+  await room(ada, 'off').click()
+  await room(ada, 'off').click()
+  for (const page of [ada, bo])
+    await expect
+      .poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('pb-party-antes')!)))
+      .toEqual({ paid: {}, closed: [code + '.1', code + '.2'] })
+  await expect(room(ada, 'next')).toHaveCount(0)
+  await expect(room(ada, 'ante:500')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   const bo = await join(browser, code, 'Bo', phone)

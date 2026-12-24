@@ -214,6 +214,55 @@ input[data-party='code'] {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+/* ---- The pot ---- */
+.pp-antes {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.15fr 1.4fr;
+  gap: 6px;
+  margin: 9px 0;
+}
+#party .pp-antes button {
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 4px 2px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.pp-pot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 14px;
+  margin: 10px 0 22px !important;
+  padding: 9px 14px;
+  color: #ffe9b8 !important;
+  background: linear-gradient(#17504c, #0c3231);
+  border: 2px solid #e0a04c;
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px #45200b,
+    inset 0 2px 5px #0009;
+}
+.pp-pot span {
+  font: 400 21px/1.1 'Lilita One';
+  color: #ffd17e;
+}
+.pp-pot b {
+  font-size: 18px;
+}
+.pp-pot.won {
+  color: #311802 !important;
+  background: linear-gradient(#fff1b8, #ffc066 78%, #d98a35);
+  border-color: #6b3b16;
+}
+.pp-pot.won span {
+  color: #6b2308;
+}
+.pp-pot.won b {
+  font: 400 21px/1.1 'Lilita One';
+}
 /* ---- Paper ---- */
 .pp-paper,
 .pp-ticket {

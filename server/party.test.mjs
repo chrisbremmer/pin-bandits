@@ -5,7 +5,7 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cleanAction, createLobby, limits } from './lobby.mjs'
+import { cleanAction, createLobby, limits, shares } from './lobby.mjs'
 import { partyServer } from './party.mjs'
 import { range } from './site.mjs'
 import { initPhysics } from '../src/physics.ts'
@@ -151,11 +151,13 @@ test('a racer cannot see a rival route, bonus or points before finishing', () =>
   b.run(1, 5)
   const hidden = row(a.ask('state'), b)
   assert.deepEqual(Object.keys(hidden).sort(), [
+    'anted',
     'drop',
     'gone',
     'id',
     'name',
     'online',
+    'ready',
     'scores',
     'stage',
     'viewer',
@@ -435,6 +437,178 @@ test('rooms expire and the total is bounded', () => {
   }
   t.wind(60 * 1000)
   assert.throws(() => e.ask('state'), code('expired'))
+})
+
+/** A lobby where everyone has agreed to the ante. */
+function staked(ante, names, rounds = 1) {
+  const t = table()
+  const crew = [t.open(names[0], rounds)]
+  for (const name of names.slice(1)) crew.push(t.join(crew[0].code, name))
+  crew[0].ask('ante', { ante })
+  for (const who of crew.slice(1)) who.ask('ready', { ante, ready: true })
+  return { t, crew, begin: () => crew[0].ask('next', { round: 0, ante }) }
+}
+const paid = (who) => who.ask('state').settled.at(-1)
+const sums = (list) => list.map((total, i) => ({ id: i + 1, total }))
+
+test('pots go to the winner, split on ties and pay 70/30 in a full tour', () => {
+  const duel = { pot: 1000, starters: 2, tour: false }
+  assert.deepEqual(shares(duel, sums([900, 400])), { 1: 1000 })
+  assert.deepEqual(shares(duel, sums([400, 400])), { 1: 500, 2: 500 })
+  assert.deepEqual(shares(duel, sums([0])), { 1: 1000 }, 'the last racer standing')
+  const three = { pot: 100 * 3, starters: 3, tour: true }
+  assert.deepEqual(shares(three, sums([9, 5, 1])), { 1: 300 }, 'three racers play for one prize')
+  assert.deepEqual(shares({ ...three, pot: 1000 }, sums([5, 5, 5])), { 1: 333, 2: 333, 3: 333 })
+  const four = { pot: 2000, starters: 4, tour: true }
+  assert.deepEqual(shares(four, sums([1, 9, 5, 3])), { 2: 1400, 3: 600 })
+  assert.deepEqual(shares(four, sums([9, 5, 5, 3])), { 1: 1400, 2: 300, 3: 300 })
+  assert.deepEqual(shares(four, sums([9, 9, 5, 3])), { 1: 1000, 2: 1000 }, 'a tie on top takes both prizes')
+  assert.deepEqual(shares(four, sums([9])), { 1: 2000 }, 'nobody left for second')
+  for (let i = 0; i < 300; i++) {
+    const starters = 2 + (i % 7)
+    const pot = 100 * starters
+    const field = sums(Array.from({ length: 1 + ((i * 5) % starters) }, (_, j) => (i * 7 + j * j * 3) % 5))
+    const out = Object.values(shares({ pot, starters, tour: i % 2 > 0 }, field)).reduce((a, b) => a + b, 0)
+    assert.ok(out <= pot && out > pot - 2 * starters, `${out} of ${pot}`)
+  }
+})
+
+test('nobody antes without agreeing to that exact amount', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  assert.equal(b.ask('state').ante, 0)
+  for (const ante of [undefined, null, -100, 1, 499.5, '500', Infinity, 1e9, [500], {}])
+    assert.throws(() => a.ask('ante', { ante }), code('invalid'), String(ante))
+  assert.throws(() => b.ask('ante', { ante: 100 }), code('host'))
+  a.ask('ante', { ante: 500 })
+  const seen = b.ask('state')
+  assert.equal(seen.ante, 500)
+  assert.equal(row(seen, b).ready, false)
+  assert.throws(() => a.ask('next', { round: 0, ante: 500 }), code('ready'))
+  assert.equal(row(b.ask('ready', { ante: 500, ready: true }), b).ready, true)
+  // Raising the price asks everybody again, and old answers do not count.
+  a.ask('ante', { ante: 2500 })
+  assert.throws(() => b.ask('ready', { ante: 500, ready: true }), code('ante'))
+  assert.throws(() => a.ask('next', { round: 0, ante: 2500 }), code('ready'))
+  a.ask('ante', { ante: 500 })
+  assert.equal(row(b.ask('state'), b).ready, false, 'going back to the old price still asks')
+  b.ask('ready', { ante: 500, ready: true })
+  b.ask('ready', { ante: 500, ready: false })
+  assert.throws(() => a.ask('next', { round: 0, ante: 500 }), code('ready'))
+  b.ask('ready', { ante: 500, ready: true })
+  // The host agrees by starting at the price on their own button.
+  for (const ante of [undefined, 0, 100]) assert.throws(() => a.ask('next', { round: 0, ante }), code('ante'))
+  const v = t.join(a.code, 'Vi', true)
+  assert.throws(() => v.ask('ready', { ante: 500, ready: true }), code('invalid'))
+  const view = a.ask('next', { round: 0, ante: 500 })
+  assert.deepEqual(view.purse, { match: a.code + '.1', ante: 500, pot: 1000, open: true })
+  assert.deepEqual(
+    view.members.map((m) => m.anted),
+    [true, true, false],
+  )
+  // Locked for the whole match.
+  assert.throws(() => a.ask('ante', { ante: 0 }), code('ante'))
+  assert.throws(() => b.ask('ready', { ante: 500, ready: false }), code('stale'))
+  assert.equal(b.ask('state').purse.ante, 500)
+})
+
+test('a duel pays once, survives reconnecting, and a rematch is a new pot', () => {
+  const { t, crew, begin } = staked(500, ['Ada', 'Bo'])
+  const [a, b] = crew
+  const c = t.join(a.code, 'Cy', true)
+  begin()
+  a.run(1)
+  assert.deepEqual(a.ask('state').settled, [])
+  assert.equal(row(a.ask('state'), a).payout, undefined)
+  const over = b.run(1)
+  assert.equal(over.purse.open, false)
+  assert.deepEqual([row(over, a).payout, row(over, b).payout], [500, 500], 'identical runs split it')
+  const entry = { match: a.code + '.1', ante: 500, payout: 500, refund: false }
+  for (const who of crew) for (let i = 0; i < 3; i++) assert.deepEqual(who.ask('state').settled, [entry])
+  assert.deepEqual(c.ask('state').settled, [], 'watchers are never owed anything')
+  b.run(1)
+  assert.equal(b.ask('state').settled.length, 1)
+  // Consent does not carry over, and the ante may change between matches.
+  assert.throws(() => a.ask('next', { round: 1, ante: 500 }), code('ready'))
+  a.ask('ante', { ante: 100 })
+  b.ask('ready', { ante: 100, ready: true })
+  assert.equal(b.ask('state').purse.pot, 1000, 'the finished pot stays on the table')
+  const again = a.ask('next', { round: 1, ante: 100 })
+  assert.deepEqual(again.purse, { match: a.code + '.2', ante: 100, pot: 200, open: true })
+  // Someone who slept through the reset can still collect.
+  assert.deepEqual(b.ask('state').settled, [entry])
+})
+
+test('a higher score takes the pot', () => {
+  const { crew, begin } = staked(100, ['Ada', 'Bo'])
+  const [a, b] = crew
+  const { seed } = begin()
+  const other = moves.map((m) => (m.rail ? { ...m, rail: -1, ...(m.type === 'drop' ? { lane: 2 } : {}) } : m))
+  a.run(1)
+  b.ask('play', { round: 1, seed, actions: other })
+  const view = a.ask('state')
+  const [x, y] = [a, b].map((who) => row(view, who))
+  assert.notEqual(x.points, y.points)
+  assert.deepEqual([x.payout, y.payout], x.points > y.points ? [200, 0] : [0, 200])
+  assert.equal(paid(a).payout + paid(b).payout, 200)
+})
+
+test('walking out forfeits the ante and a host cannot remove a rival to win it', () => {
+  const { t, crew, begin } = staked(100, ['Ada', 'Bo', 'Cy', 'Di'], 5)
+  const [a, b, c, d] = crew
+  begin()
+  for (const who of [a, b, c]) who.run(1)
+  assert.throws(() => a.ask('remove', { id: b.id }), code('pot'))
+  assert.throws(() => a.ask('remove', { id: d.id }), code('pot'), 'still here')
+  t.wind(limits.online + 1)
+  for (const who of [a, b, c]) who.ask('state')
+  assert.throws(() => a.ask('remove', { id: b.id }), code('pot'))
+  const view = a.ask('remove', { id: d.id })
+  assert.equal(view.done, true)
+  assert.equal(view.purse.pot, 400, 'a missing racer leaves the ante behind')
+  a.ask('next', { round: 1 })
+  assert.deepEqual(c.ask('leave').settled, [])
+  b.run(2)
+  a.run(2)
+  assert.equal(a.ask('state').purse.open, true)
+  b.ask('leave')
+  // Nobody is left to race, so the tour is decided.
+  assert.deepEqual(paid(a), { match: a.code + '.1', ante: 100, payout: 400, refund: false })
+  a.ask('lobby', { rounds: 5 })
+  assert.equal(a.ask('state').settled.length, 1, 'closing the table pays nothing more')
+})
+
+test('a match with no result refunds everybody', () => {
+  const { crew, begin } = staked(2500, ['Ada', 'Bo', 'Cy'], 5)
+  const [a, b, c] = crew
+  begin()
+  a.run(1)
+  assert.throws(() => b.ask('lobby', { rounds: 5 }), code('host'))
+  const back = a.ask('lobby', { rounds: 5 })
+  assert.equal(back.round, 0)
+  assert.equal(back.purse, undefined)
+  const refund = { match: a.code + '.1', ante: 2500, payout: 2500, refund: true }
+  for (const who of [a, b, c]) assert.deepEqual(who.ask('state').settled, [refund])
+  assert.equal(row(b.ask('state'), b).ready, false)
+
+  const last = staked(100, ['Ada', 'Bo'])
+  last.begin()
+  assert.deepEqual(last.crew[0].ask('leave').settled, [])
+  assert.deepEqual(last.crew[1].ask('leave').settled, [
+    { match: last.crew[1].code + '.1', ante: 100, payout: 100, refund: true },
+  ])
+})
+
+test('without an ante nothing about a match changes', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  assert.equal(a.ask('next', { round: 0 }).purse, undefined)
+  a.ask('remove', { id: b.id })
+  const view = a.run(1)
+  assert.equal(view.over, true)
+  assert.deepEqual(view.settled, [])
 })
 
 test('foreign sites, rebinding names and malformed bodies are refused', async (t) => {

@@ -2,6 +2,7 @@
 // needs its eval-free path for that, or it falls back to the slower canvas.
 import 'pixi.js/unsafe-eval'
 import './party.css'
+import { chips } from '../bank'
 import { advance, start, type Action, type Game } from '../rules'
 import { ask, Fault, type View } from './api'
 import { icon, reactions, stamp } from './art'
@@ -10,8 +11,11 @@ import { btn, esc } from './screens'
 import { createSession } from './session'
 import { createStage, type Stage } from './stage'
 import { emptyBook, headline, readBook, roundRows, table, tally, type Book } from './standings'
+import { createTill, type Teller } from './till'
 
-interface Host {
+/** `ante` is called once when a match with a pot starts, and `collect` once when
+ * it is settled: with a share, with a refund, or with 0 for a lost ante. */
+interface Host extends Teller {
   /** Opens this board and silently applies the actions already taken. */
   launch(seed: number, actions: Action[]): void
   toast(text: string): void
@@ -58,6 +62,10 @@ let board = -1
 let watching = 0
 let caption = { text: '', points: 0, state: 'play' }
 
+const till = createTill(
+  () => game,
+  () => sessionStorage,
+)
 const session = createSession({
   change,
   emote: pop,
@@ -69,6 +77,9 @@ const session = createSession({
         'The party server restarted. Rooms live only in its memory, so that one is gone. Open a new room to carry on.',
       version: 'This page and the party server run different versions. Reload the page to match.',
     }[reason]
+    // Only a removed racer has lost their ante. Otherwise the match itself is gone.
+    const back = till.close(reason !== 'removed')
+    if (back) notice += ` Your ante of ${chips(back)} chips is back in your bank.`
     stopWatching()
     game?.toast('Party room closed')
     paint()
@@ -124,6 +135,7 @@ function change(before: View | undefined) {
     const book = readFriends()
     const next = tally(book, v)
     if (next !== book) write('pb-friends', JSON.stringify(next))
+    for (const s of till.sight(v)) if (s.refund) game?.toast(`Match called off · ${chips(s.ante)} chips back`)
     const opened = before && v.round > 0 && v.seed !== before.seed
     if (opened) {
       board = -1
@@ -266,7 +278,7 @@ function paint() {
   set(
     foot,
     ui.reactionBar() +
-      `<div class="pp-main">${ui.onward(c, unfinished(), board === v.seed)}${btn('leave', sure === 'leave' ? 'Leave for good?' : icon('LogOut') + '<span>Leave</span>', 'pp-leave' + (sure === 'leave' ? ' sure' : ''), 'aria-label="Leave the room"')}</div>`,
+      `<div class="pp-main">${ui.onward(c, unfinished(), board === v.seed)}${btn('leave', sure === 'leave' ? (ui.riding(v) ? 'Forfeit ' + chips(v.purse!.ante) + '?' : 'Leave for good?') : icon('LogOut') + '<span>Leave</span>', 'pp-leave' + (sure === 'leave' ? ' sure' : ''), 'aria-label="Leave the room"')}</div>`,
   )
 }
 function paintWatch(v: View, body: Element) {
@@ -306,11 +318,13 @@ function paintWatch(v: View, body: Element) {
 }
 
 function plate(v: View): [string, string, boolean] {
-  const round = v.rounds > 1 ? 'Round ' + v.round + '/5' : 'Duel'
+  const purse = v.purse?.open ? 'Pot ' + chips(v.purse.pot) : ''
+  const lap = v.rounds > 1 ? 'Round ' + v.round + '/5' : 'Duel'
+  const round = purse ? (v.rounds > 1 ? 'R' + v.round + ' · ' : '') + purse : lap
   if (session.offline) return [v.round ? round : 'Party', 'Reconnecting…', false]
   if (!v.round)
     return [
-      'Party room',
+      v.ante ? 'Pot ' + chips(ui.pot(v)) : 'Party room',
       ui.racers(v).length + (ui.racers(v).length === 1 ? ' bandit in' : ' bandits in'),
       false,
     ]
@@ -319,7 +333,7 @@ function plate(v: View): [string, string, boolean] {
     return [round, session.log?.actions.length ? 'Resume' : 'Play now', true]
   const rivals = ui.racers(v).filter((m) => m.id !== v.id)
   if (rivals.length === 1 && seated()) {
-    return ['vs ' + rivals[0].name, ui.progress(rivals[0]), false]
+    return [purse || 'vs ' + rivals[0].name, ui.progress(rivals[0]), false]
   }
   const ready = ui.racers(v).filter((m) => m.stage === 'done').length
   return [round, ready + ' of ' + ui.racers(v).length + ' done', false]
@@ -363,6 +377,7 @@ function paintReceipt() {
     receipt,
     `<section class="pp-receipt" data-party="receipt">
       <h3>${moved ? (v.rounds > 1 ? 'Round ' + v.round + ' is open' : 'New duel') + ' · ' + c.venue(v.seed) : v.done ? (v.over ? '' : 'Round ' + v.round + ': ') + esc(headline(rows, v.id, v.over)) : (v.rounds > 1 ? 'Round ' + v.round + ' of 5' : 'Duel') + ' · ' + c.venue(v.seed)}</h3>
+      ${moved ? '' : ui.purse(v)}
       ${v.round > 1 || !moved ? ui.standings(c) : ''}
       <div class="pp-main">${ui.onward(c, unfinished(), false)}</div>
       ${ui.reactionBar()}
@@ -502,7 +517,7 @@ async function enter(op: 'create' | 'join', viewer = false) {
 }
 async function go(id: string) {
   const [command, arg] = id.split(':')
-  if (command !== 'remove' && command !== 'leave' && command !== 'clear') sure = ''
+  if (!['remove', 'leave', 'clear', 'off'].includes(command)) sure = ''
   switch (command) {
     case 'close':
       return close()
@@ -539,7 +554,7 @@ async function go(id: string) {
       // Popping the stamp is the answer, so stay quiet about a lost one.
       return session.command('react', { emoji: Number(arg) }).catch(() => {})
   }
-  if (command === 'leave' || command === 'remove') if (!confirm(id)) return
+  if (command === 'leave' || command === 'remove' || command === 'off') if (!confirm(id)) return
   if (busy) return
   busy = true
   problem = ''
@@ -548,14 +563,19 @@ async function go(id: string) {
     if (command === 'retry') await probe()
     if (command === 'create') await enter('create')
     if (command === 'join' || command === 'spectate') await enter('join', command === 'spectate')
-    if (command === 'next') await session.command('next', { round: view()!.round })
+    if (command === 'next') await session.command('next', { round: view()!.round, ante: view()!.ante })
+    if (command === 'ante') await session.command('ante', { ante: Number(arg) })
+    if (command === 'ready' || command === 'unready')
+      await session.command('ready', { ante: view()!.ante, ready: command === 'ready' })
+    if (command === 'off') await session.command('lobby', { rounds: view()!.rounds })
     if (command === 'mode') await session.command('lobby', { rounds: Number(arg) })
     if (command === 'sit' || command === 'stand')
       await session.command('seat', { viewer: command === 'stand' })
     if (command === 'remove') await session.command('remove', { id: Number(arg) })
     if (command === 'leave' || command === 'switch') {
       stopWatching()
-      await session.leave()
+      till.settle(await session.leave())
+      till.close(false)
       board = -1
     }
   } catch (e) {
