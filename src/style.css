@@ -1749,6 +1749,7 @@ dialog .ware {
   height: 16px;
 }
 .ware.on {
+  color: #fff0bd;
   background: linear-gradient(135deg, #2d6f69, #0c3a3f);
 }
 .ware:disabled {

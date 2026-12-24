@@ -112,7 +112,7 @@ export function absent(down: boolean) {
     <p>${why}</p>
     <div class="pp-paper pp-command"><code>npm run build</code><code>npm run party -- --port 4174</code></div>
     <p>Then open <b>http://localhost:4174</b>. The README covers inviting phones on your network.</p>
-    <p class="pp-good"><b>Challenge links still work.</b> Finish a heist, choose Challenge friends, and send them your score to beat.</p>
+    <p class="pp-good"><b>Challenge links still work.</b> Finish a heist, choose Challenge, and send them your score to beat.</p>
     <div class="pp-stack">${btn('close', 'Back to the vault', 'red')}${local ? '' : btn('retry', 'Try again')}</div>`
 }
 
