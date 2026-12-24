@@ -1,0 +1,332 @@
+// Live rooms need the party server and the production build, so this file runs
+// its own server. Run `npm run build` first.
+import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { version } from '../src/challenge'
+import { initPhysics } from '../src/physics'
+import { advance, start, type Action, type Game } from '../src/rules'
+
+test.use({
+  launchOptions: async ({ browserName }, use) => {
+    await use(browserName === 'chromium' ? { args: ['--enable-unsafe-swiftshader'] } : {})
+  },
+})
+test.setTimeout(120000)
+
+let server: ChildProcess
+let base = ''
+async function serve(port = 0) {
+  server = spawn(process.execPath, ['--import', 'tsx', 'server/party.mjs', '--port', String(port)], {
+    env: { ...process.env, HOST: '127.0.0.1' },
+  })
+  base = await new Promise<string>((resolve, reject) => {
+    let text = ''
+    server.stdout!.on('data', (chunk) => {
+      const url = /http:\/\/127\.0\.0\.1:\d+/.exec((text += chunk))
+      if (url) resolve(url[0])
+    })
+    server.on('exit', () => reject(Error('The party server stopped')))
+  })
+}
+const halt = () =>
+  new Promise<void>((resolve) => {
+    if (!server || server.exitCode !== null) return resolve()
+    server.once('exit', () => resolve())
+    server.kill()
+  })
+
+test.beforeAll(async ({ browser }) => {
+  test.skip(!existsSync('dist/index.html'), 'Run npm run build first')
+  await initPhysics()
+  await serve()
+  const page = await browser.newPage()
+  await page.goto(base)
+  await expect(page.locator('[data-cmd=drop]')).toBeVisible({ timeout: 20000 })
+  const wired = await page.locator('[data-cmd=party]').count()
+  await page.close()
+  test.skip(!wired, 'The cabinet has no party button yet')
+})
+test.afterAll(halt)
+
+const room = (page: Page, id: string) => page.locator(`#party [data-party="${id}"]:visible`).first()
+const plate = (page: Page) => page.locator('[data-party=pill]')
+// The same actions also appear in the cabinet's own receipt, under the dialog.
+const receipt = (page: Page, id?: string) =>
+  page.locator('dialog[open]:not(#party) [data-party=receipt]' + (id ? ` [data-party="${id}"]` : ''))
+const title = (page: Page) => page.locator('#party-title')
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true }
+const wide = { viewport: { width: 844, height: 390 }, hasTouch: true }
+const desktop = { viewport: { width: 1366, height: 768 } }
+
+const errors: string[] = []
+test.beforeEach(() => void (errors.length = 0))
+test.afterEach(() => expect(errors).toEqual([]))
+
+/** Every caller gets its own browser context, so nobody shares storage. */
+async function visit(browser: Browser, options: BrowserContextOptions, path = '/') {
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...options })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(base + path)
+  await expect(page.locator('#app[data-phase]')).toBeVisible({ timeout: 20000 })
+  return page
+}
+async function host(
+  browser: Browser,
+  name: string,
+  kind: 'duel' | 'tour',
+  options: BrowserContextOptions = phone,
+) {
+  const page = await visit(browser, options)
+  await page.locator('[data-cmd=party]').click()
+  await room(page, 'name').fill(name)
+  await room(page, kind).click()
+  await room(page, 'create').click()
+  const code = (await room(page, 'invite').getAttribute('data-code'))!
+  expect(code).toMatch(/^[A-Z2-9]{10}$/)
+  return { page, code }
+}
+async function join(
+  browser: Browser,
+  code: string,
+  name: string,
+  options: BrowserContextOptions,
+  how = 'join',
+) {
+  const page = await visit(browser, options, '/#party.' + code)
+  await room(page, 'name').fill(name)
+  // The invite leaves the address bar before anyone can copy it onward.
+  expect(page.url()).not.toContain(code)
+  await room(page, how).click()
+  await expect(room(page, 'roster')).toContainText(name)
+  return page
+}
+/** One cabinet input, skipping whatever it animates. */
+async function move(page: Page, command: string) {
+  await page.locator(`[data-cmd="${command}"]:visible`).click()
+  await expect(async () => {
+    await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-cmd=skip]')?.click())
+    await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 100 })
+  }).toPass()
+  await page.waitForTimeout(200)
+}
+async function finish(page: Page, drops = 4) {
+  for (let i = 0; i < drops; i++) await move(page, 'drop')
+  await move(page, 'choose:getaway')
+  await move(page, 'drop')
+  await expect(page.locator('dialog[open] .total')).toBeVisible({ timeout: 15000 })
+}
+const score = async (page: Page) => parseInt(await page.locator('dialog[open] .total').innerText(), 10)
+
+test('a duel stays sealed, streams to a watcher, ties honestly and offers a rematch', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', desktop)
+  const vi = await join(browser, code, 'Vi', wide, 'spectate')
+  const heard: string[] = []
+  ada.on('response', async (r) => {
+    if (r.url().endsWith('/api/party')) heard.push(await r.text().catch(() => ''))
+  })
+  await room(ada, 'next').click()
+  for (const page of [ada, bo]) {
+    await expect(page.locator('#party')).toHaveCount(0)
+    await expect(page.locator('[data-cmd=drop]')).toBeVisible()
+  }
+  await expect(room(vi, 'roster')).toContainText('Drop 1 of 4')
+
+  for (let i = 0; i < 4; i++) await move(bo, 'drop')
+  await move(bo, 'choose:getaway')
+  // Ada learns that Bo is on a bonus, and nothing about which or how.
+  await expect(plate(ada)).toContainText('On the bonus')
+  await plate(ada).click()
+  await expect(room(ada, 'roster')).toContainText('On the bonus')
+  await expect(ada.locator('#party [data-party^="watch:"]')).toHaveCount(0)
+  const live = heard.filter((text) => JSON.parse(text).round)
+  for (const text of live) {
+    for (const m of JSON.parse(text).members)
+      if (m.name === 'Bo') expect(m.actions ?? m.phase ?? m.points).toBeUndefined()
+    expect(text).not.toContain('getaway')
+  }
+  expect(live.length).toBeGreaterThan(2)
+  // Vi sees the same run acted out on a second cabinet.
+  await room(vi, 'watch:2').click()
+  await expect(vi.locator('[data-party=stage] canvas')).toBeVisible()
+  await expect(room(vi, 'caption')).toContainText('Live')
+  await expect(room(vi, 'caption')).toContainText('Planning the next move', { timeout: 15000 })
+
+  await room(vi, 'react:1').click()
+  await expect(ada.locator('.pp-pop')).toContainText('Vi')
+  await room(ada, 'play').click()
+
+  await move(bo, 'drop')
+  await expect(receipt(bo)).toContainText('Waiting for Ada')
+  await expect(room(vi, 'caption')).toContainText('Finished', { timeout: 15000 })
+  await finish(ada)
+  expect(await score(ada)).toBe(await score(bo))
+  for (const page of [ada, bo]) await expect(receipt(page)).toContainText('Dead heat')
+
+  // A finished rival opens up, and the ledger remembers the tie.
+  await receipt(ada, 'room').click()
+  await expect(title(ada)).toHaveText('Dead heat')
+  await room(ada, 'watch:2').click()
+  await expect(room(ada, 'caption')).toContainText('Drop 1')
+  await room(ada, 'unwatch').click()
+  await room(ada, 'next').click()
+  await expect(ada.locator('#party')).toHaveCount(0)
+  await receipt(bo, 'play').click()
+  await expect(bo.locator('dialog[open]')).toHaveCount(0)
+  await expect(bo.locator('.balls .full')).toHaveCount(4)
+  await plate(bo).click()
+  await room(bo, 'leave').click()
+  await room(bo, 'leave').click()
+  await expect(room(bo, 'friends')).toContainText(/Ada\s*0 \+1 tied/)
+  await room(bo, 'clear').click()
+  await room(bo, 'clear').click()
+  await expect(room(bo, 'friends')).not.toContainText('Ada')
+})
+
+test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', phone)
+  await room(ada, 'next').click()
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await move(bo, 'drop')
+  const before = (await bo.locator('#score').textContent())!
+  await bo.reload()
+  await expect(bo.locator('.balls .full')).toHaveCount(3, { timeout: 20000 })
+  await expect(bo.locator('#score')).toHaveText(before)
+
+  await bo.context().setOffline(true)
+  await move(bo, 'drop')
+  await expect(plate(bo)).toContainText('Reconnecting', { timeout: 15000 })
+  await move(bo, 'drop')
+  await bo.context().setOffline(false)
+  await expect(plate(ada)).toContainText('Drop 4 of 4', { timeout: 20000 })
+  await expect(plate(bo)).toContainText('Drop 1 of 4', { timeout: 20000 })
+
+  // Wandering off to a solo board leaves a way back.
+  await bo.locator('[data-cmd=options]').click()
+  await bo.locator('dialog[open] [data-cmd=leave]').click()
+  await bo.locator('dialog[open] [data-cmd=fresh]').click()
+  await move(bo, 'drop')
+  await expect(plate(bo)).toContainText('Resume')
+  await plate(bo).click()
+  await expect(bo.locator('.balls .full')).toHaveCount(1)
+  await finish(bo, 1)
+  await expect(receipt(bo)).toContainText('Waiting for Ada')
+})
+
+test('the host can hand over, remove a quiet player and survive a restart', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'tour')
+  const bo = await join(browser, code, 'Bo', phone)
+  const cy = await join(browser, code, 'Cy', phone)
+  await room(ada, 'next').click()
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await finish(bo)
+  await plate(ada).click()
+  await room(ada, 'leave').click()
+  await expect(room(ada, 'leave')).toContainText('Leave for good?')
+  await room(ada, 'leave').click()
+  await expect(room(ada, 'create')).toBeVisible()
+  // Bo inherits the room, and Cy never plays.
+  await receipt(bo, 'room').click()
+  await expect(room(bo, 'roster')).toContainText(/Bo\s*Host/)
+  await room(bo, 'remove:3').click()
+  await room(bo, 'remove:3').click()
+  await expect(title(bo)).toHaveText('You win the round')
+  await plate(cy).click()
+  await expect(room(cy, 'notice')).toContainText('closed your seat')
+  await expect(room(bo, 'mode:5')).toBeVisible()
+
+  const port = Number(new URL(base).port)
+  await halt()
+  await expect(room(bo, 'notice')).toContainText('No answer', { timeout: 15000 })
+  await serve(port)
+  await expect(room(bo, 'notice')).toContainText('restarted', { timeout: 25000 })
+  await expect(room(bo, 'create')).toBeVisible()
+})
+
+test('a five-round tour visits every venue and crowns the true total', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'tour', desktop)
+  const ask = async (op: string, body: object) =>
+    (
+      await fetch(base + '/api/party', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version, op, code, ...body }),
+      })
+    ).json()
+  const { token } = await ask('join', { name: 'Bot' })
+  await expect(room(ada, 'roster')).toContainText('Bot')
+  const venues = new Set<number>()
+  let mine = 0
+  let theirs = 0
+  for (let round = 1; round <= 5; round++) {
+    await (round === 1 ? room(ada, 'next') : receipt(ada, 'next')).click()
+    await expect(ada.locator('#party')).toHaveCount(0)
+    const { seed } = await ask('state', { token })
+    venues.add(seed % 5)
+    let g: Game = start(seed)
+    const act = (a: Action) => (g = advance(g, a))
+    for (let i = 0; i < 4; i++) act({ type: 'drop', lane: i, rail: -1 })
+    act({ type: 'choose', mode: 'getaway' })
+    act({ type: 'volley', wide: true, rail: -1 })
+    theirs += g.setup + g.bonus
+    await ask('play', { token, round, seed, actions: g.actions })
+    await finish(ada)
+    mine += await score(ada)
+    await expect(receipt(ada).locator('[data-party="row:2"]')).toContainText(String(theirs))
+  }
+  expect(venues.size).toBe(5)
+  await receipt(ada, 'room').click()
+  const margin = mine - theirs
+  await expect(title(ada)).toHaveText(
+    margin ? (margin > 0 ? 'You win by ' : 'Bot wins by ') + Math.abs(margin) : 'Dead heat',
+  )
+  await expect(room(ada, 'standings').locator('[data-party="row:1"] td').last()).toHaveText(String(mine))
+  await expect(room(ada, 'next')).toContainText('Rematch')
+})
+
+test('the plate and dialog stay clear of the controls on small screens', async ({ browser }) => {
+  for (const [width, height] of [
+    [360, 640],
+    [390, 844],
+    [844, 390],
+    [1366, 768],
+  ]) {
+    const { page, code } = await host(browser, 'Ada', 'duel', { viewport: { width, height }, hasTouch: true })
+    const bo = await join(browser, code, 'Bo', phone)
+    await room(page, 'next').click()
+    await expect(page.locator('#party')).toHaveCount(0)
+    const pill = (await plate(page).boundingBox())!
+    expect(pill.height).toBeGreaterThanOrEqual(44)
+    for (const control of await page.locator('#app button:visible, #score, #board canvas').all()) {
+      const box = (await control.boundingBox())!
+      const apart =
+        box.x >= pill.x + pill.width ||
+        box.x + box.width <= pill.x ||
+        box.y >= pill.y + pill.height ||
+        box.y + box.height <= pill.y
+      expect(apart, `${width}x${height} ${await control.getAttribute('data-cmd')}`).toBe(true)
+    }
+    await plate(page).click()
+    for (const id of ['play', 'leave', 'react:0']) await expect(room(page, id)).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.context().close()
+    await bo.context().close()
+  }
+})
+
+test('static hosting explains the server and still works alone', async ({ browser }) => {
+  const page = await visit(browser, phone)
+  await page.route('**/api/party', (route) =>
+    route.fulfill({ status: 404, contentType: 'text/html', body: '<h1>Not found</h1>' }),
+  )
+  await page.locator('[data-cmd=party]').click()
+  await expect(page.locator('#party')).toContainText('npm run party -- --port 4174')
+  await expect(page.locator('#party')).toContainText('Challenge links still work')
+  await room(page, 'close').click()
+  await expect(page.locator('#party')).toHaveCount(0)
+  await move(page, 'drop')
+  await expect(page.locator('.balls .full')).toHaveCount(3)
+})

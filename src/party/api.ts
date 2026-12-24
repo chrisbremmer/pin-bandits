@@ -1,0 +1,88 @@
+import { version } from '../challenge'
+import type { Action, Phase } from '../rules'
+
+export interface Member {
+  id: number
+  name: string
+  viewer: boolean
+  /** Asked for a chair and gets one when the next match begins. */
+  waiting: boolean
+  gone: boolean
+  online: boolean
+  scores: (number | null)[]
+  stage: 'wait' | 'setup' | 'doors' | 'bonus' | 'done'
+  drop: number
+  // Absent while this member's run is sealed from us.
+  phase?: Phase
+  points?: number
+  actions?: Action[]
+}
+export interface View {
+  boot: string
+  id: number
+  host: number
+  code: string
+  match: number
+  round: number
+  rounds: number
+  /** Venues for this match in playing order. */
+  route: number[]
+  seed: number
+  done: boolean
+  over: boolean
+  revision: number
+  emotes: { seq: number; name: string; emoji: number }[]
+  members: Member[]
+  /** Addresses phones can open, told only to the computer running the server. */
+  lan?: string[]
+  token?: string
+}
+/** `absent` means nothing here speaks the party protocol, `offline` that it did
+ * not answer this time. Every other code comes from the server. */
+export class Fault extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly boot?: string,
+  ) {
+    super(message)
+  }
+}
+
+export async function ask<T = View>(op: string, body: object = {}, abort?: AbortSignal): Promise<T> {
+  if (location.protocol === 'file:') throw new Fault('No party server here.', 'absent')
+  const control = new AbortController()
+  const cancel = () => control.abort()
+  const timer = setTimeout(cancel, 8000)
+  abort?.addEventListener('abort', cancel, { once: true })
+  let response: Response
+  try {
+    response = await fetch('/api/party', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version, op, ...body }),
+      signal: control.signal,
+      cache: 'no-store',
+      credentials: 'omit',
+    })
+  } catch {
+    if (abort?.aborted) throw new Fault('Replaced by a newer request.', 'aborted')
+    throw new Fault('The party server did not answer.', 'offline')
+  } finally {
+    clearTimeout(timer)
+    abort?.removeEventListener('abort', cancel)
+  }
+  let data
+  try {
+    data = await response.json()
+  } catch {
+    // A static host answers with a page. A tunnel answers 502 while it restarts.
+    throw response.status >= 500
+      ? new Fault('The party server did not answer.', 'offline')
+      : new Fault('No party server here.', 'absent')
+  }
+  if (typeof data?.boot === 'string' && response.ok) return data as T
+  if (typeof data?.code === 'string' && typeof data.error === 'string')
+    throw new Fault(data.error, data.code, data.boot)
+  throw new Fault('No party server here.', 'absent')
+}

@@ -1,0 +1,876 @@
+/* The party line: petrol enamel, brass trim and a paper ledger. */
+.pp-sr {
+  position: absolute;
+  clip-path: inset(50%);
+}
+/* ---- Status plate over the logo. Every control stays clear of it. ---- */
+.pp-pill {
+  position: fixed;
+  z-index: 6;
+  left: calc(10px + env(safe-area-inset-left));
+  top: calc(9px + env(safe-area-inset-top));
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1px;
+  width: 108px;
+  height: 46px;
+  padding: 0 11px;
+  text-align: left;
+  color: var(--cream);
+  background: var(--grain), var(--blue);
+  border-radius: 11px;
+  box-shadow:
+    0 0 0 1.5px #2b1309,
+    0 0 0 3px #f0ae52,
+    0 0 0 4.5px #68330d,
+    0 5px 9px 3px #0009,
+    inset 0 1px 2px #fff3;
+}
+.pp-pill small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffd17e;
+}
+.pp-pill b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 1.1;
+}
+.pp-pill.hot {
+  background: var(--grain), linear-gradient(#ef3c19, #be2011 71%, #8d1808);
+}
+.pp-pill.hot small {
+  color: #fff0bd;
+}
+.pp-pill.lost b {
+  color: #ffbb84;
+}
+/* ---- Dialog ---- */
+#party {
+  outline: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(460px, calc(100vw - 26px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 20px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #c99041 transparent;
+}
+#party h2 {
+  padding: 0 38px;
+  font-size: 30px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#party .close {
+  z-index: 3;
+}
+#party[aria-busy='true'] .red {
+  filter: saturate(0.6);
+}
+.pp-sub {
+  margin: -4px auto 14px !important;
+  color: #ffd17e !important;
+}
+#party p.pp-fine {
+  margin: 10px 4px;
+  font-size: 16px;
+  line-height: 1.25;
+  color: #d6e4dc;
+}
+#party code {
+  font:
+    600 15px ui-monospace,
+    Menlo,
+    monospace;
+}
+.pp-notice > p {
+  margin: 0 34px 12px 0;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 16px;
+  border-left: 5px solid #ef5a2a;
+  background: #2a0f0a;
+  border-radius: 4px 9px 9px 4px;
+}
+.pp-notice .pp-ink {
+  margin-bottom: 10px;
+}
+.pp-field {
+  display: block;
+  margin: 12px 0;
+  text-align: left;
+  color: #ffd17e;
+  font-weight: 700;
+}
+.pp-field input,
+#party .pp-url {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 11px 13px;
+  font:
+    700 19px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.02em;
+  color: #26120a;
+  background: #fbe9bd;
+  border: 2px solid #6d3410;
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px #f0ae52,
+    inset 0 3px 5px #7a47205c;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pp-field input::placeholder {
+  color: #7d6040;
+  opacity: 1;
+}
+.pp-field input:focus-visible {
+  outline: 3px solid #6efbea;
+  outline-offset: 2px;
+}
+input[data-party='code'] {
+  letter-spacing: 0.12em;
+}
+#party .pp-url[hidden] {
+  display: none;
+}
+.pp-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+#party .pp-kind {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 11px 6px;
+}
+.pp-kind b {
+  font: 400 21px/1 'Lilita One';
+}
+.pp-kind small {
+  font-size: 15px;
+  line-height: 1.1;
+}
+#party button.on {
+  background: linear-gradient(#fff1b8, #ffc066 78%, #a35513);
+  color: #311802;
+}
+.pp-stack {
+  display: grid;
+  gap: 17px;
+  margin: 18px 6px;
+}
+.pp-stack button,
+.pp-main .red {
+  min-height: 50px;
+  font-size: 20px;
+}
+.pp-rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 4px;
+  color: #ffd17e;
+}
+.pp-rule:before,
+.pp-rule:after {
+  content: '';
+  flex: 1;
+  height: 3px;
+  border-block: 1px solid #d09142;
+}
+#party .pp-link {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* ---- Paper ---- */
+.pp-paper,
+.pp-ticket {
+  color: #2a1509;
+  background:
+    radial-gradient(#7a451526 0.7px, transparent 1.1px) 0 0/4px 4px,
+    linear-gradient(100deg, #ecd39a, #fbecc4 18% 78%, #e6c88a);
+  box-shadow:
+    0 0 0 1px #6b3b16,
+    0 5px 0 -2px #c9a366,
+    0 6px 0 -1px #6b3b16,
+    0 10px 12px #0008;
+}
+.pp-paper {
+  margin: 14px 0 20px;
+  padding: 11px 12px 13px;
+  border-radius: 5px;
+  text-align: left;
+}
+#party .pp-paper h3,
+.pp-receipt h3 {
+  margin: 0 0 6px;
+  font: 400 19px/1.15 'Rye';
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6d1d0c;
+}
+.pp-paper h3 small {
+  float: right;
+  font: 700 15px/1.5 'Barlow Condensed';
+  color: #5a3a1e;
+}
+#party .pp-paper p,
+.pp-receipt .pp-paper p {
+  margin: 6px 0 0;
+  font-size: 16px;
+  color: #4b2d16;
+}
+.pp-ticket {
+  display: grid;
+  gap: 3px;
+  margin: 6px 4px 16px;
+  padding: 10px 14px 12px;
+  text-align: center;
+  /* Punched tram-ticket ends. */
+  -webkit-mask:
+    radial-gradient(circle at 0 50%, #0000 9px, #000 10px) left/51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, #0000 9px, #000 10px) right/51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 50%, #0000 9px, #000 10px) left/51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, #0000 9px, #000 10px) right/51% 100% no-repeat;
+}
+.pp-ticket small {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 14px;
+  color: #7c2411;
+}
+.pp-ticket b {
+  font: 400 clamp(25px, 8.4vw, 36px)/1.1 'Rye';
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.pp-roster {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pp-roster li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 3px 0;
+  border-top: 1px solid #2f6f7a66;
+}
+.pp-lamp {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #3a1c0b;
+  background: radial-gradient(circle at 35% 30%, #eafff1, #17b487 55%, #04684f);
+}
+.away .pp-lamp {
+  background: none;
+  border-style: dashed;
+}
+.gone .pp-lamp {
+  visibility: hidden;
+}
+.gone .pp-who b {
+  text-decoration: line-through;
+}
+.pp-who {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.12;
+}
+.pp-who b {
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.pp-who small {
+  display: block;
+  font-size: 16px;
+  color: #51351d;
+}
+.pp-who strong {
+  color: #8d1a0a;
+}
+.pp-paper .pp-who em {
+  all: unset;
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff0c8;
+  background: #14566a;
+  border-radius: 3px;
+}
+.pp-pips {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: 3px;
+}
+.pp-pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #3a1c0b;
+}
+.pp-pips i.on {
+  background: #c4321a;
+}
+#party .pp-ink,
+.pp-receipt .pp-ink {
+  min-height: 44px;
+  padding: 4px 11px;
+  font-size: 17px;
+  color: #fff0c8;
+}
+#party .pp-kick {
+  flex: none;
+  min-width: 44px;
+  padding: 0;
+  color: #7c2411;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+#party .pp-kick.sure {
+  padding: 0 10px;
+  color: #fff4ce;
+  background: #a9210f;
+}
+.pp-paper table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.pp-paper th,
+.pp-paper td {
+  padding: 7px 2px;
+  text-align: right;
+  white-space: nowrap;
+}
+.pp-paper thead th {
+  padding: 2px;
+  font-size: 14px;
+  color: #6b4a2a;
+}
+.pp-paper tbody tr {
+  border-top: 1px solid #2f6f7a66;
+}
+.pp-table tr > :nth-child(1) {
+  width: 24px;
+  text-align: left;
+  color: #6d1d0c;
+}
+.pp-table tr > :nth-child(2),
+.pp-friends tr > :nth-child(1) {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pp-table td b {
+  font-size: 19px;
+}
+.pp-table tr.me {
+  background: #f7bd4d70;
+}
+.pp-paper td small,
+.pp-paper th small {
+  color: #6b4a2a;
+}
+.pp-friends .pp-ink {
+  margin-top: 8px;
+}
+.pp-command {
+  display: grid;
+  gap: 6px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pp-good {
+  padding: 10px;
+  border: 1px solid #d09142;
+  border-radius: 9px;
+}
+/* ---- Podium ---- */
+.pp-podium {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 5px;
+  margin: 8px 4px 18px;
+}
+.pp-podium .step {
+  flex: 1 1 0;
+  max-width: 130px;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 0 5px;
+  border-radius: 9px 9px 3px 3px;
+  background: var(--grain), var(--metal);
+  color: #2a1206;
+  box-shadow:
+    0 0 0 2px #2b1309,
+    0 5px 8px #0009,
+    inset 0 3px 2px #fff6;
+}
+.pp-podium .p1 {
+  height: 118px;
+}
+.pp-podium .p2 {
+  height: 96px;
+}
+.pp-podium .p3 {
+  height: 82px;
+}
+.pp-podium b,
+.pp-podium span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px;
+  background: #ffe9b8;
+  line-height: 1.15;
+}
+.pp-podium b {
+  border-radius: 4px 4px 0 0;
+}
+.pp-podium span {
+  font: 400 20px/1.2 'Rye';
+  border-radius: 0 0 4px 4px;
+}
+.pp-medal {
+  width: 46px;
+  margin-top: -13px;
+}
+.pp-replays {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 10px;
+}
+.pp-manage {
+  margin-top: 8px;
+}
+/* ---- Footer, always within thumb reach ---- */
+.pp-foot:empty {
+  display: none;
+}
+.pp-foot {
+  flex: none;
+  padding: 9px 16px calc(15px + env(safe-area-inset-bottom) / 2);
+  background: linear-gradient(#0a2c3dee, #061b2b);
+  border-top: 2px solid #d09142;
+  border-radius: 0 0 22px 22px;
+}
+.pp-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 10px 4px 0;
+}
+.pp-main > .red {
+  flex: 1;
+}
+#party p.pp-wait,
+.pp-receipt p.pp-wait {
+  flex: 1;
+  margin: 8px 0;
+  line-height: 1.15;
+  color: #8ff6e3;
+}
+#party .pp-leave {
+  min-width: 48px;
+  padding: 8px 12px;
+}
+#party .pp-leave.sure {
+  background: #a9210f;
+}
+.pp-main > .red ~ .pp-leave:not(.sure) span {
+  display: none;
+}
+.pp-reactions {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  max-width: 350px;
+  margin: auto;
+}
+#party .pp-react,
+.pp-receipt button.pp-react {
+  flex: 1;
+  max-width: 60px;
+  min-height: 48px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.pp-react svg.pp-stamp {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 0 1px #ffe9b8) drop-shadow(0 2px 1px #000b);
+}
+.pp-react:active svg {
+  scale: 0.86;
+}
+/* ---- Watching ---- */
+.pp-stage {
+  width: 100%;
+  padding: 7px;
+  border-radius: 20px;
+  background: var(--grain), var(--metal);
+  box-shadow:
+    0 0 0 2px #2b1309,
+    0 4px 10px 2px #000a;
+}
+.pp-face {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 5/6;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #001922;
+}
+.pp-board,
+.pp-bonus {
+  position: absolute;
+  inset: 0;
+}
+.pp-board[hidden],
+.pp-bonus[hidden] {
+  display: none;
+}
+/* Hands off: the chutes belong to whoever is playing. */
+.pp-board button {
+  display: none;
+}
+/* The cabinet's own buttons sit inside this dialog but are not its buttons. */
+#party .pp-bonus button {
+  font-size: inherit;
+}
+.pp-screen {
+  width: min(100%, (100dvh - 292px) * 0.8333);
+  margin: auto;
+}
+#party.watching .pp-scroll {
+  padding: 14px 14px 8px;
+}
+#party.watching h2 {
+  font-size: 23px;
+  margin-bottom: 8px;
+}
+.pp-tabs {
+  display: flex;
+  justify-content: safe center;
+  gap: 10px;
+  margin: 0 0 9px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+.pp-tabs:empty {
+  display: none;
+}
+#party .pp-tabs button {
+  flex: none;
+  padding: 4px 13px;
+}
+.pp-caption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  min-height: 46px;
+  text-align: left;
+  line-height: 1.1;
+}
+.pp-caption > span {
+  flex: 1;
+}
+.pp-caption em {
+  all: unset;
+  margin-right: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  color: #fff4ce;
+  background: #be2011;
+}
+.pp-caption output {
+  padding: 1px 9px;
+  color: #171313;
+  background: linear-gradient(
+    #ad7039,
+    #ffe2a5 15%,
+    #fff4cd 49%,
+    #d3a976 50%,
+    #ffe8b9 52%,
+    #ffdda3 84%,
+    #ad7039
+  );
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px #371c06;
+  font: 400 24px/1.25 'Rye';
+}
+#party .pp-hurry {
+  min-width: 46px;
+  padding: 0;
+}
+#party .pp-hurry:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* ---- In the cabinet receipt ---- */
+.pp-receipt {
+  margin: 14px 0;
+  padding: 12px 10px;
+  border: 2px solid #d09142;
+  border-radius: 14px;
+  background: #04182680;
+}
+.pp-receipt h3 {
+  color: #ffdf9c;
+}
+.pp-receipt .pp-paper h3 {
+  display: none;
+}
+.pp-receipt .pp-paper {
+  margin: 8px 0 14px;
+  padding: 6px 10px;
+}
+.pp-receipt .pp-main {
+  margin: 4px 6px 16px;
+}
+.pp-receipt .pp-room {
+  margin-top: 8px;
+}
+/* ---- Reaction stamps ---- */
+.pp-pops {
+  position: fixed;
+  inset: calc(62px + env(safe-area-inset-top)) auto auto calc(8px + env(safe-area-inset-left));
+  z-index: 20;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  pointer-events: none;
+}
+.pp-pop {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 4px;
+  animation: pp-stamp 2.6s both;
+}
+.pp-pop svg {
+  width: 62px;
+  height: 62px;
+  rotate: var(--turn);
+  filter: drop-shadow(0 0 2px #ffe9b8) drop-shadow(0 3px 2px #000c);
+}
+.pp-pop span {
+  max-width: 190px;
+  padding: 3px 9px;
+  font:
+    600 16px/1.15 'Barlow Condensed',
+    sans-serif;
+  color: #2a1509;
+  background: #fbe9bd;
+  border: 2px solid #2a1509;
+  border-radius: 9px 9px 9px 2px;
+}
+.pp-pop.still {
+  animation: pp-fade 2.6s both;
+}
+@keyframes pp-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  7% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  12%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@keyframes pp-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  85% {
+    opacity: 1;
+  }
+}
+/* The plate stands in for the logo where the two would collide. */
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  .party-on .brand {
+    visibility: hidden;
+  }
+  .pp-pill {
+    left: calc(max(10px, 50vw - 340px) + env(safe-area-inset-left));
+  }
+}
+@media (max-aspect-ratio: 6/5) and (min-height: 760px) {
+  .pp-pill {
+    height: 52px;
+    width: 118px;
+  }
+}
+@media (min-width: 1021px) and (min-height: 621px) {
+  .pp-pill {
+    left: 22px;
+    top: 20px;
+    width: 156px;
+    height: 58px;
+    padding: 0 16px;
+  }
+  .pp-pill small {
+    font-size: 14px;
+  }
+  .pp-pill b {
+    font-size: 20px;
+  }
+  .pp-pops {
+    top: 90px;
+    left: 20px;
+  }
+}
+/* Short and wide: two columns, so the footer still fits below. */
+@media (orientation: landscape) and (max-height: 620px) {
+  #party {
+    width: min(760px, calc(100vw - 30px));
+    max-height: calc(100dvh - 24px);
+  }
+  .pp-scroll {
+    padding: 12px 18px 8px;
+  }
+  .pp-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .pp-cols .pp-ticket {
+    margin-top: 14px;
+  }
+  .pp-ticket b {
+    font-size: 30px;
+  }
+  .pp-foot {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 6px 16px 12px;
+  }
+  .pp-foot .pp-reactions {
+    flex: 0 1 280px;
+    margin: 0;
+  }
+  .pp-foot .pp-main {
+    flex: 1;
+    margin: 4px 6px 0;
+  }
+  .pp-foot .red {
+    min-height: 44px;
+  }
+  .pp-watch {
+    display: grid;
+    grid-template: auto 1fr / auto 1fr;
+    gap: 4px 20px;
+  }
+  .pp-screen {
+    grid-row: 1/3;
+    width: calc((100dvh - 62px) * 0.8333);
+    margin: 0;
+  }
+  /* The board takes the full height, and the footer tucks in beside it. */
+  #party.watching .pp-foot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: calc((100dvh - 62px) * 0.8333 + 28px);
+    display: block;
+    border-radius: 0 0 22px 0;
+    border-left: 2px solid #d09142;
+  }
+  #party.watching .pp-foot .pp-main {
+    margin-top: 8px;
+  }
+  .pp-side {
+    grid-column: 2;
+    padding-top: 26px;
+  }
+  #party.watching h2 {
+    padding-right: 44px;
+  }
+  .pp-tabs {
+    flex-wrap: wrap;
+  }
+  .pp-caption {
+    grid-column: 2;
+    flex-wrap: wrap;
+    align-self: start;
+    font-size: 20px;
+  }
+  .pp-caption > span {
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-pop {
+    animation-name: pp-fade;
+  }
+}
