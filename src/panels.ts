@@ -26,6 +26,12 @@ export function doors(g:Game,practice=false){
  const locked=modes.filter(m=>!opened.includes(m))
  return `<h2>${practice?'Practice':'Vault open!'}</h2><p>${practice?'Try any bonus. Your scores stay off the record.':'Choose one bonus. Keep your '+g.setup+' points.'}</p><div class="doorlist">${[...opened].reverse().map(row).join('')}</div>${locked.length?`<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>`:''}`
 }
+export function keys(g:Game){
+ const open=unlocked(g.tags)
+ return `<h2>Bonus keys</h2><p>Collect distinct pins. Each lit door stays open until you choose one after four drops.</p>
+ ${modes.map(m=>`<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${open.includes(m)?'Open':details[m][1]}</strong></div>`).join('')}
+ <div class="actions">${button('guide','How to play')}${button('close','Back to game','red')}</div>`
+}
 export function guide(){
  return `<h2>How to play</h2><p>Pick a chute, tilt the rail and drop. Score the cup plus 20 per new symbol. Four drops open the vault. Choose one bonus, then dare a friend to beat your total.</p>
  <p>The dotted guide shows your first bounce. The upper deflector shifts between drops. Your rail stays fixed in flight.</p>
@@ -34,7 +40,7 @@ export function guide(){
  <p>Reels pay 60 / 100 / 160 for 3 / 4 / 5 matches from the left on each horizontal line. Wilds substitute and double once. The first five-match gives a fourth spin in Vault Reels.</p>
  <p>Dynamite doubles your selected points if you find 2×. Diamond Lock gives each empty socket a 1 in 8 chance per respin. Three misses or six spins end play. A full tray adds 100.</p>
  <p>The wheel starts at 100 and adds or multiplies that amount. Its short games grant one spin or two picks. Motherlode gives one wild spin and a volley with +50 for your first gilded landing.</p>
- <p>Use 1–5 to aim, ← → to tilt and Space to launch. Choices and chance outcomes repeat on the same board. Points only, no cash value.</p>`
+ <p>To face a friend, open their link or paste their code under Settings → Challenge code. Complete a heist to share your own.</p><p>Use 1–5 to aim, ← → to tilt and Space to launch. Choices and chance outcomes repeat on the same board. Points only, no cash value.</p>`
 }
 export function meters(tags:number[],hits:number[],bonus:boolean){
  return (['Moon','Star','Zap'] as const).map((shape,i)=>{

@@ -141,3 +141,7 @@ nav{flex-wrap:nowrap}nav button{padding:3px 6px;font-size:13px}nav button.round{
  .volley .launch,.volley .tilt{margin-top:50px;margin-bottom:2px}
 }
 @media (orientation:landscape) and (max-height:465px){.mini{display:none}.volley .roundname{display:none}}
+#code{display:block;width:100%;font-size:16px;padding:12px;border-radius:10px;background:#011420;border:1px solid #b69450;margin:10px auto}
+.roommsg{text-transform:none;letter-spacing:normal;margin:8px auto 15px;font-size:clamp(16px,7cqw,24px);color:#fcefce}
+#invalid{color:#ffbb84}
+@media(max-aspect-ratio:6/5){.roommsg{margin:0;font-size:16px}.nonboard #controls{padding-inline:6px}.volley #controls .wait{grid-area:4/1;margin:0;height:113px}.volley.flight #controls{display:contents}}
