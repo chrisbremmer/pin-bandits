@@ -19,6 +19,7 @@ async function studio(page: Page) {
   })
 }
 async function listen(page: Page) {
+  await expect.poll(() => page.evaluate(() => !!window.media.sound.stream())).toBe(true)
   await page.evaluate(() => {
     const ctx = new AudioContext()
     const meter = ctx.createAnalyser()
