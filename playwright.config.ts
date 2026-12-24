@@ -1,13 +1,15 @@
 import { defineConfig } from '@playwright/test'
+// Parallel worktrees each serve their own port.
+const port = Number(process.env.PB_PORT ?? 5190)
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
   timeout: 60000,
   workers: 1,
   webServer: {
-    command: 'npm run dev -- --port 5190 --strictPort --bypass-lock',
-    url: 'http://localhost:5190',
+    command: `npm run dev -- --port ${port} --strictPort --bypass-lock`,
+    url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
   },
-  use: { baseURL: 'http://localhost:5190', launchOptions: { args: ['--enable-unsafe-swiftshader'] } },
+  use: { baseURL: `http://localhost:${port}`, launchOptions: { args: ['--enable-unsafe-swiftshader'] } },
 })
