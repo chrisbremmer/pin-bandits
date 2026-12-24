@@ -1,0 +1,35 @@
+# Fly.io settings for one small private server. See HOSTING.md.
+# The name is also the address: https://<app>.fly.dev
+app = 'pin-bandits'
+primary_region = 'iad'
+
+[env]
+  HOST = '0.0.0.0'
+  PORT = '8080'
+  # Refuse to start unless the PARTY_PASSWORD secret is set.
+  PARTY_PRIVATE = '1'
+  PARTY_PROXY_HEADER = 'fly-client-ip'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody is playing and keeps open rooms in memory.
+  auto_stop_machines = 'suspend'
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = 'requests'
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = '15s'
+    interval = '30s'
+    timeout = '5s'
+    method = 'GET'
+    path = '/healthz'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'

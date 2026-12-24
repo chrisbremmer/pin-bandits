@@ -729,3 +729,122 @@ test('serves the build with types, caching, ranges and no way out', async (t) =>
   assert.equal(range('bytes=0-1,4-5', 100), null)
   assert.equal(range('bytes=9-3', 100), false)
 })
+
+test('a password keeps everything behind the door', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'party-'))
+  t.after(() => rm(root, { recursive: true }))
+  await mkdir(join(root, 'assets'))
+  await writeFile(join(root, 'index.html'), '<title>Vault</title>')
+  await writeFile(join(root, 'assets', 'app-1a2b.js'), 'export const a = 1')
+  let now = 1e12
+  const { port, raw } = await listen(t, { root, password: 'raccoon & co', clock: () => now })
+  const get = (path, headers = {}) => raw(undefined, headers, 'GET', path)
+  const origin = 'http://127.0.0.1:' + port
+  const knock = (password, headers = {}) =>
+    raw(
+      new URLSearchParams({ password }).toString(),
+      { 'Content-Type': 'application/x-www-form-urlencoded', Origin: origin, ...headers },
+      'POST',
+      '/',
+    )
+  const hello = JSON.stringify({ version, op: 'hello' })
+
+  for (const path of ['/', '/index.html', '/assets/app-1a2b.js', '/nothing']) {
+    const shut = await get(path)
+    assert.equal(shut.status, 401, path)
+    assert.ok(!/Vault<|export const/.test(shut.text), path)
+    assert.equal(shut.headers['cache-control'], 'no-store')
+    assert.equal(shut.headers['x-robots-tag'], 'noindex')
+  }
+  assert.deepEqual([(await raw(hello)).status, (await raw(hello)).data.code], [401, 'password'])
+  assert.equal((await get('/healthz')).text, 'ok')
+
+  for (const wrong of ['', 'raccoon', 'raccoon & co ']) {
+    const no = await knock(wrong)
+    assert.equal(no.status, 401)
+    assert.equal(no.headers['set-cookie'], undefined)
+  }
+  assert.equal((await knock('raccoon & co', { Origin: 'https://evil.example' })).status, 403)
+
+  const yes = await knock('raccoon & co')
+  assert.deepEqual([yes.status, yes.headers.location], [303, '/'])
+  const [set] = yes.headers['set-cookie']
+  assert.match(set, /HttpOnly; SameSite=Lax$/)
+  const Cookie = set.split(';')[0]
+  assert.match((await get('/', { Cookie })).text, /Vault/)
+  assert.match((await get('/assets/app-1a2b.js', { Cookie })).headers['cache-control'], /^private/)
+  assert.equal((await raw(hello, { Cookie })).status, 200)
+  const [until, sign] = Cookie.split('=')[1].split('.')
+  for (const forged of [`${Number(until) + 1}.${sign}`, `${until}.${'A'.repeat(43)}`, until, ''])
+    assert.equal((await get('/', { Cookie: 'pb_door=' + forged })).status, 401, forged)
+  const other = await listen(t, { root, password: 'a new password', clock: () => now })
+  assert.equal((await other.raw(undefined, { Cookie }, 'GET', '/')).status, 401)
+  now += 181 * 24 * 60 * 60 * 1000
+  assert.equal((await get('/', { Cookie })).status, 401)
+})
+
+test('password guesses run out, for one address and for all of them', async (t) => {
+  const { port, raw } = await listen(t, {
+    password: 'raccoon & co',
+    proxyHeader: 'fly-client-ip',
+    tries: { burst: 3, perSecond: 0.001 },
+    allTries: { burst: 8, perSecond: 0.001 },
+  })
+  const guess = async (from, password = 'nope') =>
+    (
+      await raw(
+        'password=' + encodeURIComponent(password),
+        {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Origin: 'http://127.0.0.1:' + port,
+          'Fly-Client-IP': from,
+        },
+        'POST',
+        '/',
+      )
+    ).status
+  for (let i = 0; i < 3; i++) assert.equal(await guess('203.0.113.1'), 401)
+  assert.equal(await guess('203.0.113.1', 'raccoon & co'), 429)
+  assert.equal(await guess('203.0.113.2', 'raccoon & co'), 303, 'a friend elsewhere is not locked out')
+  for (let i = 3; i < 7; i++) assert.equal(await guess('203.0.113.' + i), 401)
+  assert.equal(await guess('203.0.113.99'), 429)
+})
+
+test('behind a host each player has their own limit, and only a named header is believed', async (t) => {
+  const limit = { requests: { burst: 2, perSecond: 0.001 } }
+  const hello = JSON.stringify({ version, op: 'hello' })
+  const from = (server, ip) => server.raw(hello, { 'Fly-Client-IP': ip }).then((r) => r.status)
+  const hosted = await listen(t, { ...limit, proxyHeader: 'fly-client-ip' })
+  assert.deepEqual(
+    [await from(hosted, '203.0.113.1'), await from(hosted, '203.0.113.1'), await from(hosted, '203.0.113.1')],
+    [200, 200, 429],
+  )
+  assert.equal(await from(hosted, '2001:db8::1'), 200)
+  const direct = await listen(t, limit)
+  assert.deepEqual(
+    [await from(direct, '203.0.113.1'), await from(direct, '203.0.113.2'), await from(direct, '203.0.113.3')],
+    [200, 200, 429],
+  )
+})
+
+test('cookies are marked secure when the host serves HTTPS', async (t) => {
+  const { raw } = await listen(t, {
+    password: 'raccoon & co',
+    proxyHeader: 'fly-client-ip',
+    hosts: ['vault.example'],
+  })
+  const yes = await raw(
+    'password=raccoon+%26+co',
+    {
+      Host: 'vault.example',
+      Origin: 'https://vault.example',
+      'X-Forwarded-Proto': 'https',
+      'Fly-Client-IP': '203.0.113.1',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    'POST',
+    '/',
+  )
+  assert.equal(yes.status, 303)
+  assert.match(yes.headers['set-cookie'][0], /; Secure$/)
+})

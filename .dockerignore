@@ -1,0 +1,15 @@
+# Only what the image needs. Nothing local, private or generated goes along.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!index.html
+!src
+!public
+!server
+!scripts
+!tests
+!playwright.config.ts
+**/.DS_Store
+**/.env*
+**/* 2.*

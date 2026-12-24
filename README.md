@@ -89,6 +89,6 @@ Rapier runs the balls at 120 fixed steps per second. A replay depends on the phy
 
 ## Host it
 
-`dist` is a plain static site; party mode needs `npm run party` on a machine that stays on. Put HTTPS in front, serve both from one address and restrict access if it is only for friends. A private GitHub project does not hide a published site.
+[HOSTING.md](HOSTING.md) sets up a small private server on Fly.io behind one shared password. Anywhere else, `dist` is a plain static site and party mode needs `npm run party` on a machine that stays on. Put HTTPS in front and set `PARTY_PASSWORD`. A private GitHub project does not hide a published site.
 
 [Playtest guide](PLAYTEST.md) · [Artwork and sound](ART.md) · [Third-party notices](public/notices.txt)

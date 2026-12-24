@@ -44,7 +44,7 @@ export function range(header, size) {
   return { start: from, end: Math.min(to, size - 1) }
 }
 
-export function site(root) {
+export function site(root, { shared = true } = {}) {
   const base = join(root, sep)
   const zipped = new Map()
   async function smaller(file, tag) {
@@ -78,7 +78,9 @@ export function site(root) {
     // Vite puts a content hash in every name under /assets.
     res.setHeader(
       'Cache-Control',
-      path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      path.startsWith('/assets/')
+        ? (shared ? 'public' : 'private') + ', max-age=31536000, immutable'
+        : 'no-cache',
     )
     res.setHeader('ETag', tag)
     if (req.headers['if-none-match'] === tag) {

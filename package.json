@@ -25,13 +25,13 @@
     "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/lilita-one": "5.3.1",
     "@fontsource/rye": "5.3.1",
-    "lucide": "1.96.0"
+    "lucide": "1.96.0",
+    "tsx": "4.23.16"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "prettier": "3.10.3",
-    "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.6"
   }
