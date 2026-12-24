@@ -1826,6 +1826,26 @@ dialog .ware {
     flex: 0 0 min(100%, 262px);
   }
 }
+/* Big monitors: one full row for Party, larger buttons under it. */
+@media (min-aspect-ratio: 6/5) and (min-height: 900px) and (min-width: 1600px) {
+  nav .crew {
+    flex-basis: 100%;
+    font-size: 24px;
+  }
+  nav button {
+    min-height: 58px;
+  }
+  nav button.round {
+    width: 58px;
+  }
+  nav svg {
+    width: 26px;
+    height: 26px;
+  }
+  #controls .minor {
+    font-size: 20px;
+  }
+}
 @media (orientation: landscape) and (max-height: 465px) {
   .ticket:before {
     display: none;
