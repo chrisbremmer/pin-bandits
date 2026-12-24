@@ -38,12 +38,12 @@ export function initPhysics(): Promise<void> {
 
 // Each position shifts the five top deflector pins together.
 export const schedules = [
-  [-16, 7, -11, 6, 10, -10, 17, -8],
-  [4, -15, 8, -13, -18, 14, -16, 8],
-  [12, -13, 5, -8, 7, -3, -15, -13],
-  [-14, 6, -3, 12, -15, 17, 11, 6],
-  [-11, 10, -7, 8, 4, -16, -3, -6],
-  [5, -4, 14, -16, -3, 11, -10, 12],
+  [-16, 7, -11, 6, 10, -10, -18, 3],
+  [4, -15, 8, -13, -18, 14, 18, 12],
+  [12, -13, 5, -8, 7, -3, 18, -14],
+  [-14, 6, -3, 12, -15, 17, 9, 12],
+  [-11, 10, -7, 8, 4, -16, 18, -7],
+  [5, -4, 14, -16, -3, 11, -16, -4],
 ]
 export function shift(seed: number, step: number): number {
   return schedules[(seed>>>0)%schedules.length][step]
