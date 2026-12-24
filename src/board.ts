@@ -1,5 +1,6 @@
 import { lanes, radius, railPin, shift, shoot, type Path, type Pin, type Point } from './physics'
 import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } from './tricks'
+import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
 import { Flight, lead, type Cue, type FX, type Run } from './flight'
 import {
@@ -24,7 +25,6 @@ import {
   ring,
   round,
   stamp,
-  steel,
   surface,
   target,
   well,
@@ -45,6 +45,8 @@ export interface BoardView {
   reduced: boolean
   /** One to three hex colours of the equipped ball trail. */
   trail?: string[]
+  /** Collectible ball worn, by ware id. Anything unknown is chrome. */
+  ball?: string
 }
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
@@ -173,6 +175,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         venue,
         lanes: chosen,
         delta: shift(seed, step),
+        queued: (x: number, y: number) => ball(base, view.ball, x, y, { gold: view.gold >= 0 }),
         preview: chosen.length && (step < 3 || step === 4 || step === 5) ? shift(seed, step + 1) : undefined,
       },
       omit,
@@ -463,6 +466,16 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 40) return a
     return { x: a.x + (b.x - a.x) * (n - i), y: a.y + (b.y - a.y) * (n - i) }
   }
+  /** Which way a ball is moving, no longer than one. */
+  function heading(r: Run, t: number): Point {
+    const a = where(r, t - 2),
+      b = where(r, t)
+    if (!a || !b) return { x: 0, y: 0.5 }
+    const x = b.x - a.x,
+      y = b.y - a.y,
+      far = Math.max(8, Math.hypot(x, y))
+    return { x: x / far, y: y / far }
+  }
   /** The machine holding this ball at a tick, if any. */
   function holder(r: Run, ball: number, t: number) {
     const cue = flight!.cues.find(
@@ -635,13 +648,20 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   function balls(t: number) {
     const crowd = flight!.balls.length
     const solid = view.reduced ? 0 : crowd > 4 ? 14 : 22
-    const spots: { at: Point; tint: string; size: number; golden: boolean }[] = []
+    const spots: { at: Point; tint: string; id?: string; pose: Pose }[] = []
     flight!.balls.forEach((r, i) => {
       const at = where(r, t)
       if (!at) return
       const own = colors()
       const tint = i === 0 ? own : [tints[(i - 1) % tints.length]]
-      const golden = view.gold >= 0 && !r.child
+      // In the golden volley the balls that pay are gold and the rest plain.
+      const id = view.gold >= 0 ? undefined : view.ball
+      const pose: Pose = {
+        gold: view.gold >= 0 && !r.child,
+        look: heading(r, t),
+        turn: view.reduced ? 0 : (at.x - r.frames[0].x) / 26,
+        burn: view.reduced ? 0.8 : 0.8 + 0.2 * Math.sin(clock * 9),
+      }
       const held = holder(r, i, t)
       if (held && held.part.kind !== 'vortex') {
         const { part, left } = held
@@ -653,7 +673,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
           c.beginPath()
           c.rect(part.x - 22, part.y - 60, 44, 60)
           c.clip()
-          put(c, steel(golden), at.x, at.y + sink * 14)
+          ball(c, id, at.x, at.y + sink * 14, pose)
           c.restore()
           c.globalAlpha = heat
           put(c, light('#ffdf6b'), part.x, part.y - 6, 0.5 + heat * 0.7)
@@ -669,7 +689,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         return
       }
       if (solid) trailOf(r, t, tint, solid)
-      spots.push({ at, tint: tint[0], size: held ? 0.72 + 0.28 * held.left : 1, golden })
+      if (held) pose.size = 0.72 + 0.28 * held.left
+      spots.push({ at, tint: tint[0], id, pose })
     })
     // Balls light the brass around them.
     if (!view.reduced) {
@@ -699,11 +720,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         }
       c.globalAlpha = 1
     }
-    for (const { at, size, golden } of spots) {
-      put(c, steel(golden), at.x, at.y, size)
-    }
+    for (const { at, id, pose } of spots) ball(c, id, at.x, at.y, pose)
     // Colour bands tell split and volley balls apart without a legend.
-    if (crowd > 1) for (const { at, tint, size } of spots) ring(c, at.x, at.y, radius * size + 1.5, tint, 2)
+    if (crowd > 1)
+      for (const { at, tint, pose } of spots) ring(c, at.x, at.y, radius * (pose.size ?? 1) + 1.5, tint, 2)
     return spots[0]?.at
   }
 
