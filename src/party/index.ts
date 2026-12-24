@@ -1,6 +1,3 @@
-// The party server's security policy forbids building code from strings. Pixi
-// needs its eval-free path for that, or it falls back to the slower canvas.
-import 'pixi.js/unsafe-eval'
 import './party.css'
 import { chips } from '../bank'
 import { advance, start, type Action, type Game } from '../rules'
