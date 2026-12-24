@@ -45,7 +45,7 @@ test('doubling costs one more buy-in, once, and doubles the payout', () => {
   assert.ok(bank.raise(b))
   assert.equal(bank.raise(b), false)
   assert.equal(b.chips, 800)
-  const r = bank.settle(b, done(1, 1100))!
+  const r = bank.settle(b, done(1, 900))!
   assert.deepEqual([r.risked, r.paid, r.net, b.chips], [200, 200, 0, 1000])
   assert.equal(b.won, 0, 'getting your money back is not a win')
   const poor = { ...bank.opening(), chips: 150 }

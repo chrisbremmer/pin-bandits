@@ -6,9 +6,9 @@ Return is chips paid divided by chips risked. Doubling follows the average resul
 
 | Table | Player | Break even | Return | Return with doubling | Heists that profit | Pay ×2+ | ×5+ | ×10+ | Best |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Back Alley | Newcomer | 1100 | 90.7% | 104.3% | 32.3% | 6.3% | 0.8% | 0.1% | ×20 |
-| Back Alley | Regular | 1100 | 153.8% | 172.7% | 64.5% | 20.8% | 2.9% | 0.2% | ×14.1 |
-| Back Alley | Sharp | 1100 | 203.5% | 214.6% | 83.0% | 35.1% | 5.2% | 0.2% | ×14.97 |
+| Back Alley | Newcomer | 900 | 112.4% | 122.4% | 54.8% | 6.3% | 0.8% | 0.1% | ×20 |
+| Back Alley | Regular | 900 | 166.3% | 173.9% | 80.0% | 20.8% | 2.9% | 0.2% | ×14.1 |
+| Back Alley | Sharp | 900 | 210.0% | 210.5% | 92.7% | 35.1% | 5.2% | 0.2% | ×14.97 |
 | Main Floor | Newcomer | 1500 | 57.3% | 70.7% | 14.5% | 4.0% | 0.8% | 0.2% | ×40 |
 | Main Floor | Regular | 1500 | 120.1% | 147.3% | 42.3% | 13.9% | 2.9% | 0.7% | ×25.25 |
 | Main Floor | Sharp | 1500 | 172.2% | 194.8% | 64.6% | 23.4% | 5.2% | 1.2% | ×27.43 |
@@ -22,6 +22,6 @@ Buy-ins stay near one tenth of the balance. Free top-ups and every crate are inc
 
 | Player | p10 | Median | p90 | Top-ups per 100 heists |
 |---|---:|---:|---:|---:|
-| Newcomer | 2,386 | 3,406 | 6,450 | 0.0 |
-| Regular | 14,462 | 43,659 | 98,106 | 0.0 |
-| Sharp | 93,175 | 251K | 1.31M | 0.0 |
+| Newcomer | 4,692 | 5,190 | 10,007 | 0.0 |
+| Regular | 16,914 | 46,814 | 112K | 0.0 |
+| Sharp | 95,174 | 255K | 1.35M | 0.0 |
