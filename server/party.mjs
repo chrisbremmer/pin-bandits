@@ -146,7 +146,7 @@ export async function partyServer({
       send(handle(data, { lan }))
     } catch (error) {
       if (req.destroyed && !req.complete) return
-      if (error instanceof PartyError) return send({ error: error.message, code: error.code }, error.status)
+      if (error instanceof PartyError) return send({ error: error.message, code: error.code, boot: handle.boot }, error.status)
       log('Party request failed:', error?.name ?? 'Error', error?.stack?.split('\n')[1]?.trim() ?? '')
       send({ error: 'Something went wrong. Try again.', code: 'server' }, 500)
     }

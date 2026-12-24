@@ -383,5 +383,6 @@ export function createLobby({ now: clock = Date.now, maxRooms = limits.rooms } =
     r.revision++
     return reply(r, me)
   }
+  handle.boot = boot
   return handle
 }
