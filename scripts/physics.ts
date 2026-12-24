@@ -39,7 +39,7 @@ const histogram=Array(7).fill(0)
 let min=Infinity,max=0,total=0
 const count=10000
 for(let i=0;i<count;i++){
-  const seed=Math.floor(i/80)%schedules.length, step=Math.floor(i/10)%8, lane=(i%10)>>1, rail=i%2?1:-1
+  const seed=Math.floor(i/90)%schedules.length, step=Math.floor(i/10)%9, lane=(i%10)>>1, rail=i%2?1:-1
   const p=simulate(shift(seed,step),lane,rail)
   const ref=shoot(seed,step,lane,rail)
   if(p.cup!==ref.cup||p.hits.join()!==ref.hits.join()||p.frames.length!==ref.frames.length||p.frames.some((q,j)=>q.x!==ref.frames[j].x||q.y!==ref.frames[j].y)) throw Error('Replay drift at '+i)

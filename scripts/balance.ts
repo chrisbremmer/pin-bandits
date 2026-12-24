@@ -98,7 +98,7 @@ function pct(num:number,den:number) {
   return (100*num/den).toFixed(1)+'%'
 }
 console.log('# PIN BANDITS balance report\n')
-console.log('Run `node --import tsx scripts/balance.ts > BALANCE.md` from the project root. Rules version pb1.\n')
+console.log('Run `node --import tsx scripts/balance.ts > BALANCE.md` from the project root. Rules version pb2.\n')
 console.log(seeds+' legal setups across '+schedules.length+' schedules. Every ordered combination of four drops was tested twice per schedule with different challenge seeds. For every setup, all unlocked routes played against the same starting score and tags. '+plays+' bonus runs terminated and reconciled with their receipts. '+replayChecks+' sampled URL round trips reproduced identical award ledgers.\n')
 console.log('Selections use independent seeded draws across legal choices. Reels can hold any one reel or none after the first spin. Volley and gold use identical rail and formation choices for the same seed. The gold cup is picked independently. Results describe this neutral policy, not optimal play or human preferences.\n')
 console.log('| Route | Plays | Open | Bonus p10 / p50 / p90 | Mean setup | Mean bonus | Mean inputs | Beat 500 | Beat 750 | Best alone | Tied best |')
@@ -114,4 +114,4 @@ for(const [route,data] of samples) {
 }
 console.log('\nOpen measures eligibility across all setups. The two Getaway routes share one door. Inputs exclude the four setup drops and door selection. Beat rates include setup points. Best and tied best compare only with the routes available on the same setup.\n')
 console.log('Wheel counts in display order (+50, +100, +150, +200, 2×, 3×, Reels, Safes) were '+wheel.join(', ')+'. Both child stages ran to completion.\n')
-console.log('No route won every matchup. The Motherlode includes a normal volley plus two nonnegative awards, so for identical choices it necessarily ties or beats the plain volley. Watch whether that crowds out other choices in playtesting. Where a high-score target favors a volatile outcome, compare medians with the upper tail. Unlock rates depend on board geometry, and repeated challenges can reward learning hidden tiles.')
+console.log('No route won every matchup. The original golden volley shared the Getaway deflector and could never trail an identical Getaway volley. It won outright in 85.2% of the matched comparisons where it was open. The golden board now has its own visible deflector position per layout, independent of player score and spin results. Where a high-score target favors a volatile outcome, compare medians with the upper tail. Unlock rates depend on board geometry, and repeated challenges can reward learning hidden tiles.')

@@ -104,7 +104,7 @@ export function advance(before: Game, a: Action): Game {
         const gold = a.gold ?? -1
         legal(phase === 'gold' ? Number.isInteger(gold) && gold >= 0 && gold < 7 : gold === -1)
         g.gold = gold
-        g.paths = (a.wide ? [0,2,4] : [1,2,3]).map(lane => shoot(seed, 7, lane, a.rail))
+        g.paths = (a.wide ? [0,2,4] : [1,2,3]).map(lane => shoot(seed, step, lane, a.rail))
       }
       const route = phase === 'setup' || phase === 'quiet' ? phase : 'volley'
       const s = settle(g.paths, route, g.tags, g.hits, g.gold)
@@ -131,7 +131,7 @@ export function advance(before: Game, a: Action): Game {
       g.lines = result.lines
       g.spins++
       award('Reels · spin ' + g.spins, g.lines.reduce((sum, n) => sum + n, 0))
-      if (mode === 'motherlode') g.phase = 'gold'
+      if (mode === 'motherlode') { g.phase = 'gold'; g.step = 8 }
       else if (mode === 'wheel') g.phase = 'done'
       else {
         g.extra ||= result.five

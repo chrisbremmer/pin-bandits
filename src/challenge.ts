@@ -2,7 +2,7 @@ import { advance, start, type Action, type Game, type Mode } from './rules'
 
 // Each character is a discrete input, never a score or an RNG outcome.
 // Keep the version tied to the physics, schedule, tables and action mapping.
-export const version = 'pb1'
+export const version = 'pb2'
 const alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_~!'
 const doors: Mode[] = ['getaway','reels','dynamite','diamond','wheel','motherlode']
 const table: Action[] = []
@@ -37,7 +37,7 @@ export function encode(g: Game): string {
 
 export function decode(hash: string): Game {
   if (hash.length>25) throw new Error('Challenge too long')
-  const parts = /^#pb1\.([0-9a-z]{1,7})\.([0-9a-zA-Z_~!-]{6,11})z$/.exec(hash)
+  const parts = /^#pb2\.([0-9a-z]{1,7})\.([0-9a-zA-Z_~!-]{6,11})z$/.exec(hash)
   if (!parts) throw new Error('Unknown challenge format')
   const seed = parseInt(parts[1],36)
   let g = start(seed)

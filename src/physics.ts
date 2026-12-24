@@ -37,13 +37,14 @@ export function initPhysics(): Promise<void> {
 }
 
 // Each position shifts the five top deflector pins together.
+// Columns 0–3 setup, 4–6 precision, 7 chase, 8 gold.
 export const schedules = [
-  [-16, 7, -11, 6, 10, -10, -18, 3],
-  [4, -15, 8, -13, -18, 14, 18, 12],
-  [12, -13, 5, -8, 7, -3, 18, -14],
-  [-14, 6, -3, 12, -15, 17, 9, 12],
-  [-11, 10, -7, 8, 4, -16, 18, -7],
-  [5, -4, 14, -16, -3, 11, -16, -4],
+  [-16, 7, -11, 6, 10, -10, -18, 3, -16],
+  [4, -15, 8, -13, -18, 14, 18, 12, 13],
+  [12, -13, 5, -8, 7, -3, 18, -14, 5],
+  [-14, 6, -3, 12, -15, 17, 9, 12, 9],
+  [-11, 10, -7, 8, 4, -16, 18, -7, 18],
+  [5, -4, 14, -16, -3, 11, -16, -4, 16],
 ]
 export function shift(seed: number, step: number): number {
   return schedules[(seed>>>0)%schedules.length][step]
@@ -97,7 +98,7 @@ export function simulate(delta:number, lane:number, rail:number): Path {
 // No rendering data, tags or timing can change a collider.
 const paths=new Map<string,Path>()
 export function shoot(seed:number,step:number,lane:number,rail:number):Path {
-  if(!Number.isInteger(step)||step<0||step>7||!Number.isInteger(lane)||lane<0||lane>4||Math.abs(rail)!==1)
+  if(!Number.isInteger(step)||step<0||step>8||!Number.isInteger(lane)||lane<0||lane>4||Math.abs(rail)!==1)
     throw RangeError('Invalid shot')
   const delta=shift(seed,step)
   const key=[delta,lane,rail].join('/')

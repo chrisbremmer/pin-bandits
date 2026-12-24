@@ -7,7 +7,7 @@ import { encode, decode, replay } from '../src/challenge'
 before(initPhysics)
 
 test('reject truncated, impossible, trailing and obsolete challenges', () => {
-  for (const hash of ['#pb2.1.0000ak','#pb1.1.a0000k','#pb1.1.0000akk','#pb1.1.0000a','#pb1.01.0000ak','#pb1.zzzzzzz.0000ak','#'.repeat(500)]) {
+  for (const hash of ['#pb0.1.0000ak','#pb2.1.a0000k','#pb2.1.0000akk','#pb2.1.0000a','#pb2.01.0000ak','#pb2.zzzzzzz.0000ak','#'.repeat(500)]) {
     assert.throws(()=>decode(hash))
     assert.throws(()=>decode(hash+'z'))
   }
