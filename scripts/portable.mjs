@@ -1,0 +1,21 @@
+// Optional self-contained desktop build for playing without a local server.
+import {build} from 'vite'
+import {readFile,writeFile,mkdir} from 'node:fs/promises'
+const bundle=await build({
+  base:'./',build:{write:false,cssCodeSplit:false,assetsInlineLimit:Infinity,
+    rolldownOptions:{output:{codeSplitting:false}}}
+})
+const chunks=bundle.output.filter(o=>o.type==='chunk')
+if(chunks.length!==1)throw Error('Expected one app chunk')
+const images={}
+for(const file of ['logo','lookout','city','driver']){
+  images['/'+file+'.webp']='data:image/webp;base64,'+(await readFile('public/'+file+'.webp')).toString('base64')
+}
+const css=bundle.output.find(o=>o.fileName.endsWith('.css')).source
+const js=chunks[0].code.replaceAll('</script','<\\/script')
+let html=(await readFile('index.html','utf8'))
+  .replace('</head>',()=>'<style>'+css+'</style></head>')
+  .replace('<script type="module" src="/src/main.ts"></script>',()=>'<script type="module">'+js+'</script>')
+for(const [src,data] of Object.entries(images))html=html.replaceAll(".."+src,()=>data).replaceAll(src,()=>data)
+await mkdir('portable',{recursive:true})
+await writeFile('portable/Pin Bandits.html',html)

@@ -6,7 +6,12 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "smoke": "playwright test"
+    "smoke": "playwright test",
+    "portable": "node scripts/portable.mjs",
+    "preview": "vite preview",
+    "check": "npm test && npm run build && npm run smoke",
+    "balance": "node --import tsx scripts/balance.ts",
+    "physics": "node --import tsx scripts/physics.ts"
   },
   "license": "UNLICENSED",
   "type": "module",
