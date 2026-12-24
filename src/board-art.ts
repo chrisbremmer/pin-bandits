@@ -785,29 +785,6 @@ export const light = (color: string) =>
     ])
     c.fillRect(-64, -64, 128, 128)
   })
-/** The ball. Golden ones, launched after the pour, earn the gilded cup's gold. */
-export const steel = (golden = false) =>
-  stamp('ball' + golden, radius + 8, (c) => {
-    const r = radius
-    circle(c, 1.5, 4.5, r + 1, '#0007')
-    circle(
-      c,
-      0,
-      0,
-      r,
-      gradient(
-        c.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.08, 0, 0, r),
-        golden
-          ? ['#ffffff', '#fff6b8', '#ffd23f', '#c67a0c', '#6b3205', '#e6a22a', '#fff0b0']
-          : ['#ffffff', '#e0fcff', '#83abc0', '#153654', '#061122', '#7d9ea7', '#ffe2b0'],
-      ),
-      '#ffedcc',
-      1,
-    )
-    circle(c, -r * 0.29, -r * 0.35, r * 0.25, 'white')
-    circle(c, r * 0.25, r * 0.58, r * 0.1, '#ffc678')
-  })
-
 export function nail(venue: number, i = 0): Stamp {
   const tint = venue === 1 ? i % 2 : 0
   return stamp('nail' + venue + tint, 18, (c) => {
@@ -1292,6 +1269,8 @@ export function hardware(
     hits: number[]
     gold: number
     delta: number
+    /** Draws a waiting ball under each chosen chute. */
+    queued: (x: number, y: number) => void
     preview?: number
   },
   omit: Set<number>,
@@ -1306,7 +1285,7 @@ export function hardware(
   }
   rail(c, o.rail)
   deflect(c, o.delta, o.preview)
-  chutes(c, o.lanes, o.delta, l, o.gold >= 0)
+  chutes(c, o.lanes, o.delta, l, o.queued)
   wells(c, l, o.gold)
 }
 function ledge(c: Ctx, p: Part, venue: number) {
@@ -1421,7 +1400,7 @@ function deflect(c: Ctx, delta: number, preview?: number) {
     circle(c, x, 89, 3, '#713215')
   }
 }
-function chutes(c: Ctx, chosen: number[], delta: number, l: Look, golden: boolean) {
+function chutes(c: Ctx, chosen: number[], delta: number, l: Look, queued: (x: number, y: number) => void) {
   for (const [i, x] of lanes.entries()) {
     const on = chosen.includes(i)
     if (on) glow(c, x, 38, 75, '#e18a1b')
@@ -1442,7 +1421,7 @@ function chutes(c: Ctx, chosen: number[], delta: number, l: Look, golden: boolea
     if (on) {
       const gap = 43 - Math.sqrt(400 - delta * delta)
       for (let j = 17; j <= gap; j += 7) circle(c, x, 46 + j, 1.9, '#fffac6')
-      put(c, steel(golden), x, 46)
+      queued(x, 46)
     }
   }
 }
