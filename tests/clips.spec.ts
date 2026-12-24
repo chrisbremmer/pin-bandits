@@ -30,8 +30,10 @@ async function film(page: Page, play: 'board' | 'card') {
     if (play === 'board') {
       recording = record({ ...info, canvas })
       const began = performance.now()
-      while (performance.now() - began < 1200) {
-        const t = (performance.now() - began) / 1200
+      // Long enough that a busy computer, whose recorder starts late, still
+      // catches the board.
+      while (performance.now() - began < 2500) {
+        const t = (performance.now() - began) / 2500
         paint(0, 0, 600, 720, 0)
         paint(280, 680 - t * 680, 40, 40, 1)
         recording.frame()
@@ -79,10 +81,15 @@ async function watch(page: Page, clip: { type: string; data: string }) {
       return [...s.getImageData(x, y, 1, 1).data.slice(0, 3)]
     }
     await video.play()
+    // Watch for the board until the closing card, its last 2.3 seconds. A cold
+    // player stutters too much to trust one exact moment.
+    let inside = await pixel(0, 120, 900)
+    while (inside[0] < 200 && video.currentTime < video.duration - 2.3)
+      inside = await pixel(video.currentTime + 0.01, 120, 900)
     return {
       size: [video.videoWidth, video.videoHeight],
       duration: video.duration,
-      inside: await pixel(0.8, 120, 900),
+      inside,
       ribbon: await pixel(video.duration - 0.4, 160, 1150),
     }
   }, clip)

@@ -42,6 +42,8 @@ test('reduced motion and practice preserve a regular run', async ({ page }) => {
   await page.locator('[data-cmd=drop]').click()
   await expect(page.locator('.balls .full')).toHaveCount(3, { timeout: 15000 })
   const score = await page.locator('#score').textContent()
+  // The cabinet ignores taps for a moment after a ball lands.
+  await page.waitForTimeout(200)
   await page.locator('nav [data-cmd=practice]').click()
   await page.locator('[data-cmd="try:diamond"]').click()
   await page.locator('.pb-tool').first().click()
