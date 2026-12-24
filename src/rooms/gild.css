@@ -1,0 +1,173 @@
+.pb-foundry {
+  --accent: #b9540f;
+  --edge: #2a0b07;
+  --cup: 3;
+  --x: calc(3% + (var(--cup) + 0.5) * 94% / 7);
+}
+.pb-gantry {
+  position: absolute;
+  top: 19%;
+  left: 0;
+  width: 100%;
+  height: 2cqw;
+  background: var(--metal);
+  box-shadow:
+    0 0 0 0.5cqw #1d0909,
+    0 1.4cqw 1cqw #0008;
+}
+.pb-gantry i {
+  position: absolute;
+  top: -1.3cqw;
+  left: var(--x);
+  width: 9cqw;
+  height: 4.6cqw;
+  margin-left: -4.5cqw;
+  border-radius: 1.2cqw;
+  background: linear-gradient(#e24a25, #7d1511);
+  box-shadow: 0 0 0 0.6cqw #1d0909;
+  transition: left 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.pb-ladle {
+  position: absolute;
+  top: 21%;
+  left: var(--x);
+  width: 23cqw;
+  height: 25cqw;
+  margin-left: -11.5cqw;
+  z-index: 3;
+  transition:
+    left 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    translate 0.5s ease-out;
+}
+.pb-tipping .pb-ladle {
+  translate: 3.7cqw 0;
+}
+.pb-ladle svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 2.4cqw #ff9a1f);
+}
+.pb-bowl {
+  transform-origin: 60px 58px;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.3, 1);
+}
+.pb-tipping .pb-bowl {
+  transform: rotate(-66deg);
+}
+.pb-stream {
+  position: absolute;
+  left: 34%;
+  top: 74%;
+  width: 3.8cqw;
+  height: 21cqw;
+  margin-left: -1.9cqw;
+  border-radius: 2cqw;
+  transform: scaleY(0);
+  transform-origin: top;
+  background:
+    repeating-linear-gradient(#fff9c9 0 2cqw, #ffd23c 2cqw 5cqw, #ffb01f 5cqw 7cqw) 0 0 / 100% 7cqw,
+    #ffd23c;
+  box-shadow:
+    0 0 0 0.5cqw #b4460a,
+    0 0 4cqw #ffb52c;
+  transition: transform 0.2s ease-in;
+}
+.pb-pouring .pb-stream {
+  transform: scaleY(1);
+  animation: pb-stream 0.24s linear infinite;
+}
+@keyframes pb-stream {
+  to {
+    background-position: 0 7cqw;
+  }
+}
+.pb-moulds {
+  position: absolute;
+  left: 3%;
+  width: 94%;
+  top: 44%;
+  height: 27%;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.pb-machine .pb-mould {
+  position: relative;
+  height: 100%;
+}
+.pb-mould svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pb-mould .melt {
+  transform: translateY(100%);
+  opacity: 0;
+}
+.pb-mould.filling .melt {
+  opacity: 1;
+  transform: none;
+  transition: transform 1s cubic-bezier(0.3, 0.2, 0.5, 1);
+}
+.pb-mould.gilded .melt {
+  opacity: 1;
+  transform: none;
+}
+.pb-mould b {
+  position: absolute;
+  top: 27%;
+  left: 0;
+  width: 100%;
+  font:
+    400 5.3cqw/0.95 'Lilita One',
+    sans-serif;
+  letter-spacing: 0;
+  color: #ffd977;
+  -webkit-text-stroke: 1.1cqw #32060c;
+  paint-order: stroke;
+  text-shadow: none;
+}
+.pb-mould b i {
+  display: block;
+  font-style: normal;
+}
+.pb-mould span {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 4%;
+  padding: 0.7cqw 0;
+  border-radius: 0.8cqw;
+  font:
+    700 5cqw/1 'Barlow Condensed',
+    sans-serif;
+  color: #2b1005;
+  text-shadow: none;
+  background: #fff0c4;
+  box-shadow: 0 0 0 0.45cqw #532306;
+}
+.pb-mould[aria-pressed='true'] {
+  filter: drop-shadow(0 0 2cqw #ffcf4f) brightness(1.15);
+  z-index: 2;
+}
+.pb-mould[aria-pressed='true'] b {
+  font-size: 6cqw;
+  color: #fff3b4;
+}
+.pb-mould.gilded span {
+  background: linear-gradient(#fff3a8, #ffb52c);
+}
+.pb-foundry .pb-act.stay {
+  animation: pb-act-in 0.4s ease-out both;
+}
+@keyframes pb-act-in {
+  from {
+    opacity: 1;
+    clip-path: inset(50% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}

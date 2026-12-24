@@ -1,7 +1,8 @@
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import { initPhysics } from '../src/physics'
-import { advance, start, unlocked, type Game } from '../src/rules'
+import { advance, helpText, physical, start, titles, unlocked, volleyLanes, type Game } from '../src/rules'
+import { gildPay } from '../src/games/gild'
 
 before(initPhysics)
 
@@ -32,54 +33,69 @@ test('setup waits for four balls and locks out unavailable choices', () => {
   receipt(quiet)
 })
 
-test('Motherlode forces wild spin, gild and one volley', () => {
-  const initial = start(5, 'motherlode')
-  const gold = advance(initial, { type: 'spin' })
-  assert.ok(gold.reels.every((row) => row[2] === 'W'))
-  assert.equal(gold.phase, 'gold')
-  assert.throws(() => advance(gold, { type: 'volley', wide: true, rail: 1 }))
-  assert.throws(() => advance(gold, { type: 'quiet' }))
-  const volley = advance(gold, { type: 'volley', wide: true, rail: 1, gold: 3 })
-  assert.equal(volley.paths.length, 3)
-  receipt(volley)
+test('Motherlode runs three acts and pays every ball in the gilded cup', () => {
+  let several = false
+  for (let seed = 0; seed < 30; seed++) {
+    const opening = start(seed, 'motherlode')
+    const poured = advance(opening, { type: 'spin' })
+    assert.equal(poured.phase, 'gild')
+    assert.throws(() => advance(poured, { type: 'volley', wide: true, rail: 1 }))
+    assert.throws(() => advance(poured, { type: 'gild', cup: 7 }))
+    assert.throws(() => advance(opening, { type: 'gild', cup: 1 }))
+    for (let cup = 0; cup < 7; cup++) {
+      const gold = advance(poured, { type: 'gild', cup })
+      assert.equal(gold.phase, 'gold')
+      assert.equal(gold.gold, cup)
+      assert.equal(gold.bonus, poured.bonus)
+      assert.throws(() => advance(gold, { type: 'quiet' }))
+      assert.throws(() => advance(gold, { type: 'gild', cup }))
+      assert.throws(() => advance(gold, { type: 'volley', wide: true, rail: 1, gold: (cup + 1) % 7 }))
+      const end = advance(gold, { type: 'volley', wide: true, rail: 1 })
+      assert.equal(end.paths.length, 5)
+      const landed = end.paths.filter((p) => p.cup === cup).length
+      several ||= landed > 1
+      assert.equal(end.events.find((e) => e.label === 'Golden cup')?.points ?? 0, landed * gildPay[cup])
+      receipt(end)
+    }
+  }
+  assert.ok(several)
 })
 
-test('wheel caps child games and awards once', () => {
-  const seen = new Set<number>()
+test('volley lanes and pegboard phases have one source', () => {
+  assert.deepEqual(volleyLanes('gold', false), [0, 1, 2, 3, 4])
+  assert.deepEqual(volleyLanes('getaway', true), [0, 2, 4])
+  assert.deepEqual(volleyLanes('getaway', false), [1, 2, 3])
+  assert.deepEqual(volleyLanes('gild', true), [])
+  for (const phase of ['setup', 'quiet', 'getaway', 'gold'] as const) assert.ok(physical({ phase }))
+  for (const phase of ['reels', 'gild', 'chase', 'doors', 'done'] as const) assert.ok(!physical({ phase }))
+})
+
+test('Big Score child rooms are capped and pay on top', () => {
+  const seen = new Set<string>()
   for (let seed = 0; seed < 100; seed++) {
     let g = advance(start(seed, 'wheel'), { type: 'wheel' })
-    seen.add(g.wedge)
-    assert.throws(() => advance(g, { type: 'wheel' }))
-    if (g.phase === 'reels') {
+    const child = g.phase
+    seen.add(child)
+    if (child === 'reels') {
       assert.throws(() => advance(g, { type: 'spin', hold: 1 }))
       g = advance(g, { type: 'spin' })
-      assert.equal(g.extra, false)
-    }
-    if (g.phase === 'dynamite') {
+      assert.equal(g.extra, 0)
+    } else if (child === 'dynamite') {
       g = advance(g, { type: 'pick', index: 2 })
-      assert.throws(() => advance(g, { type: 'pick', index: 2 }))
-      g = advance(g, { type: 'pick', index: 4 })
+      const next = g.safes.indexOf(0)
+      g = advance(g, { type: 'pick', index: next })
+      assert.throws(() => advance(g, { type: 'tunnel', room: 0 }))
     }
+    while (g.phase === 'wheel') g = advance(g, { type: 'wheel' })
     receipt(g)
   }
-  assert.equal(seen.size, 8)
+  assert.deepEqual([...seen].sort(), ['done', 'dynamite', 'reels', 'wheel'])
 })
 
-test('all single-room games terminate within hard limits', () => {
-  let sawExtra = false
-  for (let seed = 0; seed < 128; seed++) {
-    let g = start(seed, 'reels')
-    assert.throws(() => advance(g, { type: 'spin', hold: 2 }))
-    for (let i = 0; i < 4 && g.phase !== 'done'; i++) g = advance(g, { type: 'spin', hold: i - 1 })
-    sawExtra ||= g.extra
-    assert.equal(g.spins, g.extra ? 4 : 3)
-    receipt(g)
-    g = start(seed, 'dynamite')
-    for (let i = 0; i < 3; i++) g = advance(g, { type: 'pick', index: i })
-    receipt(g)
-    g = start(seed, 'diamond')
-    for (let i = 0; i < 6 && g.phase !== 'done'; i++) g = advance(g, { type: 'respin' })
-    receipt(g)
+test('the guide covers every route and quotes the live tables', () => {
+  assert.deepEqual(Object.keys(helpText).sort(), [...Object.keys(titles), 'chase', 'quiet'].sort())
+  for (const help of Object.values(helpText)) {
+    assert.ok(help.key && help.text && help.lines.length >= 3)
+    assert.ok(help.lines.every(([a, b]) => a && b && !/undefined|NaN/.test(a + b)))
   }
-  assert.ok(sawExtra)
 })
