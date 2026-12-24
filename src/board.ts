@@ -208,6 +208,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1
+      button.style.pointerEvents = ''
       button.style.cursor = button.disabled ? 'default' : 'pointer'
       button.setAttribute('aria-pressed', String(o.lanes.includes(i)))
     })
@@ -842,14 +843,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   }
   function paint() {
     const t = flight?.t ?? 0
-    const z = camera.zoom
+    // Lean in by as much as the cabinet is shaken, so no edge shows.
+    const z = camera.zoom * (1 + Math.max(Math.abs(jolt.x) / 300, Math.abs(jolt.y) / 360))
     const cx = clamp(camera.x, width / 2 / z, width - width / 2 / z),
       cy = clamp(camera.y, height / 2 / z, height - height / 2 / z)
     c.setTransform(scale, 0, 0, scale, 0, 0)
-    if (jolt.x || jolt.y) {
-      c.fillStyle = '#01050b'
-      c.fillRect(0, 0, width, height)
-    }
     c.translate(width / 2 + jolt.x, height / 2 + jolt.y)
     c.scale(z, z)
     c.translate(-cx, -cy)
@@ -935,6 +933,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     selectors.forEach((button) => {
       button.disabled = true
       button.style.cursor = 'default'
+      // Leave the whole glass free for a nudge.
+      button.style.pointerEvents = 'none'
     })
     bake([], doomed)
     return new Promise((resolve) => {

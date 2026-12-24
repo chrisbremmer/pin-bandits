@@ -9,7 +9,8 @@ export interface Landing {
 }
 
 /** Shared settlement for setup, volley, precision and the gilded volley.
- * Any ball, launched or split, can find the gilded cup, once. The objective can pay only on a transition to complete. */
+ * Any ball, launched or split, can find the gilded cup, once. The objective
+ * can pay only on a transition to complete. */
 export function settle(
   paths: Landing[],
   route: 'setup' | 'quiet' | 'volley',
