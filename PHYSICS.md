@@ -1,46 +1,100 @@
 # Testing the vault
 
-Run `node --import tsx --test tests/physics.test.ts` to exercise all 540 scheduled shots, or `node --import tsx scripts/physics.ts` for the full sweep. These measurements use Node 25.2.1 and Rapier 2D 0.21.0. Each simulation creates a fresh world, ticks at 120 Hz and ends at the first downward crossing inside the cup dividers. Presentation interpolates those samples and can be skipped. The game caches each distinct shot in memory after its first simulation.
+Everything up to the browser section is the output of `node --import tsx scripts/physics.ts`. The same rules run as tests in `tests/boards.ts`.
 
-## Release sweep
+Node v25.2.1 on arm64, Rapier 2D 0.21.0. A shot is a fresh world stepped at 120 Hz. It depends only on the venue (seed mod 5), deflector schedule (seed mod 6), step, chute, rail and nudge, so seeds 0 to 29 hold every shot the game can make.
 
-10,000 fresh simulations cycled over the six schedules, nine steps, five chutes and two rail directions. Every simulation matched the corresponding cached trajectory at every tick, including its scored pins and cup. The test suite also checked exactly one crossing for each shot. No unresolved drops or invalid positions occurred. Flight times in simulation seconds ranged from 0.90 to 4.51 with a mean of 2.73. The normal display plays this at 1.35× speed. Cup counts from left to right were 2,051 / 1,523 / 1,441 / 912 / 1,057 / 737 / 2,279. The distribution varies by schedule and player input. This finite set of tests does not estimate how often friends will choose those shots.
+## All shots
 
-Each board reached all nine targets and all seven cups within the four setup positions. The table counts unlocked bonuses across **all 10,000 ordered setups per board**. An unlock can overlap any other. The final column compares the best possible setup score with the best setup that repeats the same chute and rail every time.
+5,100 distinct shots were simulated twice and matched on every tick, contact, trigger and award. None was left unresolved. Counting the last split ball and the last eruption, flights took 0.82 / 3.10 / 5.05 / 6.61 simulated seconds at minimum, median, 95th percentile and maximum. The display runs 1.35× faster than that, apart from the nudge window. In 0 of them a ball rested for three quarters of a second and needed the cabinet shake.
 
-| Seed mod 6 | Reels | Dynamite | Diamond | Getaway | Wheel | Motherlode | Best / repeat |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 0 | 1,408 | 2,080 | 2,440 | 10,000 | 5,616 | 4,228 | 520 / 440 |
-| 1 | 1,688 | 1,808 | 1,518 | 10,000 | 6,486 | 5,224 | 540 / 440 |
-| 2 | 1,870 | 1,808 | 2,528 | 10,000 | 6,761 | 5,629 | 540 / 430 |
-| 3 | 1,888 | 3,484 | 1,848 | 10,000 | 7,228 | 6,305 | 540 / 490 |
-| 4 | 1,088 | 3,216 | 2,804 | 10,000 | 6,434 | 5,142 | 540 / 440 |
-| 5 | 1,936 | 540 | 2,184 | 10,000 | 4,732 | 3,652 | 480 / 440 |
+## Venues
 
-## Getaway tuning
+Setup shots, with and without a nudge. *Rail* and *nudge* give the share of otherwise identical drops whose cup, symbols or trick points change. Machine columns are events per drop; *chip* counts casino chips and broken scenery.
 
-Initially, the best multiball volley never beat the best Quiet Crack sequence. I changed the upper deflector schedule on bonus shots before release. For each distinct reachable setup tag pattern, the sweep now compares all 1,000 precision sequences with all four volley choices. Each route has opportunities to win on every board.
+| Venue | Cups, left to right | Rail | Nudge | Balls | split | blast | chip | cannon | vortex | portal | Trick points p50 / p90 / max |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Midnight Bank | 177 108 145 50 125 96 201 | 53% | 88% | 1.25 | 0.25 | 0.68 | 2.77 | 0.00 | 0.00 | 0.00 | 20 / 90 / 170 |
+| Neon Vegas | 146 115 158 65 158 121 114 | 67% | 94% | 1.22 | 0.22 | 0.00 | 1.96 | 0.00 | 0.00 | 0.00 | 15 / 65 / 175 |
+| Pirate’s Cove | 263 66 109 131 109 61 191 | 60% | 92% | 1.29 | 0.29 | 0.00 | 0.00 | 0.23 | 0.34 | 0.00 | 10 / 100 / 125 |
+| Area 51 | 164 201 143 110 136 146 154 | 58% | 95% | 1.46 | 0.46 | 0.00 | 0.00 | 0.00 | 0.00 | 0.47 | 10 / 100 / 120 |
+| The Underworld | 104 128 48 186 82 162 173 | 48% | 83% | 1.23 | 0.23 | 1.02 | 1.53 | 0.00 | 0.00 | 0.00 | 10 / 80 / 170 |
 
-| Seed mod 6 | Quiet better | Equal | Volley better |
-|---|---:|---:|---:|
-| 0 | 106 | 22 | 120 |
-| 1 | 144 | 0 | 138 |
-| 2 | 117 | 0 | 110 |
-| 3 | 99 | 0 | 122 |
-| 4 | 115 | 15 | 88 |
-| 5 | 74 | 6 | 92 |
+## Setup boards
 
-These are perfect-information comparisons. Human players still need to test how well the visible deflector and rail explain their options. Any change to the physical layout, step schedule, engine or scoring requires a fresh sweep and a new replay version.
+Every ordered set of four unnudged drops, 10,000 a board. *Symbols / cups* are reachable without a nudge. Door columns count the setups that open each one; Getaway is always open. *Repeat* is the best score from playing one chute and rail four times. *Best nudged* allows a nudge on each drop.
 
-## Browser measurements
+Across all boards the setup score is 280 / 370 / 440 / 510 / 630 at the 5th, 25th, 50th, 75th and 95th percentiles, with a mean of 445 and a maximum of 900.
 
-A local Vite smoke test opened the cabinet at 390×844 CSS pixels with touch enabled and a device pixel ratio of 1. On headless Chromium and WebKit, selecting a chute by touch updated its accessible pressed state. Chute hit regions were at least 44×44 in all the tested viewports (360×640, 390×844, 844×390 and 1366×768).
+The best shot to repeat changes with the board. Counts of boards by chute and rail (1 left, 1 right, 2 left …): 2 3 3 5 2 6 7 2 0 0.
 
-One wide Practice Getaway volley on each engine, measured from just before Launch until the receipt appeared, gave the following requestAnimationFrame intervals. These measurements used the adaptive framebuffer, normal motion and no frame capture during the shot. To repeat, collect successive animation callback timestamps in the page, compute 1,000 times the interval count divided by total elapsed milliseconds, and take the 95th percentile interval.
+| Seed | Venue | Symbols / cups | Reels | Dynamite | Diamond | Wheel | Motherlode | Score p10 / p50 / p90 | Best | Repeat | Best nudged |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 | Midnight Bank | 9 / 7 | 2160 | 2720 | 4776 | 6861 | 6611 | 495 / 615 / 720 | 870 | 640 | 955 |
+| 1 | Neon Vegas | 9 / 7 | 1616 | 740 | 1804 | 4224 | 3248 | 305 / 415 / 555 | 760 | 605 | 800 |
+| 2 | Pirate’s Cove | 9 / 7 | 1936 | 1144 | 5456 | 6120 | 5194 | 285 / 425 / 560 | 715 | 545 | 945 |
+| 3 | Area 51 | 9 / 7 | 400 | 2304 | 1660 | 7278 | 4914 | 270 / 380 / 500 | 680 | 480 | 730 |
+| 4 | The Underworld | 9 / 7 | 3200 | 2832 | 2980 | 7012 | 6406 | 370 / 460 / 600 | 900 | 640 | 970 |
+| 5 | Midnight Bank | 9 / 7 | 2760 | 2426 | 3152 | 7180 | 6296 | 375 / 490 / 610 | 800 | 590 | 860 |
+| 6 | Neon Vegas | 9 / 7 | 992 | 380 | 846 | 4444 | 2560 | 295 / 395 / 500 | 625 | 470 | 835 |
+| 7 | Pirate’s Cove | 9 / 7 | 1092 | 4468 | 4776 | 6904 | 6550 | 280 / 435 / 595 | 785 | 575 | 890 |
+| 8 | Area 51 | 9 / 7 | 400 | 656 | 1712 | 8196 | 6570 | 320 / 430 / 550 | 700 | 530 | 700 |
+| 9 | The Underworld | 9 / 7 | 4392 | 4346 | 396 | 5680 | 5480 | 340 / 425 / 530 | 690 | 520 | 760 |
+| 10 | Midnight Bank | 9 / 7 | 3920 | 2484 | 3224 | 6600 | 6240 | 425 / 515 / 600 | 750 | 555 | 935 |
+| 11 | Neon Vegas | 9 / 7 | 1737 | 1458 | 3488 | 5856 | 4896 | 330 / 410 / 515 | 695 | 500 | 895 |
+| 12 | Pirate’s Cove | 9 / 7 | 2340 | 2480 | 4258 | 6798 | 6289 | 305 / 475 / 650 | 875 | 675 | 950 |
+| 13 | Area 51 | 9 / 7 | 344 | 2064 | 4168 | 8299 | 7620 | 340 / 440 / 550 | 720 | 510 | 720 |
+| 14 | The Underworld | 9 / 7 | 4020 | 2000 | 3203 | 7554 | 7200 | 390 / 480 / 590 | 780 | 500 | 890 |
+| 15 | Midnight Bank | 9 / 7 | 4978 | 1584 | 2928 | 6224 | 5808 | 390 / 500 / 645 | 820 | 585 | 910 |
+| 16 | Neon Vegas | 9 / 7 | 2176 | 560 | 3076 | 5414 | 4227 | 245 / 365 / 490 | 670 | 445 | 765 |
+| 17 | Pirate’s Cove | 9 / 7 | 400 | 1440 | 6251 | 7055 | 6613 | 270 / 380 / 495 | 660 | 480 | 835 |
+| 18 | Area 51 | 9 / 7 | 2000 | 2000 | 2512 | 6656 | 4576 | 300 / 400 / 520 | 710 | 510 | 730 |
+| 19 | The Underworld | 9 / 7 | 1040 | 4354 | 4392 | 7518 | 7381 | 380 / 470 / 610 | 830 | 610 | 940 |
+| 20 | Midnight Bank | 9 / 7 | 2228 | 2508 | 672 | 6276 | 4672 | 360 / 470 / 610 | 810 | 575 | 970 |
+| 21 | Neon Vegas | 9 / 7 | 4752 | 1760 | 5464 | 5328 | 4904 | 310 / 415 / 525 | 705 | 470 | 745 |
+| 22 | Pirate’s Cove | 9 / 7 | 2344 | 2704 | 2416 | 5756 | 5077 | 290 / 420 / 570 | 735 | 560 | 850 |
+| 23 | Area 51 | 9 / 7 | 800 | 2424 | 2584 | 7700 | 6246 | 320 / 420 / 560 | 730 | 550 | 780 |
+| 24 | The Underworld | 9 / 7 | 3600 | 1872 | 3536 | 6676 | 6120 | 400 / 490 / 630 | 870 | 670 | 970 |
+| 25 | Midnight Bank | 9 / 7 | 2204 | 3600 | 1280 | 6256 | 4964 | 380 / 485 / 595 | 715 | 535 | 795 |
+| 26 | Neon Vegas | 9 / 7 | 1266 | 1559 | 2224 | 5968 | 4461 | 325 / 415 / 505 | 620 | 480 | 795 |
+| 27 | Pirate’s Cove | 9 / 7 | 1552 | 176 | 6904 | 5659 | 5048 | 220 / 325 / 430 | 620 | 385 | 830 |
+| 28 | Area 51 | 9 / 7 | 400 | 356 | 2032 | 7756 | 4932 | 290 / 390 / 510 | 660 | 510 | 700 |
+| 29 | The Underworld | 9 / 7 | 3696 | 4688 | 628 | 7692 | 7512 | 390 / 480 / 575 | 740 | 545 | 940 |
 
-| Local browser | Intervals | Callback rate | 95th percentile interval |
-|---|---:|---:|---:|
-| Chromium with software WebGL | 199 | 57.7 Hz | 16.8 ms |
-| WebKit | 204 | 58.6 Hz | 23 ms |
+## Bonus rounds
 
-A browser callback is not proof that the display presented the frame. Physical phone performance, especially on high-density screens, remains unverified.
+Mean / best points on the sample tag pattern used by practice (five tags). Quiet Crack covers all 1,000 sequences, the Getaway volley its four launches, and the golden volley five balls with every rail and gilded cup.
+
+| Seed | Venue | Quiet Crack | Getaway volley | Golden volley |
+|---:|---|---:|---:|---:|
+| 0 | Midnight Bank | 395 / 675 | 415 / 460 | 721 / 810 |
+| 1 | Neon Vegas | 377 / 740 | 439 / 545 | 652 / 695 |
+| 2 | Pirate’s Cove | 360 / 550 | 465 / 535 | 804 / 845 |
+| 3 | Area 51 | 317 / 520 | 353 / 450 | 646 / 660 |
+| 4 | The Underworld | 471 / 690 | 620 / 710 | 767 / 800 |
+| 5 | Midnight Bank | 399 / 505 | 325 / 390 | 781 / 830 |
+| 6 | Neon Vegas | 451 / 695 | 461 / 575 | 652 / 695 |
+| 7 | Pirate’s Cove | 362 / 585 | 370 / 450 | 794 / 860 |
+| 8 | Area 51 | 267 / 540 | 253 / 300 | 646 / 660 |
+| 9 | The Underworld | 397 / 590 | 380 / 420 | 767 / 800 |
+| 10 | Midnight Bank | 396 / 585 | 348 / 370 | 789 / 830 |
+| 11 | Neon Vegas | 426 / 670 | 575 / 640 | 652 / 725 |
+| 12 | Pirate’s Cove | 390 / 565 | 410 / 520 | 794 / 860 |
+| 13 | Area 51 | 343 / 540 | 448 / 500 | 771 / 840 |
+| 14 | The Underworld | 400 / 550 | 445 / 510 | 767 / 800 |
+| 15 | Midnight Bank | 431 / 670 | 425 / 470 | 789 / 830 |
+| 16 | Neon Vegas | 360 / 575 | 491 / 575 | 828 / 875 |
+| 17 | Pirate’s Cove | 407 / 570 | 518 / 570 | 773 / 860 |
+| 18 | Area 51 | 322 / 580 | 343 / 410 | 771 / 840 |
+| 19 | The Underworld | 388 / 580 | 490 / 590 | 760 / 830 |
+| 20 | Midnight Bank | 385 / 605 | 405 / 490 | 789 / 830 |
+| 21 | Neon Vegas | 392 / 685 | 380 / 415 | 828 / 875 |
+| 22 | Pirate’s Cove | 377 / 500 | 395 / 525 | 804 / 845 |
+| 23 | Area 51 | 330 / 490 | 368 / 440 | 639 / 720 |
+| 24 | The Underworld | 436 / 660 | 395 / 470 | 760 / 830 |
+| 25 | Midnight Bank | 423 / 595 | 495 / 530 | 721 / 810 |
+| 26 | Neon Vegas | 410 / 795 | 508 / 650 | 828 / 875 |
+| 27 | Pirate’s Cove | 400 / 615 | 458 / 620 | 804 / 845 |
+| 28 | Area 51 | 240 / 380 | 288 / 390 | 646 / 660 |
+| 29 | The Underworld | 477 / 710 | 595 / 670 | 782 / 820 |
+
