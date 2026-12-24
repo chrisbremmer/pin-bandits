@@ -29,6 +29,7 @@ import {
   brokePanel,
   doubler,
   fencePanel,
+  headline,
   nextHeist,
   oddsPanel,
   paid,
@@ -112,35 +113,42 @@ const wardrobe = loadWardrobe(read('pb-wardrobe'))
 let vault = bank.load(read('pb-bank'))
 let receipt: bank.Receipt | undefined
 const bankSave = () => save('pb-bank', bank.dump(vault))
-// The newest tab wins. Two tabs must not each keep their own balance.
+const purseChanged = () => (busy || watching ? stats(game) : HUD(game))
+// The newest tab wins. Two tabs must not each keep their own balance or their
+// own version of the heist on the table.
 addEventListener('storage', (e) => {
-  if (e.key !== 'pb-bank' || !e.newValue) return
-  memory.set(e.key, e.newValue)
-  vault = bank.load(e.newValue)
-  if (game && !busy) {
-    HUD(game)
-    skin()
-  }
+  if (!e.key?.startsWith('pb-')) return
+  if (e.newValue === null) memory.delete(e.key)
+  else memory.set(e.key, e.newValue)
+  if (e.key === 'pb-wardrobe') Object.assign(wardrobe, loadWardrobe(e.newValue))
+  if (!game || !['pb-bank', 'pb-run'].includes(e.key)) return
+  const mine = riding() && game.phase !== 'done'
+  if (e.key === 'pb-bank') vault = bank.load(e.newValue)
+  if (busy) return
+  skin()
+  if (mine && !riding()) {
+    begin()
+    toast('That heist ended in another tab')
+  } else if (mine && e.key === 'pb-run') begin()
+  else purseChanged()
 })
 /** The buy-in on the table belongs to the board on screen. */
 const riding = () => !!vault.ride && !game.practice && !party.active && vault.ride.seed === game.seed
 const staking = (g: Game) => !g.practice && !party.active && g.phase === 'setup' && g.step === 0
 // A heist in progress survives a refresh. Reloading never buys a second try.
-function log(g: Game) {
-  save('pb-run', JSON.stringify({ version, seed: g.seed, actions: g.actions }))
+function log(seed: number, actions: Action[]) {
+  save('pb-run', JSON.stringify({ version, seed, actions }))
 }
 function restore(): Game | undefined {
   if (!vault.ride) return
   try {
     const run = JSON.parse(read('pb-run') ?? '')
     if (run.version !== version || run.seed !== vault.ride.seed || !Array.isArray(run.actions)) throw 0
-    const g = (run.actions as Action[]).reduce(advance, start(run.seed))
-    if (g.phase !== 'done') return g
-    bank.settle(vault, g)
+    return (run.actions as Action[]).reduce(advance, start(run.seed))
   } catch {
     bank.refund(vault)
+    bankSave()
   }
-  bankSave()
 }
 function skin() {
   app.dataset.finish = vault.finish.replace('finish-', '')
@@ -285,7 +293,9 @@ function HUD(g: Game) {
     { length: q ? 3 : 4 },
     (_, i) => `<b class="${i < count ? 'full' : ''}"></b>`,
   ).join('')
-  $('#tracker').innerHTML = staking(g)
+  // The buy-in is paid as the first ball leaves, so the strip makes way for the meters.
+  const buying = staking(g) && !busy
+  $('#tracker').innerHTML = buying
     ? stakeStrip(vault, g.seed)
     : `
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
@@ -306,7 +316,7 @@ function HUD(g: Game) {
   app.classList.toggle('flight', busy)
   app.classList.toggle('nonboard', !moving)
   app.classList.toggle('practice', g.practice)
-  app.classList.toggle('staking', staking(g))
+  app.classList.toggle('staking', buying)
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
@@ -319,6 +329,7 @@ function ambience(g: Game) {
   lights(app, scenery)
 }
 function present(g: Game) {
+  board.resume()
   // A reconnected player can land on the door choice without a last drop.
   if (g.phase === 'doors') {
     showBoard(g)
@@ -361,8 +372,12 @@ function fresh(g: Game) {
     skipRoom($('#room'))
   }
   close()
+  board.resume()
+  if (!document.hidden) sound.resume()
   game = g
   receipt = undefined
+  earned = []
+  party.screen(g.practice ? -1 : g.seed)
   lane = 2
   rail = 1
   wide = true
@@ -371,6 +386,8 @@ function fresh(g: Game) {
   live = false
   digits(total(g))
   ambience(g)
+  // The page closed on the last shot. Pay it out as if it had stayed open.
+  if (g.phase === 'done' && riding()) keep(g)
   present(g)
 }
 let waiting = false,
@@ -393,6 +410,7 @@ function begin() {
     rival = undefined
     waiting = true
     fresh(saved)
+    if (saved.phase === 'done') return
     pop(
       `<h2>Challenge waiting</h2><p>You have ${bank.chips(vault.ride!.stake)} chips on this heist. Finish it and the challenge comes up next.</p>` +
         btn('close', 'Finish this heist', 'red') +
@@ -430,6 +448,7 @@ function result() {
       party: party.active,
       clips: canRecord(),
       money,
+      headline: receipt ? headline(receipt) : '',
       next: nextHeist(vault),
     }) +
       prize +
@@ -478,8 +497,10 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
 // Thresholds follow one action's real award, never how close it came.
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0
+// The staked ball in the air. A nudge is written down the moment it lands.
+let pending: { seed: number; actions: Action[]; drop: Extract<Action, { type: 'drop' }> } | undefined
 async function act(a: Action) {
-  if (busy || watching || party.isOpen() || performance.now() - lastInput < 160) return
+  if (busy || watching || (party.isOpen() && !dialog.open) || performance.now() - lastInput < 160) return
   const before = game,
     run = epoch
   if (staking(before) && bank.playable(vault, before.seed)) {
@@ -492,9 +513,11 @@ async function act(a: Action) {
   }
   let after = advance(before, a)
   const staked = riding()
-  if (staked) log(after)
+  if (staked) log(after.seed, after.actions)
   busy = true
   live = before.phase === 'setup' && a.type === 'drop'
+  pending =
+    live && staked && a.type === 'drop' ? { seed: before.seed, actions: before.actions, drop: a } : undefined
   close()
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
@@ -504,12 +527,13 @@ async function act(a: Action) {
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
   } finally {
     live = false
+    pending = undefined
     if (run === epoch) busy = false
     lastInput = performance.now()
   }
   if (run !== epoch) return
   game = after
-  if (staked) log(after)
+  if (staked) log(after.seed, after.actions)
   const added = total(after) - total(before)
   if (after.phase === 'done' && !after.practice) keep(after)
   if (!after.practice) party.publish(after)
@@ -720,7 +744,8 @@ async function crate() {
   if (!prize) return
   // Settled before the lid moves, so closing the page cannot reroll it.
   bankSave()
-  const ware = prize.ware
+  const ware = prize.ware,
+    run = epoch
   busy = true
   pop('<h2>Loot crate</h2><div id="crate"></div>', 'crate', false)
   try {
@@ -735,10 +760,10 @@ async function crate() {
       { reduced },
     )
   } finally {
-    busy = false
+    if (run === epoch) busy = false
   }
+  if (run !== epoch || modal !== 'crate') return
   HUD(game)
-  if (modal !== 'crate') return
   dialog.insertAdjacentHTML(
     'beforeend',
     `<div class="actions">${ware ? btn('use:' + ware.id, 'Use it', 'red') : ''}${vault.crates ? btn('crate', `Open another (${vault.crates})`, ware ? '' : 'red') : ''}${btn('close', 'Done')}</div>${btn('odds', 'Crate odds', 'minor')}`,
@@ -746,6 +771,7 @@ async function crate() {
 }
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
+  if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
   app.classList.add('nudged')
   navigator.vibrate?.(18)
   setTimeout(() => app.classList.remove('nudged'), 260)
@@ -866,7 +892,7 @@ function go(id: string) {
       break
     case 'venue':
       if (party.active) break
-      if (riding() && game.phase !== 'done') {
+      if (vault.ride) {
         leaving(id)
         break
       }
@@ -924,8 +950,8 @@ function go(id: string) {
     case 'join': {
       const field = $('#code') as HTMLInputElement
       const hash = field.value.match(/#pb[0-9]+[.][a-z0-9]+[.][a-zA-Z0-9!_~-]+z/)?.[0]
-      if (riding() && game.phase !== 'done') {
-        $('#invalid').textContent = 'Finish this heist first. Your buy-in is on the table.'
+      if (vault.ride) {
+        $('#invalid').textContent = 'Finish your heist first. Your buy-in is on the table.'
         break
       }
       try {
@@ -1093,8 +1119,13 @@ async function boot() {
       bankSave()
     },
     home() {
-      if (game.seed !== partyBoard || game.practice) return
+      const old = partyBoard
       partyBoard = -1
+      if (game.practice) {
+        if (suspended?.seed === old) suspended = undefined
+        return
+      }
+      if (game.seed !== old) return
       rival = undefined
       begin()
     },
@@ -1103,7 +1134,7 @@ async function boot() {
       if (!paid) return
       bankSave()
       sound.play('coin')
-      stats(game)
+      purseChanged()
     },
     collect(match, amount) {
       const known = typeof vault.antes[match] === 'number'
@@ -1111,7 +1142,7 @@ async function boot() {
       if (!known) return
       bankSave()
       if (got) sound.play('coin')
-      stats(game)
+      purseChanged()
     },
     toast,
     reduced: () => reduced,

@@ -82,6 +82,8 @@ test('wardrobe, sound switches and help open without losing the heist', async ({
   const errors = await open(page)
   await command(page, 'drop').click()
   await settled(page)
+  // The score drums keep rolling briefly after the ball is down.
+  await page.waitForTimeout(700)
   const before = await score(page)
   await command(page, 'wardrobe').click()
   await expect(page.locator('dialog [data-cmd^="wear:"]')).not.toHaveCount(0)

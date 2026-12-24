@@ -180,13 +180,13 @@ export function meters(tags: number[], hits: number[], bonus: boolean) {
 export function records(
   g: Game,
   rival?: Game,
-  on = { party: false, clips: false, money: '', next: 'New board' },
+  on = { party: false, clips: false, money: '', next: 'New board', headline: '' },
 ) {
   const comp = rival ? total(g) - total(rival) : 0
   const label = comp === 0 ? 'Tie game' : (comp > 0 ? 'You won by ' : 'Rival won by ') + Math.abs(comp)
   const sums = new Map<string, number>()
   g.events.forEach((e) => sums.set(e.label, (sums.get(e.label) || 0) + e.points))
-  return `<h2>${g.practice ? 'Practice' : rival ? label : 'Heist complete'}</h2>${on.money}<div class="total${on.money ? ' small' : ''}">${total(g)} <small>PTS</small></div>${on.party ? '<div id="standings"></div>' : ''}
+  return `<h2>${g.practice ? 'Practice' : rival ? label : on.headline || 'Heist complete'}</h2>${on.money}<div class="total${on.money ? ' small' : ''}">${total(g)} <small>PTS</small></div>${on.party ? '<div id="standings"></div>' : ''}
  <p>${titles[g.mode!]} · ${g.setup} setup + ${g.bonus} bonus</p>
  ${rival ? `<p>Rival • ${titles[rival.mode!]} • ${total(rival)}<br>Setup ${signed(g.setup - rival.setup)} &nbsp; Bonus ${signed(g.bonus - rival.bonus)}</p>` : ''}
  ${

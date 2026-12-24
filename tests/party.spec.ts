@@ -288,6 +288,46 @@ test('antes move real chips, lend to a short stack and leave a solo heist waitin
   await expect(ada.locator('.balls .full')).toHaveCount(3)
 })
 
+test('party, solo and practice never trap or free-ride each other', async ({ browser }) => {
+  const ride = (page: Page) =>
+    page.evaluate(() => (JSON.parse(localStorage.getItem('pb-bank')!) as { ride: unknown }).ride)
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', phone)
+  // The doors open over the party window and still work.
+  await room(ada, 'close').click()
+  for (let i = 0; i < 3; i++) await move(ada, 'drop')
+  await ada.locator('[data-cmd=drop]').click()
+  await plate(ada).click()
+  await expect(ada.locator('dialog[open] .door').first()).toBeVisible({ timeout: 30000 })
+  await ada.waitForTimeout(250)
+  await ada.locator('[data-cmd="choose:getaway"]').click()
+  await expect(ada.locator('#app')).toHaveAttribute('data-phase', 'getaway')
+  // The first tap during the vault-door flourish only skips it.
+  await expect(ada.locator('#app:not(.flight)')).toBeVisible()
+  await ada.waitForTimeout(250)
+  await room(ada, 'next').click()
+  await expect(ada.locator('#app')).toHaveAttribute('data-phase', 'setup')
+  // A practice receipt inside a round is an ordinary practice receipt.
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await bo.locator('nav [data-cmd=practice]').click()
+  await bo.locator('[data-cmd="try:getaway"]').click()
+  await bo.waitForTimeout(250)
+  await move(bo, 'drop')
+  await expect(bo.locator('dialog[open] [data-cmd=done]')).toBeVisible({ timeout: 15000 })
+  await bo.locator('dialog[open] [data-cmd=done]').click()
+  await expect(bo.locator('#app')).toHaveAttribute('data-phase', 'setup')
+  await move(bo, 'drop')
+  expect(await ride(bo)).toBeNull()
+  // Walking out of the round for a solo board means a real buy-in again.
+  await bo.locator('[data-cmd=options]').click()
+  await bo.locator('dialog [data-cmd=leave]').click()
+  await bo.locator('dialog [data-cmd=fresh]').click()
+  await expect(bo.locator('.ticket')).toBeVisible()
+  await bo.waitForTimeout(250)
+  await move(bo, 'drop')
+  expect(await ride(bo)).not.toBeNull()
+})
+
 test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   const bo = await join(browser, code, 'Bo', phone)

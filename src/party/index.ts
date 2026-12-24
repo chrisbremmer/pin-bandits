@@ -667,6 +667,12 @@ export const party = {
     board = session.publish(g) ? g.seed : -1
     if (board !== was) paint()
   },
+  /** The cabinet reports every board it opens, or -1 for practice. */
+  screen(seed: number) {
+    const was = board
+    board = seated() && view()!.seed === seed ? seed : -1
+    if (game && board !== was) paint()
+  },
   /** Fills a slot in the receipt and keeps it current while it is on screen. */
   results(host: HTMLElement) {
     receipt = undefined

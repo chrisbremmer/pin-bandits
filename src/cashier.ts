@@ -44,6 +44,19 @@ export function doubler(b: Bank, setup: number) {
   }</div>`
 }
 
+export const headline = (r: Receipt) =>
+  r.net < 0
+    ? 'The house wins'
+    : !r.net
+      ? 'Broke even'
+      : r.multiplier >= 10
+        ? 'Legendary haul!'
+        : r.multiplier >= bank.crateMultiplier
+          ? 'Huge haul!'
+          : r.multiplier >= 2
+            ? 'Big haul!'
+            : 'Clean getaway'
+
 /** The money half of a receipt. A partial payout is called what it is. */
 export function paid(b: Bank, r: Receipt) {
   const word = r.net > 0 ? 'win' : r.net ? 'loss' : 'even'
