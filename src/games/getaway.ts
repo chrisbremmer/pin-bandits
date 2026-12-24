@@ -1,0 +1,29 @@
+import { counts, cups } from './setup'
+
+export interface Landing { cup: number, hits: number[] }
+
+/** Shared settlement for setup, volley, precision and the gilded volley.
+ * The three-ball objective can pay only on a transition to complete. */
+export function settle(
+  paths: Landing[], route: 'setup' | 'quiet' | 'volley',
+  tags: number[], prior: number[] = [], gold = -1,
+) {
+  const setup = route === 'setup'
+  const seen = new Set(setup ? tags : prior)
+  let pins = 0
+  let pockets = 0
+  for (const path of paths) {
+    pockets += cups[path.cup]
+    for (const id of path.hits) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      pins += !setup && tags.includes(id) ? 50 : 20
+    }
+  }
+  const hits = [...seen]
+  const complete = (ids: number[]) => route === 'quiet'
+    ? counts(ids).includes(3) : counts(ids).every(Boolean)
+  const objective = !setup && complete(hits) && !complete(prior) ? 100 : 0
+  const gilded = gold >= 0 && paths.some(p => p.cup === gold) ? 50 : 0
+  return { hits, pins, pockets, objective, gilded, points: pins + pockets + objective + gilded }
+}
