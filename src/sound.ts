@@ -390,7 +390,7 @@ class Sound {
       later()
     }
     const later = () =>
-      globalThis.requestIdleCallback ? requestIdleCallback(next, { timeout: 500 }) : setTimeout(next, 60)
+      'requestIdleCallback' in globalThis ? requestIdleCallback(next, { timeout: 500 }) : setTimeout(next, 60)
     later()
   }
   #release(voice: Voice, now: number) {
