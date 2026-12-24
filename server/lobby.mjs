@@ -1,5 +1,6 @@
 // Party rooms. Clients submit inputs only. Every score comes from replaying
-// those inputs through the same rules the cabinet uses. Nothing touches disk.
+// those inputs through the same rules the cabinet uses. Nothing here touches
+// disk; a host that puts rooms to sleep can keep a snapshot and load it again.
 import { randomBytes, randomInt } from 'node:crypto'
 import { start, advance } from '../src/rules.ts'
 import { version } from '../src/challenge.ts'
@@ -37,7 +38,7 @@ const finished = (m) => m.game.phase === 'done'
 const done = (r) => r.round > 0 && players(r).every(finished)
 const over = (r) => done(r) && r.round === r.rounds
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const roomKey = () => Array.from({ length: 10 }, () => letters[randomInt(letters.length)]).join('')
+export const roomKey = () => Array.from({ length: 10 }, () => letters[randomInt(letters.length)]).join('')
 const secret = () => randomBytes(24).toString('hex')
 
 // Exactly these fields may accompany each operation.
@@ -173,10 +174,14 @@ function view(r, me, now) {
   }
 }
 
-export function createLobby({ now: clock = Date.now, maxRooms = limits.rooms } = {}) {
-  const rooms = new Map()
+export function createLobby({
+  now: clock = Date.now,
+  maxRooms = limits.rooms,
+  newCode = roomKey,
   // Lets a client tell a restarted server apart from being removed.
-  const boot = randomBytes(6).toString('hex')
+  boot = randomBytes(6).toString('hex'),
+} = {}) {
+  const rooms = new Map()
 
   function sweep(now) {
     for (const [code, r] of rooms)
@@ -315,8 +320,8 @@ export function createLobby({ now: clock = Date.now, maxRooms = limits.rooms } =
       const name = cleanName(data.name)
       verify(data.rounds === 1 || data.rounds === 5, 'Choose a duel or a five-round tournament.')
       verify(vacancy(now), 'Every room is taken. Try again later.', 'full', 503)
-      let code = roomKey()
-      while (rooms.has(code)) code = roomKey()
+      let code = newCode()
+      while (rooms.has(code)) code = newCode()
       const r = {
         code,
         seed: 0,
@@ -490,5 +495,25 @@ export function createLobby({ now: clock = Date.now, maxRooms = limits.rooms } =
     return reply(r, me)
   }
   handle.boot = boot
+  /** Everything needed to carry on with a room, or undefined once it is gone.
+   * Runs are kept as inputs, because the rules rebuild the rest. */
+  handle.snapshot = (code) => {
+    sweep(clock())
+    const r = rooms.get(code)
+    return r && { ...r, members: r.members.map(({ game, ...m }) => ({ ...m, actions: game.actions })) }
+  }
+  handle.restore = (saved) => {
+    const now = clock()
+    rooms.set(saved.code, {
+      ...saved,
+      members: saved.members.map(({ actions, ...m }) => ({
+        ...m,
+        // Visits are not saved one by one. Give everybody a moment to show up
+        // before the host's chair passes on.
+        seen: Math.max(m.seen, now - limits.online + 15000),
+        game: { ...actions.reduce(advance, start(saved.seed)), paths: [], actions },
+      })),
+    })
+  }
   return handle
 }

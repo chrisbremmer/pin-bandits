@@ -1,5 +1,6 @@
 // Coordinates in cabinet pixels. The display scales this immutable 600×720 world.
 import RAPIER from '@dimforge/rapier2d-compat'
+import { supply } from './shot'
 import { fit, multiplier, parts, sensor, site, venues, type Branch, type Impact, type Part } from './tricks'
 
 export type Point = { x: number; y: number }
@@ -453,3 +454,4 @@ export function shoot(seed: number, step: number, lane: number, rail: number, nu
   }
   return path
 }
+supply(shoot)

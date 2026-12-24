@@ -11,10 +11,13 @@
     "preview": "vite preview",
     "check": "npm test && npm run build && npm run smoke",
     "balance": "node --import tsx scripts/balance.ts",
+    "shots": "node --import tsx scripts/shots.ts",
     "economy": "node --import tsx scripts/economy.ts",
     "physics": "node --import tsx scripts/physics.ts",
     "format": "prettier --write src scripts tests playwright.config.ts tsconfig.json",
     "party": "node --import tsx server/party.mjs",
+    "cloud": "npm run build && wrangler dev --port 8788 --var PARTY_PASSWORD:try-it-out",
+    "cloud:deploy": "npm run build && wrangler deploy",
     "test:party": "node --import tsx --test server/party.test.mjs"
   },
   "license": "UNLICENSED",
@@ -33,6 +36,7 @@
     "prettier": "3.10.3",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "wrangler": "^4.177.0"
   }
 }

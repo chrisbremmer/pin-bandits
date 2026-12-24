@@ -729,3 +729,46 @@ test('serves the build with types, caching, ranges and no way out', async (t) =>
   assert.equal(range('bytes=0-1,4-5', 100), null)
   assert.equal(range('bytes=9-3', 100), false)
 })
+
+test('a room put to sleep after every single request plays on unchanged', () => {
+  let now = 1e12
+  const options = { now: () => now, boot: 'cloud', newCode: () => 'SLEEPYRM22' }
+  let handle = createLobby(options)
+  const call = (op, body) => {
+    now += 1000
+    const answer = handle({ version, op, ...body })
+    const saved = structuredClone(handle.snapshot('SLEEPYRM22'))
+    assert.ok(!JSON.stringify(saved ?? {}).includes('frames'))
+    handle = createLobby(options)
+    if (saved) handle.restore(saved)
+    return answer
+  }
+  const code = 'SLEEPYRM22'
+  const ada = call('create', { name: 'Ada', rounds: 5 })
+  const bo = call('join', { code, name: 'Bo' })
+  const as = (p, op, body) => call(op, { code, token: p.token, ...body })
+  as(ada, 'ante', { ante: 100 })
+  as(bo, 'ready', { ante: 100, ready: true })
+  const totals = [0, 0]
+  for (let round = 0; round < 5; round++) {
+    const { seed } = as(ada, 'next', { round, ante: 100 })
+    for (const [i, p] of [ada, bo].entries())
+      for (let n = 1; n <= moves.length; n++)
+        as(p, 'play', { round: round + 1, seed, actions: moves.slice(0, n) })
+    for (const i of [0, 1]) totals[i] += points(finish(seed))
+  }
+  const end = as(ada, 'state')
+  assert.ok(end.over)
+  assert.deepEqual(
+    end.members.map((m) => m.scores.reduce((a, b) => a + b, 0)),
+    totals,
+  )
+  assert.deepEqual(
+    end.settled.map((s) => s.payout),
+    [100],
+    'the same runs tie, so everyone is square',
+  )
+  as(ada, 'leave')
+  as(bo, 'leave')
+  assert.equal(handle.snapshot(code), undefined)
+})

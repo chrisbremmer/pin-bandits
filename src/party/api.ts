@@ -76,7 +76,8 @@ export async function ask<T = View>(op: string, body: object = {}, abort?: Abort
       body: JSON.stringify({ version, op, ...body }),
       signal: control.signal,
       cache: 'no-store',
-      credentials: 'omit',
+      // A hosted copy keeps its password cookie here.
+      credentials: 'same-origin',
     })
   } catch {
     if (abort?.aborted) throw new Fault('Replaced by a newer request.', 'aborted')
@@ -95,6 +96,9 @@ export async function ask<T = View>(op: string, body: object = {}, abort?: Abort
       : new Fault('No party server here.', 'absent')
   }
   if (typeof data?.boot === 'string' && response.ok) return data as T
+  // The password changed or ran out. The page itself now asks for it, and the
+  // seat and any invite are still there afterwards.
+  if (response.status === 401 && data?.code === 'password') location.reload()
   if (typeof data?.code === 'string' && typeof data.error === 'string')
     throw new Fault(data.error, data.code, data.boot)
   throw new Fault('No party server here.', 'absent')

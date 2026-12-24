@@ -7,6 +7,9 @@ import { fit, multiplier, parts, sensor, site, solo, splits, venues, type Part }
 import { cues } from '../src/flight'
 import { settle } from '../src/games/getaway'
 import { unlocked } from '../src/games/setup'
+import { version } from '../src/challenge'
+import { pack, place } from '../worker/shots'
+import table from '../worker/shots.json'
 
 const bits = (m: number) => m.toString(2).split('1').length - 1
 const ids = (m: number) => Array.from({ length: 9 }, (_, i) => i).filter((i) => m & (1 << i))
@@ -79,6 +82,7 @@ export function soundShot(seed: number, step: number, p: Path, name: string) {
   assert.equal(shown, s.pins + s.pockets, name + ' shown and settled')
 }
 
+const listed = table.shots.split(' ')
 export function audit(venue: number) {
   test(venues[venue].name + ': solids leave room for a ball', () => {
     for (const step of [0, 4, 7, 8]) {
@@ -109,6 +113,7 @@ export function audit(venue: number) {
             const name = [seed, step, lane, side].join('/')
             const p = shoot(seed, step, lane, side)
             soundShot(seed, step, p, name)
+            assert.equal(listed[place(seed, step, lane, side)], pack(p), name + ' in the table')
             if (step >= 4) return ''
             assert.ok(p.gate > 0, name + ' gate')
             const mask = p.hits.reduce((m, i) => m | (1 << i), 0)
@@ -118,6 +123,7 @@ export function audit(venue: number) {
             for (const way of [-1, 1]) {
               const q = shoot(seed, step, lane, side, way)
               soundShot(seed, step, q, name + '/' + way)
+              assert.equal(listed[place(seed, step, lane, side, way)], pack(q), name + ' in the table')
               assert.equal(q.gate, p.gate)
               assert.deepEqual(
                 q.frames.slice(0, p.gate + 1),
@@ -156,5 +162,6 @@ export function audit(venue: number) {
       assert.ok(same <= best * 0.85, at + ' repeating scores ' + same + ' of ' + best)
     }
     assert.equal(schedules.length * boards(venue).length, 36)
+    assert.equal(table.version, version, 'run npm run shots after changing the physics')
   })
 }

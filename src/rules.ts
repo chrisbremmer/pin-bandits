@@ -1,4 +1,5 @@
-import { shoot, type Path } from './physics'
+import type { Path } from './physics'
+import { shoot } from './shot'
 import { unlocked, titles, motherlodeTags, type Mode } from './games/setup'
 import { settle } from './games/getaway'
 import { spin, tumble, lamps, freeSpins, type Cascade } from './games/reels'
