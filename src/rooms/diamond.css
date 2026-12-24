@@ -204,10 +204,10 @@
 }
 .pb-tools {
   position: absolute;
-  inset: 51.5% 4% 3%;
+  inset: 50.4% 4% 2.4%;
   display: flex;
   flex-direction: column;
-  gap: 1.5cqw;
+  gap: 1.3cqw;
 }
 .pb-machine .pb-tool {
   flex: 1;
@@ -245,7 +245,7 @@
   color: #ffe08a;
 }
 .pb-tool.taken {
-  transform: scale(1.05);
+  transform: scale(1.03);
   filter: brightness(1.35);
 }
 .pb-tool.left {

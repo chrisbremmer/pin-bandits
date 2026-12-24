@@ -36,6 +36,10 @@ const cup = `<svg viewBox="0 0 60 120" preserveAspectRatio="none" aria-hidden="t
   <path class="melt" d="M11 22Q20 15 30 22T49 22L47 102H13Z" fill="url(#pb-gold)" stroke="#fff6c0" stroke-width="2"/>
 </svg>`
 
+/** Tip towards the near wall, so the ladle itself never leaves the board. */
+const lean = (host: HTMLElement, cup: number) =>
+  $(host, '.pb-machine')!.style.setProperty('--lean', cup > 3 ? '1' : '-1')
+
 export const gild: Mount = (host, g, act) => {
   const picked = g.gold
   frame(
@@ -65,6 +69,7 @@ export const gild: Mount = (host, g, act) => {
   const aim = (i: number) => {
     at = i
     $(host, '.pb-machine')!.style.setProperty('--cup', String(i))
+    lean(host, i)
     moulds.forEach((m, j) => m.setAttribute('aria-pressed', String(i === j)))
     $(host, '.pb-choice')!.innerHTML = `Cup ${i + 1} gains <b>+${gildPay[i]}</b> for every ball in it`
   }
@@ -80,6 +85,7 @@ export const pour: Reveal = async (host, _before, after, fx) => {
   const moved = machine.style.getPropertyValue('--cup') !== String(i)
   // A replay arrives with the ladle parked over the default cup.
   machine.style.setProperty('--cup', String(i))
+  lean(host, i)
   moulds.forEach((m, j) => m.setAttribute('aria-pressed', String(i === j)))
   $(host, '.pb-choice')!.innerHTML = `Cup ${i + 1} gains <b>+${gildPay[i]}</b> for every ball in it`
   if (!(await fx.wait(moved ? 620 : 160))) return
@@ -97,7 +103,7 @@ export const pour: Reveal = async (host, _before, after, fx) => {
   machine.classList.remove('pb-pouring')
   moulds[i].classList.add('gilded')
   spray(host, x, 58, 'gold', 14, 34)
-  scoreFlag(host, Math.min(70, Math.max(30, x)), 40, `+${gildPay[i]} a ball`, 'hot')
+  scoreFlag(host, x, 40, `+${gildPay[i]} a ball`, 'hot')
   thump(host, 1.2)
   if (!(await fx.wait(300))) return
   machine.classList.remove('pb-tipping')
