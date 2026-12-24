@@ -340,9 +340,12 @@ class Sound {
     this.#kick()
   }
 
-  /** The finished mix, for clip recording. Undefined until unlocked. */
+  /**
+   * The finished mix, for clip recording. Undefined until unlocked and while
+   * the clock is stopped, when there would be nothing to record.
+   */
   stream(): MediaStream | undefined {
-    if (!this.#ctx?.createMediaStreamDestination) return
+    if (this.#ctx?.state !== 'running' || !this.#ctx.createMediaStreamDestination) return
     if (!this.#tap) {
       this.#tap = this.#ctx.createMediaStreamDestination()
       this.#rig!.out.connect(this.#tap)
