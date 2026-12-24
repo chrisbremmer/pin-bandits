@@ -64,7 +64,9 @@ test('pick every location', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('pursuit runs to its third fork, or to the second crash, and closes with a receipt', async ({ page }) => {
+test('pursuit runs to its third fork, or to the second crash, and closes with a receipt', async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const errors = await open(page)
   await command(page, 'practice').click()
