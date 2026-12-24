@@ -72,7 +72,7 @@ Mean / best points on the sample tag pattern used by practice (five tags). Quiet
 | 2 | Pirate’s Cove | 360 / 550 | 465 / 535 | 804 / 845 |
 | 3 | Area 51 | 317 / 520 | 353 / 450 | 646 / 660 |
 | 4 | The Underworld | 471 / 690 | 620 / 710 | 767 / 800 |
-| 5 | Midnight Bank | 399 / 505 | 325 / 390 | 781 / 830 |
+| 5 | Midnight Bank | 399 / 505 | 325 / 390 | 792 / 830 |
 | 6 | Neon Vegas | 451 / 695 | 461 / 575 | 652 / 695 |
 | 7 | Pirate’s Cove | 362 / 585 | 370 / 450 | 794 / 860 |
 | 8 | Area 51 | 267 / 540 | 253 / 300 | 646 / 660 |
@@ -80,21 +80,36 @@ Mean / best points on the sample tag pattern used by practice (five tags). Quiet
 | 10 | Midnight Bank | 396 / 585 | 348 / 370 | 789 / 830 |
 | 11 | Neon Vegas | 426 / 670 | 575 / 640 | 652 / 725 |
 | 12 | Pirate’s Cove | 390 / 565 | 410 / 520 | 794 / 860 |
-| 13 | Area 51 | 343 / 540 | 448 / 500 | 771 / 840 |
+| 13 | Area 51 | 343 / 540 | 448 / 500 | 779 / 840 |
 | 14 | The Underworld | 400 / 550 | 445 / 510 | 767 / 800 |
 | 15 | Midnight Bank | 431 / 670 | 425 / 470 | 789 / 830 |
-| 16 | Neon Vegas | 360 / 575 | 491 / 575 | 828 / 875 |
-| 17 | Pirate’s Cove | 407 / 570 | 518 / 570 | 773 / 860 |
-| 18 | Area 51 | 322 / 580 | 343 / 410 | 771 / 840 |
+| 16 | Neon Vegas | 360 / 575 | 491 / 575 | 835 / 875 |
+| 17 | Pirate’s Cove | 407 / 570 | 518 / 570 | 776 / 860 |
+| 18 | Area 51 | 322 / 580 | 343 / 410 | 779 / 840 |
 | 19 | The Underworld | 388 / 580 | 490 / 590 | 760 / 830 |
 | 20 | Midnight Bank | 385 / 605 | 405 / 490 | 789 / 830 |
-| 21 | Neon Vegas | 392 / 685 | 380 / 415 | 828 / 875 |
+| 21 | Neon Vegas | 392 / 685 | 380 / 415 | 835 / 875 |
 | 22 | Pirate’s Cove | 377 / 500 | 395 / 525 | 804 / 845 |
-| 23 | Area 51 | 330 / 490 | 368 / 440 | 639 / 720 |
+| 23 | Area 51 | 330 / 490 | 368 / 440 | 646 / 720 |
 | 24 | The Underworld | 436 / 660 | 395 / 470 | 760 / 830 |
 | 25 | Midnight Bank | 423 / 595 | 495 / 530 | 721 / 810 |
-| 26 | Neon Vegas | 410 / 795 | 508 / 650 | 828 / 875 |
+| 26 | Neon Vegas | 410 / 795 | 508 / 650 | 835 / 875 |
 | 27 | Pirate’s Cove | 400 / 615 | 458 / 620 | 804 / 845 |
 | 28 | Area 51 | 240 / 380 | 288 / 390 | 646 / 660 |
-| 29 | The Underworld | 477 / 710 | 595 / 670 | 782 / 820 |
+| 29 | The Underworld | 477 / 710 | 595 / 670 | 786 / 820 |
 
+
+## Browser measurements
+
+One golden volley per venue (five launched balls plus their split balls) on a 390×468 board at device pixel ratio 3, in headless Playwright browsers on the development Mac. Intervals are between animation callbacks from launch to the last cup. The longest interval is the launch itself, when the static layer is painted.
+
+| Browser | Venue | Balls | Callback rate | 95th percentile interval | Longest |
+|---|---|---:|---:|---:|---:|
+| Chromium | Area 51 | 7 | 57.7 Hz | 16.8 ms | 133 ms |
+| Chromium | The Underworld | 5 | 58.3 Hz | 16.7 ms | 133 ms |
+| Chromium | Neon Vegas | 6 | 58.3 Hz | 16.7 ms | 117 ms |
+| WebKit | Area 51 | 7 | 57.9 Hz | 18.0 ms | 136 ms |
+| WebKit | The Underworld | 5 | 60.1 Hz | 17.0 ms | 18 ms |
+| WebKit | Neon Vegas | 6 | 60.2 Hz | 17.0 ms | 25 ms |
+
+A callback is not proof that the display presented the frame. No physical phone has been measured.

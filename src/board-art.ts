@@ -266,7 +266,7 @@ function etching(c: Ctx, venue: number, l: Look, theme: string) {
   c.drawImage(sheet.canvas, 0, 0, width, h)
   c.restore()
   // Knock the picture back so nickel and brass stay the brightest things.
-  c.fillStyle = l.deep + '55'
+  c.fillStyle = linear(c, 0, 0, 0, h, [l.deep + '55', l.deep + '55', l.deep + '00'])
   c.fillRect(0, 0, width, h)
 }
 function halftone(c: Ctx, color: string) {
@@ -1470,7 +1470,7 @@ export function plate(c: Ctx, i: number, hot: boolean) {
     '#291106',
     2,
   )
-  label(c, String(cups[i] + (hot ? 50 : 0)), x + well / 2, 691, 31, '#20120d')
+  label(c, String(cups[i]), x + well / 2, 691, 31, '#20120d')
 }
 function wells(c: Ctx, l: Look, gold: number) {
   box(c, 0, 633, 600, 87, 0, linear(c, 0, 633, 0, 87, l.well))
