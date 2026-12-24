@@ -193,7 +193,9 @@ async function layers(host:HTMLElement) {
   let canvas:HTMLCanvasElement, render:(redraw:boolean)=>void
   try{
     const app=new Application()
-    await app.init({width,height,resolution:2,preference:'webgl',autoStart:false,antialias:false})
+    // Avoid allocating a 2x framebuffer for a much smaller phone viewport.
+    const resolution=Math.max(1,Math.min(2,Math.ceil(host.clientWidth*window.devicePixelRatio/width*2)/2))
+    await app.init({width,height,resolution,preference:'webgl',autoStart:false,antialias:false})
     const sprites=[art,fx].map(layer=>{
       const sprite=new Sprite(Texture.from(layer.canvas))
       sprite.width=width;sprite.height=height
