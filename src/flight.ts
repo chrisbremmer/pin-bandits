@@ -1,0 +1,248 @@
+// The clock and score ledger of a drop, without any drawing. The board feeds it
+// elapsed milliseconds and performs whatever it returns, so a slow phone and a
+// fast desktop hear, see and count the same events in the same order.
+import { fps, type Path, type Pin, type Point } from './physics'
+import { ripple, site, type Impact, type Kind } from './tricks'
+
+export type FX = {
+  kind: 'launch' | 'peg' | 'tag' | 'cup' | 'gate' | Kind
+  x: number
+  y: number
+  points: number
+  /** Launched balls and their split balls, numbered in volley order. */
+  ball: number
+  /** Set when a skip settles the remaining events at once. */
+  skipped?: boolean
+}
+export type Cue = FX & {
+  /** Simulation tick on the shared board clock. */
+  time: number
+  pin?: Pin
+  impact?: Impact
+  cup?: number
+  /** Cup shows ×2 or the gilded bonus. */
+  doubled?: boolean
+  gilded?: boolean
+}
+export type Run = {
+  frames: Point[]
+  /** Board tick of frames[0]. */
+  start: number
+  cup: number
+  value: number
+  /** Which path, and which ball of it. Zero is the launched one. */
+  path: number
+  child: number
+}
+export type Scene = {
+  seed: number
+  step: number
+  /** Phase of the pegboard: 'setup' tags, anything else scores locks. */
+  theme: string
+  tags: number[]
+  hits: number[]
+  gold: number
+}
+
+/** Every ball of a play in a stable order. */
+export function runs(paths: Path[], venue: number): Run[] {
+  return paths.flatMap((p, path) => {
+    const start = path * ripple(venue)
+    return [
+      { frames: p.frames, start, cup: p.cup, value: p.value, path, child: 0 },
+      ...p.branches.map((b, i) => ({ ...b, start: start + b.start, path, child: i + 1 })),
+    ]
+  })
+}
+
+const order = { launch: 0, contact: 1, act: 2, gate: 3, cup: 4 }
+/** Scored events in the one order everybody sees. Their points add up to the
+ * pins, pockets and gilded bonus that games/getaway.ts settles. */
+export function cues(paths: Path[], scene: Scene): Cue[] {
+  const balls = runs(paths, site(scene.seed))
+  const list: (Cue & { rank: number })[] = []
+  for (const [ball, r] of balls.entries()) {
+    const { x, y } = r.frames[0]
+    if (!r.child) list.push({ kind: 'launch', time: r.start, x, y, points: 0, ball, rank: order.launch })
+    const end = r.frames[r.frames.length - 1]
+    const time = r.start + r.frames.length - 1
+    list.push({ kind: 'cup', time, x: end.x, y: end.y, points: r.value, ball, cup: r.cup, rank: order.cup })
+  }
+  for (const [path, p] of paths.entries()) {
+    const first = balls.findIndex((r) => r.path === path)
+    const { start } = balls[first]
+    for (const c of p.contacts)
+      list.push({
+        kind: 'peg',
+        time: start + c.frame,
+        x: c.x,
+        y: c.y,
+        points: 0,
+        ball: first + c.ball,
+        pin: c.pin,
+        rank: order.contact,
+      })
+    for (const e of p.triggers)
+      list.push({
+        kind: e.kind,
+        time: start + e.frame,
+        x: e.x,
+        y: e.y,
+        points: e.points,
+        ball: first + e.ball,
+        impact: e,
+        rank: e.kind === 'nudge' ? order.gate + 0.5 : order.act,
+      })
+    if (p.gate) {
+      const { x, y } = p.frames[p.gate]
+      list.push({ kind: 'gate', time: start + p.gate, x, y, points: 0, ball: first, rank: order.gate })
+    }
+  }
+  // Array sort is stable, so simultaneous events keep the engine's order.
+  list.sort((a, b) => a.time - b.time || a.ball - b.ball || a.rank - b.rank)
+  const setup = scene.theme === 'setup'
+  const seen = new Set(setup ? scene.tags : scene.hits)
+  let gilded = false
+  return list.map(({ rank, ...cue }) => {
+    if (cue.kind === 'peg' && cue.pin!.id >= 0 && !seen.has(cue.pin!.id)) {
+      seen.add(cue.pin!.id)
+      return { ...cue, kind: 'tag', points: !setup && scene.tags.includes(cue.pin!.id) ? 50 : 20 }
+    }
+    if (cue.kind === 'cup') {
+      const face = [100, 50, 20, 10, 20, 50, 100][cue.cup!]
+      const first = cue.cup === scene.gold && !gilded
+      if (first) gilded = true
+      return { ...cue, doubled: cue.points > face, gilded: first, points: cue.points + (first ? 50 : 0) }
+    }
+    return cue
+  })
+}
+
+/** Ticks of slowed play leading up to the gate. */
+export const lead = 62
+/** Slowed ticks per real second, roughly 27% of the usual pace. */
+export const crawl = 44
+const normal = fps * 1.35
+const swift = fps * 2.1
+export type Pace = {
+  t: number
+  /** Board tick of the gate, or 0 when nobody may nudge. */
+  gate: number
+  chosen: number
+  slow: boolean
+  reduced: boolean
+  /** Cinematic replay lingers around these ticks. */
+  beats: number[]
+}
+/** Whether the player is being offered the nudge right now. */
+export const offered = (p: Pace) => p.gate > 0 && !p.chosen && p.t >= p.gate - lead && p.t < p.gate
+/** Simulation ticks per real second. */
+export function pace(p: Pace): number {
+  const base = p.reduced ? swift : normal
+  if (offered(p)) {
+    // Glide into the crawl over the first few ticks.
+    const settle = p.reduced ? 1 : Math.min(1, (p.t - p.gate + lead) / 12)
+    return base + (crawl - base) * settle
+  }
+  // A nudge has been called: hurry to the gate so the thumb feels the kick.
+  if (p.gate && p.chosen && p.t < p.gate) return base * (p.t > p.gate - lead ? 2.2 : 1)
+  if (p.slow && !p.reduced) {
+    let near = 1
+    for (const b of p.beats) {
+      const d = p.t < b ? (b - p.t) / 34 : (p.t - b) / 26
+      near = Math.min(near, d)
+    }
+    const ease = near * near * (3 - 2 * near)
+    return normal * (0.2 + 0.42 * ease)
+  }
+  return base
+}
+
+/** The moments worth lingering on: the best trick, then the best cup. */
+export function highlights(list: Cue[]): Cue[] {
+  const top = (some: Cue[]) =>
+    some.reduce<Cue | undefined>((a, b) => (a && a.points >= b.points ? a : b), undefined)
+  const trick = top(list.filter((c) => c.kind !== 'cup' && (c.points > 0 || c.kind === 'split')))
+  const cup = top(list.filter((c) => c.kind === 'cup'))
+  return [trick, cup].filter((c): c is Cue => !!c)
+}
+
+export type FlightOptions = {
+  live?: boolean
+  slow?: boolean
+  reduced?: boolean
+  /** Supplies the nudged variant, identical up to the gate. */
+  variant?: (direction: -1 | 1) => Path
+}
+export class Flight {
+  t = 0
+  chosen: -1 | 0 | 1 = 0
+  cues: Cue[]
+  balls: Run[]
+  beats: Cue[]
+  done = false
+  /** Ticks after the last event before the board is handed back. */
+  readonly tail = 42
+  private next = 0
+
+  constructor(
+    private paths: Path[],
+    private scene: Scene,
+    private opts: FlightOptions = {},
+  ) {
+    this.cues = cues(paths, scene)
+    this.balls = runs(paths, site(scene.seed))
+    this.beats = highlights(this.cues)
+  }
+  get gate() {
+    return this.opts.live ? this.paths[0].gate : 0
+  }
+  get end() {
+    return this.cues[this.cues.length - 1].time + this.tail
+  }
+  get clock(): Pace {
+    return {
+      t: this.t,
+      gate: this.gate,
+      chosen: this.chosen,
+      slow: !!this.opts.slow,
+      reduced: !!this.opts.reduced,
+      beats: this.beats.map((b) => b.time),
+    }
+  }
+  get offered() {
+    return offered(this.clock)
+  }
+  /** Move the clock and return what happened, in order. Long gaps are cut into
+   * short slices so the slow window lasts as long at any frame rate. */
+  tick(ms: number): Cue[] {
+    for (let left = ms; left > 0 && !this.done; left -= 4) {
+      this.t += (pace(this.clock) * Math.min(4, left)) / 1000
+      if (this.t >= this.end) {
+        this.t = this.end
+        this.done = true
+      }
+    }
+    return this.drain()
+  }
+  nudge(direction: -1 | 1): boolean {
+    if (!this.gate || this.chosen || this.done || this.t >= this.gate || !this.opts.variant) return false
+    this.paths = [this.opts.variant(direction)]
+    this.chosen = direction
+    this.cues = cues(this.paths, this.scene)
+    this.balls = runs(this.paths, site(this.scene.seed))
+    this.beats = highlights(this.cues)
+    return true
+  }
+  /** Settle everything that is left, with the nudge chosen so far. */
+  finish(): Cue[] {
+    this.t = this.end
+    this.done = true
+    return this.drain().map((c) => ({ ...c, skipped: true }))
+  }
+  private drain() {
+    const from = this.next
+    while (this.next < this.cues.length && this.cues[this.next].time <= this.t) this.next++
+    return this.cues.slice(from, this.next)
+  }
+}

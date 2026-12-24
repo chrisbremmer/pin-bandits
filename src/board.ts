@@ -1,19 +1,38 @@
-import { Application, Sprite, Texture } from 'pixi.js'
+import { lanes, radius, railPin, shift, shoot, type Path, type Pin, type Point } from './physics'
+import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } from './tricks'
+import { Flight, lead, type Cue, type FX, type Run } from './flight'
 import {
-  cups,
-  deflectors,
-  fps,
-  lanes,
-  pins,
-  radius,
-  railHalf,
-  railY,
-  shift,
-  tilt,
-  type Path,
-  type Pin,
-} from './physics'
+  arc,
+  box,
+  brass,
+  circle,
+  field,
+  forgetFields,
+  hardware,
+  height,
+  husk,
+  label,
+  light,
+  linear,
+  loadArt,
+  look,
+  machine,
+  nail,
+  plate,
+  poly,
+  put,
+  ring,
+  round,
+  stamp,
+  steel,
+  surface,
+  target,
+  well,
+  width,
+  type Ctx,
+} from './board-art'
 
+export type { FX }
 export interface BoardView {
   seed: number
   step: number
@@ -24,349 +43,40 @@ export interface BoardView {
   gold: number
   theme: string
   reduced: boolean
+  /** One to three hex colours of the equipped ball trail. */
+  trail?: string[]
 }
-type Ctx = CanvasRenderingContext2D
-type Paint = CanvasGradient | string
-const metal = ['#6f310f', '#ffcb68', '#fff2ac', '#c67820', '#804009', '#ffc966', '#723505']
-const width = 600,
-  height = 720
-const round = Math.PI * 2
-function gradient(g: CanvasGradient, colors: string[]) {
-  colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c))
-  return g
-}
-function linear(c: Ctx, x: number, y: number, w: number, h: number, colors: string[]) {
-  return gradient(c.createLinearGradient(x, y, x + w, y + h), colors)
-}
-function box(
-  c: Ctx,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-  fill: Paint,
-  stroke?: Paint,
-  sw = 1,
-) {
-  c.beginPath()
-  c.roundRect(x, y, w, h, r)
-  c.fillStyle = fill
-  c.fill()
-  if (stroke) {
-    c.lineWidth = sw
-    c.strokeStyle = stroke
-    c.stroke()
-  }
-}
-function circle(c: Ctx, x: number, y: number, r: number, fill: Paint, stroke?: Paint, sw = 1) {
-  c.beginPath()
-  c.arc(x, y, r, 0, round)
-  c.fillStyle = fill
-  c.fill()
-  if (stroke) {
-    c.lineWidth = sw
-    c.strokeStyle = stroke
-    c.stroke()
-  }
-}
-function glow(c: Ctx, x: number, y: number, r: number, color: string) {
-  circle(
-    c,
-    x,
-    y,
-    r,
-    gradient(c.createRadialGradient(x, y, 0, x, y, r), [color + 'c5', color + '40', color + '00']),
-  )
-}
-function label(
-  c: Ctx,
-  text: string,
-  x: number,
-  y: number,
-  size: number,
-  color: string,
-  outline = '#00000000',
-  font = '"Lilita One", Georgia, serif',
-) {
-  c.font = 'bold ' + size + 'px ' + font
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  c.lineJoin = 'round'
-  c.lineWidth = 4
-  c.strokeStyle = outline
-  c.strokeText(text, x, y)
-  c.fillStyle = color
-  c.fillText(text, x, y)
-}
-function ball(c: Ctx, x: number, y: number, r: number) {
-  circle(c, x + 2, y + 5, r + 1, '#0008')
-  const shine = gradient(c.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.08, x, y, r), [
-    '#ffffff',
-    '#e0fcff',
-    '#83abc0',
-    '#153654',
-    '#061122',
-    '#7d9ea7',
-    '#ffe2b0',
-  ])
-  circle(c, x, y, r, shine, '#ffedcc', 1)
-  circle(c, x - r * 0.29, y - r * 0.35, r * 0.25, 'white')
-  circle(c, x + r * 0.25, y + r * 0.58, r * 0.1, '#ffc678')
-}
-function emblem(c: Ctx, index: number) {
-  c.save()
-  c.shadowColor = '#00362e'
-  c.shadowOffsetY = 3
-  c.fillStyle = '#cfffd6'
-  c.strokeStyle = '#e6ffe1'
-  c.lineWidth = 1.1
-  c.beginPath()
-  if (index === 0) {
-    c.moveTo(6, -12)
-    c.bezierCurveTo(-18, -16, -18, 16, 3, 13)
-    c.quadraticCurveTo(11, 12, 14, 4)
-    c.bezierCurveTo(1, 14, -10, -6, 6, -12)
-  } else if (index === 1) {
-    for (let j = 0; j < 10; j++) {
-      const a = (j * Math.PI) / 5,
-        r = j % 2 ? 7 : 15
-      c.lineTo(r * Math.sin(a), -r * Math.cos(a))
-    }
-  } else {
-    for (const [x, y] of [
-      [0, -14],
-      [10, -14],
-      [2, -2],
-      [10, -2],
-      [-6, 14],
-      [-2, 3],
-      [-10, 3],
-    ])
-      c.lineTo(x, y)
-  }
-  c.closePath()
-  c.fill()
-  c.stroke()
-  c.restore()
-}
-function target(c: Ctx, p: Pin, tag: boolean, spent: boolean) {
-  c.save()
-  c.translate(p.x, p.y)
-  if (tag) glow(c, 0, 0, 55, '#ff452d')
-  circle(c, 1, 6, 22, '#0009')
-  circle(c, 0, 0, 22, '#512c09', tag ? '#ff5834' : '#110f0a', tag ? 4 : 2)
-  circle(c, 0, 0, 21, linear(c, -20, -20, 40, 40, metal), tag ? '#ffffdc' : '#ffe7ad', tag ? 2 : 1)
-  circle(c, 0, 0, 18.5, linear(c, 0, -18, 0, 36, ['#58dcc1', '#00645c', '#022e36', '#0fa587']), '#230f05', 1)
-  for (let j = 0; j < 12; j++) {
-    c.rotate(round / 12)
-    c.beginPath()
-    c.moveTo(-5, -17)
-    c.lineTo(4, -18)
-    c.lineTo(-1, -12)
-    c.fillStyle = j % 2 ? '#afffdd40' : '#002d4055'
-    c.fill()
-  }
-  emblem(c, Math.floor(p.id / 3))
-  if (spent) {
-    box(c, -13, 8, 26, 11, 3, '#39191a', '#ffe4a0', 2)
-    label(c, '✓', 0, 13, 13, '#fff')
-  }
-  c.restore()
-}
-// Tile a small screen-print pattern rather than issuing one draw per speck.
-let stipple: HTMLCanvasElement | undefined
-function grain() {
-  if (stipple) return stipple
-  const sheet = document.createElement('canvas')
-  sheet.width = sheet.height = 24
-  const dot = sheet.getContext('2d')!
-  for (let y = 0; y < 24; y += 3)
-    for (let x = (y % 2) * 1.5; x < 24; x += 3) {
-      dot.fillStyle = (x + y) % 4 < 2 ? '#00000020' : '#ffffff09'
-      dot.fillRect(x, y, 1, 1)
-    }
-  return (stipple = sheet)
-}
-function hardware(c: Ctx, o: BoardView) {
-  const hot = o.theme === 'gold',
-    blue = o.theme === 'quiet',
-    chase = o.theme === 'getaway'
-  const edge = hot ? '#e09224' : blue ? '#5ab1ff' : chase ? '#ff6733' : '#00b69e'
-  const back = hot ? '#573411' : blue ? '#123963' : chase ? '#3b2025' : '#06444d'
-  const field = gradient(c.createRadialGradient(300, 320, 40, 300, 320, 450), [
-    back,
-    '#072638',
-    '#03121d',
-    '#01080f',
-  ])
-  c.fillStyle = field
-  c.fillRect(0, 0, width, height)
-  // A mechanically stippled coating, with baked edge shadows.
-  c.fillStyle = c.createPattern(grain(), 'repeat')!
-  c.fillRect(0, 0, width, height)
-  for (const side of [0, 1]) {
-    c.save()
-    if (side) {
-      c.translate(width, 0)
-      c.scale(-1, 1)
-    }
-    c.fillStyle = linear(c, 0, 0, 50, 0, ['#000b', '#0000'])
-    c.fillRect(0, 0, 50, height)
-    for (let j = 0; j < 10; j++) {
-      const y = 122 + j * 52
-      box(c, -12, y, 19, 26, 3, '#301907', linear(c, 0, y, 0, 26, metal), 2)
-    }
-    c.restore()
-  }
-  glow(c, 300, 0, 300, edge)
-  for (const p of pins) {
-    if (p.id < 0) ball(c, p.x, p.y, p.r)
-    else target(c, p, o.tags.includes(p.id), o.hits.includes(p.id))
-  }
-  c.save()
-  c.translate(300, railY)
-  c.rotate(o.rail * tilt)
-  const x = -railHalf - 7
-  box(c, x, 0, -x * 2, 16, 8, '#000a')
-  box(c, x, -7, -x * 2, 14, 7, linear(c, 0, -7, 0, 14, metal), '#170e09', 2)
-  box(c, x + 5, -4, -x * 2 - 10, 8, 4, '#653015', '#ffce79')
-  for (let i = 1; i <= 3; i++) {
-    for (const m of [-1, 1]) {
-      c.save()
-      c.translate(m * i * 20, 0)
-      c.scale(o.rail, 1)
-      c.beginPath()
-      c.moveTo(-4, -3)
-      c.lineTo(3, 0)
-      c.lineTo(-4, 3)
-      c.strokeStyle = '#fff1a4'
-      c.lineWidth = 2
-      c.stroke()
-      c.restore()
-    }
-  }
-  circle(c, 0, 0, 11, linear(c, 0, -11, 0, 22, metal), '#301607', 2)
-  circle(c, 0, 0, 6, '#c7862e', '#663100', 2)
-  c.restore()
-  const delta = shift(o.seed, o.step)
-  const next = o.step < 3 || o.step === 4 || o.step === 5
-  box(c, lanes[0] + delta, 87, 400, 4, 2, '#bb853858')
-  if (next) {
-    c.setLineDash([3, 3])
-    for (const p of deflectors(shift(o.seed, o.step + 1))) circle(c, p.x, p.y, 9, '#fff1', '#fff7bdad', 1.5)
-    c.setLineDash([])
-  }
-  for (const p of deflectors(delta)) {
-    circle(c, p.x, p.y + 3, p.r + 1, '#000a')
-    circle(c, p.x, p.y, p.r, linear(c, p.x - 5, p.y - 6, 10, 12, metal), '#fff3c1')
-    circle(c, p.x, p.y, 3, '#713215')
-  }
-  for (const [i, xx] of lanes.entries()) {
-    const selected = o.lanes.includes(i)
-    if (selected) glow(c, xx, 38, 75, '#e18a1b')
-    box(c, xx - 33, -14, 66, 66, 14, '#0009')
-    box(c, xx - 33, -15, 66, 63, 13, linear(c, xx - 33, 0, 66, 0, metal), '#4b1c07', 2)
-    box(
-      c,
-      xx - 28,
-      -14,
-      56,
-      57,
-      9,
-      linear(
-        c,
-        0,
-        0,
-        0,
-        43,
-        selected ? ['#5c130a', '#ef3b1e', '#8d1606'] : ['#080c12', '#15313b', '#07121a'],
-      ),
-      selected ? '#fff0b1' : '#401e08',
-      2,
-    )
-    label(c, '' + (i + 1), xx, 18, 26, selected ? '#ffffde' : '#f5d498', '#36180b')
-    if (selected) {
-      const gap = 43 - Math.sqrt(400 - delta * delta)
-      for (let j = 17; j <= gap; j += 7) circle(c, xx, 46 + j, 1.9, '#fffac6')
-      ball(c, xx, 46, radius)
-    }
-  }
-  const w = width / 7
-  box(c, 0, 633, 600, 87, 0, linear(c, 0, 633, 0, 87, ['#170d10', '#490e0c', '#140910']))
-  for (let i = 0; i < 7; i++) {
-    const xx = i * w,
-      h = hot && i === o.gold
-    glow(c, xx + w / 2, 675, 54, h ? '#fff644' : '#f7330f')
-    box(c, xx + 3, 663, w - 6, 53, 6, linear(c, 0, 663, 0, 53, metal), '#200e09', 2)
-    box(
-      c,
-      xx + 9,
-      669,
-      w - 18,
-      41,
-      3,
-      linear(
-        c,
-        0,
-        669,
-        0,
-        41,
-        h ? ['#ffcc26', '#fff899', '#ffb300'] : ['#c08a44', '#ffdf9b', '#ffecc4', '#f3cc84', '#aa652b'],
-      ),
-      '#291106',
-      2,
-    )
-    label(c, String(cups[i] + (h ? 50 : 0)), xx + w / 2, 691, 31, '#20120d')
-    if (i) box(c, xx - 5, 631, 10, 88, 5, linear(c, xx - 5, 0, 10, 0, metal), '#402009')
-    if (h) label(c, '+50', xx + w / 2, 650, 20, '#ffffcc', '#5a1a04')
-  }
+export type PlayOptions = {
+  /** Setup drop: the player may nudge once before the gate. */
+  live?: boolean
+  /** Cinematic slow motion for a replay. */
+  slow?: boolean
+  onFX?: (fx: FX) => void
+  /** After each composited render, for clip recording. */
+  onFrame?: (canvas: HTMLCanvasElement) => void
 }
 
-function surface(scale: number) {
+type Mote = {
+  kind: 'spark' | 'shard' | 'puff' | 'ring' | 'peg'
+  x: number
+  y: number
+  vx: number
+  vy: number
+  size: number
+  spin: number
+  color: string
+  age: number
+  life: number
+}
+type Note = { text: string; x: number; y: number; size: number; color: string; age: number; life: number }
+const calm = { x: 300, y: 360, zoom: 1 }
+const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
+
+export async function createBoard(host: HTMLElement, select: (lane: number) => void) {
+  // Letters are printed into the enamel, so wait briefly for their face.
+  const face = document.fonts?.load('bold 24px "Lilita One"').catch(() => undefined)
+  await Promise.all([loadArt(), Promise.race([face, new Promise((r) => setTimeout(r, 1500))])])
   const canvas = document.createElement('canvas')
-  canvas.width = width * scale
-  canvas.height = height * scale
-  const ctx = canvas.getContext('2d')!
-  ctx.scale(scale, scale)
-  return ctx
-}
-
-// Reuse two texture layers. The enamel, stipple and brass never redraw in flight.
-async function layers(host: HTMLElement) {
-  const art = surface(2),
-    fx = surface(Math.min(1.5, window.devicePixelRatio || 1))
-  let canvas: HTMLCanvasElement, render: (redraw: boolean) => void
-  try {
-    const app = new Application()
-    // Avoid allocating a 2x framebuffer for a much smaller phone viewport.
-    const resolution = Math.max(
-      1,
-      Math.min(2, Math.ceil(((host.clientWidth * window.devicePixelRatio) / width) * 2) / 2),
-    )
-    await app.init({ width, height, resolution, preference: 'webgl', autoStart: false, antialias: false })
-    const sprites = [art, fx].map((layer) => {
-      const sprite = new Sprite(Texture.from(layer.canvas))
-      sprite.width = width
-      sprite.height = height
-      app.stage.addChild(sprite)
-      return sprite
-    })
-    canvas = app.canvas
-    render = (redraw) => {
-      if (redraw) sprites[0].texture.source.update()
-      sprites[1].texture.source.update()
-      app.render()
-    }
-  } catch {
-    // Some webviews disallow GPU contexts. Use the same layers and timing.
-    const output = surface(2)
-    canvas = output.canvas
-    render = () => {
-      output.drawImage(art.canvas, 0, 0, width, height)
-      output.drawImage(fx.canvas, 0, 0, width, height)
-    }
-  }
   Object.assign(canvas.style, {
     display: 'block',
     width: '100%',
@@ -374,15 +84,37 @@ async function layers(host: HTMLElement) {
     touchAction: 'manipulation',
   })
   canvas.setAttribute('role', 'img')
+  const c = canvas.getContext('2d', { alpha: false })!
   host.replaceChildren(canvas)
-  return { canvas, art, fx, render }
-}
 
-export async function createBoard(host: HTMLElement, select: (lane: number) => void) {
-  const { canvas, art, fx, render } = await layers(host)
   let view: BoardView
+  let venue = 0
+  let scale = 0
+  let base = surface(1, 1, 1)
   let paused = false
-  let stop: (() => void) | null = null
+  let flight: Flight | null = null
+  let settle: (() => void) | null = null
+  let options: PlayOptions = {}
+  // Decorative time. Never read by anything that scores.
+  let clock = 0
+  let idle = 0
+
+  // What the current drop has used up or broken, taken from fired cues only.
+  const spent = new Set<number>()
+  const broken = new Set<number>()
+  const strikes = new Map<number, number>()
+  const flash = new Map<Pin, number>()
+  const lit = new Map<number, Pin>()
+  let omitted = new Set<number>()
+  let claimed = false
+  // Particles are pooled: old motes are overwritten, never reallocated.
+  const motes: Mote[] = []
+  let slot = 0
+  let notes: Note[] = []
+  let jolt = { x: 0, y: 0 }
+  let camera = { ...calm }
+  let offer = 0
+
   // Match the five physical chutes with native focusable buttons. Their
   // hit regions extend below the brass to support one-handed phone play.
   const selectors = lanes.map((_, i) => {
@@ -404,17 +136,69 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       borderRadius: '10px',
     })
     button.addEventListener('click', (e) => {
-      if (!paused && !stop && view?.lanes.length === 1) select(i)
+      if (!paused && !flight && view?.lanes.length === 1) select(i)
       if (e.detail) button.blur()
     })
     host.append(button)
     return button
   })
+
+  // Tapping either half of the glass during the slow window nudges that way.
+  host.addEventListener('pointerdown', (e) => {
+    if (paused || !flight?.offered || !e.isPrimary || e.button > 0) return
+    const r = canvas.getBoundingClientRect()
+    if (nudge(e.clientX < r.left + r.width / 2 ? -1 : 1)) e.preventDefault()
+  })
+
+  // ─────────────── static layer
+
+  function fitScreen() {
+    // Avoid a 2x framebuffer for a much smaller phone viewport.
+    const need = ((host.clientWidth || 360) * window.devicePixelRatio) / width
+    const next = clamp(Math.ceil(need * 4) / 4, 1, 2)
+    if (next === scale) return
+    scale = next
+    canvas.width = width * scale
+    canvas.height = height * scale
+    base = surface(scale)
+    forgetFields()
+  }
+  function bake(chosen: number[], omit: Set<number>) {
+    const { seed, step } = view
+    omitted = omit
+    base.drawImage(field(venue, view.theme, scale), 0, 0, width, height)
+    hardware(
+      base,
+      {
+        ...view,
+        venue,
+        lanes: chosen,
+        delta: shift(seed, step),
+        preview: chosen.length && (step < 3 || step === 4 || step === 5) ? shift(seed, step + 1) : undefined,
+      },
+      omit,
+    )
+  }
+  function reset() {
+    spent.clear()
+    broken.clear()
+    strikes.clear()
+    flash.clear()
+    lit.clear()
+    claimed = false
+    offer = 0
+    camera = { ...calm }
+    jolt = { x: 0, y: 0 }
+  }
+
   function show(o: BoardView) {
+    const moved = !view || view.seed !== o.seed || view.theme !== o.theme
     view = { ...o, lanes: [...o.lanes], tags: [...o.tags], hits: [...o.hits] }
+    venue = site(o.seed)
     canvas.setAttribute(
       'aria-label',
-      'Vault board. Chute ' +
+      venues[venue].name +
+        ' board. Chute ' +
         o.lanes.map((i) => i + 1).join(', ') +
         ', rail ' +
         (o.rail === 1 ? 'right' : 'left') +
@@ -427,152 +211,782 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       button.style.cursor = button.disabled ? 'default' : 'pointer'
       button.setAttribute('aria-pressed', String(o.lanes.includes(i)))
     })
-    hardware(art, o)
-    fx.clearRect(0, 0, width, height)
-    render(true)
+    if (flight) return
+    if (moved) {
+      motes.length = 0
+      notes = []
+    }
+    fitScreen()
+    reset()
+    bake(view.lanes, new Set())
+    paint()
+    rest()
   }
 
-  function play(paths: Path[], onHit: (id: number) => void) {
-    stop?.()
-    if (!paths.length) return Promise.resolve()
-    return new Promise<void>((resolve) => {
-      const snapshot = view
-      const reduced = view.reduced
-      const marked = new Set(view.theme === 'setup' ? view.tags : view.hits)
-      const lit = new Map<number, { pin: Pin; time: number }>()
-      const stagger = 18
-      const end = Math.max(...paths.map((p, i) => p.frames.length + i * stagger)) + 35
-      const contacts = paths
-        .flatMap((p, i) => p.contacts.map((e) => ({ pin: e.pin, time: e.frame + i * stagger })))
-        .sort((a, b) => a.time - b.time)
-      const flash = new Map<Pin, number>()
-      const colors = ['#7bffdf', '#ffcf61', '#94d1ff']
-      let contact = 0,
-        t = 0,
-        last = performance.now(),
-        raf = 0,
-        done = false
-      selectors.forEach((button) => {
-        button.disabled = true
-        button.style.cursor = 'default'
-      })
-      hardware(art, { ...snapshot, lanes: [] })
-      function advance() {
-        while (contact < contacts.length && contacts[contact].time <= t) {
-          const { time, pin } = contacts[contact++]
-          flash.set(pin, time)
-          if (pin.id < 0 || marked.has(pin.id)) continue
-          marked.add(pin.id)
-          lit.set(pin.id, { pin, time })
-          onHit(pin.id)
+  // ─────────────── effects
+
+  function mote(
+    kind: Mote['kind'],
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    size: number,
+    color: string,
+    life: number,
+  ) {
+    const m = { kind, x, y, vx, vy, size, color, life, age: 0, spin: Math.random() * round }
+    if (motes.length < 260) motes.push(m)
+    else motes[(slot = (slot + 1) % 260)] = m
+  }
+  function sparks(x: number, y: number, n: number, color: string, speed = 260, size = 2.4) {
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * round,
+        v = speed * (0.35 + Math.random() * 0.65)
+      mote('spark', x, y, Math.cos(a) * v, Math.sin(a) * v - 60, size, color, 0.35 + Math.random() * 0.3)
+    }
+  }
+  function shards(x: number, y: number, n: number, colors: string[]) {
+    for (let k = 0; k < n; k++)
+      mote(
+        'shard',
+        x + (Math.random() - 0.5) * 30,
+        y + (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 340,
+        -60 - Math.random() * 240,
+        5 + Math.random() * 7,
+        colors[k % colors.length],
+        0.6 + Math.random() * 0.4,
+      )
+  }
+  function puffs(x: number, y: number, n: number, color: string, vx = 0, vy = -30) {
+    for (let k = 0; k < n; k++)
+      mote(
+        'puff',
+        x,
+        y,
+        vx * Math.random() + (Math.random() - 0.5) * 90,
+        vy + (Math.random() - 0.5) * 90,
+        12 + Math.random() * 14,
+        color,
+        0.5 + Math.random() * 0.35,
+      )
+  }
+  function halo(x: number, y: number, size: number, color: string, life = 0.4) {
+    mote('ring', x, y, 0, 0, size, color, life)
+  }
+  function note(text: string, x: number, y: number, size: number, color = '#fff2bd') {
+    // Stack simultaneous awards instead of printing them on each other.
+    for (let tries = 0; tries < 6; tries++)
+      if (notes.some((n) => n.age < 0.35 && Math.abs(n.x - x) < 46 && Math.abs(n.y - y) < size * 0.9))
+        y -= size * 0.95
+    notes.push({
+      text,
+      x: clamp(x, size * text.length * 0.32, width - size * text.length * 0.32),
+      y: clamp(y, 70, 650),
+      size,
+      color,
+      age: 0,
+      life: 1,
+    })
+    if (notes.length > 24) notes.shift()
+  }
+  function shake(x: number, y: number) {
+    if (!view.reduced) jolt = { x: jolt.x + x, y: jolt.y + y }
+  }
+
+  /** Where the ball's rim met a pin. Ledges and the rail are always below it. */
+  function touch({ x, y, pin }: Cue): [number, number] {
+    if (!pin || pin === railPin || (pin as Part).bar) return [x, y + radius]
+    const d = Math.hypot(pin.x - x, pin.y - y) || 1
+    return [x + ((pin.x - x) / d) * radius, y + ((pin.y - y) / d) * radius]
+  }
+  function perform(cue: Cue, onHit: (id: number) => void) {
+    const { kind, x, y, points, impact, pin } = cue
+    const busy = !view.reduced && !cue.skipped
+    const l = look(venue, view.theme)
+    const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
+    const alone = solo(view.step)
+    if (pin && pin !== railPin && !(pin as Part).bar) flash.set(pin, clock)
+    if (kind === 'tag') {
+      lit.set(pin!.id, pin!)
+      if (busy) {
+        halo(pin!.x, pin!.y, 60, '#ffd98a', 0.5)
+        sparks(pin!.x, pin!.y, 12, '#ffe39b', 300)
+      }
+      if (!cue.skipped) note('+' + points, pin!.x, pin!.y - 34, 30)
+      onHit(pin!.id)
+    } else if (kind === 'peg') {
+      if (busy) sparks(...touch(cue), 2, '#fff0c4', 130, 1.6)
+    } else if (part) {
+      flash.set(part, clock)
+      if (kind === 'chip' && !part.lives) broken.add(part.n)
+      else if (kind === 'chip') strikes.set(part.n, (strikes.get(part.n) ?? 0) + 1)
+      else if (alone) spent.add(part.n)
+      if (kind === 'chip' && part.lives && alone && strikes.get(part.n)! >= part.lives) spent.add(part.n)
+      if (kind === 'portal' && alone) spent.add(part.next!)
+      if (kind === 'blast' && !part.crater && alone) broken.add(part.n)
+      if (busy) act(cue, part)
+      if (points && !cue.skipped)
+        note(
+          '+' + points,
+          part.x,
+          part.y - (part.r || 14) - 12,
+          points >= 20 ? 30 : 23,
+          points >= 20 ? '#ffd23f' : l.emblem,
+        )
+    }
+    if (busy && kind === 'nudge') {
+      const way = impact!.to!.x
+      shake(way * 13, 3)
+      for (let k = 0; k < 7; k++)
+        mote('spark', x - way * 14, y + (k - 3) * 6, -way * (180 + k * 22), 0, 3, '#fff2bd', 0.35)
+      halo(x, y, 46, '#ffe08a', 0.35)
+    }
+    if (busy && kind === 'launch') puffs(x, y + 6, 2, '#ffd98a')
+    if (kind === 'cup') {
+      const cx = (cue.cup! + 0.5) * well
+      if (cue.gilded) claimed = true
+      if (!cue.skipped) {
+        note(
+          '+' + points,
+          cx,
+          628,
+          points >= 100 ? 40 : points >= 50 ? 34 : 28,
+          points >= 100 ? '#ffd23f' : '#fff6cf',
+        )
+        if (cue.doubled) note('×2', cx, 596, 26, l.accent)
+      }
+      if (busy) {
+        halo(cx, 664, points >= 100 ? 90 : 56, cue.gilded || cue.doubled ? l.accent : '#ffd264', 0.5)
+        for (let k = 0; k < 4 + points / 9; k++)
+          mote(
+            'spark',
+            cx + (Math.random() - 0.5) * 50,
+            648,
+            (Math.random() - 0.5) * 220,
+            -160 - Math.random() * (160 + points * 2),
+            3.4,
+            k % 3 ? '#ffd45e' : '#fff6cf',
+            0.6 + Math.random() * 0.4,
+          )
+      }
+    }
+    if (kind !== 'peg' || !cue.skipped)
+      options.onFX?.({ kind, x, y, points, ball: cue.ball, ...(cue.skipped && { skipped: true }) })
+  }
+  /** The visible part of a machine going off. */
+  function act(cue: Cue, part: Part) {
+    const { kind, x, y } = cue
+    const l = look(venue, view.theme)
+    if (kind === 'split') {
+      halo(x, y, 44, '#ffffff', 0.35)
+      sparks(x, y, 7, l.accent)
+      sparks(x, y, 7, '#ff6a4d')
+    } else if (kind === 'blast') {
+      halo(x, y, part.crater ? 120 : 84, '#ffb43f', 0.45)
+      sparks(x, y, part.crater ? 26 : 16, '#ffd257', part.crater ? 460 : 380, 3.2)
+      puffs(x, y, 6, venue === 4 ? '#7c2a18' : '#5c5348')
+      if (part.crater)
+        for (let k = 0; k < 14; k++)
+          mote(
+            'spark',
+            x,
+            y - 8,
+            (Math.random() - 0.5) * 190,
+            -320 - Math.random() * 380,
+            4.5,
+            k % 2 ? '#ff7a1f' : '#ffe07a',
+            0.9,
+          )
+      shake((x - 300) / 60, 7)
+    } else if (kind === 'chip' && part.lives) {
+      halo(x, y, part.r + 34, '#ff6cc0', 0.35)
+      sparks(x, y, 6, l.accent, 280)
+    } else if (kind === 'chip') {
+      if (part.box)
+        shards(x, y, 6, venue === 4 ? ['#6b2f33', '#ff8a2e', '#3b1820'] : ['#d79a46', '#8a511b', '#ffeec2'])
+      else mote('peg', x, y, (Math.random() - 0.5) * 260, -150 - Math.random() * 130, 1, '', 0.9)
+      if (part.box) puffs(x, y, 2, venue === 4 ? '#5c241c' : '#8d7650')
+    } else if (kind === 'cannon') {
+      const f = part.fire!,
+        d = Math.hypot(f.x, f.y),
+        mx = x + (f.x / d) * 40,
+        my = y + (f.y / d) * 40
+      halo(mx, my, 50, '#ffd98a', 0.3)
+      puffs(mx, my, 8, '#cbbfae', f.x * 0.3, f.y * 0.2)
+      sparks(mx, my, 10, '#ffcf5e', 330, 3)
+      shake(-f.x / 70, -f.y / 90)
+    } else if (kind === 'portal') {
+      const to = cue.impact!.to!
+      halo(x, y, 50, '#ffffff', 0.35)
+      halo(to.x, to.y, 74, l.accent, 0.5)
+      sparks(to.x, to.y, 14, l.accent, 300)
+    } else if (kind === 'vortex') {
+      halo(x, y, 70, '#aef1ff', 0.45)
+      sparks(x, y, 14, '#c9f7ff', 300, 3)
+    }
+  }
+  /** Age decorations by real time. Returns whether anything is still showing. */
+  function drift(dt: number) {
+    for (let k = motes.length; k--;) {
+      const m = motes[k]
+      m.age += dt
+      if (m.age >= m.life) {
+        motes[k] = motes[motes.length - 1]
+        motes.pop()
+        continue
+      }
+      m.x += m.vx * dt
+      m.y += m.vy * dt
+      if (m.kind === 'puff') {
+        m.vx *= 1 - 2 * dt
+        m.vy *= 1 - 2 * dt
+      } else if (m.kind !== 'ring') m.vy += 720 * dt
+    }
+    for (const n of notes) n.age += dt
+    notes = notes.filter((n) => n.age < n.life)
+    const still = Math.exp(-dt * 11)
+    jolt.x = Math.abs(jolt.x) < 0.2 ? 0 : jolt.x * still
+    jolt.y = Math.abs(jolt.y) < 0.2 ? 0 : jolt.y * still
+    return motes.length > 0 || notes.length > 0
+  }
+
+  // ─────────────── painting
+
+  function where(r: Run, t: number): Point | null {
+    const n = t - r.start
+    if (n < 0) return r.child ? null : r.frames[0]
+    if (n >= r.frames.length - 1) return null
+    const i = Math.floor(n),
+      a = r.frames[i],
+      b = r.frames[i + 1]
+    // A portal is a jump, never a streak across the glass.
+    if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 40) return a
+    return { x: a.x + (b.x - a.x) * (n - i), y: a.y + (b.y - a.y) * (n - i) }
+  }
+  /** The machine holding this ball at a tick, if any. */
+  function holder(r: Run, ball: number, t: number) {
+    const cue = flight!.cues.find(
+      (k) =>
+        k.ball === ball &&
+        k.impact?.since !== undefined &&
+        t < k.time &&
+        t >= k.time - (k.impact.frame - k.impact.since),
+    )
+    if (!cue) return
+    const length = cue.impact!.frame - cue.impact!.since!
+    return { part: parts(venue)[cue.impact!.part!], left: (cue.time - t) / length }
+  }
+  function colors() {
+    const own = view.trail?.length ? view.trail : [look(venue, 'setup').line]
+    return own
+  }
+  const tints = ['#ffcf61', '#94d1ff', '#ff9d7a', '#c6ff8a', '#e6a5ff']
+
+  function zones() {
+    for (const z of venues[venue].zones) {
+      const heavy = z.pull > 1
+      const color = heavy ? '#e39bff' : '#b9ff8f'
+      const move = view.reduced ? 0 : (clock * (heavy ? 95 : 26)) % 44
+      c.strokeStyle = color
+      c.lineCap = 'round'
+      for (let k = -1; k < z.h / 44; k++) {
+        const y = z.y + k * 44 + move,
+          fade = Math.min(1, (y - z.y) / 30, (z.y + z.h - y - 14) / 24)
+        if (fade <= 0) continue
+        c.globalAlpha = fade * (heavy ? 0.6 : 0.36)
+        c.lineWidth = heavy ? 5 : 2.5
+        const x = z.x + z.w / 2,
+          half = heavy ? 13 : (z.w / 2 - 30) * (0.72 + (0.28 * (y - z.y)) / z.h)
+        c.beginPath()
+        if (heavy) {
+          c.moveTo(x - half, y)
+          c.lineTo(x, y + 11)
+          c.lineTo(x + half, y)
+        } else {
+          c.ellipse(x, y, half, 7, 0, 0.15, Math.PI - 0.15)
+        }
+        c.stroke()
+      }
+    }
+    c.globalAlpha = 1
+  }
+  function machinery(t: number) {
+    for (const p of fit(venue, view.step)) {
+      if (!p.kind) {
+        if (omitted.has(p.n) && !broken.has(p.n)) put(c, nail(venue, p.n), p.x, p.y)
+        continue
+      }
+      if (broken.has(p.n)) continue
+      const since = clock - (flash.get(p) ?? -9)
+      const kick = view.reduced ? 0 : Math.max(0, 1 - since / 0.22)
+      if (spent.has(p.n)) {
+        put(c, husk(p, venue), p.x, p.y)
+        if (kick && p.lives) put(c, machine(p, venue), p.x, p.y, 1 + 0.2 * kick)
+        continue
+      }
+      const turn =
+        view.reduced || (p.kind !== 'vortex' && p.kind !== 'portal')
+          ? 0
+          : clock * (p.kind === 'vortex' ? 2.4 : 1.3) * (p.x < 300 ? 1 : -1)
+      if (p.kind === 'vortex' && p.x > 300) {
+        // Mirror the arms so each pool winds the way it turns.
+        c.save()
+        c.translate(p.x, p.y)
+        c.scale(-1, 1)
+        put(c, machine(p, venue), 0, 0, 1, -turn)
+        c.restore()
+      } else put(c, machine(p, venue), p.x, p.y, 1 + 0.16 * kick, turn)
+      if (p.lives) {
+        const left = p.lives - (alone() ? (strikes.get(p.n) ?? 0) : 0)
+        for (let k = 0; k < p.lives; k++)
+          circle(c, p.x + (k - 1) * 11, p.y + p.r + 9, 3.4, k < left ? '#fff3a8' : '#3a1238', '#150a08', 1.4)
+      }
+      if (p.crater) {
+        const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.6 + p.x)
+        c.globalAlpha = 0.35 + 0.25 * beat
+        c.globalCompositeOperation = 'lighter'
+        put(c, light('#ff7a1f'), p.x, p.y - 8, 0.7)
+        c.globalCompositeOperation = 'source-over'
+        c.globalAlpha = 1
+      }
+    }
+    if (flight && venue === 4) front(t)
+  }
+  const alone = () => solo(view.step)
+  /** Lava racing along the vein between the rocks it breaks. */
+  function front(t: number) {
+    for (const cue of flight!.cues) {
+      const e = cue.impact
+      if (e?.by === undefined || !parts(venue)[e.by].crater) continue
+      const left = (cue.time - t) / 9
+      if (left <= 0 || left > 1) continue
+      const p = parts(venue)[e.part!],
+        dir = e.by < p.n ? 1 : -1,
+        from = parts(venue)[p.n - dir]
+      const x = p.x + (from.x - p.x) * left,
+        y = p.y + (from.y - p.y) * left + (from.crater ? 14 * left : 0)
+      put(c, light('#ffb02e'), x, y, 0.5)
+      circle(c, x, y, 7, '#fff3b0', '#ff5a12', 3)
+    }
+  }
+  /** The neon marker sits on the cup the scoring clock says it does. */
+  function marker(t: number) {
+    if (venue !== 1) return
+    const tick = Math.max(0, Math.ceil(t - 0.0001)),
+      cup = multiplier(view.step, tick),
+      next = multiplier(view.step, tick + sweep),
+      left = 1 - (tick % sweep) / sweep
+    const x = cup * well
+    c.globalCompositeOperation = 'lighter'
+    c.globalAlpha = 0.75
+    put(c, light('#24e9ff'), x + well / 2, 668, 0.95)
+    c.globalAlpha = 1
+    c.globalCompositeOperation = 'source-over'
+    for (const [w, color] of [
+      [9, '#12344f'],
+      [5, '#27ecff'],
+      [1.8, '#ffffff'],
+    ] as const) {
+      c.beginPath()
+      c.roundRect(x + 4, 664, well - 8, 51, 7)
+      c.lineWidth = w
+      c.strokeStyle = color
+      c.stroke()
+    }
+    const mid = x + well / 2,
+      way = Math.sign(next - cup)
+    box(c, mid - 25, 632, 50, 27, 7, '#0d1238', '#27ecff', 2.5)
+    label(c, '×2', mid, 646, 23, '#eaffff', '#0a5f8d', 3)
+    // Time left on this cup, and where the marker hops next.
+    for (let k = 0; k < 4; k++) circle(c, mid - 15 + k * 10, 625, 2.8, k < left * 4 ? '#fff3a8' : '#36204a')
+    poly(
+      c,
+      [
+        [mid + way * 31, 639],
+        [mid + way * 40, 646],
+        [mid + way * 31, 653],
+      ],
+      '#ffd45e',
+      '#150a08',
+      1.5,
+    )
+  }
+
+  function trailOf(r: Run, t: number, tint: string[], count: number) {
+    const n = Math.floor(t - r.start)
+    if (n < 1) return
+    const length = Math.min(n, r.frames.length - 1, count)
+    c.lineCap = 'round'
+    for (let j = length; j > 0; j -= 2) {
+      const a = r.frames[n - j],
+        b = r.frames[Math.min(n, n - j + 2)]
+      if (!a || !b || Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 60) continue
+      const near = 1 - j / (count + 1)
+      c.globalAlpha = 0.62 * near
+      c.strokeStyle = tint[Math.min(tint.length - 1, Math.floor((1 - near) * tint.length))]
+      c.lineWidth = 3 + 15 * near
+      c.beginPath()
+      c.moveTo(a.x, a.y)
+      c.lineTo(b.x, b.y)
+      c.stroke()
+    }
+    c.globalAlpha = 1
+  }
+  function balls(t: number) {
+    const crowd = flight!.balls.length
+    const solid = view.reduced ? 0 : crowd > 4 ? 14 : 22
+    const spots: { at: Point; tint: string; size: number }[] = []
+    flight!.balls.forEach((r, i) => {
+      const at = where(r, t)
+      if (!at) return
+      const own = colors()
+      const tint = i === 0 ? own : [tints[(i - 1) % tints.length]]
+      const held = holder(r, i, t)
+      if (held && held.part.kind !== 'vortex') {
+        const { part, left } = held
+        const heat = 1 - left
+        if (part.crater) {
+          // Sinking into the mouth, then the pressure builds.
+          const sink = clamp((1 - left) * 4, 0, 1)
+          c.save()
+          c.beginPath()
+          c.rect(part.x - 22, part.y - 60, 44, 60)
+          c.clip()
+          put(c, steel(), at.x, at.y + sink * 14)
+          c.restore()
+          c.globalAlpha = heat
+          put(c, light('#ffdf6b'), part.x, part.y - 6, 0.5 + heat * 0.7)
+          c.globalAlpha = 1
+        } else {
+          // The fuse burns down to the breech.
+          const a = Math.PI * (0.6 + 1.1 * heat) * (part.x < 300 ? 1 : -1)
+          const fx = part.x + Math.cos(a) * 31,
+            fy = part.y + Math.sin(a) * 31
+          put(c, light('#ffb02e'), fx, fy, 0.35)
+          circle(c, fx, fy, 3.6, '#fff6c4', '#ff7a1f', 2)
+        }
+        return
+      }
+      if (solid) trailOf(r, t, tint, solid)
+      spots.push({ at, tint: tint[0], size: held ? 0.72 + 0.28 * held.left : 1 })
+    })
+    // Balls light the brass around them.
+    if (!view.reduced) {
+      c.globalCompositeOperation = 'lighter'
+      for (const { at, tint } of spots) {
+        c.globalAlpha = 0.34
+        put(c, light(tint), at.x, at.y, 1.35)
+        c.globalAlpha = 0.5
+        put(c, light('#ffffff'), at.x, at.y, 0.42)
+      }
+      c.globalCompositeOperation = 'source-over'
+      c.globalAlpha = 1
+      c.fillStyle = '#ffffff'
+      const pegs = fit(venue, view.step)
+      for (const { at } of spots)
+        for (const p of pegs) {
+          if (p.id >= 0 || p.kind || p.bar || broken.has(p.n)) continue
+          const dx = at.x - p.x,
+            dy = at.y - p.y,
+            d2 = dx * dx + dy * dy
+          if (d2 > 8100 || d2 < 1) continue
+          const d = Math.sqrt(d2)
+          c.globalAlpha = 0.95 * (1 - d / 90)
+          c.beginPath()
+          c.arc(p.x + (dx / d) * 3.4, p.y + (dy / d) * 3.4, 2.1, 0, round)
+          c.fill()
+        }
+      c.globalAlpha = 1
+    }
+    for (const { at, size } of spots) {
+      put(c, steel(), at.x, at.y, size)
+    }
+    // Colour bands tell split and volley balls apart without a legend.
+    if (crowd > 1) for (const { at, tint, size } of spots) ring(c, at.x, at.y, radius * size + 1.5, tint, 2)
+    return spots[0]?.at
+  }
+
+  function decorations() {
+    for (const [pin, at] of flash) {
+      const age = (clock - at) / 0.24
+      if (age >= 1) {
+        if (!(pin as Part).lives) flash.delete(pin)
+        continue
+      }
+      if (view.reduced) continue
+      c.globalAlpha = 1 - age
+      ring(c, pin.x, pin.y, (pin.id >= 0 ? pin.r : 6) + 3 + 13 * age, '#ffefc8', 2)
+    }
+    c.globalAlpha = 1
+    c.globalCompositeOperation = 'lighter'
+    for (const m of motes) {
+      const left = 1 - m.age / m.life
+      if (m.kind === 'ring') {
+        c.globalAlpha = left * 0.42
+        put(c, light(m.color), m.x, m.y, (m.size / 64) * (0.7 + 0.6 * (1 - left)))
+        c.globalAlpha = left
+        ring(c, m.x, m.y, m.size * (0.25 + 0.75 * (1 - left * left)), m.color, 1 + 4 * left)
+      } else if (m.kind === 'spark') {
+        c.globalAlpha = Math.min(1, left * 1.6)
+        c.strokeStyle = m.color
+        c.lineWidth = m.size * (0.4 + 0.6 * left)
+        c.lineCap = 'round'
+        c.beginPath()
+        c.moveTo(m.x, m.y)
+        c.lineTo(m.x - m.vx * 0.035, m.y - m.vy * 0.035)
+        c.stroke()
+      }
+    }
+    c.globalCompositeOperation = 'source-over'
+    for (const m of motes) {
+      const left = 1 - m.age / m.life
+      if (m.kind === 'puff') {
+        c.globalAlpha = left * 0.42
+        circle(c, m.x, m.y, m.size * (1.5 - left * 0.7), m.color)
+      } else if (m.kind === 'peg') {
+        c.globalAlpha = Math.min(1, left * 2)
+        put(c, nail(venue), m.x, m.y)
+      } else if (m.kind === 'shard') {
+        c.globalAlpha = Math.min(1, left * 2.4)
+        c.save()
+        c.translate(m.x, m.y)
+        c.rotate(m.spin + m.age * 9)
+        box(c, -m.size / 2, -m.size / 3, m.size, m.size * 0.66, 1, m.color, '#150a08', 1.4)
+        c.restore()
+      }
+    }
+    c.globalAlpha = 1
+  }
+  function awards() {
+    for (const n of notes) {
+      const k = n.age / n.life
+      const pop = view.reduced ? 1 : k < 0.14 ? 0.6 + (k / 0.14) * 0.55 : Math.max(1, 1.15 - (k - 0.14) * 1.4)
+      c.globalAlpha = Math.min(1, (1 - k) * 2.6)
+      c.save()
+      c.translate(n.x, n.y - (view.reduced ? 0 : 30 * k))
+      c.scale(pop, pop)
+      label(c, n.text, 0, 0, n.size, n.color, '#2a0f08', n.size / 4)
+      c.restore()
+    }
+    c.globalAlpha = 1
+  }
+  /** Big brass arrows either side of the ball while a nudge is on offer. */
+  function chevrons(ball: Point) {
+    const k = offer
+    if (k <= 0) return
+    const left = clamp((flight!.gate - flight!.t) / lead, 0, 1)
+    // Rest a cool shade over the machine and leave the ball in a clear pool.
+    const pool = c.createRadialGradient(ball.x, ball.y, 60, ball.x, ball.y, 330)
+    pool.addColorStop(0, '#02081400')
+    pool.addColorStop(1, '#02081478')
+    c.globalAlpha = k
+    c.fillStyle = pool
+    c.fillRect(0, 0, width, height)
+    ring(c, ball.x, ball.y, 27, '#02081490', 7)
+    c.beginPath()
+    c.arc(ball.x, ball.y, 27, -Math.PI / 2, -Math.PI / 2 + round * left)
+    c.lineWidth = 4
+    c.strokeStyle = '#ffe08a'
+    c.stroke()
+    const sway = view.reduced ? 0 : 5 * Math.sin(clock * 7)
+    for (const way of [-1, 1]) {
+      // Hold both arrows on the glass even when the ball hugs a wall.
+      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
+      put(c, arrow(way), x, ball.y)
+    }
+    c.globalAlpha = 1
+  }
+  const arrow = (way: number) =>
+    stamp('arrow' + way, 48, (g) => {
+      g.scale(way, 1)
+      const shape = [
+        [-24, -15],
+        [2, -15],
+        [2, -32],
+        [36, 0],
+        [2, 32],
+        [2, 15],
+        [-24, 15],
+      ]
+      g.save()
+      g.translate(2, 5)
+      poly(g, shape, '#0009')
+      g.restore()
+      poly(g, shape, linear(g, 0, -32, 0, 64, brass), '#150a08', 7)
+      poly(g, shape, linear(g, 0, -32, 0, 64, brass))
+      const face = [
+        [-18, -9],
+        [8, -9],
+        [8, -19],
+        [28, 0],
+        [8, 19],
+        [8, 9],
+        [-18, 9],
+      ]
+      poly(g, face, linear(g, 0, -18, 0, 36, ['#ff7a55', '#dd2e16', '#8d1606']), '#fff0b1', 1.6)
+    })
+
+  function follow(dt: number, ball: Point | undefined) {
+    const wide = !options.slow || view.reduced || !flight
+    const best = flight?.beats.reduce((n, b) => Math.min(n, Math.abs(b.time - flight!.t)), 1e9) ?? 1e9
+    // In a volley the camera watches whichever ball earns the next highlight.
+    const ahead = flight?.beats.find((b) => b.time >= flight!.t - 8) ?? flight?.beats.at(-1)
+    const star = ahead && flight ? (where(flight.balls[ahead.ball], flight.t) ?? ahead) : ball
+    const aim = wide || !star ? calm : { x: star.x, y: star.y, zoom: best < 60 ? 1.62 : 1.34 }
+    const k = 1 - Math.exp(-dt * 3.4)
+    camera.zoom += (aim.zoom - camera.zoom) * k
+    camera.x += (aim.x - camera.x) * k * 1.5
+    camera.y += (aim.y - camera.y) * k * 1.5
+  }
+  function paint() {
+    const t = flight?.t ?? 0
+    const z = camera.zoom
+    const cx = clamp(camera.x, width / 2 / z, width - width / 2 / z),
+      cy = clamp(camera.y, height / 2 / z, height - height / 2 / z)
+    c.setTransform(scale, 0, 0, scale, 0, 0)
+    if (jolt.x || jolt.y) {
+      c.fillStyle = '#01050b'
+      c.fillRect(0, 0, width, height)
+    }
+    c.translate(width / 2 + jolt.x, height / 2 + jolt.y)
+    c.scale(z, z)
+    c.translate(-cx, -cy)
+    c.drawImage(base.canvas, 0, 0, width, height)
+    zones()
+    machinery(t)
+    const setup = view.theme === 'setup'
+    for (const pin of lit.values()) {
+      const bounce = view.reduced ? 0 : Math.max(0, 1 - (clock - (flash.get(pin) ?? -9)) / 0.3)
+      put(
+        c,
+        target(pin.id, setup || view.tags.includes(pin.id), !setup, venue),
+        pin.x,
+        pin.y,
+        1 + 0.18 * bounce,
+      )
+    }
+    if (claimed) plate(c, view.gold, false)
+    else if (view.gold >= 0) label(c, '+50', (view.gold + 0.5) * well, 648, 23, '#ffffcc', '#5a1a04', 5)
+    marker(t)
+    const ball = flight && balls(t)
+    decorations()
+    if (ball) chevrons(ball)
+    awards()
+    if (options.slow && !view.reduced && flight) {
+      // A soft picture-house vignette, fixed to the glass.
+      c.setTransform(scale, 0, 0, scale, 0, 0)
+      const edge = c.createRadialGradient(300, 360, 250, 300, 360, 480)
+      edge.addColorStop(0, '#0000')
+      edge.addColorStop(1, '#000a')
+      c.globalAlpha = clamp((z - 1) * 3, 0, 1)
+      c.fillStyle = edge
+      c.fillRect(0, 0, width, height)
+      c.globalAlpha = 1
+    }
+    return ball
+  }
+
+  // ─────────────── clocks
+
+  /** Between drops only decorations move, at a third of the frame rate. */
+  function rest() {
+    cancelAnimationFrame(idle)
+    let last = performance.now()
+    const loop = (now: number) => {
+      if (flight) return
+      const dt = now - last
+      const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y)
+      const animated = !view.reduced && fit(venue, view.step).some((p) => sensor(p))
+      if (!lively && !animated) return
+      if (dt >= (lively ? 0 : 46)) {
+        last = now
+        if (!paused && !document.hidden && canvas.offsetParent) {
+          clock += Math.min(0.1, dt / 1000)
+          drift(Math.min(0.1, dt / 1000))
+          paint()
         }
       }
+      idle = requestAnimationFrame(loop)
+    }
+    idle = requestAnimationFrame(loop)
+  }
+
+  function play(paths: Path[], onHit: (id: number) => void, opts: PlayOptions = {}): Promise<-1 | 0 | 1> {
+    settle?.()
+    if (!paths.length) return Promise.resolve(0)
+    cancelAnimationFrame(idle)
+    options = opts
+    const { seed, step, rail } = view
+    const live = !!opts.live && paths.length === 1
+    const variant = (way: -1 | 1) => shoot(seed, step, view.lanes[0], rail, way)
+    fitScreen()
+    reset()
+    flight = new Flight(
+      paths,
+      { ...view, tags: [...view.tags], hits: [...view.hits] },
+      { live, slow: opts.slow, reduced: view.reduced, variant },
+    )
+    // Pegs that any outcome of this drop might break leave the static layer.
+    const doomed = new Set<number>()
+    for (const p of live ? [...paths, variant(-1), variant(1)] : paths)
+      for (const e of p.triggers) if (e.kind === 'chip' && e.part !== undefined) doomed.add(e.part)
+    selectors.forEach((button) => {
+      button.disabled = true
+      button.style.cursor = 'default'
+    })
+    bake([], doomed)
+    return new Promise((resolve) => {
+      const own = flight!
+      let last = performance.now(),
+        raf = 0
+      function finish() {
+        if (flight !== own) return
+        cancelAnimationFrame(raf)
+        for (const cue of own.finish()) perform(cue, onHit)
+        flight = null
+        settle = null
+        offer = 0
+        options = {}
+        rest()
+        resolve(own.chosen)
+      }
       function frame(now: number) {
-        if (done) return
-        const dt = Math.max(0, Math.min(65, now - last))
+        if (flight !== own) return
+        const ms = clamp(now - last, 0, 65)
         last = now
         if (paused || document.hidden) {
           raf = requestAnimationFrame(frame)
           return
         }
-        const first = t === 0
-        t += ((dt * fps) / 1000) * (reduced ? 2.1 : 1.35)
-        advance()
-        fx.clearRect(0, 0, width, height)
-        if (!reduced) {
-          for (const [pin, time] of flash) {
-            const life = 1 - (t - time) / 26
-            if (life <= 0) {
-              flash.delete(pin)
-              continue
-            }
-            fx.globalAlpha = life
-            glow(fx, pin.x, pin.y, pin.r + 18, '#ffe19d')
-            circle(fx, pin.x, pin.y, pin.r + 14 * (1 - life) + 1, '#fff0', '#ffefc8', 1.5)
-          }
-          fx.globalAlpha = 1
-        }
-        for (const { pin, time } of lit.values()) {
-          const tag = snapshot.theme === 'setup'
-          target(fx, pin, tag || snapshot.tags.includes(pin.id), !tag)
-          const duration = (t - time) / 87
-          if (duration < 1) {
-            fx.globalAlpha = Math.min(1, (1 - duration) * 2)
-            const amount = !tag && snapshot.tags.includes(pin.id) ? 50 : 20
-            label(
-              fx,
-              '+' + amount,
-              pin.x,
-              pin.y - 31 - (reduced ? 0 : duration * 28),
-              24,
-              '#ffefb9',
-              '#321b0e',
-            )
-            fx.globalAlpha = 1
-          }
-        }
-        paths.forEach(({ frames, cup }, i) => {
-          const n = t - i * stagger
-          if (n < 0) {
-            ball(fx, frames[0].x, frames[0].y, radius)
-            return
-          }
-          if (n >= frames.length) {
-            const age = (n - frames.length) / 35
-            const x = (width * (cup + 0.5)) / 7
-            if (age < 1) {
-              fx.globalAlpha = 1 - age * age
-              glow(fx, x, 663, 47, '#ffd264')
-              label(fx, '+' + cups[cup], x, 638, 22, '#fff9d7', '#5a1505')
-              fx.globalAlpha = 1
-            }
-            return
-          }
-          const idx = Math.floor(n),
-            a = frames[idx],
-            b = frames[Math.min(frames.length - 1, idx + 1)]
-          const x = a.x + (b.x - a.x) * (n - idx),
-            y = a.y + (b.y - a.y) * (n - idx)
-          if (!reduced) {
-            fx.lineCap = 'round'
-            fx.strokeStyle = colors[i]
-            for (let j = Math.min(idx, 16); j > 0; j--) {
-              const v = frames[idx - j],
-                w = frames[idx - j + 1]
-              fx.globalAlpha = 0.7 * (1 - j / 17)
-              fx.lineWidth = 18 * (1 - j / 17)
-              fx.beginPath()
-              fx.moveTo(v.x, v.y)
-              fx.lineTo(w.x, w.y)
-              fx.stroke()
-            }
-            fx.globalAlpha = 1
-          }
-          glow(fx, x, y, 27, colors[i])
-          ball(fx, x, y, radius)
-        })
-        render(first)
-        if (t >= end) finish()
+        const dt = ms / 1000
+        clock += dt
+        // Aged first, so effects born this frame are drawn at full strength.
+        drift(dt)
+        for (const cue of own.tick(ms)) perform(cue, onHit)
+        offer = clamp(offer + (own.offered ? dt : -dt) * 8, 0, 1)
+        const lead = where(own.balls[0], own.t)
+        follow(dt, lead ?? undefined)
+        paint()
+        opts.onFrame?.(canvas)
+        if (own.done) finish()
         else raf = requestAnimationFrame(frame)
       }
-      function finish() {
-        if (done) return
-        done = true
-        cancelAnimationFrame(raf)
-        t = end
-        advance()
-        stop = null
-        resolve()
-      }
-      stop = finish
+      settle = finish
       raf = requestAnimationFrame(frame)
     })
   }
+  function nudge(direction: -1 | 1): boolean {
+    return !paused && !!flight?.nudge(direction)
+  }
+
   return {
     show,
     play,
+    nudge,
     skip() {
-      stop?.()
+      settle?.()
     },
     pause() {
       paused = true
