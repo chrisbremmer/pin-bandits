@@ -94,14 +94,18 @@ export const spelled = (code: string) => code.slice(0, 5) + ' ' + code.slice(5)
 function ticket(code: string) {
   return `<div class="pp-ticket"><small>Private invite</small><b data-party="invite" data-code="${esc(code)}" aria-label="Invite code ${esc([...code].join(' '))}">${esc(spelled(code))}</b></div>`
 }
-export function absent() {
+export function absent(down: boolean) {
   const local = location.protocol === 'file:'
-  return `<h2 id="party-title">No party line here</h2>
-    <p>${local ? 'This is the offline copy of the game.' : 'This page is hosted without a party server.'} Live rooms need the server that comes with the project. On a computer with Node 24 or later, run:</p>
+  const why = down
+    ? 'The party server is not answering. Check your connection. If you are the one running it, start it again:'
+    : (local ? 'This is the offline copy of the game.' : 'This page is hosted without a party server.') +
+      ' Live rooms need the server that comes with the project. On a computer with Node 24 or later, run:'
+  return `<h2 id="party-title">${down ? 'The line is dead' : 'No party line here'}</h2>
+    <p>${why}</p>
     <div class="pp-paper pp-command"><code>npm run build</code><code>npm run party -- --port 4174</code></div>
     <p>Then open <b>http://localhost:4174</b>. The README covers inviting phones on your network.</p>
     <p class="pp-good"><b>Challenge links still work.</b> Finish a heist, choose Challenge friends, and send them your score to beat.</p>
-    <div class="pp-stack">${local ? '' : btn('retry', 'Try again')}${btn('close', 'Back to the vault', 'red')}</div>`
+    <div class="pp-stack">${btn('close', 'Back to the vault', 'red')}${local ? '' : btn('retry', 'Try again')}</div>`
 }
 
 // ---- In a room --------------------------------------------------------------
@@ -191,24 +195,29 @@ export function standings(c: Context) {
   const body = rows
     .map(
       (r) =>
-        `<tr class="${r.member.id === v.id ? 'me' : ''}" data-party="row:${r.member.id}"><td>${r.scores.some((n) => n !== null) ? (r.tied ? '=' : '') + r.place : ''}</td><th scope="row">${esc(r.member.name)}${r.member.gone ? ' <small>left</small>' : ''}</th>${
+        `<tr class="${r.member.id === v.id ? 'me' : ''}" data-party="row:${r.member.id}"><td>${r.scores.some((n) => n !== null) ? (r.tied ? '=' : '') + r.place : ''}</td><th scope="row">${esc(r.member.name)}${r.member.gone ? ' <small>left</small>' : ''}${tour ? `<small class="pp-rounds">${r.scores.map(cell).join(' · ')}</small>` : ''}</th>${
           tour
             ? Array.from(
                 { length: v.rounds },
-                (_, i) => `<td>${i < v.round ? cell(r.scores[i]) : ''}</td>`,
+                (_, i) => `<td class="pp-round">${i < v.round ? cell(r.scores[i]) : ''}</td>`,
               ).join('')
             : ''
         }<td><b>${r.scores.some((n) => n !== null) ? r.total : '–'}</b></td></tr>`,
     )
     .join('')
   return `<section class="pp-paper pp-table" data-party="standings"><h3>${tour ? 'Tour standings' : 'Final haul'}</h3><table><thead><tr><th scope="col"><span class="pp-sr">Place</span></th><th scope="col">Name</th>${
-    tour ? Array.from({ length: v.rounds }, (_, i) => `<th scope="col">R${i + 1}</th>`).join('') : ''
+    tour
+      ? Array.from({ length: v.rounds }, (_, i) => `<th scope="col" class="pp-round">R${i + 1}</th>`).join('')
+      : ''
   }<th scope="col">${tour ? 'Total' : 'Points'}</th></tr></thead><tbody>${body}</tbody></table></section>`
 }
 function podium(rows: Row[]) {
-  // Second, first, third. Tied players stand on steps of equal height.
-  const top = rows.filter((r) => r.place <= 3 && r.scores.some((n) => n !== null)).slice(0, 3)
-  const order = top.length === 3 ? [top[1], top[0], top[2]] : top.length === 2 ? [top[1], top[0]] : top
+  const top = rows.filter((r) => r.place <= 3 && r.scores.some((n) => n !== null))
+  // Everyone tied for a step stands on it. A crowd is clearer in the table.
+  if (top.length > 4) return ''
+  // Best in the middle: second, first, third.
+  const order: Row[] = []
+  top.forEach((r, i) => (i % 2 ? order.unshift(r) : order.push(r)))
   return `<div class="pp-podium" aria-hidden="true">${order
     .map(
       (r) =>

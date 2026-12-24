@@ -329,4 +329,13 @@ test('static hosting explains the server and still works alone', async ({ browse
   await expect(page.locator('#party')).toHaveCount(0)
   await move(page, 'drop')
   await expect(page.locator('.balls .full')).toHaveCount(3)
+  // A seat saved from a server that has since vanished can be given up.
+  await page.evaluate(() =>
+    sessionStorage.setItem('pb-party', '{"seat":{"code":"ABCDEFGHJK","token":"x","boot":"y"}}'),
+  )
+  await page.reload()
+  await plate(page).click({ timeout: 20000 })
+  await room(page, 'leave').click()
+  await room(page, 'leave').click()
+  await expect(plate(page)).toHaveCount(0)
 })
