@@ -157,6 +157,7 @@ const rigs: Record<string, Rig> = {
 // The wardrobe reads its portraits from here, so the offline build carries each
 // picture only once.
 document.documentElement.style.setProperty('--pw-outfits', `url("${outfits}")`)
+document.documentElement.style.setProperty('--pw-crew', `url("${rigs.reels.src}")`)
 document.documentElement.style.setProperty('--pw-overalls', `url("${rigs.lookout.src}")`)
 const costumes = new Set(['showman', 'pirate', 'astronaut', 'imp'])
 const crewArt: Record<string, string> = {

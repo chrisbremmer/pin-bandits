@@ -479,41 +479,44 @@ function hoard() {
 }
 
 // ---- timing and skipping -------------------------------------------------
-/** Runs a timed overlay. A tap, Escape, Enter or Space ends it early. A full
- * screen moment keeps that input to itself; a ribbon lets it through, so play
- * is never held up. Focus is never moved. */
-function perform(el: HTMLElement, ms: number, solo: boolean, out = 140) {
+/** Settles after `ms`, or early on a tap or key. A `solo` scene keeps every tap
+ * and key to itself. Otherwise input passes through and only Escape is eaten,
+ * so play is never held up. Focus is never moved. */
+export function interval(ms: number, solo: boolean) {
   let finish!: (skipped: boolean) => void
-  const over = new Promise<boolean>((resolve) => {
-    finish = resolve
-    const eat = (e: Event) => {
-      e.preventDefault()
-      e.stopImmediatePropagation()
+  const over = new Promise<boolean>((resolve) => (finish = resolve))
+  const eat = (e: Event) => {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
+  const key = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || ['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return
+    if (!solo && !['Escape', 'Enter', ' '].includes(e.key)) return
+    if (solo || e.key === 'Escape') eat(e)
+    if (!e.repeat) finish(true)
+  }
+  const press = (e: Event) => {
+    if (solo) {
+      eat(e)
+      // The click that follows this press belongs to the skip, too.
+      addEventListener('click', eat, { capture: true, once: true })
+      setTimeout(() => removeEventListener('click', eat, true), 450)
     }
-    const key = (e: KeyboardEvent) => {
-      if (!['Escape', 'Enter', ' '].includes(e.key)) return
-      if (solo || e.key === 'Escape') eat(e)
-      if (!e.repeat) resolve(true)
-    }
-    const press = (e: Event) => {
-      if (solo) {
-        eat(e)
-        // The click that follows this press belongs to the skip, too.
-        addEventListener('click', eat, { capture: true, once: true })
-        setTimeout(() => removeEventListener('click', eat, true), 450)
-      }
-      resolve(true)
-    }
-    const timer = setTimeout(() => resolve(false), ms)
-    addEventListener('keydown', key, true)
-    addEventListener('pointerdown', press, true)
-    void Promise.resolve().then(async () => {
-      await over
-      clearTimeout(timer)
-      removeEventListener('keydown', key, true)
-      removeEventListener('pointerdown', press, true)
-    })
+    finish(true)
+  }
+  const timer = setTimeout(() => finish(false), ms)
+  addEventListener('keydown', key, true)
+  addEventListener('pointerdown', press, true)
+  void over.then(() => {
+    clearTimeout(timer)
+    removeEventListener('keydown', key, true)
+    removeEventListener('pointerdown', press, true)
   })
+  return { over, finish }
+}
+/** Runs a timed overlay and takes it away again. */
+function perform(el: HTMLElement, ms: number, solo: boolean, out = 140) {
+  const { over, finish } = interval(ms, solo)
   const done = over.then(async (skipped) => {
     if (skipped) {
       el.classList.add('flair-out')

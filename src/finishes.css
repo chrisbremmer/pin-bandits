@@ -1,0 +1,296 @@
+/* Cabinet finishes. Brass is the untouched default from style.css. Every other
+   metal is one palette, shared by the cabinet and its tile at the Fence. Text
+   keeps its cream and gold on dark enamel, so contrast never depends on it. */
+#app[data-finish='copper'],
+.finish-swatch[data-finish='copper'] {
+  --fin-hi: #ffd9c2;
+  --fin-mid: #e0764a;
+  --fin-lo: #6e2413;
+  --fin-pin: #6fc4ab; /* verdigris */
+  --fin-pin-lo: #1d5a50;
+  --metal: linear-gradient(
+    118deg,
+    #54190e,
+    #c65f38 9%,
+    #ffd3bb 15%,
+    #96371d 22%,
+    #f79a74 38%,
+    #6b2011 49%,
+    #d0633b 59%,
+    #ffd8c2 69%,
+    #b34b29 78%,
+    #54190e 86%,
+    #ee8f69
+  );
+}
+#app[data-finish='silver'],
+.finish-swatch[data-finish='silver'] {
+  --fin-hi: #ffffff;
+  --fin-mid: #b9c8d0;
+  --fin-lo: #47565f;
+  --fin-pin: #eef6f8;
+  --fin-pin-lo: #56666f;
+  --metal: linear-gradient(
+    118deg,
+    #505f68,
+    #b4c3cb 9%,
+    #ffffff 15%,
+    #82949e 22%,
+    #eaf2f5 38%,
+    #5d6d77 49%,
+    #a9b9c2 59%,
+    #fbfeff 69%,
+    #8c9da7 78%,
+    #4a5962 86%,
+    #d5e0e5
+  );
+}
+#app[data-finish='jade'],
+.finish-swatch[data-finish='jade'] {
+  --fin-hi: #d9ffdf;
+  --fin-mid: #3fae78;
+  --fin-lo: #0c3f30;
+  --fin-pin: #ffd77f; /* gold studs */
+  --fin-pin-lo: #7b4a10;
+  --metal: linear-gradient(
+    118deg,
+    #0a4031,
+    #2f9a69 9%,
+    #b8f7c9 15%,
+    #137050 22%,
+    #6fd79b 38%,
+    #0a4a38 49%,
+    #2f9a69 59%,
+    #c6fbd3 69%,
+    #1b7c57 78%,
+    #0a4031 86%,
+    #5cc98c
+  );
+}
+#app[data-finish='gunmetal'],
+.finish-swatch[data-finish='gunmetal'] {
+  --fin-hi: #b9c7d6;
+  --fin-mid: #55636f;
+  --fin-lo: #161c24;
+  --fin-pin: #ff8a4a; /* hot rivets */
+  --fin-pin-lo: #6b1f0a;
+  --metal: linear-gradient(
+    118deg,
+    #171d25,
+    #46535f 9%,
+    #a5b4c2 15%,
+    #2b343e 22%,
+    #6d7c89 38%,
+    #1a2028 49%,
+    #46535f 59%,
+    #aebdca 69%,
+    #323c46 78%,
+    #171d25 86%,
+    #5d6b77
+  );
+}
+#app[data-finish='ruby'],
+.finish-swatch[data-finish='ruby'] {
+  --fin-hi: #ffc4bd;
+  --fin-mid: #d3243f;
+  --fin-lo: #4b0617;
+  --fin-pin: #ffd98c;
+  --fin-pin-lo: #7b3d0c;
+  --metal: linear-gradient(
+    118deg,
+    #4b0617,
+    #b3152f 9%,
+    #ffa7a6 15%,
+    #7c0a20 22%,
+    #ee4d5c 38%,
+    #560719 49%,
+    #b3152f 59%,
+    #ffb4b0 69%,
+    #8f0d26 78%,
+    #4b0617 86%,
+    #dd3b4f
+  );
+}
+#app[data-finish='midas'],
+.finish-swatch[data-finish='midas'] {
+  --fin-hi: #fffbd0;
+  --fin-mid: #ffcb2e;
+  --fin-lo: #8a5200;
+  --fin-pin: #a5f3ff; /* set with diamonds */
+  --fin-pin-lo: #1c6f92;
+  --metal: linear-gradient(
+    118deg,
+    #b06c00,
+    #ffc81f 9%,
+    #fffde0 15%,
+    #f0a500 22%,
+    #ffee7c 38%,
+    #c78100 49%,
+    #ffcf2f 59%,
+    #fffee6 69%,
+    #f3ac07 78%,
+    #b87300 86%,
+    #ffe050
+  );
+}
+.finish-swatch[data-finish='brass'] {
+  --fin-hi: #fff0b5;
+  --fin-mid: #e99c44;
+  --fin-lo: #602907;
+  --fin-pin: #fff8c5;
+  --fin-pin-lo: #571c03;
+  --metal: linear-gradient(
+    118deg,
+    #693815,
+    #e0a251 9%,
+    #fff1b8 15%,
+    #b3621c 22%,
+    #ffe197 38%,
+    #874016 49%,
+    #e59439 59%,
+    #ffedb4 69%,
+    #ca7821 78%,
+    #6b3716 86%,
+    #f9c16b
+  );
+}
+#app[data-finish]:not([data-finish='brass']) {
+  --edge:
+    0 0 0 2px #120c10, 0 0 0 4px var(--fin-mid), 0 0 0 6px var(--fin-lo), 0 0 0 7px var(--fin-hi),
+    0 0 0 10px #100c10, 0 10px 15px 10px #0008;
+}
+#app[data-finish]:not([data-finish='brass']) #vault {
+  box-shadow:
+    0 0 0 2px var(--fin-hi),
+    0 0 0 5px var(--fin-lo),
+    0 0 0 7px var(--fin-mid),
+    0 0 0 11px #100c10,
+    0 18px 45px 10px #000a,
+    inset 1px -3px 4px #0009;
+}
+#app[data-finish]:not([data-finish='brass']) .frame {
+  box-shadow:
+    0 0 0 2px var(--fin-mid),
+    0 0 0 5px var(--fin-lo),
+    0 0 0 6px var(--fin-hi);
+}
+#app[data-finish]:not([data-finish='brass']) .frame > i {
+  background: radial-gradient(at 34% 25%, #fff 8%, var(--fin-pin) 33%, var(--fin-pin-lo) 77%);
+  box-shadow:
+    0 1px 0 1px #100c10,
+    0 2px 2px 1px var(--fin-hi);
+}
+#app[data-finish]:not([data-finish='brass']) .hinge {
+  border-color: #100c10;
+  background:
+    linear-gradient(
+      #0000 15%,
+      var(--fin-lo) 16%,
+      var(--fin-hi) 18%,
+      #0000 19% 82%,
+      var(--fin-lo) 84%,
+      var(--fin-hi) 85%,
+      #0000 87%
+    ),
+    linear-gradient(
+      90deg,
+      var(--fin-lo),
+      var(--fin-mid) 15%,
+      var(--fin-hi) 31%,
+      var(--fin-mid) 55%,
+      var(--fin-lo) 84%,
+      var(--fin-mid)
+    );
+}
+#app[data-finish]:not([data-finish='brass']) #score {
+  border-color: var(--fin-mid);
+  box-shadow:
+    0 0 0 2px #100c10,
+    0 0 0 3px var(--fin-hi);
+}
+/* The rarest finish catches the light now and then. One layer, opacity only. */
+#app[data-finish='midas'] #vault::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(118deg, #fff0 20%, #fffffff0 27%, #fff0 34% 58%, #ffffffd0 66%, #fff0 74%);
+  opacity: 0.12;
+  animation: fin-gleam 7s ease-in-out infinite;
+}
+@keyframes fin-gleam {
+  0%,
+  62%,
+  100% {
+    opacity: 0.12;
+  }
+  78% {
+    opacity: 0.75;
+  }
+}
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  #app[data-finish]:not([data-finish='brass']) #vault {
+    box-shadow:
+      0 0 0 1px var(--fin-hi),
+      0 0 0 3px var(--fin-lo),
+      0 0 0 4px var(--fin-mid),
+      0 5px 8px 5px #0009;
+  }
+  #app[data-finish]:not([data-finish='brass']) .frame {
+    box-shadow:
+      0 0 0 1px var(--fin-hi),
+      0 0 0 3px var(--fin-lo);
+  }
+  #app[data-finish]:not([data-finish='brass']) .scorebox {
+    box-shadow:
+      0 0 0 2px var(--fin-lo),
+      0 0 0 3px var(--fin-mid),
+      0 3px 7px #000;
+  }
+}
+
+/* A corner of cabinet for the shop: metal, enamel, one hinge, four studs. */
+.finish-swatch {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 14px;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    var(--metal);
+  box-shadow:
+    0 0 0 1.5px var(--fin-hi),
+    0 0 0 3px var(--fin-lo),
+    0 0 0 4.5px #100c10,
+    0 4px 6px 3px #0006;
+}
+.finish-swatch::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 7px;
+  background:
+    radial-gradient(#0003 0.8px, #0000 1.2px) 0 0/4px 4px,
+    radial-gradient(circle at 40% 30%, #177983, #052935);
+  box-shadow:
+    0 0 0 1.5px #100c10,
+    0 0 0 3px var(--fin-mid),
+    0 0 0 4px var(--fin-lo),
+    inset 0 2px 5px #000a;
+}
+.finish-swatch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+      circle,
+      #fff 0.7px,
+      var(--fin-pin) 1.4px 2.4px,
+      var(--fin-pin-lo) 3px,
+      #0000 3.6px
+    ) -21px -21px/53px
+    53px;
+}
