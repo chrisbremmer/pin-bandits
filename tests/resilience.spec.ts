@@ -44,6 +44,7 @@ test('reduced motion and practice preserve a regular run', async ({ page }) => {
   const score = await page.locator('#score').textContent()
   await page.locator('nav [data-cmd=practice]').click()
   await page.locator('[data-cmd="try:diamond"]').click()
+  await page.locator('.pb-tool').first().click()
   await page.locator('.pb-spin').click()
   await expect(page.locator('.pb-spin')).toBeEnabled()
   await page.locator('#controls [data-cmd=leave]').click()

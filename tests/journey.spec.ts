@@ -51,17 +51,13 @@ async function setup(page: Page) {
 
 async function finish(page: Page, mode: Mode) {
   await perform(page, command(page, 'choose:' + mode))
-  for (let index = 0; index < 6 && !(await results(page).isVisible()); index++) {
+  for (let index = 0; index < 30 && !(await results(page).isVisible()); index++) {
     const phase = await page.locator('#app').getAttribute('data-phase')
-    if (phase === 'gold' || phase === 'getaway') {
-      if (phase === 'gold') await page.locator('#gold').selectOption('2')
-      await command(page, 'tight').click()
-      await perform(page, command(page, 'drop'))
-    } else if (phase === 'dynamite') {
-      await perform(page, page.locator('.pb-safe:enabled').first())
-    } else {
+    if (phase === 'getaway') await command(page, 'tight').click()
+    if (phase === 'gold' || phase === 'getaway') await perform(page, command(page, 'drop'))
+    else {
       if (mode === 'reels' && index === 1) await page.locator('.pb-reel').nth(1).click()
-      await perform(page, page.locator('.pb-spin'))
+      await perform(page, page.locator('#room .pb-primary:enabled').first())
     }
   }
   await expect(results(page)).toBeVisible()

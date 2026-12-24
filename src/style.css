@@ -386,7 +386,7 @@ button.round {
   gap: 1.3cqw;
   margin-top: 1cqw;
 }
-em {
+.meter em {
   width: 3.3cqw;
   aspect-ratio: 1;
   border-radius: 50%;
@@ -395,7 +395,7 @@ em {
     0 1px #ecc382,
     inset 0 2px 2px #000;
 }
-em.lit {
+.meter em.lit {
   background: #ffecd4;
   box-shadow: 0 0 5px 2px #ff6028;
 }
@@ -776,7 +776,7 @@ dialog input[type='checkbox'] {
     gap: 4px;
     margin: 0;
   }
-  em {
+  .meter em {
     width: 6px;
   }
   .openlist {
@@ -1139,33 +1139,301 @@ dialog input[type='checkbox'] {
     display: contents;
   }
 }
-/* Four screen-printed portraits share a single atlas. */
-.bandit.special {
-  width: min(110%, 55dvh);
-  aspect-ratio: 3/2;
-  background: url(/crew.webp) 0 0/200% 200% no-repeat;
+/* 2.0 controls. Six icons share the old menu row. */
+nav .crew {
+  padding: 6px 14px;
 }
-#app[data-phase='dynamite'] .special {
-  background-position: 100% 0;
+.nudges {
+  display: flex;
+  align-items: center;
+  gap: 4cqw;
 }
-#app[data-phase='diamond'] .special {
-  background-position: 0 100%;
+.wait {
+  flex-direction: column;
+  gap: 12px;
 }
-#app[data-phase='wheel'] .special {
-  background-position: 100% 100%;
+.nudges button {
+  width: 84px;
+  height: 64px;
+  border-radius: 18px;
+  border: 1px solid #ffe2a0;
+  color: #311802;
+  background: linear-gradient(#fff1b8, #ffc066 70%, #a35513);
+  box-shadow:
+    inset 0 0 0 2px #7a3a10,
+    0 5px 0 #59290c,
+    0 9px 12px #0009;
+  transition: transform 0.08s;
 }
-@media (max-aspect-ratio: 6/5) {
-  .bandit.special {
-    width: min(34%, 114px);
+.nudges button svg {
+  width: 34px;
+  height: 34px;
+  stroke-width: 3.5;
+}
+.nudges button:active {
+  transform: translateY(4px);
+}
+.nudges span {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 15px;
+  color: var(--gold);
+}
+.nudged #vault {
+  animation: jolt 0.24s;
+}
+@keyframes jolt {
+  30% {
+    transform: translate(5px, -2px) rotate(0.5deg);
+  }
+  65% {
+    transform: translate(-3px, 1px) rotate(-0.3deg);
   }
 }
-@media (max-aspect-ratio: 6/5) and (max-height: 700px) {
-  .bandit.special {
-    width: min(34%, 90px);
+.places {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0;
+}
+.place {
+  display: grid !important;
+  grid-template-columns: 38% 1fr;
+  align-content: center;
+  column-gap: 12px !important;
+  row-gap: 2px !important;
+  padding: 7px 10px 7px 7px !important;
+  position: relative;
+  text-align: left;
+}
+.place[aria-pressed='true'] {
+  outline: 3px solid #ffd98b;
+}
+.place:disabled {
+  opacity: 0.6;
+}
+.postcard {
+  width: 100%;
+  grid-row: span 2;
+  aspect-ratio: 16/9;
+  background: center top/cover no-repeat;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #ffce77;
+}
+.place b {
+  align-self: end;
+  font: 400 19px/1.1 'Lilita One';
+}
+.place small {
+  align-self: start;
+  color: #fff0cf;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.here {
+  width: auto;
+  aspect-ratio: auto;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  border-radius: 5px;
+  padding: 2px 8px;
+  box-shadow: none;
+  background: #bd2113;
+  color: #fff4ce;
+  font-size: 14px;
+  font-style: normal;
+}
+.switches {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 16px;
+}
+.switches label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid #fff2;
+}
+.earned {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 10px 14px;
+  margin: 12px 0;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-radius: 12px;
+}
+.earned span {
+  flex: 1;
+}
+.earned b {
+  display: block;
+  font: 400 19px/1.1 'Lilita One';
+}
+.reel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reel .clip {
+  flex: 1;
+}
+#film {
+  width: 100%;
+  max-height: 52dvh;
+  background: #000;
+  border-radius: 12px;
+}
+@media (max-aspect-ratio: 6/5) {
+  nav {
+    gap: 9px;
+    flex-wrap: nowrap;
+  }
+  .wait {
+    flex-direction: row;
+  }
+  .nudges {
+    gap: 10px;
+  }
+  .nudges button {
+    width: 78px;
+    height: 58px;
   }
 }
 @media (orientation: landscape) and (max-height: 620px) {
-  .bandit.special {
-    width: min(90%, 30dvh);
+  .nudges button {
+    width: 58px;
+    height: 48px;
   }
+  .nudges span {
+    display: none;
+  }
+  #right nav {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 465px) {
+  #right nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    justify-items: center;
+    margin-bottom: 8px;
+  }
+  #right nav .crew {
+    min-width: 44px;
+    border-radius: 50%;
+    width: 42px;
+    padding: 0;
+  }
+  #right nav .crew span {
+    display: none;
+  }
+  .wait {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .wait .skip {
+    font-size: 14px;
+    padding: 6px 9px;
+  }
+  .nudges {
+    gap: 6px;
+  }
+}
+.scorebox .gain {
+  position: absolute;
+  right: 8%;
+  top: -16px;
+  font: 400 1.8em/1 'Lilita One';
+  letter-spacing: 0;
+  color: #fff4ce;
+  -webkit-text-stroke: 5px #7d1707;
+  paint-order: stroke fill;
+  pointer-events: none;
+  animation: gain 1.3s ease-out forwards;
+}
+@keyframes gain {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.6);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1.15);
+  }
+  30%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+.still .scorebox .gain {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nudged #vault {
+    animation: none;
+  }
+}
+
+.steps {
+  text-align: left;
+  margin: 14px 0;
+  padding-left: 26px;
+  display: grid;
+  gap: 8px;
+}
+.steps li::marker {
+  font-family: 'Lilita One';
+  color: #ffcf7d;
+}
+.steps b,
+.venue-line b {
+  color: #ffdf9c;
+}
+.rules {
+  border-bottom: 1px solid #fff2;
+}
+.rules summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-height: 44px;
+  padding: 6px 4px;
+}
+.rules summary svg {
+  width: 24px;
+  height: 24px;
+  color: #ffcf7d;
+}
+.rules summary b {
+  font: 400 19px 'Lilita One';
+  color: #fff0bd;
+}
+.rules summary small {
+  margin-left: auto;
+  font-size: 15px;
+}
+.rules p {
+  text-align: left;
+}
+.rules .line {
+  gap: 14px;
+}
+.rules .line strong {
+  text-align: right;
+}
+.venue-line {
+  text-align: left;
 }
