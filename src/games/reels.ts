@@ -23,3 +23,27 @@ export function spin(seed: number, stage: string, turn: number, previous: string
   const awards = reels.map(payline)
   return { reels, lines: awards.map((line) => line.points), five: awards.some((line) => line.length === 5) }
 }
+
+export type Cascade={grid:string[][], lines:number[], expanded:number}
+
+// Each cleared symbol leaves a hole. Keep surviving symbols in their relative
+// order and fill from above using coordinates independent of the render clock.
+export function tumble(seed:number,stage:string,turn:number,initial:string[][]){
+ let grid=initial.map(row=>[...row])
+ const rounds:Cascade[]=[]
+ for(let level=0;level<3;level++){
+   const expanded=level===0&&stage==='reels' ? grid[1].findIndex((s,c)=>s==='W'&&grid.some(row=>row[c]!=='W')) : -1
+   if(expanded>=0) for(const row of grid)row[expanded]='W'
+   const wins=grid.map(payline)
+   rounds.push({grid,lines:wins.map(w=>w.points),expanded})
+   if(!wins.some(w=>w.points)||stage!=='reels'||level===2)break
+   const next=grid.map(row=>[...row])
+   for(let c=0;c<5;c++){
+     const kept=grid.flatMap((row,r)=>wins[r].points&&wins[r].length>c?[]:[row[c]])
+     const missing=3-kept.length
+     for(let r=0;r<3;r++)next[r][c]=r<missing?strip[draw(seed,'gravity'+level,turn,c*3+r,strip.length)]:kept[r-missing]
+   }
+   grid=next
+ }
+ return rounds
+}

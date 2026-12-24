@@ -5,7 +5,7 @@ import { decode, replay } from '../src/challenge'
 
 test('30 / 60 / 120 Hz display sampling leaves the same contact and award ledger', async () => {
   await initPhysics()
-  const history = replay(decode('#pb2.0.2363akz'))
+  const history = replay(decode('#pb3.0.2363akz'))
   const baseline = history.map((s) => s.paths.map((p) => p.hits))
   const ledger = structuredClone(history.at(-1)!.events)
   for (const hz of [30, 60, 120]) {

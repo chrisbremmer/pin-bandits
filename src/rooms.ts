@@ -1,3 +1,4 @@
+import {chase,speed} from './rooms/chase'
 import './rooms.css'
 import type { Game, Action } from './rules'
 import { type Mount, type Reveal } from './rooms/common'
@@ -7,7 +8,7 @@ import { diamond, lock } from './rooms/diamond'
 import { wheel, turn } from './rooms/wheel'
 
 const scenes: Partial<Record<Game['phase'], [Mount, Reveal]>> = {
-  reels: [reels, spin],
+  chase: [chase,speed], reels: [reels, spin],
   dynamite: [dynamite, blast],
   diamond: [diamond, lock],
   wheel: [wheel, turn],
@@ -25,7 +26,7 @@ export function room(host: HTMLElement, g: Game, act: (a: Action) => void) {
   scene[0](host, g, act)
   // Keep keyboard users on the new primary action when an old one is removed.
   // Shift+Tab from Spin reaches the five optional reel holds.
-  host.querySelector<HTMLButtonElement>('.pb-spin, .pb-safe:enabled')?.focus({ preventScroll: true })
+  host.querySelector<HTMLButtonElement>('.pb-spin, .pb-safe:enabled, .pb-forks button')?.focus({ preventScroll: true })
 }
 
 // All state changes happened in the rules layer. This controller can interrupt a

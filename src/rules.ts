@@ -1,7 +1,8 @@
+import { drive } from './games/chase'
 import { shoot, type Path } from './physics'
 import { unlocked, titles, type Mode } from './games/setup'
 import { settle } from './games/getaway'
-import { spin } from './games/reels'
+import { spin, tumble,type Cascade } from './games/reels'
 import { safePoints, tray } from './games/dynamite'
 import { respin } from './games/diamond'
 import { wedges, wheel } from './games/wheel'
@@ -9,7 +10,8 @@ import { wedges, wheel } from './games/wheel'
 export { unlocked, titles, wedges, type Mode }
 
 export type Action =
-  | { type: 'drop'; lane: number; rail: number }
+  | { type: 'drop'; lane: number; rail: number; nudge?:number }
+ | { type:'chase' } | { type:'steer'; lane:number }
   | { type: 'choose'; mode: Mode }
   | { type: 'quiet' }
   | { type: 'volley'; wide: boolean; rail: number; gold?: number }
@@ -19,7 +21,7 @@ export type Action =
   | { type: 'wheel' }
 
 export type Phase =
-  'setup' | 'doors' | 'getaway' | 'quiet' | 'reels' | 'dynamite' | 'diamond' | 'wheel' | 'gold' | 'done'
+  'setup' | 'doors' | 'getaway' | 'quiet' | 'reels' | 'dynamite' | 'diamond' | 'wheel' | 'gold' | 'done' | 'chase'
 
 export interface Game {
   seed: number
@@ -37,6 +39,7 @@ export interface Game {
   gold: number
   reels: string[][]
   lines: number[]
+  stages:Cascade[]
   spins: number
   extra: boolean
   picks: number[]
@@ -44,6 +47,8 @@ export interface Game {
   diamonds: number[]
   respins: number
   left: number
+  route:number[]
+  turbo:boolean
   wedge: number
 }
 
@@ -75,6 +80,7 @@ export function start(seed: number, practice?: Mode): Game {
     gold: -1,
     reels: [],
     lines: [],
+    stages:[],
     spins: 0,
     extra: false,
     picks: [],
@@ -82,6 +88,7 @@ export function start(seed: number, practice?: Mode): Game {
     diamonds: [0, 0, 0, 0, 40, 0, 0, 0, 0],
     respins: 0,
     left: 3,
+    route:[],turbo:false,
     wedge: -1,
   }
   if (practice) {
@@ -108,6 +115,19 @@ export function advance(before: Game, a: Action): Game {
       legal(phase === 'doors' && unlocked(g.tags).includes(a.mode))
       enter(g, a.mode)
       break
+    case 'chase':
+      legal(phase==='getaway')
+      g.phase='chase'
+      break
+    case 'steer': {
+      legal(phase==='chase' && Number.isInteger(a.lane) && a.lane>=0 && a.lane<3)
+      const leg=drive(seed,g.route,a.lane,g.turbo)
+      g.route=[...g.route,a.lane]
+      g.turbo=leg.turbo
+      award('Pursuit · turn '+g.route.length,leg.points)
+      if(g.route.length===3)g.phase='done'
+      break
+    }
     case 'quiet':
       legal(phase === 'getaway')
       g.step = 4
@@ -118,7 +138,9 @@ export function advance(before: Game, a: Action): Game {
       legal(a.rail === -1 || a.rail === 1)
       if (a.type === 'drop') {
         legal(phase === 'setup' || phase === 'quiet')
-        g.paths = [shoot(seed, step, a.lane, a.rail)]
+        const nudge=a.nudge??0
+        legal(nudge===0 || (phase==='setup' && (nudge===-1 || nudge===1)))
+        g.paths = [shoot(seed, step, a.lane, a.rail, nudge)]
       } else {
         legal((phase === 'gold' || phase === 'getaway') && typeof a.wide === 'boolean')
         const gold = a.gold ?? -1
@@ -129,7 +151,7 @@ export function advance(before: Game, a: Action): Game {
       const route = phase === 'setup' || phase === 'quiet' ? phase : 'volley'
       const s = settle(g.paths, route, g.tags, g.hits, g.gold)
       award(phase === 'setup' ? 'Tags' : 'Locks', s.pins)
-      award(g.paths.length === 1 ? 'Cup' : 'Cups', s.pockets)
+      award(g.paths.length === 1 ? 'Cup' : 'Cups', s.pockets-s.tricks);award('Trick shots',s.tricks)
       award(phase === 'quiet' ? 'Matching set' : 'All three symbols', s.objective)
       award('Golden cup', s.gilded)
       if (phase === 'setup') {
@@ -149,19 +171,20 @@ export function advance(before: Game, a: Action): Game {
         hold === -1 || (mode === 'reels' && g.spins > 0 && Number.isInteger(hold) && hold >= 0 && hold < 5),
       )
       const result = spin(seed, mode, g.spins, g.reels, hold)
-      g.reels = result.reels
-      g.lines = result.lines
+      g.stages=tumble(seed,mode,g.spins,result.reels)
+      const final=g.stages.at(-1)!
+      g.reels=final.grid
+      g.lines=final.lines
       g.spins++
-      award(
-        'Reels · spin ' + g.spins,
-        g.lines.reduce((sum, n) => sum + n, 0),
-      )
+      for(const [i,stage] of g.stages.entries()) {
+        award(i?'Cascade '+i:'Reels · spin '+g.spins,stage.lines.reduce((sum,n)=>sum+n,0))
+      }
       if (mode === 'motherlode') {
         g.phase = 'gold'
         g.step = 8
       } else if (mode === 'wheel') g.phase = 'done'
       else {
-        g.extra ||= result.five
+        g.extra ||= g.stages.some(stage=>stage.lines.some(p=>p===160||p===320))
         if (g.spins >= (g.extra ? 4 : 3)) g.phase = 'done'
       }
       break

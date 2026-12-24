@@ -12,7 +12,7 @@ test('invalid link, blocked storage, rapid input and interrupted flights', async
   await expect(page.locator('dialog h2')).toHaveText('Unknown challenge', { timeout: 15000 })
   await page.locator('[data-cmd=fresh]').click()
   await page.locator('[data-cmd=options]').click()
-  await page.fill('#code', 'Heist #pb2.0.2363akz')
+  await page.fill('#code', 'Heist #pb3.0.2363akz')
   await page.locator('[data-cmd=join]').click()
   await expect(page.locator('#best')).toContainText('Rival')
   await page.keyboard.press('2')

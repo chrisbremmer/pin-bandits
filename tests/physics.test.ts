@@ -35,7 +35,7 @@ test('every curated shot settles once and each setup offers all nine targets and
 
 test('simulation repeats exactly in a fresh world and refuses invalid launch controls', async () => {
   await initPhysics()
-  assert.deepEqual(simulate(shift(123, 1), 3, -1), shoot(123, 1, 3, -1))
+  assert.deepEqual(simulate(shift(123, 1), 3, -1,123,1), shoot(123, 1, 3, -1))
   assert.throws(() => shoot(1, 1, 5, -1))
   assert.throws(() => shoot(1, 1, 2, 0))
   assert.throws(() => shoot(1, 9, 2, 1))

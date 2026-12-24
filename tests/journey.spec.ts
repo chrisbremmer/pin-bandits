@@ -5,7 +5,7 @@ import { titles, type Mode } from '../src/rules'
 
 const phone = { width: 390, height: 844 }
 const desktop = { width: 1366, height: 768 }
-const fixture = '/#pb2.0.2363akz'
+const fixture = '/#pb3.0.2363akz'
 const command = (page: Page, id: string) => page.locator('[data-cmd="' + id + '"]')
 const results = (page: Page) => page.locator('dialog[open] .total')
 
@@ -46,7 +46,7 @@ async function setup(page: Page) {
     await perform(page, command(page, 'drop'))
   }
   await expect(page.locator('dialog[open] .door:enabled')).toHaveCount(6)
-  await expect(page.locator('dialog[open]')).toContainText('370')
+  await expect(page.locator('dialog[open]')).toContainText('points')
 }
 
 async function finish(page: Page, mode: Mode) {

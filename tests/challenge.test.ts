@@ -9,11 +9,11 @@ before(initPhysics)
 test('reject truncated, impossible, trailing and obsolete challenges', () => {
   for (const hash of [
     '#pb0.1.0000ak',
-    '#pb2.1.a0000k',
-    '#pb2.1.0000akk',
-    '#pb2.1.0000a',
-    '#pb2.01.0000ak',
-    '#pb2.zzzzzzz.0000ak',
+    '#pb3.1.a0000k',
+    '#pb3.1.0000akk',
+    '#pb3.1.0000a',
+    '#pb3.01.0000ak',
+    '#pb3.zzzzzzz.0000ak',
     '#'.repeat(500),
   ]) {
     assert.throws(() => decode(hash))

@@ -118,3 +118,9 @@
 .pb-line svg {
   animation: pb-stamp 0.32s ease-out;
 }
+.pb-stretch{animation:pb-wild-doors .36s ease-out both}
+@keyframes pb-wild-doors{from{clip-path:inset(33% 0)}to{clip-path:inset(0)}}
+.pb-tumble{animation:pb-fall .36s cubic-bezier(.2,.82,.17,1.2) both}
+@keyframes pb-fall{from{transform:translateY(-120%);opacity:.25}}
+.pb-doors-open .pb-reels{box-shadow:0 0 14cqw #ffde64,0 0 4cqw #fffeab}
+.pb-doors-open .pb-title{animation:pb-stamp .4s both}

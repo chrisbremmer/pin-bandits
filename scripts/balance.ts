@@ -114,7 +114,7 @@ function pct(num: number, den: number) {
 }
 console.log('# PIN BANDITS balance report\n')
 console.log(
-  'Run `node --import tsx scripts/balance.ts > BALANCE.md` from the project root. Rules version pb2.\n',
+  'Run `node --import tsx scripts/balance.ts > BALANCE.md` from the project root. Rules version pb3.\n',
 )
 console.log(
   seeds +

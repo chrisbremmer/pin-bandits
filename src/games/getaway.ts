@@ -3,6 +3,7 @@ import { counts, cups } from './setup'
 export interface Landing {
   cup: number
   hits: number[]
+  tricks?: number
 }
 
 /** Shared settlement for setup, volley, precision and the gilded volley.
@@ -26,10 +27,12 @@ export function settle(
       pins += !setup && tags.includes(id) ? 50 : 20
     }
   }
+  const tricks=paths.reduce((n,p)=>n+(p.tricks??0),0)
+  pockets+=tricks
   const hits = [...seen]
   const complete = (ids: number[]) =>
     route === 'quiet' ? counts(ids).includes(3) : counts(ids).every(Boolean)
   const objective = !setup && complete(hits) && !complete(prior) ? 100 : 0
   const gilded = gold >= 0 && paths.some((p) => p.cup === gold) ? 50 : 0
-  return { hits, pins, pockets, objective, gilded, points: pins + pockets + objective + gilded }
+  return { hits, pins, tricks, pockets, objective, gilded, points: pins + pockets + objective + gilded }
 }
