@@ -28,3 +28,300 @@
   overflow: visible;
   font-family: 'Lilita One', sans-serif;
 }
+
+/* ---- wardrobe rack ---- */
+.pw-intro {
+  margin-top: 0;
+}
+.pw-rack {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 38px 18px;
+  padding: 30px 5px 6px;
+}
+.pw-trails {
+  gap: 20px 18px;
+  padding-top: 4px;
+}
+.pw-slot {
+  --rim: #d99743;
+  position: relative;
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: start;
+  justify-items: center;
+  gap: 1px;
+  padding: 6px 8px 9px;
+  border: 0;
+  border-radius: 12px;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    linear-gradient(#5d1a26, #2c0c1c 78%);
+  box-shadow:
+    0 0 0 2px #1b0c08,
+    0 0 0 4px var(--rim),
+    0 0 0 5px #68330d,
+    0 5px 8px 4px #0006,
+    inset 0 2px 8px #0009;
+  color: #ffe3a6;
+  text-align: center;
+  line-height: 1.08;
+}
+/* Each costume hangs by a hook from its row's brass rail. */
+.pw-outfit:after {
+  content: '';
+  position: absolute;
+  top: -27px;
+  left: -14px;
+  right: -14px;
+  height: 9px;
+  background: linear-gradient(#fff1b8, #e0a251 40%, #874016);
+  box-shadow:
+    0 -2px #1b0c08,
+    0 2px #1b0c08,
+    0 6px 5px #0007;
+}
+.pw-outfit:before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -31px;
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 28px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 28' fill='none' stroke-linecap='round'%3E%3Cpath id='a' d='M3 10C3 0 15 0 15 8C15 14 9 13 9 19V26' stroke='%231b0c08' stroke-width='6'/%3E%3Cpath d='M3 10C3 0 15 0 15 8C15 14 9 13 9 19V26' stroke='%23f0b85c' stroke-width='3'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+.pw-art {
+  width: 100%;
+  aspect-ratio: 3/2;
+  background: var(--pw-outfits) 0 0/200% 200% no-repeat;
+  filter: drop-shadow(0 3px 2px #0008);
+}
+.pw-art.pw-overalls {
+  background: var(--pw-overalls) center/contain no-repeat;
+}
+.pw-art.pw-pirate {
+  background-position: 100% 0;
+}
+.pw-art.pw-astronaut {
+  background-position: 0 100%;
+}
+.pw-art.pw-imp {
+  background-position: 100% 100%;
+}
+.pw-slot strong {
+  font:
+    400 19px/1.1 'Lilita One',
+    sans-serif;
+  color: #ffdf9c;
+  text-shadow: 0 2px #2a0b08;
+}
+.pw-slot small {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #8ff0db;
+}
+.pw-slot .pw-goal {
+  color: #ffe9c4;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+.pw-slot.pw-on {
+  --rim: #fff0b4;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    linear-gradient(#0f6a68, #053443 80%);
+}
+.pw-on small {
+  color: #fff0b4;
+}
+.pw-on small:before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.28em;
+  margin: 0 0.4em 0.22em 0;
+  border: solid;
+  border-width: 0 0 0.17em 0.17em;
+  rotate: -45deg;
+}
+.pw-locked {
+  --rim: #8f6a3c;
+  cursor: default;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    linear-gradient(#173446, #0a1a29 80%);
+}
+.pw-locked .pw-art {
+  filter: brightness(0) drop-shadow(0 0 1px #ffcf7d) drop-shadow(0 0 1px #ffcf7d80);
+  opacity: 0.78;
+}
+.pw-locked strong {
+  color: #d9c9a4;
+}
+.pw-bar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #020d15;
+  box-shadow:
+    0 0 0 1px #1b0c08,
+    0 0 0 2px #b98138;
+}
+.pw-bar u {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#ff8f4a, #cc3315 60%, #8f1b0c);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--p));
+}
+.pw-bar em {
+  position: relative;
+  all: unset;
+  position: relative;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #fff6dc;
+  text-shadow:
+    0 0 3px #000,
+    0 1px 2px #000;
+}
+/* Starters lead each rack across both columns. */
+.pw-slot:first-child {
+  grid-column: 1/-1;
+  grid-template-columns: 46% 1fr;
+  align-items: center;
+  align-content: center;
+  text-align: left;
+  justify-items: start;
+  column-gap: 14px;
+}
+.pw-slot:first-child i {
+  grid-row: 1/3;
+  justify-self: center;
+}
+.pw-slot:first-child strong {
+  align-self: end;
+  font-size: 22px;
+}
+.pw-slot:first-child small {
+  align-self: start;
+}
+.pw-ball {
+  position: relative;
+  display: block;
+  width: 92px;
+  height: 34px;
+}
+.pw-ball b,
+.pw-ball s {
+  position: absolute;
+  border-radius: 50%;
+}
+.pw-ball b {
+  right: 8px;
+  top: 5px;
+  width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 36% 28%, #fff 9%, #d9faff 15%, #82a5b4 38%, #102735 72%, #b1cbd7);
+  box-shadow:
+    0 0 0 2px #120a10,
+    0 0 9px 2px var(--b);
+}
+.pw-ball s {
+  background: var(--b);
+  box-shadow: 0 0 0 1.5px #120a10;
+}
+.pw-ball s:nth-child(1) {
+  left: 4px;
+  top: 19px;
+  width: 6px;
+  height: 6px;
+  background: var(--c);
+}
+.pw-ball s:nth-child(2) {
+  left: 16px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  background: var(--c);
+}
+.pw-ball s:nth-child(3) {
+  left: 30px;
+  top: 11px;
+  width: 13px;
+  height: 13px;
+}
+.pw-ball s:nth-child(4) {
+  left: 45px;
+  top: 8px;
+  width: 17px;
+  height: 17px;
+  background: var(--a);
+}
+.pw-locked .pw-ball {
+  opacity: 0.55;
+}
+.pw-news {
+  display: grid;
+  gap: 12px;
+  margin: 14px 4px;
+}
+.pw-new {
+  display: flex;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 6px 12px 6px 8px;
+  border: 0;
+  border-radius: 12px;
+  text-align: left;
+  color: #3a1503;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    linear-gradient(100deg, #e4a040, #fff0b8 30%, #f0b04c 52%, #ffe9a6 78%, #cf8429);
+  box-shadow:
+    0 0 0 2px #1b0c08,
+    0 0 0 4px #a91f10,
+    0 0 0 6px #1b0c08,
+    0 6px 8px 4px #0006;
+}
+.pw-new .pw-art {
+  width: 92px;
+  flex: none;
+}
+.pw-new .pw-ball {
+  flex: none;
+}
+.pw-new span {
+  flex: 1;
+  line-height: 1.05;
+}
+.pw-new small {
+  display: block;
+  font-size: 15px;
+  color: #8f1b0c;
+}
+.pw-new strong {
+  font:
+    400 23px/1 'Lilita One',
+    sans-serif;
+}
+.pw-new > b {
+  font:
+    400 17px/1 'Lilita One',
+    sans-serif;
+  color: #fff0bd;
+  padding: 8px 12px;
+  border-radius: 99px;
+  background: linear-gradient(#e23c1c, #9e1c0c);
+  box-shadow: 0 0 0 2px #1b0c08;
+}
