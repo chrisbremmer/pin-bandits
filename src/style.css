@@ -1350,11 +1350,11 @@ nav .crew {
 .scorebox .gain {
   position: absolute;
   right: 8%;
-  top: -16px;
+  bottom: -22px;
   font: 400 1.8em/1 'Lilita One';
   letter-spacing: 0;
-  color: #fff4ce;
-  -webkit-text-stroke: 5px #7d1707;
+  color: #95ffe0;
+  -webkit-text-stroke: 5px #04222b;
   paint-order: stroke fill;
   pointer-events: none;
   animation: gain 1.3s ease-out forwards;
