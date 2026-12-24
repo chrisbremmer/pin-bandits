@@ -18,6 +18,8 @@ interface Host extends Teller {
   toast(text: string): void
   reduced(): boolean
   venueName(seed: number): string
+  /** The room is over for this player. Put their own game back. */
+  home?(): void
 }
 const codePattern = /(?:^|party\.|[^A-Z0-9])([A-HJ-NP-Z2-9]{5}[ -]?[A-HJ-NP-Z2-9]{5})(?:$|[^A-Z0-9])/i
 const readCode = (text: string) => codePattern.exec(text.trim())?.[1].replace(/[ -]/g, '').toUpperCase()
@@ -76,6 +78,8 @@ const session = createSession({
     }[reason]
     // Only a removed racer has lost their ante. Otherwise the match itself is gone.
     const back = till.close(reason !== 'removed')
+    board = -1
+    game?.home?.()
     if (back) notice += ` Your ante of ${chips(back)} chips is back in your bank.`
     stopWatching()
     game?.toast('Party room closed')
@@ -574,6 +578,7 @@ async function go(id: string) {
       till.settle(await session.leave())
       till.close(false)
       board = -1
+      game?.home?.()
     }
   } catch (e) {
     const fault = e instanceof Fault ? e : undefined

@@ -82,7 +82,7 @@ async function watch(page: Page, clip: { type: string; data: string }) {
     return {
       size: [video.videoWidth, video.videoHeight],
       duration: video.duration,
-      inside: await pixel(0.5, 120, 900),
+      inside: await pixel(0.8, 120, 900),
       ribbon: await pixel(video.duration - 0.4, 160, 1150),
     }
   }, clip)

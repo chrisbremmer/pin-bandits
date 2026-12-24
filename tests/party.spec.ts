@@ -243,6 +243,51 @@ test('a duel with an ante asks first, holds the pot through a refresh and pays i
   await expect(room(ada, 'ante:500')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('antes move real chips, lend to a short stack and leave a solo heist waiting', async ({ browser }) => {
+  const chips = (page: Page) =>
+    page.evaluate(() => (JSON.parse(localStorage.getItem('pb-bank')!) as { chips: number }).chips)
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  // Ada has a buy-in on the table when the duel begins.
+  await room(ada, 'close').click()
+  await move(ada, 'drop')
+  const solo = (await ada.locator('#score').textContent())!
+  expect(await chips(ada)).toBe(900)
+  const bo = await visit(browser, desktop)
+  await bo.evaluate(() => {
+    const b = JSON.parse(localStorage.getItem('pb-bank') ?? 'null')
+    localStorage.setItem(
+      'pb-bank',
+      JSON.stringify({ ...b, v: 1, chips: 80, heists: 1, daily: { day: '', rung: 0 } }),
+    )
+  })
+  await bo.goto('about:blank')
+  await bo.goto(base + '/#party.' + code)
+  await room(bo, 'name').fill('Bo')
+  await room(bo, 'join').click()
+  await plate(ada).click()
+  await room(ada, 'ante:500').click()
+  await room(bo, 'ready').click()
+  await room(ada, 'next').click()
+  await expect(plate(ada)).toContainText('Pot 1,000')
+  await expect.poll(() => chips(ada)).toBe(400)
+  await expect.poll(() => chips(bo)).toBe(0)
+  await finish(bo)
+  // One different chute is enough to break the tie on nearly every board.
+  await ada.keyboard.press('1')
+  await finish(ada)
+  const [a, b] = [await score(ada), await score(bo)]
+  await expect(receipt(bo, 'winnings')).toBeVisible()
+  const share = a === b ? [500, 500] : a > b ? [1000, 0] : [0, 1000]
+  await expect.poll(() => chips(ada)).toBe(400 + share[0])
+  await expect.poll(() => chips(bo)).toBe(Math.max(0, share[1] - 420))
+  // Leaving the room brings the unfinished heist back with its buy-in.
+  await ada.locator('dialog[open]:not(#party) [data-cmd=party]').click()
+  await room(ada, 'leave').click()
+  if (await room(ada, 'leave').isVisible()) await room(ada, 'leave').click()
+  await expect(ada.locator('#score')).toHaveText(solo)
+  await expect(ada.locator('.balls .full')).toHaveCount(3)
+})
+
 test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   const bo = await join(browser, code, 'Bo', phone)

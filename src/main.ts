@@ -373,7 +373,8 @@ function fresh(g: Game) {
   ambience(g)
   present(g)
 }
-let waiting = false
+let waiting = false,
+  partyBoard = -1
 function begin() {
   let error = false
   rival = undefined
@@ -1087,8 +1088,15 @@ async function boot() {
       let g = start(seed)
       for (const a of actions) g = advance(g, a)
       fresh(g)
+      partyBoard = seed
       bank.know(vault, seed)
       bankSave()
+    },
+    home() {
+      if (game.seed !== partyBoard || game.practice) return
+      partyBoard = -1
+      rival = undefined
+      begin()
     },
     ante(match, amount) {
       const paid = bank.ante(vault, match, amount)
