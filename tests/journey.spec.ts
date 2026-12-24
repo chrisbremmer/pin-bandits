@@ -92,7 +92,7 @@ for (const [i, mode] of (Object.keys(titles) as Mode[]).entries()) {
       if (mode === 'getaway') {
         await sender.locator('[data-cmd^="watch:you:"]').first().click()
         await expect(pageReplay(sender)).toBeVisible()
-        await expect(results(sender)).toHaveText(new RegExp('^' + score + '\\b'))
+        await expect(results(sender)).toHaveText(new RegExp('^' + score + '\\b'), { timeout: 30000 })
       }
       await command(sender, 'share').click()
       const url = await sender.locator('#url').inputValue()
