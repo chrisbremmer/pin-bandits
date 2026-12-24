@@ -1,0 +1,30 @@
+/* The raccoon. The root keeps the old portrait's 3:2 slot, the stage inside it
+   letterboxes when a phone caps the height. */
+.bandit {
+  position: relative;
+  aspect-ratio: 3/2;
+  pointer-events: none;
+}
+.bandit-stage {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 3/2;
+}
+.bandit-stage > canvas {
+  position: absolute;
+  left: -20%;
+  top: -26%;
+  width: 140%;
+  height: 152%;
+}
+.bandit-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  font-family: 'Lilita One', sans-serif;
+}
