@@ -2,12 +2,21 @@ import { frame, type Mount, type Reveal } from './common'
 import { safePoints } from '../games/dynamite'
 import './dynamite.css'
 
-const inventory = [40,50,60,70,80,90,100,120,2]
-const show = (v:number) => v === 2 ? '2×' : String(v)
+const inventory = [40, 50, 60, 70, 80, 90, 100, 120, 2]
+const show = (v: number) => (v === 2 ? '2×' : String(v))
 
-function door(n:number) {
-  const bolts = [[11,12],[89,12],[11,68],[89,68]].map(([x,y]) =>
-    `<g transform="translate(${x} ${y})"><circle cy="1" r="4.1" fill="#180b0b"/><circle r="3.6" fill="url(#pb-brass)"/><path d="M-2.5 1L2.5 -1" stroke="#754712" stroke-width=".95"/></g>`).join('')
+function door(n: number) {
+  const bolts = [
+    [11, 12],
+    [89, 12],
+    [11, 68],
+    [89, 68],
+  ]
+    .map(
+      ([x, y]) =>
+        `<g transform="translate(${x} ${y})"><circle cy="1" r="4.1" fill="#180b0b"/><circle r="3.6" fill="url(#pb-brass)"/><path d="M-2.5 1L2.5 -1" stroke="#754712" stroke-width=".95"/></g>`,
+    )
+    .join('')
   return `<svg aria-hidden="true" viewBox="0 0 100 80" preserveAspectRatio="none">
     <rect x="2" y="2" width="96" height="76" rx="5" fill="url(#pb-dial)" stroke="#110d13" stroke-width="3"/>
     <rect x="6" y="6" width="88" height="68" rx="4" fill="#19343b" stroke="#f9c47a" stroke-width="1.25"/>
@@ -34,38 +43,50 @@ const fuse = `<svg aria-hidden="true" class="pb-fuse" viewBox="0 0 100 80">
   </g>
 </svg>`
 
-export const dynamite: Mount = (host,g,act) => {
-  const count = g.mode==='wheel'?2:3
-  const left = count-g.picks.length
-  const picked = g.picks.map(i => g.safes[i])
+export const dynamite: Mount = (host, g, act) => {
+  const count = g.mode === 'wheel' ? 2 : 3
+  const left = count - g.picks.length
+  const picked = g.picks.map((i) => g.safes[i])
   const score = safePoints(picked)
-  frame(host, 'pb-blast', 'Dynamite', `${left} ${left===1?'charge':'charges'} left · ${score} pts`, `
-    <div class="pb-safes">${g.safes.map((v,i) => `
-      <button type="button" aria-label="Safe ${i+1}${v ? ', '+show(v):''}" class="pb-safe ${v?'pb-open':''}" ${v?'disabled':''}>
-        <span class="pb-prize">${v?show(v):''}</span><span class="pb-hatch">${door(i+1)}</span>${fuse}
-      </button>`).join('')}
+  frame(
+    host,
+    'pb-blast',
+    'Dynamite',
+    `${left} ${left === 1 ? 'charge' : 'charges'} left · ${score} pts`,
+    `
+    <div class="pb-safes">${g.safes
+      .map(
+        (v, i) => `
+      <button type="button" aria-label="Safe ${i + 1}${v ? ', ' + show(v) : ''}" class="pb-safe ${v ? 'pb-open' : ''}" ${v ? 'disabled' : ''}>
+        <span class="pb-prize">${v ? show(v) : ''}</span><span class="pb-hatch">${door(i + 1)}</span>${fuse}
+      </button>`,
+      )
+      .join('')}
     </div>
     <div class="pb-hidden">Hidden prizes · 2× doubles all picks</div>
-    <div class="pb-inventory">${inventory.map(v => `<span class="${picked.includes(v)?'pb-picked':''}">${show(v)}</span>`).join('')}</div>
+    <div class="pb-inventory">${inventory.map((v) => `<span class="${picked.includes(v) ? 'pb-picked' : ''}">${show(v)}</span>`).join('')}</div>
     <div class="pb-instruction">Tap a safe to blast it open</div>
-  `)
-  host.querySelectorAll<HTMLButtonElement>('.pb-safe').forEach((btn,index) => {
-    btn.onclick = () => act({type:'pick',index})
+  `,
+  )
+  host.querySelectorAll<HTMLButtonElement>('.pb-safe').forEach((btn, index) => {
+    btn.onclick = () => act({ type: 'pick', index })
   })
 }
 
-export const blast: Reveal = async (host,_before,after,wait) => {
+export const blast: Reveal = async (host, _before, after, wait) => {
   const index = after.picks.at(-1)!
   const btn = host.querySelectorAll('.pb-safe')[index]
   if (!btn) return
   btn.classList.add('pb-primed')
-  if (!await wait(425)) return
+  if (!(await wait(425))) return
   const value = after.safes[index]
   btn.querySelector('.pb-prize')!.textContent = show(value)
   btn.classList.add('pb-open')
-  const left = (after.mode==='wheel'?2:3) - after.picks.length
-  host.querySelector('.pb-sub')!.textContent = `${left} ${left===1?'charge':'charges'} left · ${safePoints(after.safes)} pts`
-  host.querySelector('.pb-instruction')!.textContent = value===2 ? 'Detonator! Double the haul' : `+${value} in the bag`
+  const left = (after.mode === 'wheel' ? 2 : 3) - after.picks.length
+  host.querySelector('.pb-sub')!.textContent =
+    `${left} ${left === 1 ? 'charge' : 'charges'} left · ${safePoints(after.safes)} pts`
+  host.querySelector('.pb-instruction')!.textContent =
+    value === 2 ? 'Detonator! Double the haul' : `+${value} in the bag`
   host.querySelectorAll('.pb-inventory span')[inventory.indexOf(value)]?.classList.add('pb-picked')
   await wait(775, true)
 }

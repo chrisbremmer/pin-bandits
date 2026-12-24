@@ -2,22 +2,29 @@ import { wedges } from '../games/wheel'
 import { spinButton, frame, readout, type Mount, type Reveal } from './common'
 import './wheel.css'
 
-const colors = ['#a62319','#0a5260','#ad3617','#09424b','#a22216','#134330','#592551','#133e62']
+const colors = ['#a62319', '#0a5260', '#ad3617', '#09424b', '#a22216', '#134330', '#592551', '#133e62']
 const aim = (degrees: number) => `rotate(${degrees} 160 160)`
 
 function disk() {
-  const sectors = wedges.map((title,i) => `
-    <g transform="${aim(45*i)}">
+  const sectors = wedges
+    .map(
+      (title, i) => `
+    <g transform="${aim(45 * i)}">
       <path d="M160 160L107.96 34.35A136 136 0 0 1 212.04 34.35Z" fill="${colors[i]}" stroke="url(#pb-brass)" stroke-width="3"/>
       <path d="M160 160L107.96 34.35A136 136 0 0 1 212.04 34.35Z" fill="url(#pb-seal)"/>
       <path d="M160 160L115 41Q160 24 205 41Z" fill="none" stroke="#fff2a0" stroke-width=".85"/>
       <path d="M160 113L152 98 160 89 168 98Z" fill="url(#pb-brass)" />
-      <text x="160" y="76" fill="#ffefbf" stroke="#210d0b" paint-order="stroke fill" stroke-width="3" text-anchor="middle" font-size="${i>5?24:29}" font-family="Lilita One">${title}</text>
-    </g>`).join('')
-  const screws = Array.from({length:32},(_,i) => `<g transform="${aim(11.25*i)}">
+      <text x="160" y="76" fill="#ffefbf" stroke="#210d0b" paint-order="stroke fill" stroke-width="3" text-anchor="middle" font-size="${i > 5 ? 24 : 29}" font-family="Lilita One">${title}</text>
+    </g>`,
+    )
+    .join('')
+  const screws = Array.from(
+    { length: 32 },
+    (_, i) => `<g transform="${aim(11.25 * i)}">
     <circle cx="160" cy="15" r="5.7" fill="#482200" stroke="#ffcb5b"/>
-    <circle cx="160" cy="14.5" r="4.4" fill="${i%4===0?'#fffbd3':'url(#pb-brass)'}"/>
-  </g>`).join('')
+    <circle cx="160" cy="14.5" r="4.4" fill="${i % 4 === 0 ? '#fffbd3' : 'url(#pb-brass)'}"/>
+  </g>`,
+  ).join('')
   return `<svg role="img" aria-label="Equal wheel prizes ${wedges.join(', ')}" class="pb-wheel" viewBox="0 0 320 320">
     <g class="pb-wheel-disc">
       <circle cx="160" cy="160" r="157" fill="url(#pb-brass)" stroke="#402210" stroke-width="4"/>
@@ -37,20 +44,33 @@ function disk() {
   </svg>`
 }
 
-export const wheel: Mount = (host,_g,act) => {
-  frame(host, 'pb-dial', 'The Big Score','100 base points · One spin', `
+export const wheel: Mount = (host, _g, act) => {
+  frame(
+    host,
+    'pb-dial',
+    'The Big Score',
+    '100 base points · One spin',
+    `
     ${disk()}
     <div class="pb-guide">Reels = 1 spin &nbsp; · &nbsp; Safes = 2 picks</div>
     ${spinButton('Spin')}
-  `)
-  host.querySelector<HTMLButtonElement>('.pb-spin')!.onclick = () => act({type:'wheel'})
+  `,
+  )
+  host.querySelector<HTMLButtonElement>('.pb-spin')!.onclick = () => act({ type: 'wheel' })
 }
 
-export const turn: Reveal = async (host,_before,after,wait) => {
+export const turn: Reveal = async (host, _before, after, wait) => {
   const disc = host.querySelector<SVGGElement>('.pb-wheel-disc')
   if (!disc) return
-  disc.style.transform = `rotate(${1440-after.wedge*45}deg)`
-  if (!await wait(2330)) return
-  readout(host, after.wedge === 6 ? '100 + One reel spin' : after.wedge === 7 ? '100 + Two picks' : `${after.bonus} wheel points`)
+  disc.style.transform = `rotate(${1440 - after.wedge * 45}deg)`
+  if (!(await wait(2330))) return
+  readout(
+    host,
+    after.wedge === 6
+      ? '100 + One reel spin'
+      : after.wedge === 7
+        ? '100 + Two picks'
+        : `${after.bonus} wheel points`,
+  )
   await wait(1020, true)
 }

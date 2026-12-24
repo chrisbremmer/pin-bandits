@@ -10,6 +10,6 @@ export function tray(seed: number, stage: string) {
 }
 
 export function safePoints(tiles: number[]) {
-  const subtotal = tiles.reduce((sum, n) => n === 2 ? sum : sum + n, 0)
+  const subtotal = tiles.reduce((sum, n) => (n === 2 ? sum : sum + n), 0)
   return tiles.includes(2) ? subtotal * 2 : subtotal
 }

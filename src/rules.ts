@@ -9,16 +9,17 @@ import { wedges, wheel } from './games/wheel'
 export { unlocked, titles, wedges, type Mode }
 
 export type Action =
-  | { type: 'drop', lane: number, rail: number }
-  | { type: 'choose', mode: Mode }
+  | { type: 'drop'; lane: number; rail: number }
+  | { type: 'choose'; mode: Mode }
   | { type: 'quiet' }
-  | { type: 'volley', wide: boolean, rail: number, gold?: number }
-  | { type: 'spin', hold?: number }
-  | { type: 'pick', index: number }
+  | { type: 'volley'; wide: boolean; rail: number; gold?: number }
+  | { type: 'spin'; hold?: number }
+  | { type: 'pick'; index: number }
   | { type: 'respin' }
   | { type: 'wheel' }
 
-export type Phase = 'setup' | 'doors' | 'getaway' | 'quiet' | 'reels' | 'dynamite' | 'diamond' | 'wheel' | 'gold' | 'done'
+export type Phase =
+  'setup' | 'doors' | 'getaway' | 'quiet' | 'reels' | 'dynamite' | 'diamond' | 'wheel' | 'gold' | 'done'
 
 export interface Game {
   seed: number
@@ -28,7 +29,7 @@ export interface Game {
   setup: number
   bonus: number
   actions: Action[]
-  events: { id: number, action: number, label: string, points: number }[]
+  events: { id: number; action: number; label: string; points: number }[]
   step: number
   tags: number[]
   hits: number[]
@@ -59,14 +60,33 @@ function enter(game: Game, mode: Mode) {
 export function start(seed: number, practice?: Mode): Game {
   legal(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
   const g: Game = {
-    seed, practice: !!practice, phase: 'setup', mode: null, setup: 0, bonus: 0,
-    actions: [], events: [], step: 0, tags: [], hits: [], paths: [], gold: -1,
-    reels: [], lines: [], spins: 0, extra: false, picks: [], safes: Array(9).fill(0),
-    diamonds: [0,0,0,0,40,0,0,0,0], respins: 0, left: 3, wedge: -1,
+    seed,
+    practice: !!practice,
+    phase: 'setup',
+    mode: null,
+    setup: 0,
+    bonus: 0,
+    actions: [],
+    events: [],
+    step: 0,
+    tags: [],
+    hits: [],
+    paths: [],
+    gold: -1,
+    reels: [],
+    lines: [],
+    spins: 0,
+    extra: false,
+    picks: [],
+    safes: Array(9).fill(0),
+    diamonds: [0, 0, 0, 0, 40, 0, 0, 0, 0],
+    respins: 0,
+    left: 3,
+    wedge: -1,
   }
   if (practice) {
     legal(Object.hasOwn(titles, practice))
-    g.tags = [0,1,3,5,7]
+    g.tags = [0, 1, 3, 5, 7]
     enter(g, practice)
   }
   return g
@@ -104,7 +124,7 @@ export function advance(before: Game, a: Action): Game {
         const gold = a.gold ?? -1
         legal(phase === 'gold' ? Number.isInteger(gold) && gold >= 0 && gold < 7 : gold === -1)
         g.gold = gold
-        g.paths = (a.wide ? [0,2,4] : [1,2,3]).map(lane => shoot(seed, step, lane, a.rail))
+        g.paths = (a.wide ? [0, 2, 4] : [1, 2, 3]).map((lane) => shoot(seed, step, lane, a.rail))
       }
       const route = phase === 'setup' || phase === 'quiet' ? phase : 'volley'
       const s = settle(g.paths, route, g.tags, g.hits, g.gold)
@@ -125,14 +145,21 @@ export function advance(before: Game, a: Action): Game {
     case 'spin': {
       legal(phase === 'reels' && mode !== null)
       const hold = a.hold ?? -1
-      legal(hold === -1 || (mode === 'reels' && g.spins > 0 && Number.isInteger(hold) && hold >= 0 && hold < 5))
+      legal(
+        hold === -1 || (mode === 'reels' && g.spins > 0 && Number.isInteger(hold) && hold >= 0 && hold < 5),
+      )
       const result = spin(seed, mode, g.spins, g.reels, hold)
       g.reels = result.reels
       g.lines = result.lines
       g.spins++
-      award('Reels · spin ' + g.spins, g.lines.reduce((sum, n) => sum + n, 0))
-      if (mode === 'motherlode') { g.phase = 'gold'; g.step = 8 }
-      else if (mode === 'wheel') g.phase = 'done'
+      award(
+        'Reels · spin ' + g.spins,
+        g.lines.reduce((sum, n) => sum + n, 0),
+      )
+      if (mode === 'motherlode') {
+        g.phase = 'gold'
+        g.step = 8
+      } else if (mode === 'wheel') g.phase = 'done'
       else {
         g.extra ||= result.five
         if (g.spins >= (g.extra ? 4 : 3)) g.phase = 'done'

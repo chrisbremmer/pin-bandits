@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "check": "npm test && npm run build && npm run smoke",
     "balance": "node --import tsx scripts/balance.ts",
-    "physics": "node --import tsx scripts/physics.ts"
+    "physics": "node --import tsx scripts/physics.ts",
+    "format": "prettier --write src scripts tests playwright.config.ts tsconfig.json"
   },
   "license": "UNLICENSED",
   "type": "module",
@@ -27,6 +28,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "prettier": "3.10.3",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.6"

@@ -37,5 +37,5 @@ export function draw(seed: number, stream: string, turn: number, cell: number, s
   h = Math.imul(h ^ turn, 16777619) ^ cell
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
-  return Math.floor(((h ^ (h >>> 16)) >>> 0) * size / 4294967296)
+  return Math.floor((((h ^ (h >>> 16)) >>> 0) * size) / 4294967296)
 }
