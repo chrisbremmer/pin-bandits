@@ -12,6 +12,9 @@ export function palette() {
     ${gradient('bolt-shade', ['#ffb450', '#ff4e22', '#e62319', '#8f0b15'])}
     ${gradient('moon-shade', ['#dafff8', '#6cead1', '#11bc9b', '#007468'])}
     ${gradient('ice', ['#eefaff', '#8ef7ff', '#418cf6', '#14208d'])}
+    ${gradient('gold', ['#fff8cf', '#ffd64a', '#f7a417', '#b45a06', '#ffcf4d'])}
+    ${gradient('ruby', ['#ffd3c2', '#ff5a4b', '#c5132a', '#5a0420'])}
+    ${gradient('steel', ['#f3f7f5', '#9fb2b4', '#4c5f66', '#1c2830'])}
     ${gradient('dial', ['#fff', '#8e9293', '#383640', '#141620'])}
     <pattern id="pb-seal" width="5" height="5" patternUnits="userSpaceOnUse">
       <circle fill="#080011" r="1" cx="2" cy="2" opacity=".19"/>
@@ -22,20 +25,30 @@ export function palette() {
   </defs></svg>`
 }
 
-export const tokenNames: Record<string, string> = { M: 'Moon', S: 'Star', B: 'Bolt', W: 'Wild' }
+export const tokenNames: Record<string, string> = { M: 'Moon', S: 'Star', B: 'Bolt', W: 'Wild', G: 'Gold' }
 const shapes: Record<string, string> = { M: 'moon', S: 'star', B: 'bolt' }
 export function token(key: string) {
   const shape = shapes[key]
   const symbol =
-    key === 'W'
+    key === 'G'
       ? `
+    <path d="M10 34L30 12H94L80 38V84H6Z" fill="#4a1a08"/>
+    <path d="M10 36L30 13H92L78 36Z" fill="#fff0a8" stroke="#4a1a08" stroke-width="4"/>
+    <path d="M78 36L92 13V60L78 84Z" fill="#c26a0c" stroke="#4a1a08" stroke-width="4"/>
+    <path d="M9 36H78V85H9Z" fill="url(#pb-gold)" stroke="#4a1a08" stroke-width="4"/>
+    <path d="M9 36H78V85H9Z" fill="url(#pb-seal)"/>
+    <path d="M16 43H71V78H16Z" fill="none" stroke="#fff6c4" stroke-width="2.5"/>
+    <text x="44" y="70" font-size="27" fill="#5a1c06" text-anchor="middle" font-family="Lilita One" style="text-shadow:none">GOLD</text>
+    <path d="M34 19H60" stroke="#fff" stroke-width="4" opacity=".8"/>`
+      : key === 'W'
+        ? `
     <path d="M6 19L31 30 50 9 70 29 94 18 84 52 90 80 50 90 10 80 16 51Z" fill="url(#pb-brass)" stroke="#4d1919" stroke-width="5"/>
     <path d="M12 42L88 32 94 70 8 77Z" fill="#bb1925" stroke="#541019" stroke-width="4"/>
     <g transform="rotate(-6 50 50)" fill="#fff2b4" text-anchor="middle" font-family="Lilita One">
       <text x="50" y="64" font-size="31">WILD</text>
     </g>
     <path d="M50 15l5 9-5 8-5-8z" fill="#b01c12"/>`
-      : `<use href="#pb-${shape}" stroke="#271625" stroke-width="9" transform="translate(0 3)" />
+        : `<use href="#pb-${shape}" stroke="#271625" stroke-width="9" transform="translate(0 3)" />
     <use href="#pb-${shape}" fill="url(#pb-${shape}-shade)" stroke="#271625" stroke-width="6" />
     <use href="#pb-${shape}" fill="url(#pb-seal)" stroke="#fff1bd" stroke-width="2.4" />
     ${

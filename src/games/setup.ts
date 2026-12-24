@@ -10,6 +10,10 @@ export const titles = {
 export type Mode = keyof typeof titles
 export const cups = [100, 50, 20, 10, 20, 50, 100]
 
+/** Distinct tags of nine that open the Motherlode. Seven always include one of
+ * each type, so this door never opens without the Big Score beside it. */
+export const motherlodeTags = 7
+
 export function counts(pins: number[]) {
   const n = [0, 0, 0]
   for (const pin of new Set(pins)) n[Math.floor(pin / 3)]++
@@ -24,8 +28,8 @@ export function unlocked(tags: number[]): Mode[] {
   if (n[2] === 3) doors.push('dynamite')
   if (n.every(Boolean)) {
     doors.push('wheel')
-    if (n[0] + n[1] + n[2] >= 5) doors.push('motherlode')
   }
+  if (n[0] + n[1] + n[2] >= motherlodeTags) doors.push('motherlode')
   return doors
 }
 

@@ -1,27 +1,45 @@
-import { drive } from './games/chase'
 import { shoot, type Path } from './physics'
-import { unlocked, titles, type Mode } from './games/setup'
+import { unlocked, titles, motherlodeTags, type Mode } from './games/setup'
 import { settle } from './games/getaway'
-import { spin, tumble,type Cascade } from './games/reels'
-import { safePoints, tray } from './games/dynamite'
-import { respin } from './games/diamond'
-import { wedges, wheel } from './games/wheel'
+import { spin, tumble, lamps, freeSpins, type Cascade } from './games/reels'
+import * as dynamite from './games/dynamite'
+import * as diamond from './games/diamond'
+import * as chase from './games/chase'
+import { rings, wheel } from './games/wheel'
+import { goldPaid } from './games/gild'
+import { helpText, type Help } from './games/help'
 
-export { unlocked, titles, wedges, type Mode }
+export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help }
 
 export type Action =
-  | { type: 'drop'; lane: number; rail: number; nudge?:number }
- | { type:'chase' } | { type:'steer'; lane:number }
+  | { type: 'drop'; lane: number; rail: number; nudge?: number }
   | { type: 'choose'; mode: Mode }
   | { type: 'quiet' }
+  | { type: 'chase' }
+  | { type: 'steer'; lane: number }
+  // `gold` is optional legacy input. The gilded cup comes from the pour.
   | { type: 'volley'; wide: boolean; rail: number; gold?: number }
   | { type: 'spin'; hold?: number }
   | { type: 'pick'; index: number }
+  | { type: 'tunnel'; room: number }
+  | { type: 'upgrade'; tool: number }
   | { type: 'respin' }
   | { type: 'wheel' }
+  | { type: 'gild'; cup: number }
 
 export type Phase =
-  'setup' | 'doors' | 'getaway' | 'quiet' | 'reels' | 'dynamite' | 'diamond' | 'wheel' | 'gold' | 'done' | 'chase'
+  | 'setup'
+  | 'doors'
+  | 'getaway'
+  | 'quiet'
+  | 'chase'
+  | 'reels'
+  | 'dynamite'
+  | 'diamond'
+  | 'wheel'
+  | 'gild'
+  | 'gold'
+  | 'done'
 
 export interface Game {
   seed: number
@@ -32,34 +50,71 @@ export interface Game {
   bonus: number
   actions: Action[]
   events: { id: number; action: number; label: string; points: number }[]
+  /** Column of the physics schedule for the next pegboard shot. */
   step: number
   tags: number[]
   hits: number[]
   paths: Path[]
+  /** Gilded cup, or -1 before the pour. */
   gold: number
   reels: string[][]
-  lines: number[]
-  stages:Cascade[]
+  /** Every step of the latest spin, first drop to last cascade. */
+  stages: Cascade[]
   spins: number
-  extra: boolean
-  picks: number[]
+  /** Free spins earned from cascade lamps. */
+  extra: number
+  lamps: number
+  /** Front hall safes. 0 is sealed, 1 a keg, 2 the detonator, else points. */
   safes: number[]
-  diamonds: number[]
-  respins: number
-  left: number
-  route:number[]
-  turbo:boolean
-  wedge: number
+  /** Safes in the chosen room, same encoding. */
+  chamber: number[]
+  /** Index into dynamite.tunnels, or -1 in the front hall. */
+  tunnel: number
+  /** Charges used in the current room. */
+  picks: number[]
+  tray: diamond.Tray
+  /** Tools on offer. The player must take one before the next respin. */
+  offer: number[]
+  chase: chase.Chase
+  /** Wedge landed on each ring, outer first. */
+  rings: number[]
 }
 
-function legal(ok: boolean): asserts ok {
-  if (!ok) throw new Error('Invalid heist action')
+function legal(ok: boolean, why = 'Invalid heist action'): asserts ok {
+  if (!ok) throw new Error(why)
 }
+const within = (n: unknown, size: number): n is number =>
+  Number.isInteger(n) && Number(n) >= 0 && Number(n) < size
+
+/** Phases drawn on the pegboard. Every other playable phase is a room. */
+const board: Phase[] = ['setup', 'quiet', 'getaway', 'gold']
+export const physical = (g: Pick<Game, 'phase'>) => board.includes(g.phase)
+
+/** The one source of launched chutes. The golden volley fires all five. */
+export function volleyLanes(phase: Phase, wide: boolean): number[] {
+  if (phase === 'gold') return [0, 1, 2, 3, 4]
+  if (phase === 'getaway') return wide ? [0, 2, 4] : [1, 2, 3]
+  return []
+}
+
+/** Charges left in whichever dynamite room the player is standing in. */
+export function charges(g: Pick<Game, 'mode' | 'tunnel' | 'picks'>) {
+  const total =
+    g.tunnel >= 0
+      ? dynamite.tunnels[g.tunnel].charges
+      : g.mode === 'wheel'
+        ? dynamite.wheelCharges
+        : dynamite.hallCharges
+  return total - g.picks.length
+}
+/** The wall is down and the player must choose a room. */
+export const atTunnels = (g: Game) => g.phase === 'dynamite' && g.tunnel < 0 && charges(g) === 0
 
 function enter(game: Game, mode: Mode) {
   game.mode = mode
   game.phase = mode === 'motherlode' ? 'reels' : mode
   game.step = 7
+  if (mode === 'diamond') game.offer = diamond.offers(game.tray)
 }
 
 export function start(seed: number, practice?: Mode): Game {
@@ -79,17 +134,18 @@ export function start(seed: number, practice?: Mode): Game {
     paths: [],
     gold: -1,
     reels: [],
-    lines: [],
-    stages:[],
+    stages: [],
     spins: 0,
-    extra: false,
-    picks: [],
+    extra: 0,
+    lamps: 0,
     safes: Array(9).fill(0),
-    diamonds: [0, 0, 0, 0, 40, 0, 0, 0, 0],
-    respins: 0,
-    left: 3,
-    route:[],turbo:false,
-    wedge: -1,
+    chamber: Array(6).fill(0),
+    tunnel: -1,
+    picks: [],
+    tray: diamond.emptyTray(),
+    offer: [],
+    chase: { route: [], turbo: false, gap: chase.startGap },
+    rings: [],
   }
   if (practice) {
     legal(Object.hasOwn(titles, practice))
@@ -115,45 +171,52 @@ export function advance(before: Game, a: Action): Game {
       legal(phase === 'doors' && unlocked(g.tags).includes(a.mode))
       enter(g, a.mode)
       break
-    case 'chase':
-      legal(phase==='getaway')
-      g.phase='chase'
-      break
-    case 'steer': {
-      legal(phase==='chase' && Number.isInteger(a.lane) && a.lane>=0 && a.lane<3)
-      const leg=drive(seed,g.route,a.lane,g.turbo)
-      g.route=[...g.route,a.lane]
-      g.turbo=leg.turbo
-      award('Pursuit · turn '+g.route.length,leg.points)
-      if(g.route.length===3)g.phase='done'
-      break
-    }
     case 'quiet':
       legal(phase === 'getaway')
       g.step = 4
       g.phase = 'quiet'
       break
+    case 'chase':
+      legal(phase === 'getaway')
+      g.phase = 'chase'
+      break
+    case 'steer': {
+      legal(phase === 'chase' && within(a.lane, 3))
+      const leg = chase.drive(seed, before.chase, a.lane)
+      g.chase = leg.state
+      award(leg.boosted ? 'Pursuit · Turbo' : 'Pursuit · ' + leg.road.name, leg.points)
+      award('Clean escape', leg.escape)
+      if (leg.done) g.phase = 'done'
+      break
+    }
     case 'drop':
     case 'volley': {
       legal(a.rail === -1 || a.rail === 1)
       if (a.type === 'drop') {
         legal(phase === 'setup' || phase === 'quiet')
-        const nudge=a.nudge??0
-        legal(nudge===0 || (phase==='setup' && (nudge===-1 || nudge===1)))
+        const nudge = a.nudge ?? 0
+        legal(nudge === 0 || (phase === 'setup' && (nudge === -1 || nudge === 1)))
         g.paths = [shoot(seed, step, a.lane, a.rail, nudge)]
       } else {
         legal((phase === 'gold' || phase === 'getaway') && typeof a.wide === 'boolean')
-        const gold = a.gold ?? -1
-        legal(phase === 'gold' ? Number.isInteger(gold) && gold >= 0 && gold < 7 : gold === -1)
-        g.gold = gold
-        g.paths = (a.wide ? [0, 2, 4] : [1, 2, 3]).map((lane) => shoot(seed, step, lane, a.rail))
+        legal([undefined, -1, g.gold].includes(a.gold))
+        g.paths = volleyLanes(phase, a.wide).map((lane) => shoot(seed, step, lane, a.rail))
       }
       const route = phase === 'setup' || phase === 'quiet' ? phase : 'volley'
-      const s = settle(g.paths, route, g.tags, g.hits, g.gold)
+      const s = settle(g.paths, route, g.tags, g.hits)
       award(phase === 'setup' ? 'Tags' : 'Locks', s.pins)
-      award(g.paths.length === 1 ? 'Cup' : 'Cups', s.pockets-s.tricks);award('Trick shots',s.tricks)
+      award(g.paths.length === 1 ? 'Cup' : 'Cups', s.pockets - s.tricks)
+      award('Trick shots', s.tricks)
       award(phase === 'quiet' ? 'Matching set' : 'All three symbols', s.objective)
-      award('Golden cup', s.gilded)
+      if (phase === 'gold') {
+        award(
+          'Golden cup',
+          goldPaid(
+            g.paths.map((p) => p.cup),
+            g.gold,
+          ),
+        )
+      }
       if (phase === 'setup') {
         g.tags = s.hits
         g.step++
@@ -167,58 +230,80 @@ export function advance(before: Game, a: Action): Game {
     case 'spin': {
       legal(phase === 'reels' && mode !== null)
       const hold = a.hold ?? -1
-      legal(
-        hold === -1 || (mode === 'reels' && g.spins > 0 && Number.isInteger(hold) && hold >= 0 && hold < 5),
-      )
-      const result = spin(seed, mode, g.spins, g.reels, hold)
-      g.stages=tumble(seed,mode,g.spins,result.reels)
-      const final=g.stages.at(-1)!
-      g.reels=final.grid
-      g.lines=final.lines
+      legal(hold === -1 || (mode === 'reels' && g.spins > 0 && within(hold, 5)))
+      g.stages = tumble(seed, mode, g.spins, spin(seed, mode, g.spins, g.reels, hold))
+      g.reels = g.stages.at(-1)!.grid
       g.spins++
-      for(const [i,stage] of g.stages.entries()) {
-        award(i?'Cascade '+i:'Reels · spin '+g.spins,stage.lines.reduce((sum,n)=>sum+n,0))
+      for (const [i, stage] of g.stages.entries()) {
+        award(
+          i ? 'Cascade ×' + stage.mult : 'Reels · spin ' + g.spins,
+          stage.lines.reduce((sum, n) => sum + n, 0),
+        )
       }
-      if (mode === 'motherlode') {
-        g.phase = 'gold'
-        g.step = 8
-      } else if (mode === 'wheel') g.phase = 'done'
+      if (mode === 'motherlode') g.phase = 'gild'
+      else if (mode === 'wheel') g.phase = 'done'
       else {
-        g.extra ||= g.stages.some(stage=>stage.lines.some(p=>p===160||p===320))
-        if (g.spins >= (g.extra ? 4 : 3)) g.phase = 'done'
+        Object.assign(g, lamps(g.lamps, g.extra, g.stages.length - 1))
+        if (g.spins >= freeSpins + g.extra) g.phase = 'done'
       }
       break
     }
-    case 'pick':
-      legal(phase === 'dynamite' && mode !== null && Number.isInteger(a.index) && g.safes[a.index] === 0)
-      g.safes = g.safes.slice()
-      g.safes[a.index] = tray(seed, mode)[a.index]
+    case 'pick': {
+      legal(phase === 'dynamite' && mode !== null && charges(g) > 0)
+      const hall = g.tunnel < 0
+      const tiles = hall ? dynamite.tray(seed, mode) : dynamite.chamber(seed, g.tunnel)
+      const sealed = hall ? g.safes : g.chamber
+      legal(within(a.index, sealed.length) && sealed[a.index] === 0)
+      const blown = hall
+        ? dynamite.blastHall(tiles, sealed, a.index)
+        : dynamite.blastRoom(seed, g.tunnel, a.index)
+      const opened = sealed.map((v, i) => (blown.includes(i) ? tiles[i] : v))
+      if (hall) g.safes = opened
+      else g.chamber = opened
       g.picks = [...g.picks, a.index]
-      if (g.picks.length === (mode === 'wheel' ? 2 : 3)) {
-        award(g.safes.includes(2) ? 'Safes ×2' : 'Safes', safePoints(g.safes))
-        g.phase = 'done'
-      }
+      const room = hall ? 'Front hall' : dynamite.tunnels[g.tunnel].name
+      award(
+        tiles[a.index] === dynamite.detonator ? 'Detonator ×' + dynamite.boom : room,
+        dynamite.haul(g.safes, g.chamber) - dynamite.haul(before.safes, before.chamber),
+      )
+      if (!charges(g) && (!hall || mode === 'wheel')) g.phase = 'done'
+      break
+    }
+    case 'tunnel':
+      legal(atTunnels(before) && within(a.room, dynamite.tunnels.length))
+      g.tunnel = a.room
+      g.picks = []
+      break
+    case 'upgrade':
+      legal(phase === 'diamond' && g.offer.includes(a.tool))
+      g.tray = diamond.upgrade(g.tray, a.tool)
+      g.offer = diamond.offers(g.tray)
       break
     case 'respin': {
-      legal(phase === 'diamond')
-      const result = respin(seed, g.respins, g.left, g.diamonds)
-      g.diamonds = result.diamonds
-      g.left = result.remaining
-      g.respins++
+      legal(phase === 'diamond' && !g.offer.length)
+      const result = diamond.respin(seed, g.tray)
+      g.tray = result.tray
       if (result.done) {
-        award(g.diamonds.every(Boolean) ? 'Full diamond tray' : 'Diamond tray', result.points)
+        award('Diamond tray', result.points - result.bonus)
+        award('Full tray', result.bonus)
         g.phase = 'done'
-      }
+      } else g.offer = diamond.offers(g.tray)
       break
     }
     case 'wheel': {
-      legal(phase === 'wheel')
-      const result = wheel(seed)
-      g.wedge = result.wedge
+      legal(phase === 'wheel' && g.rings.length < rings.length)
+      const result = wheel(seed, g.rings.length, g.bonus)
+      g.rings = [...g.rings, result.index]
       g.phase = result.phase
-      award('Wheel · ' + wedges[g.wedge], result.points)
+      award('Wheel · ' + result.wedge.label, result.points)
       break
     }
+    case 'gild':
+      legal(phase === 'gild' && within(a.cup, 7))
+      g.gold = a.cup
+      g.phase = 'gold'
+      g.step = 8
+      break
     default:
       throw new Error('Unknown heist action')
   }

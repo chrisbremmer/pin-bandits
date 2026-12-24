@@ -1,0 +1,773 @@
+/* ---- particles ---- */
+.flair-bits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+.flair-say {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---- vault door, shared by the transition and the big moment ---- */
+.vd-jamb,
+.vd-slab,
+.vd-slab > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vd-slab {
+  transform-origin: 14% 50%;
+  backface-visibility: hidden;
+}
+.vd-enamel {
+  fill: var(--tint, #0c5661);
+}
+
+/* ---- transition ---- */
+.vt {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+  border-radius: inherit;
+  cursor: pointer;
+  contain: strict;
+  container-type: size;
+  animation: vt-gone 0.14s 0.72s ease-in both;
+}
+.vt-set {
+  --r: 86%;
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 44%;
+  animation: vt-dive 0.34s 0.52s cubic-bezier(0.6, 0, 0.9, 0.5) both;
+}
+.vt-wall {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(#0c09062b 0.8px, transparent 1.2px) 0 0/4px 4px,
+    linear-gradient(#0000 49.7%, #0007 49.8% 50.2%, #ffffff1c 50.3% 50.6%, #0000 50.7%),
+    linear-gradient(90deg, #0000 49.7%, #0007 49.8% 50.2%, #ffffff1c 50.3% 50.6%, #0000 50.7%),
+    linear-gradient(128deg, color-mix(in srgb, var(--tint) 72%, #fff), var(--tint) 34%, #04141f 120%);
+  -webkit-mask: radial-gradient(circle closest-side at 50% 44%, #0000 74%, #000 74.6%);
+  mask: radial-gradient(circle closest-side at 50% 44%, #0000 74%, #000 74.6%);
+}
+.vt-door {
+  position: absolute;
+  left: 7%;
+  width: 86%;
+  top: 44%;
+  aspect-ratio: 1;
+  translate: 0 -50%;
+  perspective: 900px;
+}
+.vt .vd-wheel {
+  animation: vd-spin 0.36s 0.04s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+.vt .vd-bolts {
+  animation: vd-retract 0.12s 0.24s cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+.vt .vd-slab {
+  animation: vd-swing 0.42s 0.34s cubic-bezier(0.55, 0, 0.6, 1) both;
+}
+.vt-card {
+  position: absolute;
+  inset: auto 0 7%;
+  display: grid;
+  place-items: center;
+  animation: vt-card 0.8s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.vt-card span {
+  padding: 0.28em 0.95em 0.34em;
+  max-width: 92%;
+  font:
+    400 clamp(20px, 8cqi, 42px)/1 'Lilita One',
+    sans-serif;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-wrap: balance;
+  color: #fff0bd;
+  text-shadow:
+    0 2px #5f1308,
+    0 4px 0 #150a0c;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    linear-gradient(#d8361a, #9e1c0c);
+  border-radius: 0.34em;
+  box-shadow:
+    0 0 0 2px #150a0c,
+    0 0 0 5px #f0ae52,
+    0 0 0 7px #68330d,
+    0 0 0 9px #150a0c,
+    0 10px 12px 6px #0007;
+}
+.vt-gold .vt-card span {
+  color: #3a1503;
+  text-shadow: 0 1px #fff4c0;
+  background:
+    radial-gradient(#0c09062b 0.7px, transparent 1px) 0 0/3px 3px,
+    linear-gradient(100deg, #e4a040, #fff0b8 30%, #f0b04c 52%, #ffe9a6 78%, #cf8429);
+}
+.vt-calm {
+  animation: none;
+  background: #04141fd0;
+}
+.vt-calm .vt-card {
+  inset: 0;
+  animation: none;
+}
+@keyframes vt-gone {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-dive {
+  to {
+    transform: scale(1.75);
+  }
+}
+@keyframes vt-card {
+  0% {
+    transform: translateY(60%) scale(0.8, 1.2);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(-6%) scale(1.05, 0.95);
+    opacity: 1;
+  }
+  30%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes vd-spin {
+  0% {
+    transform: rotate(0);
+  }
+  14% {
+    transform: rotate(-16deg);
+  }
+  88% {
+    transform: rotate(238deg);
+  }
+  100% {
+    transform: rotate(230deg);
+  }
+}
+@keyframes vd-retract {
+  to {
+    transform: scale(0.8);
+  }
+}
+@keyframes vd-swing {
+  0% {
+    transform: rotateY(0) scale(1);
+  }
+  16% {
+    transform: rotateY(4deg) scale(0.985);
+  }
+  100% {
+    transform: rotateY(-104deg);
+  }
+}
+
+/* ---- celebrations ---- */
+.flair {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  z-index: 40;
+  pointer-events: none;
+  color: #fff0bd;
+  contain: strict;
+  --w: min(92vw, 520px);
+  --x: 50vw;
+  --y: 12vh;
+  --h: 70vh;
+  font-family: 'Barlow Condensed', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fl-3 {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.flair-out {
+  opacity: 0;
+  transition: opacity 0.12s linear;
+}
+.fl-band {
+  position: absolute;
+  left: var(--x);
+  top: calc(var(--y) + var(--h) * 0.3);
+  width: min(94vw, calc(var(--w) * 0.86));
+  aspect-ratio: 640/170;
+  margin-left: calc(min(94vw, var(--w) * 0.86) / -2);
+  container-type: inline-size;
+  filter: drop-shadow(0 7px 4px #0009);
+  animation: fl-band 0.95s both;
+}
+.fl-2 .fl-band {
+  width: min(98vw, calc(var(--w) * 1.04));
+  margin-left: calc(min(98vw, var(--w) * 1.04) / -2);
+  animation-duration: 1.5s;
+}
+.fl-ribbon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.fl-text {
+  position: absolute;
+  inset: 11% 14% 17%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3.4cqi;
+  color: #38130a;
+}
+.fl-label {
+  font:
+    400 6.1cqi/0.98 'Lilita One',
+    sans-serif;
+  text-align: right;
+  text-wrap: balance;
+  color: #8f1b0c;
+}
+.fl-long .fl-label {
+  font-size: 4.7cqi;
+}
+.fl-long .fl-num {
+  font-size: 13cqi;
+}
+.fl-num {
+  position: relative;
+  font:
+    400 15cqi/1 'Rye',
+    serif;
+  text-shadow: 0 0.035em #fff6cd;
+  white-space: nowrap;
+}
+/* The finished number reserves the space, so counting never moves the sign. */
+.fl-num s {
+  visibility: hidden;
+  text-decoration: none;
+}
+.fl-num span {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+}
+.fl-rays {
+  position: absolute;
+  left: var(--x);
+  top: calc(var(--y) + var(--h) * 0.3 + var(--w) * 0.14);
+  width: calc(var(--w) * 1.25);
+  aspect-ratio: 1;
+  margin: calc(var(--w) * -0.625);
+  background: repeating-conic-gradient(#ffd46b 0 9deg, #0000 9.4deg 17.6deg, #ffd46b 18deg);
+  -webkit-mask: radial-gradient(closest-side, #000a 20%, #0005 62%, #0000);
+  mask: radial-gradient(closest-side, #000a 20%, #0005 62%, #0000);
+  animation:
+    fl-turn 12s linear infinite,
+    fl-bloom 1.5s both;
+}
+@keyframes fl-band {
+  0% {
+    transform: scale(0.12, 1.25) rotate(-3deg);
+    opacity: 0;
+  }
+  9% {
+    opacity: 1;
+  }
+  20% {
+    transform: scale(1.07, 0.92) rotate(-3deg);
+  }
+  30% {
+    transform: scale(0.98, 1.03) rotate(-3deg);
+  }
+  38%,
+  84% {
+    transform: rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-26%) scale(0.9) rotate(-3deg);
+    opacity: 0;
+  }
+}
+@keyframes fl-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes fl-bloom {
+  0% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  22% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+  80% {
+    transform: none;
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.05);
+    opacity: 0;
+  }
+}
+
+/* tier three: the marquee */
+.fl-3 {
+  animation: fl-last 0.2s 2.25s ease-in both;
+}
+.fl-dim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(#0008 1.1px, #0000 1.5px) 0 0/6px 6px,
+    radial-gradient(circle at 50% 42%, #6b2a0ccc, #1b0a14ee 55%, #05060ef5);
+  animation: fl-fade 0.2s both;
+}
+.fl-3 .fl-rays {
+  left: 50%;
+  top: 41%;
+  width: max(150vw, 150vh);
+  margin: calc(max(150vw, 150vh) / -2);
+  background: repeating-conic-gradient(#ffbe4a 0 6deg, #0000 6.2deg 11.8deg, #ffbe4a 12deg);
+  -webkit-mask: radial-gradient(closest-side, #000c 12%, #0004 50%, #0000 90%);
+  mask: radial-gradient(closest-side, #000c 12%, #0004 50%, #0000 90%);
+  animation:
+    fl-turn 40s linear infinite,
+    fl-flood 2.4s both;
+}
+.fl-stage {
+  --s: min(88vw, 62vh, 560px);
+  --u: calc(var(--s) / 100);
+  position: absolute;
+  left: 50%;
+  top: calc(50% - var(--u) * 53);
+  width: var(--s);
+  margin-left: calc(var(--s) / -2);
+}
+.fl-door {
+  position: relative;
+  width: 84%;
+  margin: 0 auto;
+  aspect-ratio: 1;
+  perspective: 900px;
+  --tint: #a8231a;
+  animation: fl-drop 0.34s cubic-bezier(0.3, 0, 0.5, 1) both;
+}
+.fl-hoard {
+  position: absolute;
+  inset: 13%;
+  border-radius: 50%;
+  background:
+    radial-gradient(#8a420c70 1.4px, #0000 1.9px) 0 0/8px 8px,
+    radial-gradient(circle at 50% 46%, #fffbe0 8%, #ffe07a 30%, #f79c22 62%, #7a2b06);
+}
+.fl-pile {
+  position: absolute;
+  inset: -17.6%;
+  clip-path: circle(37% at 50% 50%);
+  animation: fl-heap 0.45s 0.74s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes fl-heap {
+  0% {
+    transform: translateY(14%) scale(1, 0.7);
+  }
+  55% {
+    transform: translateY(-2%) scale(0.98, 1.05);
+  }
+  100% {
+    transform: none;
+  }
+}
+.fl-band,
+.fl-sign {
+  z-index: 7;
+}
+.fl-3 .vd-wheel {
+  animation: vd-spin 0.4s 0.24s cubic-bezier(0.5, 0, 0.2, 1) both;
+}
+.fl-3 .vd-bolts {
+  animation: vd-retract 0.13s 0.48s cubic-bezier(0.5, 0, 0.9, 0.6) both;
+}
+.fl-3 .vd-slab {
+  animation: fl-ajar 0.7s 0.56s cubic-bezier(0.45, 0, 0.3, 1) both;
+}
+.fl-sign {
+  position: relative;
+  margin-top: calc(var(--u) * -25);
+  padding: calc(var(--u) * 1.6) calc(var(--u) * 5) calc(var(--u) * 2);
+  display: grid;
+  justify-items: center;
+  border-radius: calc(var(--u) * 5);
+  background:
+    radial-gradient(#0c090633 0.8px, transparent 1.2px) 0 0/4px 4px,
+    linear-gradient(#e23c1c, #a11c0c 80%);
+  box-shadow:
+    0 0 0 3px #150a0c,
+    0 0 0 9px #f0ae52,
+    0 0 0 12px #7a3b10,
+    0 0 0 15px #150a0c,
+    0 24px 30px 8px #000a;
+  animation: fl-sign 0.5s 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.fl-3 .fl-label {
+  font-size: calc(var(--u) * 9.4);
+  text-align: center;
+  color: #fff0bd;
+  text-shadow:
+    0 0.05em #5f1308,
+    0 0.11em #150a0c;
+}
+.fl-3 .fl-num {
+  font-size: min(calc(var(--u) * 24), calc(var(--u) * 112 / var(--n)));
+  color: #ffd767;
+  text-shadow:
+    0 0.03em #fff8d2,
+    0 0.075em #8a3a06,
+    0 0.13em #150a0c;
+  contain: layout;
+  animation: fl-thump 0.34s 1.52s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.fl-bulbs {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: calc(var(--u) * 1) 0;
+}
+.fl-bulbs u {
+  width: calc(var(--u) * 2.5);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #fff 18%, #ffe796 42%, #f0962a);
+  box-shadow:
+    0 0 0 2px #150a0c,
+    0 0 9px 3px #ffbe4a99;
+  animation: fl-bulb 0.9s ease-in-out infinite alternate;
+}
+.fl-bulbs u:nth-child(even) {
+  animation-delay: -0.9s;
+}
+/* The leaf stops on its hinge, where it still reads as a door. */
+@keyframes fl-ajar {
+  0% {
+    transform: rotateY(0);
+  }
+  12% {
+    transform: rotateY(4deg) scale(0.985);
+  }
+  72% {
+    transform: rotateY(-82deg);
+  }
+  100% {
+    transform: rotateY(-73deg);
+  }
+}
+@keyframes fl-last {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fl-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fl-flood {
+  0%,
+  24% {
+    transform: scale(0.1);
+    opacity: 0;
+  }
+  46%,
+  100% {
+    transform: none;
+    opacity: 0.75;
+  }
+}
+@keyframes fl-drop {
+  0% {
+    transform: translateY(-46%) scale(0.8, 1.15);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(3%) scale(1.07, 0.92);
+    opacity: 1;
+  }
+  80% {
+    transform: translateY(-1%) scale(0.98, 1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes fl-sign {
+  0% {
+    transform: translateY(70%) scale(0.5);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(-5%) scale(1.06, 0.96);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes fl-thump {
+  0%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: scale(1.16, 1.1);
+  }
+  70% {
+    transform: scale(0.97);
+  }
+}
+@keyframes fl-bulb {
+  from {
+    opacity: 0.45;
+  }
+}
+/* Without motion: the same sign, already open, simply shown. */
+.fl-calm,
+.fl-calm *,
+.fl-calm.fl-3 .fl-rays {
+  animation: none !important;
+}
+.fl-calm .fl-band {
+  transform: rotate(-3deg);
+}
+.fl-calm .fl-rays {
+  opacity: 0.55;
+}
+.fl-calm .vd-slab {
+  display: none;
+}
+
+/* ---- locations ---- */
+.lights {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #050c22;
+  pointer-events: none;
+  contain: strict;
+}
+.lt-in {
+  animation: fl-fade 0.7s ease-out both;
+}
+/* Two views of one picture meet behind the cabinet. Each scene is a box with the
+   picture's own shape, so lamps and beams stay pinned to what they light. */
+.lt-half {
+  position: absolute;
+  inset: 0 50% 0 0;
+  overflow: hidden;
+}
+.lt-half + .lt-half {
+  inset: 0 0 0 50%;
+}
+.lt-scene {
+  --sh: max(100lvh, 56.25vw);
+  --sw: calc(var(--sh) * 1.7884);
+  position: absolute;
+  top: 0;
+  left: calc(50vw + var(--sw) * (var(--slide) - 0.5));
+  height: var(--sh);
+  width: var(--sw);
+}
+.lt-half + .lt-half .lt-scene {
+  margin-left: -50vw;
+}
+.lt-scene img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-user-drag: none;
+}
+.lt-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #0000 30%, #040a1ae6 47% 53%, #0000 70%),
+    linear-gradient(#06112222, #06112210 40%, #02091055);
+}
+[data-phase='gold'] > .lights > .lt-shade,
+[data-phase='gild'] > .lights > .lt-shade {
+  background:
+    radial-gradient(ellipse at 50% 60%, #ffae2a55, #0000 70%), linear-gradient(#5a2c0055, #1a080066);
+}
+.lt-glow {
+  position: absolute;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c), #0000);
+  opacity: 0.2;
+  animation: lt-glow var(--t) var(--d) ease-in-out infinite alternate;
+}
+.lt-specks {
+  position: absolute;
+  inset: -340px 0;
+  background-size: 340px 340px;
+  opacity: 0.5;
+  animation: lt-fall 26s linear infinite;
+}
+.lt-near {
+  opacity: 0.85;
+}
+.lt-specks.lt-near {
+  background-size: 560px 560px;
+  inset: -560px 0;
+  animation-name: lt-fall-near;
+  animation-duration: 21s;
+}
+.lt-snow,
+.lt-dust {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 340' fill='%23ffe9b8'%3E%3Ccircle cx='28' cy='46' r='1.3'/%3E%3Ccircle cx='131' cy='17' r='.9'/%3E%3Ccircle cx='214' cy='92' r='1.5'/%3E%3Ccircle cx='303' cy='58' r='1'/%3E%3Ccircle cx='77' cy='163' r='1'/%3E%3Ccircle cx='171' cy='204' r='1.4'/%3E%3Ccircle cx='266' cy='181' r='.9'/%3E%3Ccircle cx='41' cy='271' r='1.2'/%3E%3Ccircle cx='139' cy='309' r='1'/%3E%3Ccircle cx='322' cy='286' r='1.5'/%3E%3C/svg%3E");
+}
+.lt-glitter {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 340'%3E%3Cg fill='%23ff9ad8'%3E%3Cpath d='M60 40l1.4 4.6L66 46l-4.6 1.4L60 52l-1.4-4.6L54 46l4.6-1.4z'/%3E%3Ccircle cx='250' cy='150' r='1.2'/%3E%3Ccircle cx='120' cy='280' r='1'/%3E%3C/g%3E%3Cg fill='%2386f6ff'%3E%3Cpath d='M210 230l1.2 3.8L215 235l-3.8 1.2L210 240l-1.2-3.8L205 235l3.8-1.2z'/%3E%3Ccircle cx='160' cy='90' r='1.1'/%3E%3Ccircle cx='310' cy='300' r='1.3'/%3E%3C/g%3E%3C/svg%3E");
+}
+.lt-glint {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 340' fill='%23c8fff4'%3E%3Ccircle cx='48' cy='66' r='1'/%3E%3Ccircle cx='231' cy='32' r='1.2'/%3E%3Ccircle cx='164' cy='192' r='.9'/%3E%3Ccircle cx='302' cy='238' r='1.1'/%3E%3Ccircle cx='90' cy='298' r='.9'/%3E%3C/svg%3E");
+}
+.lt-dust {
+  filter: hue-rotate(45deg);
+}
+.lt-ember {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 340'%3E%3Cg fill='%23ffb03a'%3E%3Cpath d='M40 60q4 5 1 9q-5 1-4-4z'/%3E%3Cpath d='M220 120q4 5 1 9q-5 1-4-4z'/%3E%3Cpath d='M130 250q3 4 1 7q-4 1-3-3z'/%3E%3Ccircle cx='300' cy='40' r='1.3'/%3E%3C/g%3E%3Cg fill='%23ff6a2a'%3E%3Cpath d='M300 210q4 5 1 9q-5 1-4-4z'/%3E%3Cpath d='M90 150q3 4 1 7q-4 1-3-3z'/%3E%3Ccircle cx='190' cy='310' r='1.5'/%3E%3Ccircle cx='20' cy='310' r='1.2'/%3E%3C/g%3E%3C/svg%3E");
+  animation-direction: reverse;
+  animation-duration: 19s;
+}
+.lt-ember.lt-near {
+  animation-duration: 13s;
+}
+.lt-mist {
+  position: absolute;
+  left: -30%;
+  width: 160%;
+  top: 56%;
+  height: 24%;
+  background:
+    radial-gradient(closest-side, #9fe9e6, #0000) 0 30%/38% 70% no-repeat,
+    radial-gradient(closest-side, #8adfe4, #0000) 45% 60%/46% 60% no-repeat,
+    radial-gradient(closest-side, #9fe9e6, #0000) 100% 20%/40% 66% no-repeat;
+  opacity: 0.2;
+  animation: lt-drift 23s ease-in-out infinite alternate;
+}
+.lt-mist.lt-near {
+  top: 64%;
+  opacity: 0.26;
+  animation-duration: 17s;
+  animation-direction: alternate-reverse;
+}
+.lt-beam {
+  position: absolute;
+  left: 33.4%;
+  top: 11.5%;
+  width: 16.5%;
+  height: 34%;
+  transform-origin: 50% 0;
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  background: linear-gradient(#f4ff9a, #c8ff4a88 55%, #c8ff4a00);
+  opacity: 0.3;
+  animation: lt-beam 9s ease-in-out infinite alternate;
+}
+@keyframes lt-glow {
+  to {
+    opacity: 0.5;
+  }
+}
+@keyframes lt-fall {
+  to {
+    transform: translate3d(0, 340px, 0);
+  }
+}
+@keyframes lt-fall-near {
+  to {
+    transform: translate3d(0, 560px, 0);
+  }
+}
+@keyframes lt-drift {
+  from {
+    transform: translateX(-9%);
+  }
+  to {
+    transform: translateX(9%);
+  }
+}
+@keyframes lt-beam {
+  0% {
+    transform: rotate(-7deg);
+    opacity: 0.22;
+  }
+  100% {
+    transform: rotate(8deg);
+    opacity: 0.42;
+  }
+}
+@media (max-aspect-ratio: 6/5) {
+  .lt-scene {
+    --sh: max(calc(var(--tall) * 1lvh), 56vw);
+    /* Slide the focus to the middle without uncovering either edge. */
+    left: clamp(100vw - var(--sw), 50vw - var(--sw) * var(--focus), 0px);
+  }
+  .lt-half {
+    right: 0;
+  }
+  .lt-half + .lt-half {
+    display: none;
+  }
+  .lt-scene:after {
+    content: '';
+    position: absolute;
+    inset: 60% 0 -1px;
+    background: linear-gradient(#050c2200, #050c22);
+  }
+  .lt-shade {
+    background:
+      radial-gradient(ellipse 90% 34% at 50% 104%, color-mix(in srgb, var(--venue-light) 30%, #0000), #0000),
+      linear-gradient(#040f2355, #07132366 16%, #06122711 40%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app.still .lights * {
+    animation: none;
+  }
+}
+.still .lt-specks {
+  display: none;
+}
