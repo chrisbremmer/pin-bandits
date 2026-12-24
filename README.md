@@ -1,33 +1,73 @@
-# Pin Bandits
+# Pin Bandits 2.0
 
-A free, points-only vault heist for friends. Four physical peg drops open a choice of bonuses. A shared challenge recreates the other player's board and score. No account, server-side database, analytics, wagering or purchases.
+A play-money vault heist for friends. Buy in, drop four balls, nudge them mid-flight, pick a bonus and get paid by your score. Send the same vault to a friend, or open a party and race for the pot.
+
+Chips are play money. They cannot be bought, sold, sent or cashed out. There are no accounts, ads, analytics or purchases.
 
 ## Play
 
-Tap a numbered chute or press **1–5**. Set the brass rail with the arrows, then press **Drop** or **Space**. You earn the cup plus 20 for each new symbol you tag. The upper deflector changes between shots. Your rail stays still in flight. Tap the lock meter for the key list.
+| Step | What happens |
+| --- | --- |
+| Buy in | Pick 50 chips or more. The first drop takes them. |
+| Aim | Tap a chute or press **1–5**. Tilt the rail with the arrows. Press **Drop** or **Space**. |
+| Nudge | Time slows once per drop. Knock the ball left or right, or let it ride. |
+| Tag | Every new symbol pays 20 and helps open a bonus. |
+| Choose | After four drops pick one open door. **Double down** first if you like the look of it. |
+| Get paid | Your score sets the payout, from nothing up to ×75. |
 
-| Game | Key | Objective |
+| Bonus | Key | What you do |
 | --- | --- | --- |
-| Getaway | Always | Launch Wide or Tight and catch all three symbols. Quiet Crack lets you aim three separate shots at one matching set. |
-| The Vault Reels | Three moons | Match symbols from the left. You can hold one reel between spins. |
-| Diamond Lock | Three stars | Fill the tray. A new diamond resets your chances, up to six respins. |
-| Dynamite | Three bolts | Pick three safes. The detonator doubles the selected points. |
-| The Big Score | One of each symbol | Spin for a boost or a short extra game. |
-| The Motherlode | Five distinct pins including every type | Spin with a wild center reel, gild a cup and launch the golden volley. |
+| Getaway | Always open | Launch three balls, take six careful shots in Quiet Crack, or steer the Police Pursuit. |
+| The Vault Reels | Three moons | Free spins with tumbling wins, wilds and one reel to hold. |
+| Dynamite | Three bolts | Blow the hall open, then choose a tunnel. |
+| Diamond Lock | Three stars | Lock gems and pick tools that grow the tray. |
+| The Big Score | One of each symbol | Spin inward through three rings. |
+| The Motherlode | Seven pins including every type | Wild reels, a pour of gold and five golden balls. |
 
-Try any room from **Practice**. Done returns to the suspended heist. Open the question mark for the paytable or gear for reduced motion and challenge codes.
+Five locations have their own machinery: Midnight Bank, Neon Vegas, Pirate’s Cove, Area 51 and The Underworld. **Practice** opens any bonus for free. The question mark holds the full rules.
 
-## Challenge a friend
+## The bank
 
-1. Complete a regular heist. Select **Challenge friends**. Include the bonus name only if you want to give away your route.
-2. On a hosted site send the generated link. On localhost or a standalone file send the short code to someone with their own copy. The local filesystem path stays private.
-3. Open the link or paste the code in **Settings → Challenge code → Start challenge**. Try `#pb2.0.2363akz` for a sample. Finish the run to compare results and watch any scoring action.
+Tap the chip counter for the bank.
 
-Replay version **pb2** includes a distinct visible deflector for the golden volley. A challenge contains a board seed and actions. Recipients can inspect them. Scores are calculated locally, and this is an honor system. Practice runs cannot be shared. Browser storage holds first and best scores per board and motion preferences. If storage is blocked, the current page keeps them in memory.
+- Everyone starts with 1,000 chips. The exact payout tables are on screen. Bigger tables pay more and ask for a better score.
+- Below 50 chips the house gives you 500, free, every time.
+- One gift a day. Missed days cost nothing.
+- A crate every three heists, and one for any payout of ×5 or better. Crates are never sold. Their odds are printed in the game: 60% common, 27% rare, 10% epic, 3% legendary.
+- The Fence sells balls and cabinet finishes at fixed prices. They change looks only.
+- A heist survives a refresh. A vault you have already played is free play, with no buy-in and no payout.
 
-## Develop and test
+Balances live in each browser. Clearing site data clears them, and a determined friend can edit theirs. The [bankroll report](ECONOMY.md) shows what each table returns.
 
-Use Node 24 or 25 with npm. From the root run the following commands.
+## Play with friends
+
+**Challenge link.** Finish a heist and choose **Challenge**. Your friend gets the same board and the same luck, then sees both scores. From a downloaded file you send a code instead: **Settings → Challenge code**. Try `#pb3.0.2363akz`. Links contain the seed and your actions, so a curious friend can read them.
+
+**Party.** Live duels and five-round tournaments with an invite, spectators, reactions, rejoining and an optional chip ante. Party needs the small server below. Everything else works without it.
+
+```sh
+npm ci
+npm run build
+npm run party -- --port 4174
+```
+
+Open `http://localhost:4174`. By default only this computer can connect. To let phones on your own Wi-Fi join:
+
+```sh
+HOST=0.0.0.0 npm run party -- --port 4174
+```
+
+Then open this computer’s network address on each phone. The first time, macOS may ask whether Node can accept connections. If you put the server behind a tunnel or your own domain, list that name in `PARTY_HOSTS`. Use HTTPS there.
+
+Rooms live in the server’s memory. The server replays every submitted action with the same rules, so race scores cannot be typed in. Antes and pots are paid into each player’s own browser balance on trust. Invites stay out of ordinary share links. Treat an invite like a key to the room.
+
+## Clips
+
+Every play in a receipt has a film button. It makes a short vertical video on your device. Some browsers cannot record video; the replay link always works.
+
+## Develop
+
+Node 24 or 25.
 
 ```sh
 npm ci
@@ -35,21 +75,20 @@ npx playwright install chromium firefox webkit
 npm run dev
 ```
 
-- `npm run check` runs the unit checks, type check, production build and Chromium tests. Linux CI installs Chromium with its system dependencies.
-- `npm run smoke -- --browser=all --workers=3` runs the browser journeys across Chromium, Firefox and WebKit.
-- `npm run physics` repeats the 10,000-drop sweep. `npm run balance` compares the six doors and two Getaway routes. See [physics results](PHYSICS.md) and [balance report](BALANCE.md).
-- `npm run portable` creates `portable/Pin Bandits.html`. Open it in a desktop browser even when offline. Some mobile file viewers block scripts. Use the hosted version for mobile distribution.
-- `npm run format` applies the pinned Prettier settings.
+| Command | Does |
+| --- | --- |
+| `npm run check` | Unit tests, type check, build and Chromium journeys |
+| `npm run test:party` | Party server tests |
+| `npm run smoke -- --browser=all --workers=3` | Browser journeys in Chromium, Firefox and WebKit |
+| `npm run physics` | Every possible shot, twice. See [PHYSICS.md](PHYSICS.md) |
+| `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
+| `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
+| `npm run portable` | One offline HTML file in `portable/` |
 
-The renderer uses PixiJS and a canvas fallback. Rapier WASM calculates trajectories at 120 fixed ticks per second. Replay depends on the physics version, geometry, draw stream, input codec and scoring. Update the version and fixtures when changing those. Game logic lives under `src/games` and `src/rules.ts`. UI lives in `src/main.ts`, `src/panels.ts`, `src/board.ts` and `src/rooms`.
+Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
 
-## Publish to an authorized HTTPS site
+## Host it
 
-1. Run `npm ci`, `npm run build` and `npm run preview`. Check a full game on the preview URL.
-2. Use an approved static site at the domain root. Set its build command to `npm ci && npm run build` and its publish directory to `dist`, or upload **the contents of dist** with index.html at the root. No secrets or server code are needed. Serve JavaScript, fonts, WebP and CSS with their normal MIME types. Revalidate index.html on release.
-3. Restrict access on the host if the game is friends-only. A private GitHub project does not limit access to published files.
-4. Open the HTTPS address in two independent browsers. Send a challenge through the intended group chat. Verify the fragment survives, the target agrees and another device can return a challenge.
+`dist` is a plain static site; party mode needs `npm run party` on a machine that stays on. Put HTTPS in front, serve both from one address and restrict access if it is only for friends. A private GitHub project does not hide a published site.
 
-The cabinet is silent. The generated effects could not be exported. Missing cues include peg contact, launch, lock, reel stop, fuse, wheel tick and vault opening. Use the Sound plugin for generated effects and add a separate mute control before enabling playback. Keep scoring independent of sound and animation.
-
-[Four-pair playtest](PLAYTEST.md) · [Artwork](ART.md) · [Third-party notices](public/notices.txt)
+[Playtest guide](PLAYTEST.md) · [Artwork and sound](ART.md) · [Third-party notices](public/notices.txt)

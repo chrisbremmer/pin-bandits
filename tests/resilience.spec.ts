@@ -46,7 +46,8 @@ test('reduced motion and practice preserve a regular run', async ({ page }) => {
   await page.locator('[data-cmd="try:diamond"]').click()
   await page.locator('.pb-tool').first().click()
   await page.locator('.pb-spin').click()
-  await expect(page.locator('.pb-spin')).toBeEnabled()
+  // A lucky respin can open the next tool choice instead.
+  await expect(page.locator('.pb-spin:enabled, .pb-tool:enabled').first()).toBeVisible()
   await page.locator('#controls [data-cmd=leave]').click()
   await expect(page.locator('#score')).toHaveText(score!)
   await expect(page.locator('.balls .full')).toHaveCount(3)

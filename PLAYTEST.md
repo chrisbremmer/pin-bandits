@@ -1,22 +1,26 @@
-# A heist for four pairs
+# Game night
 
-Pair up eight friends. Have at least two pairs switch between phone and desktop. Each player should get their own browser or device. Exchange codes or links directly. No need to share chat histories, names or screenshots of private messages.
+For four to eight friends, on their own phones and laptops. Give the first heist no explanation.
 
-## Send this to players
+## Run of show
 
-- Open the game without a walkthrough. Before your first drop, call the pin you want. Which chute and rail setting would help?
-- Finish a heist. Tell your partner why you chose your bonus. Challenge them to beat your score.
-- Try your partner’s board before watching their replay. Compare the different decisions. Was it clear how the winner scored?
-- Try a different bonus in Practice. Stop whenever you like. What was the most fun moment? What felt unfair or confusing? Rate your enjoyment from 1 to 5.
-- If you played on a phone, switch away during a drop and return. Can you resume? Are any controls hard to reach?
+1. **Solo, ten minutes.** Everyone plays three heists from the opening 1,000 chips.
+2. **Duels.** Pair up in Party with a small ante. Play best of three.
+3. **Tournament.** One room, five rounds, everyone else watching between runs.
+4. **Bragging.** Each player sends one clip or challenge link to the chat.
 
-## Host checklist
+## Watch for
 
-- [ ] Have a player from each pair open a different game in Practice. Across all four pairs cover all six games and Quiet Crack.
-- [ ] Note first-shot time, unaided completion, unlock understanding, mis-taps, any blocked controls and whether a player can explain the score while muted.
-- [ ] Check all four pairs see matching targets. Record device, browser and rules version on a mismatch.
-- [ ] Track voluntary rematches separately from the assigned test. Did they actually enjoy the run? Ask for one strategy they would change next time.
-- [ ] Ask which door felt like an obvious pick. Pay attention to whether Getaway and Motherlode crowd out the other games.
-- [ ] Try iOS Safari and Android Chrome with ordinary and reduced motion, portrait and landscape. Watch the busiest volley for dropped frames.
+- [ ] First drop within ten seconds, without help. Did they find the nudge?
+- [ ] Can they say why they were paid what they were paid?
+- [ ] Did anybody think a losing payout was a win?
+- [ ] Which door felt like the obvious pick? Which one never got chosen?
+- [ ] Do people double down for a reason, or always?
+- [ ] After a bad run, do they laugh and buy in again, or put the phone down?
+- [ ] Is the music welcome after twenty minutes? Are any sounds harsh on phone speakers?
+- [ ] Lock a phone mid-drop, then return. Leave a party tab and rejoin.
+- [ ] iPhone Safari and Android Chrome, upright and sideways. Any stutter in the five-ball volley?
 
-Proposed pilot targets are seven of eight people starting in ten seconds and finishing unassisted, six explaining the bonus, four matching pairs, median enjoyment 4/5 and five people able to name a specific different strategy. These are diagnostic goals for the group. Human playtesting is still pending.
+Ask each player for the best moment, the most confusing moment and a score from 1 to 5.
+
+Nobody has run this yet. Real phones, real speakers and real friends are still untested.

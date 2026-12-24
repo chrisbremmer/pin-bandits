@@ -33,7 +33,7 @@ import {
   Film,
   Shuffle,
 } from 'lucide'
-import { helpText, titles, unlocked, type Game, type Mode } from './rules'
+import { helpText, motherlodeTags, titles, unlocked, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
@@ -103,7 +103,7 @@ const details = Object.fromEntries(
 ) as Record<Mode, [Icon, string, string]>
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
-export function doors(g: Game, practice = false) {
+export function doors(g: Game, practice = false, bet = '') {
   const opened = practice ? modes : unlocked(g.tags)
   const c = counts(g.tags)
   const progress = {
@@ -112,7 +112,13 @@ export function doors(g: Game, practice = false) {
     diamond: c[1] + '/3',
     dynamite: c[2] + '/3',
     wheel: c.filter(Boolean).length + '/3 types',
-    motherlode: Math.min(5, g.tags.length) + '/5 · ' + c.filter(Boolean).length + '/3 types',
+    motherlode:
+      Math.min(motherlodeTags, g.tags.length) +
+      '/' +
+      motherlodeTags +
+      ' · ' +
+      c.filter(Boolean).length +
+      '/3 types',
   }
   const row = (m: Mode) => {
     const [pic, key, tip] = details[m],
@@ -125,7 +131,7 @@ export function doors(g: Game, practice = false) {
     )
   }
   const locked = modes.filter((m) => !opened.includes(m))
-  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p><div class="doorlist">${[...opened].reverse().map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
+  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p>${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 export function keys(g: Game) {
   const open = unlocked(g.tags)
@@ -141,17 +147,18 @@ export function guide() {
       .map(([k, v]) => `<div class="line">${k}<strong>${v}</strong></div>`)
       .join('')}</details>`
   return `<h2>How to play</h2>
- <ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and drop.</li>
+ <ol class="steps"><li><b>Buy in.</b> Pick your chips. Bigger tables pay more and ask for a better score.</li>
+ <li><b>Aim.</b> Pick a chute, tilt the rail and drop.</li>
  <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride.</li>
  <li><b>Tag.</b> Each new symbol pays 20 and helps open a bonus.</li>
- <li><b>Crack it.</b> After four drops, choose one bonus. Then dare a friend to beat you.</li></ol>
+ <li><b>Crack it.</b> After four drops, choose one bonus, or double down first. Your score sets the payout.</li></ol>
  <h3>The bonuses</h3>${rules('getaway', titles.getaway, 'Car')}${rules('quiet', 'Quiet Crack', 'Moon')}${rules('chase', 'Pursuit', 'Zap')}${modes
    .filter((m) => m !== 'getaway')
    .map((m) => rules(m, titles[m], pictures[m]))
    .join('')}
  <h3>The locations</h3>${venues.map((v) => `<p class="venue-line"><b>${v.name}</b> ${v.blurb}</p>`).join('')}
  <h3>With friends</h3><p>Party opens live rooms for duels and five-round tournaments. Or finish a heist and send the challenge link. Everyone gets the same board and the same luck.</p>
- <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. Points only, no cash value.</p>`
+ <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. Play chips only, no cash value.</p>`
 }
 /** Location cards. Cosmetic framing around the seed that decides the physics. */
 export function places(current: number, chosen: string, locked: boolean) {
@@ -170,19 +177,26 @@ export function meters(tags: number[], hits: number[], bonus: boolean) {
     })
     .join('')
 }
-export function records(g: Game, rival?: Game, on = { party: false, clips: false }) {
+export function records(
+  g: Game,
+  rival?: Game,
+  on = { party: false, clips: false, money: '', next: 'New board' },
+) {
   const comp = rival ? total(g) - total(rival) : 0
   const label = comp === 0 ? 'Tie game' : (comp > 0 ? 'You won by ' : 'Rival won by ') + Math.abs(comp)
   const sums = new Map<string, number>()
   g.events.forEach((e) => sums.set(e.label, (sums.get(e.label) || 0) + e.points))
-  return `<h2>${g.practice ? 'Practice' : rival ? label : 'Heist complete'}</h2><div class="total">${total(g)} <small>PTS</small></div>${on.party ? '<div id="standings"></div>' : ''}
+  return `<h2>${g.practice ? 'Practice' : rival ? label : 'Heist complete'}</h2>${on.money}<div class="total${on.money ? ' small' : ''}">${total(g)} <small>PTS</small></div>${on.party ? '<div id="standings"></div>' : ''}
  <p>${titles[g.mode!]} · ${g.setup} setup + ${g.bonus} bonus</p>
  ${rival ? `<p>Rival • ${titles[rival.mode!]} • ${total(rival)}<br>Setup ${signed(g.setup - rival.setup)} &nbsp; Bonus ${signed(g.bonus - rival.bonus)}</p>` : ''}
  ${
    on.party
      ? `<div class="actions">${button('party', icon('Users') + ' Party table', 'red')}</div>`
-     : `<div class="actions">${g.practice ? button('practice', 'Bonuses', 'red') : button('share', icon('Share2') + ' Challenge friends', 'red')}${button('rematch', icon('RotateCcw') + (g.practice ? ' Again' : ' Rematch'))}</div>
- <div class="actions">${button('fresh', 'New board')}${button('done', 'Done')}</div>`
+     : g.practice
+       ? `<div class="actions">${button('practice', 'Bonuses', 'red')}${button('rematch', icon('RotateCcw') + ' Again')}</div>
+ <div class="actions">${button('done', 'Done')}</div>`
+       : `<div class="actions">${button('fresh', on.next, 'red')}</div>
+ <div class="actions three">${button('share', icon('Share2') + ' Challenge')}${button('rematch', icon('RotateCcw') + ' Rematch')}${button('done', 'Done')}</div>`
  }
  <details><summary>Score breakdown</summary>${[...sums.entries()].map(([k, n]) => `<div class="line">${k}<strong>+${n}</strong></div>`).join('') || '<p>No points earned.</p>'}</details>
  ${highlights(g, 'you', on.clips)}${rival ? highlights(rival, 'rival', on.clips) : ''}`

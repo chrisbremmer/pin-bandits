@@ -19,11 +19,24 @@ import {
 import { decode, encode, replay, version } from './challenge'
 import { room, reveal, skipRoom } from './rooms'
 import { icon, button as btn, doors, meters, guide, keys, records, total, places } from './panels'
-import { cups } from './games/setup'
 import { site, venues } from './tricks'
 import { sound } from './sound'
 import { canRecord, playCard, record, saveClip, shareClip, type Clip } from './clips'
 import { party } from './party'
+import * as bank from './bank'
+import {
+  bankPanel,
+  brokePanel,
+  doubler,
+  fencePanel,
+  nextHeist,
+  oddsPanel,
+  paid,
+  stakeStrip,
+  wareArt,
+} from './cashier'
+import { chipIcon, openScene, payoutShow } from './crate'
+import './finishes.css'
 import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
@@ -35,8 +48,8 @@ app.innerHTML = `
  <aside id="left">
    <img class="brand" src="/logo.webp" alt="Pin Bandits">
    <div class="bandit"></div>
-   <section class="scorebox plate"><div class="caption">Score</div>
-    <output id="score" aria-label="Score"></output><div id="best"></div>
+   <section class="scorebox plate"><button type="button" class="purse" data-cmd="bank" aria-label="Open the bank"><span class="caption">Chips</span><output id="chips" aria-label="Chips"></output></button>
+    <div class="take">${chipIcon()}<span>Score</span><output id="score" aria-label="Score"></output></div><div id="best"></div>
    </section>
  </aside>
  <section id="vault" aria-label="Vault cabinet">
@@ -96,6 +109,42 @@ let reduced = read('pb-motion')
   ? read('pb-motion') === '1'
   : matchMedia('(prefers-reduced-motion:reduce)').matches
 const wardrobe = loadWardrobe(read('pb-wardrobe'))
+let vault = bank.load(read('pb-bank'))
+let receipt: bank.Receipt | undefined
+const bankSave = () => save('pb-bank', bank.dump(vault))
+// The newest tab wins. Two tabs must not each keep their own balance.
+addEventListener('storage', (e) => {
+  if (e.key !== 'pb-bank' || !e.newValue) return
+  memory.set(e.key, e.newValue)
+  vault = bank.load(e.newValue)
+  if (game && !busy) {
+    HUD(game)
+    skin()
+  }
+})
+/** The buy-in on the table belongs to the board on screen. */
+const riding = () => !!vault.ride && !game.practice && !party.active && vault.ride.seed === game.seed
+const staking = (g: Game) => !g.practice && !party.active && g.phase === 'setup' && g.step === 0
+// A heist in progress survives a refresh. Reloading never buys a second try.
+function log(g: Game) {
+  save('pb-run', JSON.stringify({ version, seed: g.seed, actions: g.actions }))
+}
+function restore(): Game | undefined {
+  if (!vault.ride) return
+  try {
+    const run = JSON.parse(read('pb-run') ?? '')
+    if (run.version !== version || run.seed !== vault.ride.seed || !Array.isArray(run.actions)) throw 0
+    const g = (run.actions as Action[]).reduce(advance, start(run.seed))
+    if (g.phase !== 'done') return g
+    bank.settle(vault, g)
+  } catch {
+    bank.refund(vault)
+  }
+  bankSave()
+}
+function skin() {
+  app.dataset.finish = vault.finish.replace('finish-', '')
+}
 const key = (g: Game) => 'pin-' + version + '-' + g.seed
 const chance = () => crypto.getRandomValues(new Uint32Array(1))[0]
 // A chosen location only fixes the remainder. Everything else stays random.
@@ -133,12 +182,39 @@ let shown = 0,
   counter = 0
 function digits(n: number) {
   shown = n
-  const text = String(n).padStart(4, '0')
-  const drums = $('#score').children
-  if (drums.length !== text.length) $('#score').innerHTML = '<b></b>'.repeat(text.length)
-  for (const [i, x] of [...text].entries()) {
-    if (drums[i].textContent !== x) drums[i].textContent = x
+  $('#score').textContent = String(n).padStart(4, '0')
+}
+let purse = -1,
+  spinner = 0
+function drums(n: number) {
+  const text = bank.chips(n),
+    host = $('#chips')
+  if (host.children.length !== text.length) {
+    host.innerHTML = '<b></b>'.repeat(text.length)
+    host.style.setProperty('--n', String(Math.max(4, text.length)))
   }
+  for (const [i, x] of [...text].entries()) {
+    host.children[i].textContent = x
+    host.children[i].className = /[0-9]/.test(x) ? '' : 'mark'
+  }
+}
+// The balance is already settled. The drums only catch up with it.
+function bankroll(n = vault.chips) {
+  if (n === purse) return
+  cancelAnimationFrame(spinner)
+  const from = purse,
+    since = performance.now()
+  purse = n
+  if (reduced || from < 0) {
+    drums(n)
+    return
+  }
+  const step = (now: number) => {
+    const t = Math.min(1, (now - since) / 700)
+    drums(Math.round(from + (n - from) * (1 - (1 - t) ** 3)))
+    if (t < 1) spinner = requestAnimationFrame(step)
+  }
+  spinner = requestAnimationFrame(step)
 }
 // The number drums roll up to a score that has already been settled.
 function roll(n: number) {
@@ -168,13 +244,17 @@ function gain(n: number) {
 function stats(g: Game) {
   const [first, best] = ledger(g) ?? ['', '—']
   roll(total(g))
+  bankroll()
+  const quote = riding() && vault.ride ? bank.quote(vault.ride, total(g)) : undefined
   $('#best').innerHTML = g.practice
     ? 'Practice mode'
     : party.active
       ? 'Party round'
       : rival
         ? 'Rival <b>' + total(rival) + '</b>'
-        : 'Board best <b>' + best + '</b>'
+        : quote
+          ? 'Pays <b>' + bank.chips(quote.paid) + '</b>'
+          : 'Board best <b>' + best + '</b>'
   $('#best').title = first ? 'First score ' + first : ''
 }
 function HUD(g: Game) {
@@ -205,7 +285,9 @@ function HUD(g: Game) {
     { length: q ? 3 : 4 },
     (_, i) => `<b class="${i < count ? 'full' : ''}"></b>`,
   ).join('')
-  $('#tracker').innerHTML = `
+  $('#tracker').innerHTML = staking(g)
+    ? stakeStrip(vault, g.seed)
+    : `
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${unlocked(g.tags).length} / 6 unlocked</button>` : ''}
@@ -224,6 +306,8 @@ function HUD(g: Game) {
   app.classList.toggle('flight', busy)
   app.classList.toggle('nonboard', !moving)
   app.classList.toggle('practice', g.practice)
+  app.classList.toggle('staking', staking(g))
+  $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
   sound.mood(g.phase, site(g.seed))
@@ -239,7 +323,7 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    pop(doors(g), 'doors', false)
+    pop(doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
   } else if (g.phase === 'done') result()
   else display(g)
 }
@@ -257,6 +341,7 @@ function showBoard(g: Game) {
     theme: g.phase === 'doors' ? 'setup' : g.phase,
     reduced,
     trail: trailColors(wardrobe),
+    ball: vault.ball,
   })
 }
 function display(g: Game) {
@@ -277,6 +362,7 @@ function fresh(g: Game) {
   }
   close()
   game = g
+  receipt = undefined
   lane = 2
   rail = 1
   wide = true
@@ -287,6 +373,7 @@ function fresh(g: Game) {
   ambience(g)
   present(g)
 }
+let waiting = false
 function begin() {
   let error = false
   rival = undefined
@@ -299,7 +386,23 @@ function begin() {
       error = true
     }
   }
-  fresh(start(rival?.seed ?? randomSeed()))
+  const saved = restore()
+  if (saved && rival && rival.seed !== saved.seed) {
+    // The challenge stays in the address bar until this heist is over.
+    rival = undefined
+    waiting = true
+    fresh(saved)
+    pop(
+      `<h2>Challenge waiting</h2><p>You have ${bank.chips(vault.ride!.stake)} chips on this heist. Finish it and the challenge comes up next.</p>` +
+        btn('close', 'Finish this heist', 'red') +
+        btn('forfeit:fresh', 'Leave the chips behind', 'minor'),
+      'waiting',
+    )
+    return
+  }
+  waiting = false
+  fresh(saved ?? start(rival?.seed ?? randomSeed()))
+  if (bank.broke(vault) && !game.practice) pop(brokePanel(), 'broke', false)
   if (error)
     pop(
       '<h2>Unknown challenge</h2><p>This link is incomplete or uses different rules. Start a new board instead.</p>' +
@@ -319,9 +422,15 @@ let earned: ReturnType<typeof recordRun> = []
 function result() {
   const r = game.practice || party.active ? undefined : rival
   const [first, top] = ledger(game) ?? []
+  const money = receipt && !game.practice ? paid(vault, receipt) : ''
   const prize = earned.length ? earnedPanel(earned) : ''
   pop(
-    records(game, r, { party: party.active, clips: canRecord() }) +
+    records(game, r, {
+      party: party.active,
+      clips: canRecord(),
+      money,
+      next: nextHeist(vault),
+    }) +
       prize +
       (game.practice ? '' : `<p>First ${first} · Best ${top}</p>`),
     'results',
@@ -330,7 +439,14 @@ function result() {
   const standings = dialog.querySelector<HTMLElement>('#standings')
   if (standings) party.results(standings)
   bandit.show({ phase: 'done', venue: site(game.seed), outfit: wardrobe.outfit })
+  if (receipt && !cashed) {
+    cashed = true
+    const net = dialog.querySelector('.net')
+    if (receipt.net > 0 && reduced) sound.play('coin')
+    if (net && receipt.net > 0) void payoutShow(net, $('.purse'), receipt.net, { reduced })
+  }
 }
+let cashed = false
 type Show = { slow?: boolean; onFrame?: (canvas: HTMLCanvasElement) => void }
 async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 | 0 | 1> {
   if (after.paths.length) {
@@ -348,7 +464,7 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         slow: show.slow,
         onFrame: show.onFrame,
         onFX: (fx) => {
-          sound.play(fx.kind, { pan: fx.x / 300 - 1 })
+          if (!fx.skipped) sound.play(fx.kind, { pan: fx.x / 300 - 1 })
           if (fx.kind === 'tag') bandit.react('tag')
           if (fx.kind === 'nudge') bandit.react('nudge')
         },
@@ -365,7 +481,17 @@ async function act(a: Action) {
   if (busy || watching || party.isOpen() || performance.now() - lastInput < 160) return
   const before = game,
     run = epoch
+  if (staking(before) && bank.playable(vault, before.seed)) {
+    if (!bank.buyIn(vault, before.seed)) {
+      pop(brokePanel(), 'broke', false)
+      return
+    }
+    bankSave()
+    bankroll()
+  }
   let after = advance(before, a)
+  const staked = riding()
+  if (staked) log(after)
   busy = true
   live = before.phase === 'setup' && a.type === 'drop'
   close()
@@ -382,6 +508,7 @@ async function act(a: Action) {
   }
   if (run !== epoch) return
   game = after
+  if (staked) log(after)
   const added = total(after) - total(before)
   if (after.phase === 'done' && !after.practice) keep(after)
   if (!after.practice) party.publish(after)
@@ -427,6 +554,10 @@ async function act(a: Action) {
   }
 }
 function keep(g: Game) {
+  receipt = party.active ? undefined : bank.settle(vault, g)
+  cashed = false
+  if (party.active) bank.know(vault, g.seed)
+  bankSave()
   const old = ledger(g)
   save(key(g), (old?.[0] ?? total(g)) + '/' + Math.max(total(g), Number(old?.[1] ?? 0)))
   earned = recordRun(wardrobe, g, { rivalScore: party.active || !rival ? undefined : total(rival) })
@@ -571,6 +702,47 @@ function clearHash() {
     /* local documents may restrict URL updates */
   }
 }
+const closet = () =>
+  wardrobePanel(wardrobe) +
+  `<div class="actions">${btn('fence', 'The Fence • balls and cabinets', 'red')}</div>`
+function leaving(then: string) {
+  const on = bank.chips(vault.ride!.stake * (vault.ride!.raised ? 2 : 1))
+  pop(
+    `<h2>Leave heist?</h2><p>Your ${on} chips stay in the vault.</p>` +
+      btn('close', 'Keep playing', 'red') +
+      btn('forfeit:' + then, 'Leave ' + on + ' behind', 'minor'),
+    'exit',
+  )
+}
+async function crate() {
+  const prize = bank.openCrate(vault)
+  if (!prize) return
+  // Settled before the lid moves, so closing the page cannot reroll it.
+  bankSave()
+  const ware = prize.ware
+  busy = true
+  pop('<h2>Loot crate</h2><div id="crate"></div>', 'crate', false)
+  try {
+    await openScene(
+      $('#crate'),
+      {
+        rarity: prize.rarity,
+        title: ware ? ware.name : bank.chips(prize.chips) + ' chips',
+        detail: ware ? (ware.kind === 'ball' ? 'New ball' : 'New cabinet finish') : 'Straight into your bank',
+        art: ware ? wareArt(ware) : chipIcon(),
+      },
+      { reduced },
+    )
+  } finally {
+    busy = false
+  }
+  HUD(game)
+  if (modal !== 'crate') return
+  dialog.insertAdjacentHTML(
+    'beforeend',
+    `<div class="actions">${ware ? btn('use:' + ware.id, 'Use it', 'red') : ''}${vault.crates ? btn('crate', `Open another (${vault.crates})`, ware ? '' : 'red') : ''}${btn('close', 'Done')}</div>${btn('odds', 'Crate odds', 'minor')}`,
+  )
+}
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
   app.classList.add('nudged')
@@ -624,11 +796,79 @@ function go(id: string) {
     case 'party':
       party.open()
       break
+    case 'bank':
+      pop(bankPanel(vault), 'bank')
+      break
+    case 'odds':
+      pop(oddsPanel(vault), 'odds')
+      break
+    case 'fence':
+      pop(fencePanel(vault), 'fence')
+      break
+    case 'stake':
+      if (!staking(game)) break
+      bank.step(vault, arg === '1' ? 1 : -1)
+      bankSave()
+      HUD(game)
+      break
+    case 'raise':
+      if (!riding() || game.phase !== 'doors' || !bank.raise(vault)) break
+      bankSave()
+      sound.play('coin')
+      HUD(game)
+      present(game)
+      break
+    case 'daily': {
+      const gift = bank.claimDaily(vault)
+      if (!gift) break
+      bankSave()
+      sound.play('win')
+      HUD(game)
+      pop(bankPanel(vault), 'bank')
+      toast(
+        [gift.chips ? '+' + bank.chips(gift.chips) + ' chips' : '', gift.crate ? 'A crate' : '']
+          .filter(Boolean)
+          .join(' and '),
+      )
+      break
+    }
+    case 'topup':
+      bank.topUp(vault)
+      bankSave()
+      sound.play('coin')
+      close()
+      HUD(game)
+      break
+    case 'crate':
+      void crate()
+      break
+    case 'buy':
+    case 'use': {
+      if (!(cmd === 'buy' ? bank.buy(vault, arg) : bank.use(vault, arg))) break
+      bankSave()
+      sound.play(cmd === 'buy' ? 'win' : 'lock')
+      skin()
+      HUD(game)
+      if (physical(game)) showBoard(game)
+      const at = dialog.scrollTop
+      pop(fencePanel(vault), 'fence')
+      dialog.scrollTop = at
+      break
+    }
+    case 'forfeit':
+      bank.abandon(vault)
+      bankSave()
+      go(id.slice(8))
+      break
     case 'places':
       pop(places(site(game.seed), read('pb-venue') ?? '', party.active), 'places')
       break
     case 'venue':
       if (party.active) break
+      if (riding() && game.phase !== 'done') {
+        leaving(id)
+        break
+      }
       save('pb-venue', arg)
       suspended = undefined
       rival = undefined
@@ -637,14 +877,14 @@ function go(id: string) {
       toast(venues[site(game.seed)].name)
       break
     case 'wardrobe':
-      pop(wardrobePanel(wardrobe), 'wardrobe')
+      pop(closet(), 'wardrobe')
       break
     case 'wear':
     case 'trail': {
       equip(wardrobe, arg)
       save('pb-wardrobe', saveable(wardrobe))
       const at = dialog.scrollTop
-      pop(wardrobePanel(wardrobe), 'wardrobe')
+      pop(closet(), 'wardrobe')
       dialog.scrollTop = at
       bandit.show({ phase: game.phase, venue: site(game.seed), outfit: wardrobe.outfit })
       bandit.react('cheer')
@@ -683,6 +923,10 @@ function go(id: string) {
     case 'join': {
       const field = $('#code') as HTMLInputElement
       const hash = field.value.match(/#pb[0-9]+[.][a-z0-9]+[.][a-zA-Z0-9!_~-]+z/)?.[0]
+      if (riding() && game.phase !== 'done') {
+        $('#invalid').textContent = 'Finish this heist first. Your buy-in is on the table.'
+        break
+      }
       try {
         if (!hash) throw Error()
         rival = decode(hash)
@@ -709,13 +953,13 @@ function go(id: string) {
       break
     case 'leave':
       if (game.practice) resumePractice()
+      else if (riding() && game.phase !== 'done') leaving('fresh')
       else pop('<h2>Leave heist?</h2><p>This run will end.</p>' + btn('fresh', 'New board', 'red'), 'exit')
       break
     case 'fresh':
       suspended = undefined
-      rival = undefined
-      clearHash()
-      fresh(start(randomSeed()))
+      if (!waiting) clearHash()
+      begin()
       break
     case 'done':
       if (game.practice) resumePractice()
@@ -832,6 +1076,7 @@ async function boot() {
   })
   $('#load').remove()
   app.classList.toggle('still', reduced)
+  skin()
   const invite = party.takeInvite()
   begin()
   party.init({
@@ -842,6 +1087,23 @@ async function boot() {
       let g = start(seed)
       for (const a of actions) g = advance(g, a)
       fresh(g)
+      bank.know(vault, seed)
+      bankSave()
+    },
+    ante(match, amount) {
+      const paid = bank.ante(vault, match, amount)
+      if (!paid) return
+      bankSave()
+      sound.play('coin')
+      stats(game)
+    },
+    collect(match, amount) {
+      const known = typeof vault.antes[match] === 'number'
+      const got = bank.collect(vault, match, amount)
+      if (!known) return
+      bankSave()
+      if (got) sound.play('coin')
+      stats(game)
     },
     toast,
     reduced: () => reduced,

@@ -36,4 +36,7 @@ html = html.replace(
     '</script></body>',
 )
 await mkdir('portable', { recursive: true })
-await writeFile('portable/Pin Bandits.html', html)
+const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+const file = 'portable/Pin Bandits ' + version + '.html'
+await writeFile(file, html)
+console.log(file, (html.length / 1e6).toFixed(1) + ' MB')

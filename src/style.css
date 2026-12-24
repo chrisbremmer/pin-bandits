@@ -240,8 +240,9 @@ dialog {
   height: 0.16em;
   border-block: 1px solid #d09142;
 }
-#score {
+#chips {
   display: flex;
+  width: 100%;
   padding: 1.5%;
   margin: 4% 0 5%;
   border: 2px solid #cf8138;
@@ -251,7 +252,7 @@ dialog {
     0 0 0 3px #f3bf6f;
   border-radius: 8px;
 }
-#score b {
+#chips b {
   flex: 1;
   background: linear-gradient(
     #ad7039,
@@ -263,7 +264,7 @@ dialog {
     #ad7039
   );
   color: #171313;
-  font: 400 20cqw/1.18 'Rye';
+  font: 400 calc(80cqw / var(--n, 4))/1.18 'Rye';
   box-shadow: inset 0 0 4px #51230a;
   border-radius: 4px;
 }
@@ -705,11 +706,11 @@ dialog input[type='checkbox'] {
       0 0 0 3px #ffce67,
       0 3px 7px #000;
   }
-  #score {
+  #chips {
     margin: 3px 0;
   }
-  #score b {
-    font-size: min(6vw, 26px);
+  #chips b {
+    font-size: calc(min(24vw, 104px) / var(--n, 4));
     line-height: 1.1;
   }
   .caption,
@@ -877,8 +878,8 @@ dialog input[type='checkbox'] {
   .bandit {
     width: min(90%, 30dvh);
   }
-  #score b {
-    font-size: min(14cqw, 6dvh);
+  #chips b {
+    font-size: calc(min(56cqw, 24dvh) / var(--n, 4));
   }
   .plate {
     padding: 3cqw 4cqw;
@@ -1436,4 +1437,423 @@ nav .crew {
 }
 .venue-line {
   text-align: left;
+}
+
+/* The bank: balance drums, buy-in strip, doubling, receipts and shop. */
+.purse {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  text-transform: inherit;
+}
+.purse .caption {
+  width: 100%;
+}
+#chips .mark {
+  flex: 0.45;
+}
+.take {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cream);
+}
+.take > .chip,
+.take > svg,
+.take > img {
+  display: none;
+}
+#score {
+  font: 400 1.35em/1 'Rye';
+  color: #fff4cd;
+}
+.scorebox.gift:after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #fff3c4, #f0421c 45%, #7d1707);
+  box-shadow: 0 0 0 2px #ffdc94;
+}
+.stake {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.stake .round {
+  flex: none;
+  width: 46px;
+  font: 400 28px/1 'Lilita One';
+  border: 1px solid #ffc269;
+  background: linear-gradient(135deg, #184253, #051e30 65%);
+  box-shadow:
+    inset 0 0 0 2px #502409,
+    inset 0 0 0 3px #c78735;
+  color: #ffdd99;
+}
+.stake button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ticket {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  padding: 5px 12px;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px #7a3a10,
+    0 3px 6px #0008;
+}
+.ticket b,
+.stake.free b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: 400 21px/1.1 'Lilita One';
+}
+.ticket svg,
+.ticket img {
+  width: 22px;
+  height: 22px;
+}
+.ticket small,
+.stake.free small {
+  font-size: 15px;
+  line-height: 1.1;
+}
+.stake.free {
+  flex-direction: column;
+  gap: 2px;
+  text-shadow: 0 1px 4px #000;
+}
+.staking #tracker .stake {
+  margin: 6% 0 8%;
+}
+.bet {
+  margin: 12px 0;
+}
+.bet p {
+  margin: 8px auto;
+}
+.bet p b {
+  color: #8ff6e3;
+}
+dialog .raise {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  color: #311802;
+  background: linear-gradient(#fff1b8, #ffc066 78%, #d98526);
+}
+.raise b {
+  font: 400 21px/1.1 'Lilita One';
+}
+.raise small {
+  font-size: 16px;
+}
+.raise:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.riding {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  color: #ffe9b4;
+  background: #5c1710;
+  box-shadow: inset 0 0 0 1px #ffb45c;
+}
+.riding svg,
+.loot svg,
+.coins svg,
+.red svg {
+  width: 26px;
+  height: 26px;
+}
+.coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+.balance svg {
+  width: 44px;
+  height: 44px;
+}
+.paid {
+  margin: 4px 0 10px;
+}
+.net {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 400 58px/1 'Lilita One';
+  color: #ffd98b;
+  text-shadow: 0 4px #64320d;
+}
+.net svg {
+  width: 50px;
+  height: 50px;
+}
+.paid.loss .net {
+  font-size: 40px;
+  color: #e9cdb4;
+}
+.paid.loss .net svg {
+  width: 34px;
+  height: 34px;
+  filter: saturate(0.4);
+}
+.paid small {
+  font-size: 17px;
+  color: #fff0cf;
+}
+.total.small {
+  font-size: 28px;
+  margin: 6px auto 0;
+}
+.total.small small {
+  font-size: 17px;
+}
+.pips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 8px 0;
+}
+.pips i {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: #02141a;
+  box-shadow: 0 0 0 1px #c78735;
+}
+.pips i.on {
+  background: linear-gradient(#ffe9ab, #d98526);
+}
+dialog .loot {
+  width: 100%;
+  color: #fff4ce;
+  background: linear-gradient(#256d6d, #0b3a44);
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  padding: 0;
+  margin: 12px 0;
+  list-style: none;
+}
+.week li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 5px 0;
+  min-height: 66px;
+  border-radius: 8px;
+  background: #03202e;
+  box-shadow: inset 0 0 0 1px #b6843f;
+  font-size: 15px;
+}
+.week small {
+  color: #d8c193;
+}
+.week svg {
+  width: 26px;
+  height: 26px;
+}
+.week .done {
+  opacity: 0.45;
+}
+.week .now {
+  color: #311802;
+  background: linear-gradient(#ffeab0, #f0b75d);
+}
+.week .now small {
+  color: #5f3410;
+}
+.line.even {
+  background: #ffcf7d22;
+}
+.fine {
+  font-size: 15px;
+}
+.gem {
+  width: 14px;
+  height: 14px;
+  rotate: 45deg;
+  border-radius: 3px;
+  background: #ead9ad;
+}
+.gem.rare,
+.ware.rare {
+  --rare: #3fc7b4;
+}
+.gem.epic,
+.ware.epic {
+  --rare: #b678ef;
+}
+.gem.legendary,
+.ware.legendary {
+  --rare: #ffc531;
+}
+.gem {
+  background: var(--rare, #ead9ad);
+}
+.rack {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+dialog .ware {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 4px 8px;
+  border-color: var(--rare, #ead9ad);
+  border-bottom-width: 4px;
+}
+.ware > svg,
+.ware > img,
+.ware > .finish-swatch {
+  width: 58px;
+  height: 58px;
+}
+.ware strong {
+  font: 400 16px/1.05 'Lilita One';
+}
+.ware small {
+  font-size: 15px;
+  color: #fff0cf;
+}
+.ware small svg {
+  width: 16px;
+  height: 16px;
+}
+.ware.on {
+  background: linear-gradient(135deg, #2d6f69, #0c3a3f);
+}
+.ware:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-aspect-ratio: 6/5) {
+  .purse .caption {
+    display: none;
+  }
+  .take {
+    line-height: 1;
+  }
+  .staking #tracker .stake {
+    grid-area: 2/1;
+    width: 90%;
+    margin: 0;
+  }
+  .ticket {
+    padding: 4px 8px;
+  }
+  .ticket b,
+  .stake.free b {
+    font-size: 19px;
+  }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  .stake {
+    gap: 5px;
+  }
+  #right .stake button.round {
+    width: 36px;
+    min-width: 36px;
+    min-height: 40px;
+  }
+  .ticket {
+    padding: 3px 4px;
+  }
+  .ticket b {
+    font-size: 15px;
+  }
+  .ticket small,
+  .stake.free small {
+    font-size: 13px;
+  }
+}
+
+.actions.three {
+  gap: 7px;
+}
+.actions.three button {
+  padding-inline: 6px;
+}
+@media (min-aspect-ratio: 6/5) {
+  .ticket b span {
+    display: none;
+  }
+  .ticket:before {
+    content: 'Buy-in';
+    font-size: 15px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    line-height: 1;
+  }
+  .ticket b {
+    font-size: 24px;
+  }
+  .ticket {
+    padding-inline: 5px;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) {
+  nav .crew {
+    flex: 0 0 min(100%, 262px);
+  }
+}
+@media (orientation: landscape) and (max-height: 465px) {
+  .ticket:before {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 6/5) and (max-height: 700px) {
+  #chips b {
+    font-size: calc(70px / var(--n, 4));
+  }
+  #chips {
+    margin: 1px 0 2px;
+  }
+  #score {
+    font-size: 1.2em;
+  }
+}
+
+.balance .coins > :first-child,
+.net > :first-child {
+  font-size: 0.9em;
+}
+.loot > :first-child,
+.riding > :first-child,
+.red > .chip {
+  font-size: 1.5em;
+}
+.week li > :last-child:not(b, small) {
+  font-size: 26px;
+}
+.ware > .finish-swatch {
+  border-radius: 12px;
 }

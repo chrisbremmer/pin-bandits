@@ -24,9 +24,9 @@ export const tables: Table[] = [
     from: 0,
     pays: [
       [400, 0],
-      [900, 0.5],
-      [1200, 1],
-      [1700, 1.5],
+      [850, 0.5],
+      [1100, 1],
+      [1650, 1.5],
       [2300, 2.5],
       [3000, 5],
       [4000, 10],
@@ -155,8 +155,8 @@ export interface Bank {
   daily: { day: string; rung: number }
   /** Boards already played for chips. Knowing the vault would be cheating. */
   seen: number[]
-  /** Party antes by match, so a refresh never charges or pays twice. */
-  antes: Record<string, 'in' | 'paid'>
+  /** Party antes by match: chips still owed to the crew, or settled. */
+  antes: Record<string, number | 'paid'>
 }
 const memory = 400
 const free = wares.filter((w) => !w.price).map((w) => w.id)
@@ -223,7 +223,7 @@ export function load(raw?: string | null): Bank {
     seen: (Array.isArray(x.seen) ? x.seen : []).filter(seed).slice(-memory),
     antes: Object.fromEntries(
       Object.entries(x.antes && typeof x.antes === 'object' ? x.antes : {})
-        .filter(([, v]) => v === 'in' || v === 'paid')
+        .filter(([, v]) => v === 'paid' || (Number.isSafeInteger(v) && (v as number) >= 0))
         .slice(-50),
     ),
   }
@@ -381,19 +381,22 @@ export function use(b: Bank, id: string): boolean {
 }
 
 export const antes = [0, 100, 500, 2500, 10000] as const
-/** A short stack still gets a seat. The crew covers the difference. */
+/** A short stack still gets a seat. The crew lends the difference. */
 export function ante(b: Bank, match: string, amount: number): number {
-  if (!amount || b.antes[match]) return 0
+  if (!amount || match in b.antes) return 0
   const paid = Math.min(b.chips, amount)
   b.chips -= paid
-  b.antes = Object.fromEntries([...Object.entries(b.antes), [match, 'in' as const]].slice(-50))
+  b.antes = Object.fromEntries([...Object.entries(b.antes), [match, amount - paid]].slice(-50))
   return paid
 }
-export function collect(b: Bank, match: string, amount: number): boolean {
-  if (b.antes[match] !== 'in') return false
-  b.antes[match] = 'paid'
-  credit(b, Math.max(0, Math.floor(amount)))
-  return true
+/** Winnings and refunds repay the crew first. Returns the chips received. */
+export function collect(b: Bank, match: string, amount: number): number {
+  const owed = b.antes[match]
+  if (typeof owed !== 'number') return 0
+  b.antes = { ...b.antes, [match]: 'paid' }
+  const chips = Math.max(0, Math.floor(amount) - owed)
+  credit(b, chips)
+  return chips
 }
 
 /** 1,250 · 48.2K · 3.10M. Never rounds a balance up. */
@@ -411,4 +414,15 @@ export function chips(n: number): string {
       return (Math.floor(x * 10 ** places) / 10 ** places).toFixed(places) + mark
     }
   return String(n)
+}
+
+/** A run that cannot be restored gives its chips back. */
+export function refund(b: Bank) {
+  if (!b.ride) return
+  b.chips += b.ride.stake * (b.ride.raised ? 2 : 1)
+  b.ride = null
+}
+/** Boards met in party rounds are known boards too. */
+export function know(b: Bank, seed: number) {
+  if (!b.seen.includes(seed)) b.seen = [...b.seen, seed].slice(-memory)
 }

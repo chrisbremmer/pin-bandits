@@ -1,6 +1,6 @@
 # Cabinet artwork
 
-The built-in ImageGen tool generated separate illustration layers from the two PIN BANDITS concept images. WebP files in `public/` are the shipped assets. The simulation, board, cups, meters, symbol sheets, rooms, wheel and UI are drawn live. No concept screenshot is used for gameplay.
+The built-in ImageGen tool generated separate illustration layers from the two PIN BANDITS concept images. WebP files in `public/` are the shipped assets. The simulation, board, balls, cups, meters, symbol sheets, rooms, wheel, crates, chips and UI are drawn live in code. No concept screenshot is used for gameplay.
 
 ## Image prompts
 
@@ -23,3 +23,9 @@ Create a transparent isolated game illustration of just the full raccoon thief d
 **crew.webp** • Lookout reference
 
 Create a 3:2 landscape transparent PNG sprite sheet, exactly 2 columns and 2 rows of equal rectangular cells, four SEPARATE isolated poses of this exact same mischievous inked raccoon thief in red overalls. Each illustration fits inside one quadrant with plenty of transparent buffer on every side, including space between rows and columns so they can be cut apart. Absolutely no borders, dividing lines, lettering or background. Crisp dark ink outlines, rich warm ivory edges and mid-century comic etching halftone, expressive faces. Same half-body character facing toward right, huge head and tail curling up behind on left, cropped just at waist against a brass ledge as in reference. TOP LEFT grinning and pulling a brass lever with a red knob, TOP RIGHT wearing safety goggles pushing a vintage red dynamite plunger box, BOTTOM LEFT holding an enormous sparkling pale icy blue diamond up to eye, BOTTOM RIGHT mischievously grinning in a burgundy casino dealer's top hat and gesturing to the right with one paw. Precise alignment, all four different portraits same size in 2x2 grid. No parts of any character touch center lines of sprite sheet.
+
+## 2.0 additions
+
+`src/media/worlds.webp` is a four-scene atlas and `src/media/outfits.webp` holds four costumes. Both arrived with the 2.0 checkpoint; their prompts were not recorded there. The four `scene-*.webp` backdrops are cut from the atlas and re-inked at double size. The 1.0 illustrations are unchanged.
+
+`src/media/heist.mp3` and `foley.mp3` are trimmed, level-matched and looped from the project's own sound recordings, which stay outside the repository. `src/media/cues.ts` describes the effects synthesized on the player's device.

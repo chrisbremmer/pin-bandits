@@ -31,10 +31,10 @@ test('a heist charges once, pays once and conserves every chip', () => {
   assert.equal(bank.settle(b, done(8, 9000)), undefined, 'other boards never settle this one')
   assert.equal(bank.settle(b, done(7, 9000, { practice: true })), undefined)
   assert.equal(bank.settle(b, { ...done(7, 9000), phase: 'doors' } as Game), undefined)
-  const r = bank.settle(b, done(7, 1700))!
+  const r = bank.settle(b, done(7, 1650))!
   assert.deepEqual([r.paid, r.net, r.multiplier], [150, 50, 1.5])
   assert.equal(b.chips, 1050)
-  assert.equal(bank.settle(b, done(7, 1700)), undefined)
+  assert.equal(bank.settle(b, done(7, 1650)), undefined)
   assert.equal(bank.playable(b, 7), false, 'a known vault is played for fun')
 })
 
@@ -45,7 +45,7 @@ test('doubling costs one more buy-in, once, and doubles the payout', () => {
   assert.ok(bank.raise(b))
   assert.equal(bank.raise(b), false)
   assert.equal(b.chips, 800)
-  const r = bank.settle(b, done(1, 1200))!
+  const r = bank.settle(b, done(1, 1100))!
   assert.deepEqual([r.risked, r.paid, r.net, b.chips], [200, 200, 0, 1000])
   assert.equal(b.won, 0, 'getting your money back is not a win')
   const poor = { ...bank.opening(), chips: 150 }
@@ -108,7 +108,7 @@ test('three heists or one huge payout earn a crate', () => {
   const b = { ...bank.opening(), crates: 0 }
   for (let i = 0; i < 3; i++) {
     bank.buyIn(b, i)
-    assert.equal(bank.settle(b, done(i, 1200))!.crate, i === 2)
+    assert.equal(bank.settle(b, done(i, 1100))!.crate, i === 2)
   }
   assert.equal(b.crates, 1)
   bank.buyIn(b, 9)
@@ -130,19 +130,25 @@ test('party antes charge once, pay once and seat short stacks', () => {
   const b = { ...bank.opening(), chips: 80 }
   assert.equal(bank.ante(b, 'ROOM-1', 100), 80)
   assert.equal(bank.ante(b, 'ROOM-1', 100), 0)
-  assert.ok(bank.collect(b, 'ROOM-1', 300))
-  assert.equal(bank.collect(b, 'ROOM-1', 300), false)
-  assert.equal(bank.collect(b, 'ROOM-2', 300), false)
-  assert.equal(b.chips, 300)
+  assert.equal(bank.collect(b, 'ROOM-1', 300), 280, 'the crew takes back its 20')
+  assert.equal(bank.collect(b, 'ROOM-1', 300), 0)
+  assert.equal(bank.collect(b, 'ROOM-2', 300), 0)
+  assert.equal(b.chips, 280)
+  // A cancelled big match hands back what went in, never more.
+  assert.equal(bank.ante(b, 'ROOM-3', 10000), 280)
+  assert.equal(bank.collect(b, 'ROOM-3', 10000), 280)
+  assert.equal(bank.ante(b, 'ROOM-4', 100), 100)
+  assert.equal(bank.collect(b, 'ROOM-4', 0), 0, 'a loss settles too')
+  assert.equal(b.chips, 180)
 })
 
 test('damaged saves load safely and a save survives a round trip', () => {
   for (const raw of [null, '', '{', '[]', '7', '{"v":2}']) assert.deepEqual(bank.load(raw), bank.opening())
   const b = bank.load(
-    '{"v":1,"chips":-5,"stake":3,"owned":["finish-midas","nope",4],"ball":"finish-midas","seen":[1,-1,"x"],"ride":{"seed":1,"stake":77},"antes":{"a":"in","b":9}}',
+    '{"v":1,"chips":-5,"stake":3,"owned":["finish-midas","nope",4],"ball":"finish-midas","seen":[1,-1,"x"],"ride":{"seed":1,"stake":77},"antes":{"a":20,"b":"in","c":-4}}',
   )
   assert.deepEqual([b.chips, b.stake, b.ball, b.ride], [1000, 100, 'ball-chrome', null])
-  assert.deepEqual([b.seen, b.antes], [[1], { a: 'in' }])
+  assert.deepEqual([b.seen, b.antes], [[1], { a: 20 }])
   assert.ok(b.owned.includes('finish-midas') && !b.owned.includes('nope'))
   bank.buyIn(b, 5)
   assert.deepEqual(bank.load(bank.dump(b)), b)
