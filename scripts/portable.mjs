@@ -8,7 +8,7 @@ const bundle=await build({
 const chunks=bundle.output.filter(o=>o.type==='chunk')
 if(chunks.length!==1)throw Error('Expected one app chunk')
 const images={}
-for(const file of ['logo','lookout','city','driver']){
+for(const file of ['logo','lookout','city','driver','crew']){
   images['/'+file+'.webp']='data:image/webp;base64,'+(await readFile('public/'+file+'.webp')).toString('base64')
 }
 const css=bundle.output.find(o=>o.fileName.endsWith('.css')).source

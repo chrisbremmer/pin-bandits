@@ -16,7 +16,7 @@ const app=$('#app')
 app.innerHTML=`
  <aside id="left">
    <img class="brand" src="/logo.webp" alt="Pin Bandits">
-   <img class="bandit" src="/lookout.webp" alt="">
+   <img class="bandit" src="/lookout.webp" alt=""><span class="bandit special" hidden></span>
    <section class="scorebox plate"><div class="caption">Score</div>
     <output id="score" aria-label="Score"></output><div id="best"></div>
    </section>
@@ -58,7 +58,7 @@ function pop(html:string,kind:string,closable=true){
  if(!dialog.open)dialog.showModal()
  dialog.scrollTop=0
 }
-function close(){dialog.close();modal=''}
+function close(){dialog.close();dialog.replaceChildren();modal=''}
 function toast(text:string){
  clearTimeout(to);$('#toast').textContent=text;$('#toast').classList.add('up')
  to=window.setTimeout(()=>$('#toast').classList.remove('up'),1700)
@@ -97,7 +97,9 @@ function HUD(g:Game){
  app.classList.toggle('nonboard',!moving)
  app.classList.toggle('practice',g.practice)
  app.classList.toggle('volley',volley)
- const bandit=$('.bandit') as HTMLImageElement
+ const bandit=$('img.bandit') as HTMLImageElement
+ bandit.hidden=!moving
+ $('.special').hidden=moving
  const art=volley?'/driver.webp':'/lookout.webp'
  if(bandit.getAttribute('src')!==art)bandit.src=art
 }

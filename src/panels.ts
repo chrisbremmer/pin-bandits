@@ -66,5 +66,5 @@ function highlights(g:Game,id:string){
  const rows=g.actions.map((a,i)=>({a,i,n:g.events.filter(e=>e.action===i).reduce((sum,e)=>sum+e.points,0)})).filter(x=>!['choose','quiet'].includes(x.a.type)).sort((a,b)=>b.n-a.n)
  const name=id==='you'?'Your':'Rival’s'
  const option=({a,i,n}:typeof rows[number])=>button('watch:'+id+':'+i,icon('Play')+' '+name+' '+a.type+' · '+signed(n),'clip')
- return option(rows[0])+'<details><summary>'+name+' other plays</summary>'+rows.slice(1).map(option).join('')+'</details>'
+ return option(rows[0])+(rows.length>1?'<details><summary>'+name+' other plays</summary>'+rows.slice(1).map(option).join('')+'</details>':'')
 }

@@ -145,3 +145,11 @@ nav{flex-wrap:nowrap}nav button{padding:3px 6px;font-size:13px}nav button.round{
 .roommsg{text-transform:none;letter-spacing:normal;margin:8px auto 15px;font-size:clamp(16px,7cqw,24px);color:#fcefce}
 #invalid{color:#ffbb84}
 @media(max-aspect-ratio:6/5){.roommsg{margin:0;font-size:16px}.nonboard #controls{padding-inline:6px}.volley #controls .wait{grid-area:4/1;margin:0;height:113px}.volley.flight #controls{display:contents}}
+/* Four screen-printed portraits share a single atlas. */
+.bandit.special{width:min(110%,55dvh);aspect-ratio:3/2;background:url(/crew.webp) 0 0/200% 200% no-repeat}
+#app[data-phase=dynamite] .special{background-position:100% 0}
+#app[data-phase=diamond] .special{background-position:0 100%}
+#app[data-phase=wheel] .special{background-position:100% 100%}
+@media(max-aspect-ratio:6/5){.bandit.special{width:min(34%,114px)}}
+@media(max-aspect-ratio:6/5) and (max-height:700px){.bandit.special{width:min(34%,90px)}}
+@media(orientation:landscape) and (max-height:620px){.bandit.special{width:min(90%,30dvh)}}
