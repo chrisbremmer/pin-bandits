@@ -1,61 +1,557 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { request } from 'node:http'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { cleanAction, createLobby, limits } from './lobby.mjs'
 import { partyServer } from './party.mjs'
+import { range } from './site.mjs'
+import { initPhysics } from '../src/physics.ts'
 import { version } from '../src/challenge.ts'
 import { advance, start } from '../src/rules.ts'
 
-for (const rounds of [1, 5])
-  test('independent clients exchange ' + rounds + ' verified heist(s)', async (t) => {
-    const s = await partyServer()
-    await new Promise((resolve) => s.listen(0, '127.0.0.1', resolve))
-    t.after(() => s.close())
-    const base = 'http://127.0.0.1:' + s.address().port
-    const post = async (op, actor, body = {}) => {
-      const response = await fetch(base + '/api/party', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version, op, token: actor.token, code: actor.code, ...body }),
-      })
-      return response.json()
-    }
-    const a = await post('create', {}, { name: 'A', rounds })
-    const b = await post('join', { code: a.code }, { name: 'B' })
-    const c = await post('join', { code: a.code }, { name: 'Viewer', viewer: true })
-    assert.ok(a.token && b.token && c.token)
-    assert.ok((await post('state', { code: a.code })).error)
-    assert.ok((await post('next', b, { round: 0 })).error)
-    assert.ok((await post('join', { code: a.code }, { name: '<script>' })).error)
-    for (let round = 0; round < rounds; round++) {
-      const opened = await post('next', a, { round })
-      assert.equal(opened.round, round + 1)
-      const { seed } = opened
-      assert.equal((await post('state', b)).seed, seed)
-      assert.ok((await post('play', c, { seed, actions: [] })).error)
-      assert.ok((await post('play', a, { seed, actions: [{ type: 'wheel' }] })).error)
-      for (const player of [a, b]) {
-        let g = start(seed)
-        for (let i = 0; i < 4; i++) g = advance(g, { type: 'drop', lane: i, rail: 1 })
-        await post('play', player, { seed, actions: g.actions })
-        const watched = await post('state', c)
-        const live = watched.members.find((m) => m.id === player.id)
-        assert.deepEqual(live.actions, g.actions)
-        assert.equal(live.points, g.setup)
-        assert.equal(live.token, undefined)
-        g = advance(g, { type: 'choose', mode: 'getaway' })
-        g = advance(g, { type: 'volley', wide: true, rail: 1 })
-        assert.equal(g.phase, 'done')
-        for (let n = 0; n < 2; n++) {
-          const r = await post('play', player, { seed, actions: g.actions, points: 111111 })
-          const m = r.members.find((m) => m.id === player.id)
-          assert.equal(m.points, g.setup + g.bonus)
-          assert.equal(m.scores.length, round + 1)
-        }
-        if (player === a) assert.ok((await post('next', a, { round: round + 1 })).error)
-      }
-      assert.equal((await post('state', c)).done, true)
-    }
-    await post('react', c, { emoji: 2 })
-    assert.equal((await post('state', a)).emotes.at(-1).name, 'Viewer')
-    await post('leave', a)
-    assert.equal((await post('state', b)).host, b.id)
+await initPhysics()
+
+/** Five inputs that finish a heist without knowing about any other bonus. */
+const moves = [
+  ...[0, 1, 2, 3].map((lane) => ({ type: 'drop', lane, rail: 1 })),
+  { type: 'choose', mode: 'getaway' },
+  { type: 'volley', wide: true, rail: 1 },
+]
+const finish = (seed) => moves.reduce(advance, start(seed))
+const points = (g) => g.setup + g.bonus
+
+/** A lobby with a clock the test can wind forward. */
+function table(options) {
+  let now = 1e12
+  const handle = createLobby({ now: () => now, ...options })
+  const call = (op, body) => handle({ version, op, ...body })
+  const seat = (view) => ({
+    id: view.id,
+    code: view.code,
+    token: view.token,
+    ask: (op, body) => call(op, { code: view.code, token: view.token, ...body }),
+    run(round, count = moves.length) {
+      const { seed } = this.ask('state')
+      return this.ask('play', { round, seed, actions: moves.slice(0, count) })
+    },
   })
+  return {
+    call,
+    wind: (ms) => (now += ms),
+    open: (name, rounds = 1) => seat(call('create', { name, rounds })),
+    join: (code, name, viewer) => seat(call('join', { code, name, ...(viewer ? { viewer } : {}) })),
+  }
+}
+const code = (expected) => (error) => {
+  assert.equal(error.code, expected, error.message)
+  return true
+}
+const row = (view, who) => view.members.find((m) => m.id === who.id)
+
+async function listen(t, options) {
+  const log = []
+  const server = await partyServer({ log: (...args) => log.push(args.join(' ')), ...options })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const { port } = server.address()
+  const raw = (body, headers = {}, method = 'POST', path = '/api/party') =>
+    new Promise((resolve, reject) => {
+      const req = request(
+        {
+          port,
+          host: '127.0.0.1',
+          method,
+          path,
+          headers: { 'Content-Type': 'application/json', ...headers },
+        },
+        (res) => {
+          const chunks = []
+          res.on('data', (c) => chunks.push(c))
+          res.on('end', () => {
+            const text = Buffer.concat(chunks).toString()
+            let data
+            try {
+              data = JSON.parse(text)
+            } catch {
+              /* not every answer is JSON */
+            }
+            resolve({ status: res.statusCode, headers: res.headers, text, data })
+          })
+        },
+      )
+      req.on('error', reject)
+      req.end(body)
+    })
+  const post = async (op, body, headers) =>
+    (await raw(JSON.stringify({ version, op, ...body }), headers)).data
+  return { server, port, raw, post, log }
+}
+
+for (const rounds of [1, 5])
+  test('separate HTTP clients exchange ' + rounds + ' verified heist(s)', async (t) => {
+    const { post } = await listen(t)
+    const a = await post('create', { name: 'Ada', rounds })
+    const b = await post('join', { code: a.code, name: 'Bo' })
+    const c = await post('join', { code: a.code, name: 'Cy', viewer: true })
+    const as = (who, op, body) => post(op, { code: a.code, token: who.token, ...body })
+    assert.equal(new Set([a.token, b.token, c.token]).size, 3)
+    const visited = []
+    let expected = 0
+    for (let round = 1; round <= rounds; round++) {
+      const { seed, route } = await as(a, 'next', { round: round - 1 })
+      assert.equal(route.length, rounds)
+      assert.equal(seed % 5, route[round - 1])
+      visited.push(seed % 5)
+      const g = finish(seed)
+      expected += points(g)
+      for (const who of [a, b]) {
+        await as(who, 'play', { round, seed, actions: moves.slice(0, 4) })
+        const live = row(await as(c, 'state'), who)
+        assert.deepEqual(live.actions, moves.slice(0, 4).map(cleanAction))
+        // Sending a finished log twice settles it once.
+        for (let n = 0; n < 2; n++) {
+          const after = row(await as(who, 'play', { round, seed, actions: moves }), who)
+          assert.equal(after.points, points(g))
+          assert.equal(after.scores[round - 1], points(g))
+          assert.equal(after.scores.length, round)
+        }
+        if (who === a) assert.equal((await as(a, 'next', { round })).error, 'Waiting for players to finish.')
+      }
+      const view = await as(c, 'state')
+      assert.equal(view.done, true)
+      assert.equal(view.over, round === rounds)
+    }
+    assert.equal(new Set(visited).size, rounds, 'every round visits another venue')
+    const table = await as(c, 'state')
+    for (const who of [a, b])
+      assert.equal(
+        row(table, who).scores.reduce((x, y) => x + y),
+        expected,
+        'identical inputs tie exactly',
+      )
+    // A rematch wipes the table and deals new boards.
+    const again = await as(a, 'next', { round: rounds })
+    assert.equal(again.round, 1)
+    assert.equal(again.match, 2)
+    assert.deepEqual(row(again, a).scores, [null])
+  })
+
+test('a racer cannot see a rival route, bonus or points before finishing', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  const c = t.join(a.code, 'Cy', true)
+  a.ask('next', { round: 0 })
+  b.run(1, 5)
+  const hidden = row(a.ask('state'), b)
+  assert.deepEqual(Object.keys(hidden).sort(), [
+    'drop',
+    'gone',
+    'id',
+    'name',
+    'online',
+    'scores',
+    'stage',
+    'viewer',
+    'waiting',
+  ])
+  assert.equal(hidden.stage, 'bonus')
+  assert.equal(hidden.drop, 4)
+  assert.deepEqual(hidden.scores, [null])
+  assert.ok(!JSON.stringify(a.ask('state')).includes('getaway'))
+  assert.equal(row(c.ask('state'), b).actions.length, 5, 'watchers follow live')
+  b.run(1)
+  // The finished total is the target to beat. The route stays sealed.
+  const target = row(a.ask('state'), b)
+  assert.equal(target.stage, 'done')
+  assert.equal(target.actions, undefined)
+  assert.equal(target.phase, undefined)
+  assert.equal(typeof target.scores[0], 'number')
+  assert.equal(row(b.ask('state'), a).actions.length, 0, 'a finished player may watch')
+  a.run(1)
+  assert.equal(row(a.ask('state'), b).actions.length, moves.length)
+  // The next round seals everything again.
+  a.ask('next', { round: 1 })
+  b.run(1, 2)
+  assert.equal(row(a.ask('state'), b).actions, undefined)
+})
+
+test('tokens stay with their owner', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  a.ask('next', { round: 0 })
+  for (const op of ['state', 'leave']) {
+    const text = JSON.stringify(b.ask(op))
+    assert.ok(!text.includes(a.token) && !text.includes(b.token) && !text.includes('token'))
+  }
+  for (const token of [undefined, null, '', 'x', {}, ['a'], b.token, a.token.slice(1) + 'z'])
+    assert.throws(() => t.call('state', { code: a.code, token }), code('removed'))
+})
+
+test('only the host starts, removes and reopens', () => {
+  const t = table()
+  const a = t.open('Ada')
+  assert.throws(() => a.ask('next', { round: 0 }), code('players'))
+  const b = t.join(a.code, 'Bo')
+  for (const [op, body] of [
+    ['next', { round: 0 }],
+    ['remove', { id: a.id }],
+    ['lobby', { rounds: 5 }],
+  ])
+    assert.throws(() => b.ask(op, body), code('host'))
+  assert.throws(() => a.ask('remove', { id: a.id }), code('invalid'))
+  assert.throws(() => a.ask('remove', { id: 99 }), code('invalid'))
+  a.ask('next', { round: 0 })
+  // A second tap on Start belongs to the previous round.
+  assert.throws(() => a.ask('next', { round: 0 }), code('stale'))
+  assert.throws(() => a.ask('lobby', { rounds: 5 }), code('invalid'))
+})
+
+test('an abandoned seat never blocks the room once the host removes it', () => {
+  const t = table()
+  const a = t.open('Ada', 5)
+  const b = t.join(a.code, 'Bo')
+  const c = t.join(a.code, 'Cy')
+  a.ask('next', { round: 0 })
+  for (const who of [a, b, c]) who.run(1)
+  a.ask('next', { round: 1 })
+  a.run(2)
+  b.run(2)
+  assert.equal(a.ask('state').done, false)
+  assert.equal(a.ask('remove', { id: c.id }).done, true)
+  assert.throws(() => c.ask('state'), code('removed'))
+  // Earned points stay on the table and the unfinished round stays empty.
+  const kept = row(a.ask('state'), c)
+  assert.equal(kept.gone, true)
+  assert.equal(typeof kept.scores[0], 'number')
+  assert.equal(kept.scores[1], null)
+  assert.equal(a.ask('next', { round: 2 }).round, 3)
+  // They may come back with the same name, and get a chair in the next match.
+  const back = t.join(a.code, 'cy')
+  assert.equal(row(a.ask('state'), back).viewer, true)
+  assert.equal(row(a.ask('state'), back).waiting, true)
+  b.ask('leave')
+  assert.throws(() => a.ask('next', { round: 3 }), /Waiting/)
+  const lobby = a.ask('lobby', { rounds: 1 })
+  assert.equal(lobby.round, 0)
+  assert.deepEqual(
+    lobby.members.map((m) => [m.name, m.viewer]),
+    [
+      ['Ada', false],
+      ['cy', false],
+    ],
+  )
+})
+
+test('a finished score survives the rival leaving a duel', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  a.ask('next', { round: 0 })
+  b.run(1)
+  b.ask('leave')
+  const view = a.run(1)
+  assert.equal(view.over, true)
+  assert.equal(row(view, b).scores[0], row(view, a).scores[0])
+  assert.throws(() => a.ask('next', { round: 1 }), code('players'))
+})
+
+test('the host role passes on when they leave or go quiet', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const v = t.join(a.code, 'Vi', true)
+  const b = t.join(a.code, 'Bo')
+  a.ask('leave')
+  assert.equal(b.ask('state').host, b.id, 'players come before watchers')
+  t.wind(limits.handover - 1)
+  assert.equal(v.ask('state').host, b.id, 'a short silence changes nothing')
+  t.wind(2)
+  const c = t.join(a.code, 'Cy')
+  assert.equal(c.ask('state').host, c.id, 'a waking player outranks a watcher')
+  assert.equal(b.ask('state').host, c.id, 'coming back does not take it away again')
+  for (const who of [b, c, v]) who.ask('leave')
+  assert.throws(() => t.join(a.code, 'Di'), code('room'))
+})
+
+test('reconnecting resumes the same seat and log', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  a.ask('next', { round: 0 })
+  a.run(1, 3)
+  t.wind(60 * 1000)
+  assert.equal(row(b.ask('state'), a).online, false)
+  const back = t.call('state', { code: a.code, token: a.token })
+  assert.equal(row(back, a).online, true)
+  assert.equal(row(back, a).actions.length, 3)
+  // Late and repeated packets are harmless. A different history is refused.
+  assert.equal(row(a.run(1, 1), a).actions.length, 3)
+  const { seed } = back
+  const other = [{ type: 'drop', lane: 4, rail: -1 }]
+  assert.throws(() => a.ask('play', { round: 1, seed, actions: other }), code('diverged'))
+  assert.equal(row(a.run(1), a).stage, 'done')
+  assert.throws(
+    () => a.ask('play', { round: 1, seed, actions: [...moves, { type: 'quiet' }] }),
+    code('illegal'),
+  )
+  assert.throws(() => a.ask('play', { round: 1, seed: seed + 5, actions: moves }), code('stale'))
+  assert.throws(() => a.ask('play', { round: 2, seed, actions: moves }), code('stale'))
+})
+
+test('invalid moves leave the run untouched', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  const c = t.join(a.code, 'Cy', true)
+  a.ask('next', { round: 0 })
+  const { seed } = a.ask('state')
+  const play = (who, actions) => who.ask('play', { round: 1, seed, actions })
+  assert.throws(() => play(c, moves), code('stale'))
+  const drop = moves[0]
+  for (const bad of [
+    null,
+    'drop',
+    [],
+    {},
+    { type: 5 },
+    { type: 'wheel' },
+    { type: 'constructor' },
+    { type: 'drop' },
+    { ...drop, lane: 9 },
+    { ...drop, lane: 1.5 },
+    { ...drop, lane: null },
+    { ...drop, lane: [1] },
+    { ...drop, lane: { valueOf: 1 } },
+    { ...drop, rail: 1e9 },
+    { ...drop, constructor: 1 },
+    { ...drop, 'a b': 1 },
+    { ...drop, a: 1, b: 1, c: 1, d: 1 },
+    JSON.parse('{"type":"drop","lane":1,"rail":1,"__proto__":1}'),
+    { type: 'choose', mode: '<b>' },
+  ])
+    assert.throws(() => play(a, [drop, bad]), code('illegal'), JSON.stringify(bad))
+  assert.throws(() => play(a, Array(limits.actions + 1).fill(drop)), code('illegal'))
+  assert.throws(() => play(a, 'drop'), code('illegal'))
+  assert.equal(row(a.ask('state'), a).actions.length, 0)
+  // Field order does not matter to an honest client.
+  play(a, [{ rail: 1, lane: 0, type: 'drop' }])
+  assert.equal(row(play(a, moves.slice(0, 2)), a).actions.length, 2)
+  assert.equal(b.ask('state').members.length, 3)
+})
+
+test('names, codes and unknown fields are checked', () => {
+  const t = table()
+  const a = t.open('  Ada   L ')
+  assert.equal(a.ask('state').members[0].name, 'Ada L')
+  for (const name of [
+    undefined,
+    7,
+    '',
+    '   ',
+    '<script>',
+    'a&b',
+    "o'x",
+    '-',
+    'x'.repeat(17),
+    '\u202Eabc',
+    {},
+  ])
+    assert.throws(() => t.call('join', { code: a.code, name }), code('name'), String(name))
+  assert.throws(() => t.join(a.code, 'ADA L'), code('name'))
+  assert.throws(() => t.join(a.code, 'Ａda l'), code('name'), 'full-width letters fold together')
+  t.join(a.code, 'Zoë 2')
+  t.join(a.code, 'नेहा', true)
+  assert.throws(() => t.join('AAAAAAAAAA', 'Bo'), code('room'))
+  assert.throws(() => t.call('join', { code: 'constructor', name: 'Bo' }), code('room'))
+  assert.throws(() => t.call('create', { name: 'Bo', rounds: 99 }), code('invalid'))
+  assert.throws(() => t.call('create', { name: 'Bo', rounds: 1, seed: 4 }), /Unknown field/)
+  assert.throws(() => t.call('toString', {}), /Unknown request/)
+  assert.throws(() => t.call('hello', { version: 'pb1' }), code('version'))
+  for (const emoji of [-1, 5, 1.5, '1']) assert.throws(() => a.ask('react', { emoji }))
+})
+
+test('seats, watchers and the member cap', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  const c = t.join(a.code, 'Cy')
+  assert.deepEqual(
+    [row(c.ask('state'), c).viewer, row(c.ask('state'), c).waiting],
+    [true, true],
+    'a duel has two chairs',
+  )
+  b.ask('seat', { viewer: true })
+  assert.equal(row(c.ask('seat', { viewer: false }), c).viewer, false)
+  a.ask('next', { round: 0 })
+  assert.throws(() => c.ask('seat', { viewer: true }), code('invalid'))
+  b.ask('seat', { viewer: false })
+  assert.equal(row(b.ask('state'), b).viewer, true, 'no chair opens mid-match')
+  a.run(1)
+  c.run(1)
+  // Growing to a tournament seats everybody who asked for a chair.
+  assert.equal(a.ask('lobby', { rounds: 5 }).members.filter((m) => !m.viewer).length, 3)
+  for (let i = 0; i < limits.members - 3; i++) t.join(a.code, 'P' + i)
+  assert.equal(a.ask('state').members.filter((m) => !m.viewer).length, 8)
+  assert.throws(() => t.join(a.code, 'Late'), code('full'))
+})
+
+test('reactions reach the room once and cannot flood it', () => {
+  const t = table()
+  const a = t.open('Ada')
+  const b = t.join(a.code, 'Bo')
+  a.ask('react', { emoji: 2 })
+  a.ask('react', { emoji: 3 })
+  assert.deepEqual(b.ask('state').emotes, [{ seq: 1, name: 'Ada', emoji: 2 }])
+  for (let i = 0; i < 20; i++) {
+    t.wind(600)
+    b.ask('react', { emoji: 0 })
+  }
+  assert.equal(a.ask('state').emotes.length, 8)
+  assert.equal(a.ask('state').emotes.at(-1).seq, 21)
+})
+
+test('rooms expire and the total is bounded', () => {
+  const t = table({ maxRooms: 3 })
+  const [a] = [t.open('A'), t.open('B'), t.open('C')]
+  assert.throws(() => t.open('D'), code('full'))
+  t.wind(limits.stale + 1)
+  assert.ok(t.open('D'), 'a room everyone left makes way')
+  assert.throws(() => a.ask('state'), code('expired'))
+  t.wind(limits.idle + 1)
+  t.open('E')
+  t.open('F')
+  const e = t.open('G')
+  // Polling keeps a room alive, but not forever.
+  for (let i = 0; i < 12; i++) {
+    t.wind(60 * 60 * 1000 - 1)
+    e.ask('state')
+  }
+  t.wind(60 * 1000)
+  assert.throws(() => e.ask('state'), code('expired'))
+})
+
+test('foreign sites, rebinding names and malformed bodies are refused', async (t) => {
+  const { port, raw, log } = await listen(t, { hosts: ['party.example'] })
+  const hello = JSON.stringify({ version, op: 'hello' })
+  assert.equal((await raw(hello)).status, 200)
+  const local = 'http://127.0.0.1:' + port
+  assert.equal((await raw(hello, { Origin: local })).status, 200)
+  assert.equal((await raw(hello, { Host: 'party.example', Origin: 'https://party.example' })).status, 200)
+  assert.equal((await raw(hello, { Host: '192.168.1.20:4174' })).status, 200)
+  for (const headers of [
+    { Origin: 'https://evil.example' },
+    { Origin: 'null' },
+    { Origin: 'http://127.0.0.1:1' },
+    { 'Sec-Fetch-Site': 'cross-site' },
+    { 'Sec-Fetch-Site': 'same-site' },
+  ])
+    assert.equal((await raw(hello, headers)).status, 403, JSON.stringify(headers))
+  for (const Host of ['evil.example', 'evil.example:' + port, 'localhost.evil.example', 'a@b'])
+    assert.equal((await raw(hello, { Host })).status, 421, Host)
+  assert.equal((await raw(hello, { 'Content-Type': 'text/plain' })).status, 415)
+  assert.equal((await raw(undefined, {}, 'GET')).status, 405)
+  for (const body of ['', '{', 'null', '[]', '"x"', '5', '{"op":"hello"', '\xff\xfe'])
+    assert.ok((await raw(body)).status >= 400, body)
+  const polluted = await raw(`{"version":"${version}","op":"hello","__proto__":{"a":1}}`)
+  assert.equal(polluted.status, 400)
+  const big = await raw(JSON.stringify({ version, op: 'hello', pad: 'x'.repeat(9000) }))
+  assert.equal(big.status, 413)
+  const streamed = await raw('x'.repeat(9000), { 'Transfer-Encoding': 'chunked' })
+  assert.equal(streamed.status, 413)
+  assert.equal((await raw(hello)).status, 200, 'still answering')
+  assert.deepEqual(log, [])
+})
+
+test('a crash inside the rules never leaks its message', async (t) => {
+  const broken = await listen(t, {
+    clock: ((n) => () => (n++ > 6 ? assert.fail('/secret/path') : 1e12))(0),
+  })
+  let last
+  for (let i = 0; i < 8 && last?.status !== 500; i++)
+    last = await broken
+      .raw(JSON.stringify({ version, op: 'create', name: 'Ada', rounds: 1 }))
+      .catch(() => last)
+  assert.equal(last.status, 500)
+  assert.ok(!last.text.includes('secret'))
+  assert.ok(!broken.log.join().includes('Ada'))
+})
+
+test('slow uploads are dropped and eager clients slowed', async (t) => {
+  const { port, post } = await listen(t, {
+    bodyTimeout: 150,
+    requests: { burst: 12, perSecond: 0.01 },
+    joins: { burst: 2, perSecond: 0.01 },
+  })
+  const began = Date.now()
+  await new Promise((resolve) => {
+    const socket = connect(port, '127.0.0.1', () =>
+      socket.write(
+        'POST /api/party HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{',
+      ),
+    )
+    socket.on('error', () => {})
+    socket.on('close', resolve)
+  })
+  assert.ok(Date.now() - began < 3000)
+  const a = await post('create', { name: 'Ada', rounds: 1 })
+  assert.ok(a.token)
+  assert.ok((await post('create', { name: 'Ada', rounds: 1 })).token)
+  assert.equal((await post('create', { name: 'Ada', rounds: 1 })).code, 'busy')
+  assert.ok((await post('state', { code: a.code, token: a.token })).code !== 'busy')
+  let answer
+  for (let i = 0; i < 12; i++) answer = await post('state', { code: a.code, token: a.token })
+  assert.equal(answer.code, 'busy')
+})
+
+test('serves the build with types, caching, ranges and no way out', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'party-'))
+  t.after(() => rm(root, { recursive: true }))
+  await mkdir(join(root, 'assets'))
+  await writeFile(join(root, 'index.html'), '<!doctype html><title>Vault</title>')
+  await writeFile(join(root, '.secret'), 'no')
+  await writeFile(join(root, 'assets', 'app-1a2b.js'), 'export const a = 1\n'.repeat(400))
+  await writeFile(
+    join(root, 'assets', 'song-1a2b.mp3'),
+    Buffer.from(Array.from({ length: 100 }, (_, i) => i)),
+  )
+  const { raw } = await listen(t, { root })
+  const get = (path, headers = {}) => raw(undefined, { 'Content-Type': '', ...headers }, 'GET', path)
+  const home = await get('/')
+  assert.match(home.headers['content-type'], /text\/html/)
+  assert.equal(home.headers['cache-control'], 'no-cache')
+  assert.match(home.headers['content-security-policy'], /default-src 'self'/)
+  assert.equal((await get('/', { 'If-None-Match': home.headers.etag })).status, 304)
+  const js = await get('/assets/app-1a2b.js', { 'Accept-Encoding': 'gzip' })
+  assert.match(js.headers['content-type'], /text\/javascript/)
+  assert.match(js.headers['cache-control'], /immutable/)
+  assert.equal(js.headers['content-encoding'], 'gzip')
+  const song = '/assets/song-1a2b.mp3'
+  assert.equal((await get(song)).headers['accept-ranges'], 'bytes')
+  const part = await get(song, { Range: 'bytes=10-19' })
+  assert.equal(part.status, 206)
+  assert.equal(part.headers['content-type'], 'audio/mpeg')
+  assert.equal(part.headers['content-range'], 'bytes 10-19/100')
+  assert.equal(part.text.length, 10)
+  assert.equal((await get(song, { Range: 'bytes=200-' })).status, 416)
+  for (const path of [
+    '/../package.json',
+    '/..%2fpackage.json',
+    '/.secret',
+    '/assets',
+    '/assets/../.secret',
+    '//x',
+  ])
+    assert.equal((await get(path)).status, 404, path)
+  assert.equal((await raw('x', {}, 'PUT', '/index.html')).status, 405)
+  assert.deepEqual(range('bytes=-5', 100), { start: 95, end: 99 })
+  assert.deepEqual(range('bytes=5-900', 100), { start: 5, end: 99 })
+  assert.equal(range('bytes=0-1,4-5', 100), null)
+  assert.equal(range('bytes=9-3', 100), false)
+})
