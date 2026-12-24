@@ -368,9 +368,11 @@ class Sound {
   #buffer(name: CueName) {
     let buffer = this.#cache.get(name)
     if (!buffer) {
-      const ctx = this.#ctx!,
-        data = render(name, ctx.sampleRate, this.#foley)
-      buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
+      const ctx = this.#ctx!
+      // Nothing in the set lives above 6 kHz, so half rate halves the painting.
+      const rate = ctx.sampleRate / Math.max(1, Math.round(ctx.sampleRate / 24000))
+      const data = render(name, rate, this.#foley)
+      buffer = ctx.createBuffer(1, data.length, rate)
       buffer.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
       this.#cache.set(name, buffer)
     }
@@ -380,14 +382,16 @@ class Sound {
   #warm() {
     if (this.#warming || !this.#ctx || !this.#effects) return
     this.#warming = true
-    const rest = (Object.keys(cues) as CueName[]).values()
+    const queue = (Object.keys(cues) as CueName[]).values()
     const next = () => {
-      const { value, done } = rest.next()
+      const { value, done } = queue.next()
       if (done || !this.#effects) return void (this.#warming = false)
       if (!this.#cache.has(value)) this.#buffer(value)
-      setTimeout(next, 40)
+      later()
     }
-    setTimeout(next, 0)
+    const later = () =>
+      globalThis.requestIdleCallback ? requestIdleCallback(next, { timeout: 500 }) : setTimeout(next, 60)
+    later()
   }
   #release(voice: Voice, now: number) {
     this.#voices.delete(voice)

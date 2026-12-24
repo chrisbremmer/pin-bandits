@@ -105,8 +105,8 @@ test('every cue and a five-ball pile-up stay clear of clipping in the real mixer
       const rig = wire(ctx)
       applyMood(rig, moodOf('setup', 0), 0, 0)
       for (const { name, at } of list) {
-        const data = render(name, rate, foley),
-          buffer = ctx.createBuffer(1, data.length, rate),
+        const data = render(name, rate / 2, foley),
+          buffer = ctx.createBuffer(1, data.length, rate / 2),
           source = ctx.createBufferSource()
         buffer.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
         source.buffer = buffer

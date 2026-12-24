@@ -17,7 +17,14 @@ async function film(page: Page, play: 'board' | 'card') {
     const canvas = document.createElement('canvas')
     canvas.width = 600
     canvas.height = 720
-    const c = canvas.getContext('2d')!
+    // WebGL without a preserved buffer, exactly like the game board.
+    const gl = canvas.getContext('webgl')!
+    const paint = (x: number, y: number, w: number, h: number, blue: number) => {
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(x, y, w, h)
+      gl.clearColor(1, blue, blue, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    }
     const info = { title: 'All three symbols', score: 12450, venue: 3, audio: tap.stream }
     let recording
     if (play === 'board') {
@@ -25,10 +32,8 @@ async function film(page: Page, play: 'board' | 'card') {
       const began = performance.now()
       while (performance.now() - began < 1200) {
         const t = (performance.now() - began) / 1200
-        c.fillStyle = 'rgb(255 0 0)'
-        c.fillRect(0, 0, 600, 720)
-        c.fillStyle = 'white'
-        c.fillRect(280, t * 680, 40, 40)
+        paint(0, 0, 600, 720, 0)
+        paint(280, 680 - t * 680, 40, 40, 1)
         recording.frame()
         await new Promise(requestAnimationFrame)
       }
