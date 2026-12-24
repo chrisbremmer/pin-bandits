@@ -37,8 +37,11 @@ export const lock: Reveal = async (host, before, after, wait) => {
     socket.innerHTML = gem(after.diamonds[i])
     total += after.diamonds[i]
   }
+  const sum = after.diamonds.reduce((a,b)=>a+b,0)
+  host.querySelector('.pb-guide b')!.textContent = sum + ' pts'
+  host.querySelector('.pb-sub')!.textContent = `${after.phase==='done'?0:after.left} respins left · ${after.respins}/6 used`
   readout(host, after.phase === 'done'
     ? `${after.diamonds.every(Boolean) ? 'Full tray' : 'Tray'} · ${after.bonus} pts`
     : total ? `+${total} locked · Reset to 3` : `${after.left} ${after.left===1?'respin':'respins'} left`)
-  await wait(780)
+  await wait(780, true)
 }

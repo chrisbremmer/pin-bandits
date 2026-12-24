@@ -22,10 +22,10 @@ export function room(host:HTMLElement, g:Game, act:(a:Action)=>void) {
   skipRoom()
   const scene = scenes[g.phase]
   if (!scene) throw new Error('Expected a cabinet bonus')
-  const focus = document.activeElement
-  const restore = focus instanceof HTMLElement && host.contains(focus)
   scene[0](host, g, act)
-  if (restore) host.querySelector<HTMLButtonElement>('.pb-spin, .pb-safe:enabled')?.focus({preventScroll:true})
+  // Keep keyboard users on the new primary action when an old one is removed.
+  // Shift+Tab from Spin reaches the five optional reel holds.
+  host.querySelector<HTMLButtonElement>('.pb-spin, .pb-safe:enabled')?.focus({preventScroll:true})
 }
 
 // All state changes happened in the rules layer. This controller can interrupt a
@@ -33,22 +33,26 @@ export function room(host:HTMLElement, g:Game, act:(a:Action)=>void) {
 export async function reveal(host:HTMLElement,before:Game,after:Game,reduced:boolean) {
   skipRoom()
   const scene = scenes[before.phase]
-  if (!scene || reduced) return
+  if (!scene) return
   const controller = new AbortController()
   active = controller
   const {signal} = controller
   const machine = host.querySelector<HTMLElement>('.pb-machine')
   if (!machine) { active=undefined; return }
   machine.style.pointerEvents = 'none'
+  if (reduced) machine.classList.add('pb-reduced')
   const buttons = machine.querySelectorAll('button')
   buttons.forEach(button => button.disabled = true)
-  const wait = (ms:number) => new Promise<boolean>(resolve => {
+  // Reduced motion renders the settled frame before returning control, even
+  // when this is the final pick or the wheel branches into another room.
+  const wait = (ms:number, settled=false) => new Promise<boolean>(resolve => {
     if (signal.aborted) { resolve(false); return }
+    if (reduced && !settled) { resolve(true); return }
     const stop = () => { window.clearTimeout(timer); resolve(false) }
     const timer = window.setTimeout(() => {
       signal.removeEventListener('abort',stop)
       resolve(!signal.aborted && host.contains(machine))
-    },ms)
+    },reduced ? 430 : ms)
     signal.addEventListener('abort',stop,{once:true})
   })
   try {

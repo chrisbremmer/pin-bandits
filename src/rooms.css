@@ -41,7 +41,7 @@
 .pb-title svg:last-child,.pb-spin svg:last-child { transform:scaleX(-1) }
 .pb-sub {position:absolute;top:13%;width:100%;font-weight:700;text-transform:uppercase;letter-spacing:.09em}
 .pb-machine .pb-spin {
-  position:absolute;bottom:4%;width:65%;left:17.5%;height:14%;
+  position:absolute;bottom:4%;width:65%;left:17.5%;height:max(44px,14%);
   display:flex;justify-content:center;align-items:center;gap:2cqw;
   border-radius:20cqw;border:1.1cqw solid transparent;
   background:linear-gradient(#fb7a4b 0%,#f63516 19%,#be1908 66%,#eb3513 93%,#ffaa50) padding-box,var(--metal) border-box;
@@ -64,3 +64,4 @@
 .pb-machine:has(.pb-readout:not(:empty)) .pb-spin {visibility:hidden}
 @keyframes pb-stamp { from{transform:scale(1.32) rotate(-3deg);opacity:.4} }
 @media(prefers-reduced-motion:reduce){.pb-room * {animation:none!important;transition:none!important}}
+.pb-reduced * {animation:none!important;transition:none!important}

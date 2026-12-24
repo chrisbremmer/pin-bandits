@@ -2,7 +2,7 @@ import { palette, ray } from './art'
 import type {Action,Game} from '../rules'
 
 export type Mount = (host:HTMLElement, g:Game, act:(a:Action)=>void)=>void
-export type Wait = (duration:number)=>Promise<boolean>
+export type Wait = (duration:number, settled?:boolean)=>Promise<boolean>
 export type Reveal = (host:HTMLElement, before:Game, after:Game, wait:Wait)=>Promise<void>
 
 export function frame(host: HTMLElement, style:string, title:string, sub:string, body:string) {

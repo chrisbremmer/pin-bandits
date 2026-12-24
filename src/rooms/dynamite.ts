@@ -42,7 +42,7 @@ export const dynamite: Mount = (host,g,act) => {
   frame(host, 'pb-blast', 'Dynamite', `${left} ${left===1?'charge':'charges'} left · ${score} pts`, `
     <div class="pb-safes">${g.safes.map((v,i) => `
       <button type="button" aria-label="Safe ${i+1}${v ? ', '+show(v):''}" class="pb-safe ${v?'pb-open':''}" ${v?'disabled':''}>
-        <span>${v?show(v):''}</span><i>${door(i+1)}</i>${fuse}
+        <span class="pb-prize">${v?show(v):''}</span><span class="pb-hatch">${door(i+1)}</span>${fuse}
       </button>`).join('')}
     </div>
     <div class="pb-hidden">Hidden prizes · 2× doubles all picks</div>
@@ -61,9 +61,11 @@ export const blast: Reveal = async (host,_before,after,wait) => {
   btn.classList.add('pb-primed')
   if (!await wait(425)) return
   const value = after.safes[index]
-  btn.querySelector('span')!.textContent = show(value)
+  btn.querySelector('.pb-prize')!.textContent = show(value)
   btn.classList.add('pb-open')
+  const left = (after.mode==='wheel'?2:3) - after.picks.length
+  host.querySelector('.pb-sub')!.textContent = `${left} ${left===1?'charge':'charges'} left · ${safePoints(after.safes)} pts`
   host.querySelector('.pb-instruction')!.textContent = value===2 ? 'Detonator! Double the haul' : `+${value} in the bag`
   host.querySelectorAll('.pb-inventory span')[inventory.indexOf(value)]?.classList.add('pb-picked')
-  await wait(775)
+  await wait(775, true)
 }

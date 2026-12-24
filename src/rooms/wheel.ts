@@ -52,5 +52,5 @@ export const turn: Reveal = async (host,_before,after,wait) => {
   disc.style.transform = `rotate(${1440-after.wedge*45}deg)`
   if (!await wait(2330)) return
   readout(host, after.wedge === 6 ? '100 + One reel spin' : after.wedge === 7 ? '100 + Two picks' : `${after.bonus} wheel points`)
-  await wait(1020)
+  await wait(1020, true)
 }

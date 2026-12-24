@@ -1,10 +1,16 @@
 import { token, tokenNames } from './art'
+import { payline } from '../games/reels'
 import { frame, spinButton, readout, type Mount, type Reveal } from './common'
 import './reels.css'
 
 const teaser = ['MSBSM', 'SBMSB', 'BMSBM'].map(row => [...row])
 function column(rows:string[][], c:number) {
   return rows.map(row => `<span class="pb-cell">${token(row[c]!)}</span>`).join('')
+}
+
+function status(spins:number, extra:boolean, points:number) {
+  const count = 3 + Number(extra) - spins
+  return `${count} free spin${count===1?'':'s'} left · ${points} pts`
 }
 
 export const reels: Mount = (host, g, act) => {
@@ -14,7 +20,7 @@ export const reels: Mount = (host, g, act) => {
   const rows = g.reels.length ? g.reels : teaser.map(r => r.map((v,i) => gold && i === 2 ? 'W' : v))
   const title = gold ? 'The Motherlode' : 'The Vault Reels'
   const sub = gold ? 'Gold rush · Middle reel wild' : normal ?
-    `${3 + Number(g.extra) - g.spins} free spins left · ${g.bonus} pts` : 'Wheel prize · One free spin'
+    status(g.spins,g.extra,g.bonus) : 'Wheel prize · One free spin'
   frame(host, 'pb-casino' + (gold ? ' pb-gilded' : ''), title, sub, `
     <div class="pb-reels">
       ${[0,1,2,3,4].map(c => `<button class="pb-reel" type="button" aria-label="${canHold ? 'Hold r' : 'R'}eel ${c+1}, ${rows.map(row => tokenNames[row[c]!]).join(', ')}" aria-pressed="false" ${canHold?'':'disabled'}>
@@ -23,7 +29,7 @@ export const reels: Mount = (host, g, act) => {
       </button>`).join('')}
     </div>
     <div class="pb-guide">
-      <div>From left &nbsp; <b>3</b> 60 &nbsp; <b>4</b> 100 &nbsp; <b>5</b> 160 &nbsp; · &nbsp; Wild ×2</div>
+      <div>From left &nbsp; <b>3→</b>60 &nbsp; <b>4→</b>100 &nbsp; <b>5→</b>160 &nbsp; · &nbsp; Wild ×2</div>
       <div>${canHold ? 'Tap one reel to hold it for a spin.' : normal ? 'Match five to earn an extra spin.' : gold ? 'Spin, gild a cup, then launch three balls.' : 'One spin. Keep all line awards.'}</div>
     </div>
     ${spinButton('Spin')}
@@ -45,7 +51,13 @@ export const spin: Reveal = async (host, before, after, wait) => {
   const hold = last?.type === 'spin' ? last.hold : -1
   const rolls = [...host.querySelectorAll<HTMLElement>('.pb-strip')]
   rolls.forEach((roll,c) => {
-    if (c === hold || (before.mode === 'motherlode' && c === 2)) return
+    if (c === hold) {
+      // A replay enters this scene without the player's prior button press.
+      roll.closest('.pb-reel')!.setAttribute('aria-pressed','true')
+      roll.closest('.pb-reel')!.querySelector('.pb-latch')!.textContent = 'Held'
+      return
+    }
+    if (before.mode === 'motherlode' && c === 2) return
     // Translate two complete strips past the mask, then settle on the actual stop.
     roll.insertAdjacentHTML('afterbegin',column(after.reels,c)+column(teaser,(c+1)%5))
     roll.style.animationDuration = `${455+c*117}ms`
@@ -54,10 +66,11 @@ export const spin: Reveal = async (host, before, after, wait) => {
   if (!await wait(943)) return
   after.lines.forEach((amount,r) => {
     if (!amount) return
-    const max = amount >= 320 || amount === 160 ? 5 : amount === 100 || amount === 200 ? 4 : 3
+    const max = payline(after.reels[r]).length
     rolls.slice(0,max).forEach(roll => roll.children[r]?.classList.add('pb-line'))
   })
+  if (after.mode === 'reels') host.querySelector('.pb-sub')!.textContent = status(after.spins,after.extra,after.bonus)
   const value = after.lines.reduce((a,b)=>a+b,0)
   readout(host, value ? `+${value} pts${after.extra && !before.extra ? ' · Extra spin!' : ''}` : 'No matching line')
-  await wait(value ? 980 : 610)
+  await wait(value ? 980 : 610, true)
 }

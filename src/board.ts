@@ -15,7 +15,6 @@ export interface BoardView {
 type Ctx=CanvasRenderingContext2D
 type Paint=CanvasGradient|string
 const metal=['#6f310f','#ffcb68','#fff2ac','#c67820','#804009','#ffc966','#723505']
-const steel=['#ffd899','#fff','#98b6c0','#1c3443','#172634','#8c5c2a','#ffe4b1']
 const width=600, height=720
 const round=Math.PI*2
 function gradient(g:CanvasGradient, colors:string[]){
@@ -89,6 +88,18 @@ function target(c:Ctx,p:Pin,tag:boolean,spent:boolean){
   }
   c.restore()
 }
+// Tile a small screen-print pattern rather than issuing one draw per speck.
+let stipple:HTMLCanvasElement | undefined
+function grain(){
+  if(stipple)return stipple
+  const sheet=document.createElement('canvas')
+  sheet.width=sheet.height=24
+  const dot=sheet.getContext('2d')!
+  for(let y=0;y<24;y+=3)for(let x=(y%2)*1.5;x<24;x+=3){
+    dot.fillStyle=(x+y)%4<2?'#00000020':'#ffffff09';dot.fillRect(x,y,1,1)
+  }
+  return stipple=sheet
+}
 function hardware(c:Ctx,o:BoardView){
   const hot=o.theme==='gold', blue=o.theme==='quiet', chase=o.theme==='getaway'
   const edge=hot?'#e09224':blue?'#5ab1ff':chase?'#ff6733':'#00b69e'
@@ -96,9 +107,8 @@ function hardware(c:Ctx,o:BoardView){
   const field=gradient(c.createRadialGradient(300,320,40,300,320,450),[back,'#072638','#03121d','#01080f'])
   c.fillStyle=field;c.fillRect(0,0,width,height)
   // A mechanically stippled coating, with baked edge shadows.
-  for(let y=0;y<height;y+=3)for(let x=(y%2)*1.5;x<width;x+=3){
-    c.fillStyle=(x+y)%4<2?'#00000020':'#ffffff09';c.fillRect(x,y,1,1)
-  }
+  c.fillStyle=c.createPattern(grain(),'repeat')!
+  c.fillRect(0,0,width,height)
   for(const side of [0,1]){
     c.save()
     if(side){c.translate(width,0);c.scale(-1,1)}
@@ -109,7 +119,7 @@ function hardware(c:Ctx,o:BoardView){
     }
     c.restore()
   }
-  glow(c,300,0,300,edge+'')
+  glow(c,300,0,300,edge)
   for(const p of pins){
     if(p.id<0)ball(c,p.x,p.y,p.r)
     else target(c,p,o.tags.includes(p.id),o.hits.includes(p.id))
@@ -216,16 +226,34 @@ export async function createBoard(host:HTMLElement,select:(lane:number)=>void){
   let view:BoardView
   let paused=false
   let stop:(()=>void)|null=null
-  const active = (e:PointerEvent|MouseEvent) => {
-    const rect=canvas.getBoundingClientRect()
-    const x=width*(e.clientX-rect.left)/rect.width, y=height*(e.clientY-rect.top)/rect.height
-    return !paused && !stop && view?.lanes.length===1 && y<125 && x>=50&&x<550 ? Math.floor((x-50)/100):-1
-  }
-  canvas.addEventListener('pointermove',e=>canvas.style.cursor=active(e)>=0?'pointer':'default')
-  canvas.addEventListener('click',e=>{const lane=active(e);if(lane>=0)select(lane)})
+  // Match the five physical chutes with native focusable buttons. Their
+  // hit regions extend below the brass to support one-handed phone play.
+  const selectors=lanes.map((_,i)=>{
+    const button=document.createElement('button')
+    button.type='button'
+    button.setAttribute('aria-label','Chute '+(i+1))
+    button.setAttribute('aria-keyshortcuts',String(i+1))
+    Object.assign(button.style,{
+      position:'absolute',left:'calc(50% + '+(i-2.5)+' * max(16.6667%, min(44px, 20%)))',
+      top:'0',width:'max(16.6667%, min(44px, 20%))',
+      height:'15%',minHeight:'44px',outlineOffset:'-4px',background:'transparent',
+      padding:'0',border:'none',borderRadius:'10px'
+    })
+    button.addEventListener('click',e=>{
+      if(!paused && !stop && view?.lanes.length===1)select(i)
+      if(e.detail)button.blur()
+    })
+    host.append(button)
+    return button
+  })
   function show(o:BoardView){
     view={...o,lanes:[...o.lanes],tags:[...o.tags],hits:[...o.hits]}
     canvas.setAttribute('aria-label','Vault board. Chute '+o.lanes.map(i=>i+1).join(', ')+', rail '+(o.rail===1?'right':'left')+', '+o.tags.length+' tags.')
+    selectors.forEach((button,i)=>{
+      button.disabled=o.lanes.length!==1
+      button.style.cursor=button.disabled?'default':'pointer'
+      button.setAttribute('aria-pressed',String(o.lanes.includes(i)))
+    })
     hardware(art,o)
     fx.clearRect(0,0,width,height)
     render(true)
@@ -245,6 +273,7 @@ export async function createBoard(host:HTMLElement,select:(lane:number)=>void){
       const flash=new Map<Pin,number>()
       const colors=['#7bffdf','#ffcf61','#94d1ff']
       let contact=0,t=0,last=performance.now(),raf=0,done=false
+      selectors.forEach(button=>{button.disabled=true;button.style.cursor='default'})
       hardware(art,{...snapshot,lanes:[]})
       function advance(){
         while(contact<contacts.length&&contacts[contact].time<=t){
