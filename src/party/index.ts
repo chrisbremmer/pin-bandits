@@ -49,7 +49,7 @@ let notice = ''
 let problem = ''
 let busy = false
 let probing = false
-let missing = false
+let missing: '' | 'absent' | 'offline' = ''
 let rounds = 1
 let sure = ''
 let sureTimer = 0
@@ -225,9 +225,9 @@ function paint() {
     if (session.inside || probing)
       set(
         body,
-        `<h2 id="party-title">Heist crew</h2><p class="pp-wait" role="status">Ringing the party line…</p>`,
+        `<h2 id="party-title">Heist crew</h2><p class="pp-wait" role="status">Ringing the party line…</p>${session.inside ? btn('leave', sure === 'leave' ? 'Forget this room?' : 'Give up on this room') : ''}`,
       )
-    else if (missing) set(body, ui.absent())
+    else if (missing) set(body, ui.absent(missing === 'offline'))
     else
       set(
         body,
@@ -362,7 +362,7 @@ function paintReceipt() {
   set(
     receipt,
     `<section class="pp-receipt" data-party="receipt">
-      <h3>${moved ? (v.rounds > 1 ? 'Round ' + v.round + ' is open' : 'New duel') + ' · ' + c.venue(v.seed) : v.done ? esc(headline(rows, v.id, v.over)) : (v.rounds > 1 ? 'Round ' + v.round + ' of 5' : 'Duel') + ' · ' + c.venue(v.seed)}</h3>
+      <h3>${moved ? (v.rounds > 1 ? 'Round ' + v.round + ' is open' : 'New duel') + ' · ' + c.venue(v.seed) : v.done ? (v.over ? '' : 'Round ' + v.round + ': ') + esc(headline(rows, v.id, v.over)) : (v.rounds > 1 ? 'Round ' + v.round + ' of 5' : 'Duel') + ' · ' + c.venue(v.seed)}</h3>
       ${v.round > 1 || !moved ? ui.standings(c) : ''}
       <div class="pp-main">${ui.onward(c, unfinished(), false)}</div>
       ${ui.reactionBar()}
@@ -560,7 +560,7 @@ async function go(id: string) {
     }
   } catch (e) {
     const fault = e instanceof Fault ? e : undefined
-    if (fault?.code === 'absent' && !session.inside) missing = true
+    if (fault?.code === 'absent' && !session.inside) missing = 'absent'
     else if (fault && !['aborted', 'stale', 'removed', 'expired'].includes(fault.code))
       problem = fault.message
     else if (!fault) {
@@ -586,9 +586,10 @@ async function probe() {
   paint()
   try {
     await ask('hello')
-    missing = false
+    missing = ''
   } catch (e) {
-    missing = e instanceof Fault && ['absent', 'offline'].includes(e.code)
+    const code = e instanceof Fault ? e.code : ''
+    missing = code === 'absent' || code === 'offline' ? code : ''
     if (!missing && e instanceof Fault) problem = e.message
   } finally {
     probing = false
@@ -622,7 +623,7 @@ export const party = {
     if (code) invite = readCode(code) ?? invite
     const el = build()
     if (!el.open) {
-      el.innerHTML = `${btn('close', icon('X'), 'round close', 'aria-label="Close the party room"')}<div class="pp-scroll"><div class="pp-notice" data-party="notice" role="alert"></div><div class="pp-body"></div></div><div class="pp-foot"></div>`
+      el.innerHTML = `<div class="pp-scroll">${btn('close', icon('X'), 'round close', 'aria-label="Close the party room"')}<div class="pp-notice" data-party="notice" role="alert"></div><div class="pp-body"></div></div><div class="pp-foot"></div>`
       document.body.append(el)
       el.showModal()
     }

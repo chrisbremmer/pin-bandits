@@ -30,13 +30,16 @@ export function describe(before: Game, a: Action, after: Game): string {
   const gained = after.setup + after.bonus - before.setup - before.bonus
   const won = gained ? ' · +' + gained : ''
   switch (a.type) {
-    case 'drop':
+    case 'drop': {
+      const nudge = a.nudge ? ' · nudged ' + (a.nudge < 0 ? 'left' : 'right') : ''
       return (
         (before.phase === 'quiet' ? 'Quiet shot' : 'Drop ' + (before.step + 1)) +
         ' · chute ' +
         (a.lane + 1) +
+        nudge +
         won
       )
+    }
     case 'choose':
       return 'Picks ' + titles[a.mode]
     case 'quiet':
