@@ -2,6 +2,7 @@
 // the network, and recovery after a refresh. Knows nothing about the page.
 import type { Action, Game } from '../rules'
 import { ask, Fault, type Member, type View } from './api'
+import type { Settled } from './till'
 
 interface Seat {
   code: string
@@ -184,13 +185,15 @@ export function createSession(events: Events) {
       }
     })
   }
-  async function leave() {
-    if (!seat) return
+  /** Resolves to whatever our antes came to, as far as the server could say. */
+  async function leave(): Promise<Settled[]> {
+    if (!seat) return []
     const { code, token } = seat
     polling?.abort()
     drop()
     // Leaving always works here. The server is told if it can be reached.
-    await ask('leave', { code, token }).catch(() => {})
+    const last = await ask<{ settled?: Settled[] }>('leave', { code, token }).catch(() => undefined)
+    return last?.settled ?? []
   }
 
   const wake = () => {

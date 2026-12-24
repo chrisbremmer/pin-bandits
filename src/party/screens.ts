@@ -1,4 +1,5 @@
 // Pure templates. Everything typed by a person passes through `esc`.
+import { antes, chips } from '../bank'
 import type { Member, View } from './api'
 import { icon, medal, reactions, stamp } from './art'
 import { friendRows, headline, names, roundRows, table, type Book, type Row } from './standings'
@@ -25,6 +26,13 @@ export interface Context {
 export const self = (v: View) => v.members.find((m) => m.id === v.id)!
 export const isHost = (v: View) => v.host === v.id
 export const racers = (v: View) => v.members.filter((m) => !m.viewer && !m.gone)
+/** Everyone who will hold a chair when the next match starts, as the server counts. */
+const lineup = (v: View) =>
+  [...racers(v), ...v.members.filter((m) => m.viewer && m.waiting)].slice(0, v.rounds === 1 ? 2 : 8)
+/** What the next match would be worth with the present crew. */
+export const pot = (v: View) => v.ante * lineup(v).length
+/** Whether walking out now would cost this player their ante. */
+export const riding = (v: View) => !!v.purse?.open && self(v).anted && racers(v).some((m) => m.id !== v.id)
 export const nextVenue = (c: Context) => (c.view.over ? undefined : c.view.route[c.view.round])
 // Mid-sentence: "On to the Underworld".
 const next = (c: Context) => c.venue(nextVenue(c)!).replace(/^The /, 'the ')
@@ -113,7 +121,8 @@ function person(c: Context, m: Member, detail: string, action = '') {
   const v = c.view
   const tags = [m.id === v.host && 'Host', m.id === v.id && 'You'].filter(Boolean)
   const kick =
-    isHost(v) && m.id !== v.id && !m.gone
+    // While a pot is riding, only a racer who has gone quiet can be removed.
+    isHost(v) && m.id !== v.id && !m.gone && !(v.purse?.open && m.anted && (m.online || m.stage === 'done'))
       ? btn(
           'remove:' + m.id,
           c.sure === 'remove:' + m.id ? 'Remove?' : icon('X'),
@@ -137,12 +146,50 @@ function invites(c: Context) {
     <div class="actions">${btn('copy', icon('Copy') + ' Copy link')}${typeof navigator.share === 'function' ? btn('share', icon('Share2') + ' Share') : ''}</div>
     <input class="pp-url" data-party="url" readonly hidden aria-label="Invite link" value="${esc(c.link)}">${reach}`
 }
+/** What the next match costs. The host chooses, and everyone else can read it. */
+function stakes(c: Context) {
+  const v = c.view
+  const split = v.rounds > 1 && lineup(v).length >= 4
+  const text = v.ante
+    ? `${split ? 'First takes 70%, second 30%.' : 'Best haul takes the pot.'} Ties split it. Short? The crew covers you.`
+    : 'Playing for bragging rights.'
+  return `<section class="pp-paper pp-ante" data-party="stakes"><h3>Ante <small data-party="pot">${v.ante ? 'Pot ' + chips(pot(v)) : 'No ante'}</small></h3>
+    ${
+      isHost(v)
+        ? `<div class="pp-antes" role="group" aria-label="Ante for each racer">${antes.map((n) => btn('ante:' + n, n ? chips(n) : 'None', 'pp-ink' + (v.ante === n ? ' on' : ''), `aria-pressed="${v.ante === n}"`)).join('')}</div>`
+        : v.ante
+          ? `<p><b>${chips(v.ante)} chips each</b></p>`
+          : ''
+    }<p>${text}</p></section>`
+}
+/** The pot of the match on screen, and who took it once that is known. */
+export function purse(v: View) {
+  if (!v.purse) return ''
+  const total = `<span data-party="pot">Pot ${chips(v.purse.pot)}</span>`
+  if (v.purse.open) return `<p class="pp-pot">${total}<b>On the line</b></p>`
+  const me = self(v)
+  const winners = v.members.filter((m) => m.payout)
+  const mine = me.anted && me.payout
+  const even = winners.length > 1 && winners.every((m) => m.payout === mine)
+  const line = mine
+    ? `You ${even ? 'split it for' : 'won'} ${chips(mine)} chips`
+    : winners.map((m) => `${esc(m.name)} won ${chips(m.payout!)}`).join(' · ')
+  return `<p class="pp-pot${mine ? ' won' : ''}">${total}<b data-party="winnings">${line}</b></p>`
+}
+const callOff = (c: Context) =>
+  isHost(c.view) && c.view.purse?.open
+    ? `<div class="pp-stack">${btn('off', c.sure === 'off' ? 'End the match for everyone?' : 'Call it off and refund all', c.sure === 'off' ? 'sure' : '')}</div>`
+    : ''
 export function lobby(c: Context) {
   const v = c.view
   const me = self(v)
   const chairs = v.rounds === 1 ? 2 : 8
   const crew = v.members.map((m) =>
-    person(c, m, m.waiting ? 'Waiting for a chair' : m.viewer ? 'Watching' : 'Ready'),
+    person(
+      c,
+      m,
+      m.waiting ? 'Waiting for a chair' : m.viewer ? 'Watching' : m.ready ? 'Ready' : 'Looking at the ante',
+    ),
   )
   const swap = me.viewer
     ? me.waiting
@@ -152,7 +199,7 @@ export function lobby(c: Context) {
   return `<h2 id="party-title">${matchName(v.rounds)}</h2>
     <p class="pp-sub">${v.rounds === 1 ? 'One vault at a surprise venue. Best haul wins.' : 'Five vaults, five venues. Highest total wins.'}</p>
     <div class="pp-cols"><div>${invites(c)}</div>
-    <div><section class="pp-paper"><h3>The crew <small>${racers(v).length} of ${chairs} chairs</small></h3><ul class="pp-roster" data-party="roster">${crew.join('')}</ul></section>
+    <div>${stakes(c)}<section class="pp-paper"><h3>The crew <small>${racers(v).length} of ${chairs} chairs</small></h3><ul class="pp-roster" data-party="roster">${crew.join('')}</ul></section>
     <div class="actions">${isHost(v) ? btn(v.rounds === 1 ? 'mode:5' : 'mode:1', v.rounds === 1 ? 'Make it a Tour' : 'Make it a Duel') : ''}${swap}</div></div></div>`
 }
 export function racing(c: Context) {
@@ -181,9 +228,11 @@ export function racing(c: Context) {
   const slow = racers(v).some((m) => m.id !== me.id && m.stage !== 'done')
   return `<h2 id="party-title">${c.venue(v.seed)}</h2>
     <p class="pp-sub">${v.rounds === 1 ? 'Duel' : 'Round ' + v.round + ' of 5'} · ${sealed ? 'Same vault for everyone' : me.viewer ? 'You are watching' : 'Your haul <b>' + (me.scores[v.round - 1] ?? 0) + '</b>'}</p>
+    ${purse(v)}
     <section class="pp-paper"><h3>On the job</h3><ul class="pp-roster" data-party="roster">${field.map(row).join('')}</ul>${crowd.length ? `<p>Watching: ${esc(names(crowd.map((m) => m.name)))}</p>` : ''}</section>
     ${sealed && slow ? '<p class="pp-fine">Rivals’ shots and bonus stay sealed until you finish. No clock, take your time.</p>' : ''}
-    ${isHost(v) && slow ? '<p class="pp-fine">Someone gone quiet? Remove them with × and the round can finish. Rounds they completed stay on the table.</p>' : ''}
+    ${isHost(v) && slow ? '<p class="pp-fine">Someone gone quiet? Remove them with × and the round can finish. Rounds they completed stay on the table.' + (v.purse ? ' Their ante stays in the pot.' : '') + '</p>' : ''}
+    ${callOff(c)}
     ${v.round > 1 ? standings(c) : ''}`
 }
 
@@ -231,10 +280,12 @@ export function finished(c: Context) {
   const replays = v.members.filter((m) => m.actions?.length && !m.viewer && m.stage === 'done')
   return `<h2 id="party-title">${esc(headline(rows, v.id, v.over))}</h2>
     <p class="pp-sub">${v.over ? matchName(v.rounds) + ' complete' : 'Round ' + v.round + ' of 5 · ' + c.venue(v.seed)}</p>
+    ${purse(v)}
     <div class="pp-cols"><div>${podium(rows)}</div><div>${standings(c)}</div></div>
     ${replays.length ? `<div class="pp-replays">${replays.map((m) => btn('watch:' + m.id, icon('Play') + ' ' + (m.id === v.id ? 'Your' : esc(m.name) + '’s') + ' run')).join('')}</div>` : ''}
+    ${v.over ? stakes(c) : ''}
     <details class="pp-manage"><summary>Crew and invite</summary>${invites(c)}<section class="pp-paper"><ul class="pp-roster" data-party="roster">${v.members.map((m) => person(c, m, m.waiting ? 'In for the next match' : m.gone ? 'Left the crew' : m.viewer ? 'Watching' : 'Here')).join('')}</ul></section>
-    <div class="actions">${isHost(v) && v.over ? btn('mode:' + v.rounds, 'Back to the lobby') : ''}${self(v).viewer && !self(v).waiting ? btn('sit', 'Play next match') : ''}</div></details>`
+    <div class="actions">${isHost(v) && v.over ? btn('mode:' + v.rounds, 'Back to the lobby') : ''}${self(v).viewer && !self(v).waiting ? btn('sit', 'Play next match') : ''}</div>${callOff(c)}</details>`
 }
 
 /** What this member can do next. Shared by the dialog and the receipt. */
@@ -255,7 +306,9 @@ export function onward(c: Context, sealed: boolean, entered: boolean): string {
     const others = left.filter((m) => m !== me)
     return `<p class="pp-wait" role="status">${others.length ? 'Waiting for ' + esc(names(others.map((m) => m.name))) : 'Sending in your haul…'}</p>`
   }
-  const ready = v.members.filter((m) => !m.gone && (!m.viewer || ((v.over || !v.round) && m.waiting))).length
+  const fresh = !v.round || v.over
+  const ready = fresh ? lineup(v).length : racers(v).length
+  const price = fresh && v.ante ? ` · ${chips(v.ante)} chips` : ''
   if (isHost(v)) {
     const label = !v.round
       ? v.rounds === 1
@@ -264,10 +317,17 @@ export function onward(c: Context, sealed: boolean, entered: boolean): string {
       : v.over
         ? icon('RotateCcw') + ' Rematch'
         : 'On to ' + next(c)
-    if (ready >= 2) return btn('next', label, 'red')
+    const unsure = price ? lineup(v).filter((m) => m !== me && !m.ready) : []
+    if (ready >= 2 && unsure.length)
+      return `<p class="pp-wait" role="status">Waiting for ${esc(names(unsure.map((m) => m.name)))} to ante</p>`
+    if (ready >= 2) return btn('next', label + (lineup(v).includes(me) ? price : ''), 'red')
     return v.round && !v.over
       ? btn('mode:' + v.rounds, 'Back to the lobby', 'red')
       : `<p class="pp-wait" role="status">${v.round ? 'Invite someone for a rematch' : 'Waiting for a rival to join'}</p>`
+  }
+  if (price && lineup(v).includes(me)) {
+    if (!me.ready) return btn('ready', 'Ready' + price, 'red')
+    return btn('unready', 'You’re in · tap to back out')
   }
   const what = !v.round ? 'start' : v.over ? 'call a rematch' : 'open ' + next(c)
   return `<p class="pp-wait" role="status">Waiting for ${esc(host?.name ?? 'the host')} to ${what}</p>`
