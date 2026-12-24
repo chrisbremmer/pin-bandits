@@ -154,6 +154,10 @@ const rigs: Record<string, Rig> = {
     talk: [112, 52],
   }),
 }
+// The wardrobe reads its portraits from here, so the offline build carries each
+// picture only once.
+document.documentElement.style.setProperty('--pw-outfits', `url("${outfits}")`)
+document.documentElement.style.setProperty('--pw-overalls', `url("${rigs.lookout.src}")`)
 const costumes = new Set(['showman', 'pirate', 'astronaut', 'imp'])
 const crewArt: Record<string, string> = {
   getaway: 'driver',
@@ -845,7 +849,7 @@ export function createBandit(host: HTMLElement) {
   measure()
   // Have the common poses ready before their phase arrives.
   const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 400))
-  picture('/lookout.webp').catch(() => {})
+  picture(rigs.lookout.src).catch(() => {})
   setTimeout(
     () =>
       idle(() => {
