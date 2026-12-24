@@ -64,17 +64,23 @@ test('pick every location', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('pursuit offers three steers and closes with a receipt', async ({ page }) => {
+test('pursuit runs to its third fork, or to the second crash, and closes with a receipt', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const errors = await open(page)
   await command(page, 'practice').click()
   await command(page, 'try:getaway').click()
   await command(page, 'chase').click()
-  for (let i = 0; i < 3; i++) {
+  const receipt = page.locator('dialog[open] .total')
+  let steers = 0
+  for (; steers < 3; steers++) {
     await settled(page)
+    // Two crashes end the chase early.
+    if (await receipt.isVisible()) break
     await page.locator('.pb-forks button').first().click()
   }
-  await expect(page.locator('dialog[open] .total')).toBeVisible({ timeout: 15000 })
+  await expect(receipt).toBeVisible({ timeout: 15000 })
+  expect(steers).toBeGreaterThanOrEqual(2)
+  if (steers < 3) await expect(page.locator('#room')).toContainText('Nabbed')
   expect(errors).toEqual([])
 })
 
