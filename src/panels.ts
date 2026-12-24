@@ -26,10 +26,21 @@ import {
   Target,
   CircleHelp,
   SkipForward,
-  Menu,
+  Users,
+  MapPin,
+  Shirt,
+  Download,
+  Film,
+  Shuffle,
 } from 'lucide'
-import { titles, unlocked, type Game, type Mode } from './rules'
+import { helpText, titles, unlocked, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
+import { venues } from './tricks'
+import vegas from './media/scene-vegas.webp'
+import cove from './media/scene-cove.webp'
+import area from './media/scene-area.webp'
+import under from './media/scene-under.webp'
+const scenes = ['/city.webp', vegas, cove, area, under]
 const shapes = {
   ArrowLeft,
   ArrowRight,
@@ -57,7 +68,12 @@ const shapes = {
   Target,
   CircleHelp,
   SkipForward,
-  Menu,
+  Users,
+  MapPin,
+  Shirt,
+  Download,
+  Film,
+  Shuffle,
 }
 type Icon = keyof typeof shapes
 export function icon(name: Icon) {
@@ -65,14 +81,26 @@ export function icon(name: Icon) {
 }
 export const total = (g: Game) => g.setup + g.bonus
 export const modes = Object.keys(titles) as Mode[]
-const details: Record<Mode, [Icon, string, string]> = {
-  reels: ['Vault', '3 moons', 'Spin five reels. Hold one drum and match from the left.'],
-  diamond: ['Gem', '3 stars', 'Lock diamonds. A new lock resets your respins.'],
-  dynamite: ['Bomb', '3 bolts', 'Blow three safes. Find the detonator to double the haul.'],
-  getaway: ['Car', 'Always open', 'Launch a triple volley or take three precision shots.'],
-  wheel: ['Disc3', 'One of each', 'Spin for points, a multiplier or a short bonus game.'],
-  motherlode: ['Crown', '5 tags, all types', 'Spin with a wild reel, then gild a cup for multiball.'],
+const pictures: Record<Mode, Icon> = {
+  reels: 'Vault',
+  diamond: 'Gem',
+  dynamite: 'Bomb',
+  getaway: 'Car',
+  wheel: 'Disc3',
+  motherlode: 'Crown',
 }
+// One line each. The guide carries the full rules and pay tables.
+const pitches: Record<Mode, string> = {
+  reels: 'Free spins, tumbling wins and wilds that take over a reel.',
+  diamond: 'Lock gems, pick tools and stretch the tray.',
+  dynamite: 'Blow the hall open, then choose a tunnel.',
+  getaway: 'Three-ball volley, a precision job or a police chase.',
+  wheel: 'Spin inward through three rings. Every ring adds.',
+  motherlode: 'Wild reels, molten gold and five golden balls.',
+}
+const details = Object.fromEntries(
+  modes.map((m) => [m, [pictures[m], helpText[m].key, pitches[m]]]),
+) as Record<Mode, [Icon, string, string]>
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
 export function doors(g: Game, practice = false) {
@@ -106,14 +134,33 @@ export function keys(g: Game) {
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
 export function guide() {
-  return `<h2>How to play</h2><p>Pick a chute, tilt the rail and drop. Score the cup plus 20 per new symbol. Four drops open the vault. Choose one bonus, then dare a friend to beat your total.</p>
- <p>The dotted guide shows your first bounce. The upper deflector shifts between drops. Your rail stays fixed in flight.</p>
- <h3>Bonus keys</h3>${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${details[m][1]}</strong></div>`).join('')}
- <h3>Points &amp; prizes</h3><p>Getaway and Quiet Crack pay each new bonus pin once. Ringed pins earn 50, others earn 20. Add 100 for the pattern. Getaway needs all three symbols. Quiet Crack needs three of one kind.</p>
- <p>Reels pay 60 / 100 / 160 for 3 / 4 / 5 matches from the left on each horizontal line. Wilds substitute and double once. The first five-match gives a fourth spin in Vault Reels.</p>
- <p>Dynamite doubles your selected points if you find 2×. Diamond Lock gives each empty socket a 1 in 8 chance per respin. Three misses or six spins end play. A full tray adds 100.</p>
- <p>The wheel starts at 100 and adds or multiplies that amount. Its short games grant one spin or two picks. Motherlode gives one wild spin and a volley with +50 for your first gilded landing.</p>
- <p>To face a friend, open their link or paste their code under Settings → Challenge code. Complete a heist to share your own.</p><p>Use 1–5 to aim, ← → to tilt and Space to launch. Choices and chance outcomes repeat on the same board. Points only, no cash value.</p>`
+  const rules = (m: keyof typeof helpText, name: string, pic: Icon) =>
+    `<details class="rules"><summary>${icon(pic)}<b>${name}</b><small>${helpText[m].key}</small></summary><p>${helpText[m].text}</p>${helpText[
+      m
+    ].lines
+      .map(([k, v]) => `<div class="line">${k}<strong>${v}</strong></div>`)
+      .join('')}</details>`
+  return `<h2>How to play</h2>
+ <ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and drop.</li>
+ <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride.</li>
+ <li><b>Tag.</b> Each new symbol pays 20 and helps open a bonus.</li>
+ <li><b>Crack it.</b> After four drops, choose one bonus. Then dare a friend to beat you.</li></ol>
+ <h3>The bonuses</h3>${rules('getaway', titles.getaway, 'Car')}${rules('quiet', 'Quiet Crack', 'Moon')}${rules('chase', 'Pursuit', 'Zap')}${modes
+   .filter((m) => m !== 'getaway')
+   .map((m) => rules(m, titles[m], pictures[m]))
+   .join('')}
+ <h3>The locations</h3>${venues.map((v) => `<p class="venue-line"><b>${v.name}</b> ${v.blurb}</p>`).join('')}
+ <h3>With friends</h3><p>Party opens live rooms for duels and five-round tournaments. Or finish a heist and send the challenge link. Everyone gets the same board and the same luck.</p>
+ <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. Points only, no cash value.</p>`
+}
+/** Location cards. Cosmetic framing around the seed that decides the physics. */
+export function places(current: number, chosen: string, locked: boolean) {
+  const card = (v: (typeof venues)[number], i: number) =>
+    `<button type="button" class="place" data-cmd="venue:${i}" aria-pressed="${chosen === String(i)}" ${locked ? 'disabled' : ''}>
+     <span class="postcard" style="background-image:url('${scenes[i]}')"></span>
+     <b>${v.name}</b><small>${v.blurb}</small>${i === current ? '<em class="here">You are here</em>' : ''}</button>`
+  return `<h2>Pick a job</h2><p>${locked ? 'The party picks each location. Finish the round to choose your own.' : 'Every vault has its own machinery. Picking one starts a new heist.'}</p>
+  <div class="places">${venues.map(card).join('')}</div>${locked ? '' : button('venue:any', icon('Shuffle') + ' Surprise me', chosen ? '' : 'on')}`
 }
 export function meters(tags: number[], hits: number[], bonus: boolean) {
   return (['Moon', 'Star', 'Zap'] as const)
@@ -123,39 +170,62 @@ export function meters(tags: number[], hits: number[], bonus: boolean) {
     })
     .join('')
 }
-export function records(g: Game, rival?: Game) {
+export function records(g: Game, rival?: Game, on = { party: false, clips: false }) {
   const comp = rival ? total(g) - total(rival) : 0
   const label = comp === 0 ? 'Tie game' : (comp > 0 ? 'You won by ' : 'Rival won by ') + Math.abs(comp)
   const sums = new Map<string, number>()
   g.events.forEach((e) => sums.set(e.label, (sums.get(e.label) || 0) + e.points))
-  return `<h2>${g.practice ? 'Practice' : rival ? label : 'Heist complete'}</h2><div class="total">${total(g)} <small>PTS</small></div>
+  return `<h2>${g.practice ? 'Practice' : rival ? label : 'Heist complete'}</h2><div class="total">${total(g)} <small>PTS</small></div>${on.party ? '<div id="standings"></div>' : ''}
  <p>${titles[g.mode!]} · ${g.setup} setup + ${g.bonus} bonus</p>
  ${rival ? `<p>Rival • ${titles[rival.mode!]} • ${total(rival)}<br>Setup ${signed(g.setup - rival.setup)} &nbsp; Bonus ${signed(g.bonus - rival.bonus)}</p>` : ''}
- <div class="actions">${g.practice ? button('practice', 'Bonuses', 'red') : button('share', icon('Share2') + ' Challenge friends', 'red')}${button('rematch', icon('RotateCcw') + (g.practice ? ' Again' : ' Rematch'))}</div>
- <div class="actions">${button('fresh', 'New board')}${button('done', 'Done')}</div>
+ ${
+   on.party
+     ? `<div class="actions">${button('party', icon('Users') + ' Party table', 'red')}</div>`
+     : `<div class="actions">${g.practice ? button('practice', 'Bonuses', 'red') : button('share', icon('Share2') + ' Challenge friends', 'red')}${button('rematch', icon('RotateCcw') + (g.practice ? ' Again' : ' Rematch'))}</div>
+ <div class="actions">${button('fresh', 'New board')}${button('done', 'Done')}</div>`
+ }
  <details><summary>Score breakdown</summary>${[...sums.entries()].map(([k, n]) => `<div class="line">${k}<strong>+${n}</strong></div>`).join('') || '<p>No points earned.</p>'}</details>
- ${highlights(g, 'you')}${rival ? highlights(rival, 'rival') : ''}`
+ ${highlights(g, 'you', on.clips)}${rival ? highlights(rival, 'rival', on.clips) : ''}`
 }
 const signed = (n: number) => (n > 0 ? '+' : '') + n
-function highlights(g: Game, id: string) {
-  const rows = g.actions
+const verbs: Record<string, string> = {
+  drop: 'drop',
+  volley: 'volley',
+  spin: 'spin',
+  pick: 'safe',
+  respin: 'respin',
+  wheel: 'wheel',
+  steer: 'pursuit turn',
+  tunnel: 'tunnel',
+  upgrade: 'upgrade',
+}
+// Navigation choices score nothing and make poor television.
+function plays(g: Game) {
+  return g.actions
     .map((a, i) => ({
       a,
       i,
       n: g.events.filter((e) => e.action === i).reduce((sum, e) => sum + e.points, 0),
     }))
-    .filter((x) => !['choose', 'quiet'].includes(x.a.type))
-    .sort((a, b) => b.n - a.n)
+    .filter((x) => Object.hasOwn(verbs, x.a.type))
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+}
+function highlights(g: Game, id: string, clips: boolean) {
+  const rows = plays(g)
+  if (!rows.length) return ''
   const name = id === 'you' ? 'Your' : 'Rival’s'
-  const option = ({ a, i, n }: (typeof rows)[number]) =>
-    button('watch:' + id + ':' + i, icon('Play') + ' ' + name + ' ' + a.type + ' · ' + signed(n), 'clip')
+  const option = ({ a, i, n }: (typeof rows)[number], top = false) =>
+    `<div class="reel">${button('watch:' + id + ':' + i, icon('Play') + ' ' + name + (top ? ' best ' : ' ') + verbs[a.type] + ' · ' + signed(n), 'clip')}${clips ? button('clip:' + id + ':' + i, icon('Film'), 'round', 'aria-label="Make a video of this ' + verbs[a.type] + '" title="Make a video"') : ''}</div>`
   return (
-    option(rows[0]) +
+    option(rows[0], true) +
     (rows.length > 1
       ? '<details><summary>' +
         name +
         ' other plays</summary>' +
-        rows.slice(1).map(option).join('') +
+        rows
+          .slice(1)
+          .map((x) => option(x))
+          .join('') +
         '</details>'
       : '')
   )

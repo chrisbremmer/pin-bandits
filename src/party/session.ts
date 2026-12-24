@@ -146,6 +146,7 @@ export function createSession(events: Events) {
         )
       } catch (e) {
         if (settle(e)) return
+        if (!(e instanceof Fault)) console.error(e)
         const code = e instanceof Fault ? e.code : ''
         if (moves && log === moves && ['illegal', 'diverged', 'stale'].includes(code)) {
           log = { ...moves, actions: mine()?.actions ?? [] }

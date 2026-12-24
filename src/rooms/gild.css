@@ -2,6 +2,7 @@
   --accent: #b9540f;
   --edge: #2a0b07;
   --cup: 3;
+  --lean: -1;
   --x: calc(3% + (var(--cup) + 0.5) * 94% / 7);
 }
 .pb-gantry {
@@ -40,7 +41,7 @@
     translate 0.5s ease-out;
 }
 .pb-tipping .pb-ladle {
-  translate: 3.7cqw 0;
+  translate: calc(var(--lean) * -3.7cqw) 0;
 }
 .pb-ladle svg {
   width: 100%;
@@ -53,11 +54,11 @@
   transition: transform 0.5s cubic-bezier(0.4, 0, 0.3, 1);
 }
 .pb-tipping .pb-bowl {
-  transform: rotate(-66deg);
+  transform: rotate(calc(var(--lean) * 66deg));
 }
 .pb-stream {
   position: absolute;
-  left: 34%;
+  left: calc(50% + var(--lean) * 16%);
   top: 74%;
   width: 3.8cqw;
   height: 21cqw;
@@ -100,9 +101,11 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
 }
 .pb-mould .melt {
-  transform: translateY(100%);
+  transform-origin: 30px 102px;
+  transform: scaleY(0);
   opacity: 0;
 }
 .pb-mould.filling .melt {
