@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "check": "npm test && npm run build && npm run smoke",
     "balance": "node --import tsx scripts/balance.ts",
+    "economy": "node --import tsx scripts/economy.ts",
     "physics": "node --import tsx scripts/physics.ts",
     "format": "prettier --write src scripts tests playwright.config.ts tsconfig.json",
     "party": "node --import tsx server/party.mjs",
