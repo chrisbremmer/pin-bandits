@@ -22,6 +22,7 @@ import {
   midnight,
   news,
   orders,
+  overnight,
   owing,
   ranked,
   shotOf,
@@ -490,6 +491,67 @@ test('a friend who goes in first is news, and how it went is not', () => {
   const done = daily({ stage: 'done', crack: { ...went(3), actions: [] } })
   const after = { daily: done, table: table([[moth, went(2)]]) }
   assert.deepEqual(news(look(at(moth.id)), after, 1, hour), [])
+})
+
+test('the next morning tells what came of last night once the player had left, in two lines', () => {
+  const nell = { id: 4, name: 'Nell' }
+  const lefty = { id: 5, name: 'Lefty' }
+  const open = { stage: 'done' as const, ball: 3 }
+  const shut = { stage: 'done' as const, ball: 0 }
+  const crack = { stage: 'done' as const, crack: { ...went(3), actions: [] } }
+  const seen = look({ daily: daily(crack), table: table([[dot, went(2)]]) })
+  const says = (rows: Parameters<typeof table>[0], mine: Parameters<typeof overnight>[3] = open) =>
+    overnight(seen, table([[dot, went(2)], ...rows]), 1, mine)
+  assert.deepEqual(says([]).lines, [], 'nothing happened, or they had read it')
+  assert.deepEqual(says([[moth, undefined]]).lines, [], 'and nobody is missed')
+  assert.deepEqual(says([[moth, went(3, [2, null, 1])]]), {
+    lines: ['Velvet Moth opened it on ball 3, down your line.'],
+    friends: 1,
+    who: moth.id,
+  })
+  // The player's own line first, and then the fewest balls.
+  const two: Parameters<typeof table>[0] = [
+    [moth, went(2)],
+    [nell, went(4, [1, 1, null, 2])],
+  ]
+  assert.deepEqual(says(two).lines, [
+    'Nell opened it on ball 4, with two balls on your chalk.',
+    'Velvet Moth opened it on ball 2.',
+  ])
+  assert.deepEqual(says([...two, [lefty, went(0)]]).lines, [
+    'Nell opened it on ball 4, with two balls on your chalk.',
+    'Velvet Moth and Lefty have been in too.',
+  ])
+  // A friend's vault that held is told as a visit, and only where it can be looked at.
+  assert.deepEqual(says([[moth, went(0)]]).lines, [
+    'Velvet Moth has been in too. Their four balls are on the glass.',
+  ])
+  assert.deepEqual(says([[moth, went(0)]], shut).lines, [
+    'The vault is still shut, and you can go back for it.',
+  ])
+  assert.deepEqual(says([[moth, went(3)]], shut), {
+    lines: ['Velvet Moth opened it on ball 3.', 'Yours is still shut, and you can go back for it.'],
+    friends: 1,
+    who: 0,
+  })
+  assert.deepEqual(says([], { ...shut, paid: 2 }).lines, [], 'nor is one that was opened late')
+  // Somebody who only read that a friend had been in is told how it went.
+  const [me, ...rest] = table([[dot, went(2)]]).rows.map(({ id, name, you, looked }) => ({
+    ...{ id, name, you, looked },
+    cracked: !you,
+  }))
+  const before = look({ daily: daily(), table: { day, crew, sealed: true, rows: [me, ...rest] } })
+  assert.deepEqual(overnight(before, table([[dot, went(2)]]), 1, { stage: 'glass' }).lines, [
+    'Dot (stand-in) opened it on ball 2.',
+  ])
+  // The paper prints it over everything else, and calls a night before last by its day.
+  const eve = { day: '2026-12-27', ...says([[moth, went(3)]]) }
+  assert.match(
+    text(frontPage(paper({ eve }))),
+    /^Sunday|The Evening Racket Last night Velvet Moth opened it on ball 3\. See it on the glass Today/,
+  )
+  assert.match(text(frontPage(paper({ eve: { ...eve, day: '2026-12-25' } }))), /Friday night Velvet Moth/)
+  assert.doesNotMatch(frontPage(paper({ eve: { ...eve, who: 0 } })), /today:eve/)
 })
 
 test('Mabel is news once, before the run, and with what she really brought', () => {

@@ -155,6 +155,8 @@ export interface Seen {
   looks: number[]
   mabel: boolean
   cracks: number[]
+  /** They were told who had been in, and not how it went. */
+  sealed?: true
   /** What the chalk was good for then. */
   odds?: Pick<Odds, 'now' | 'sure'>
 }
@@ -172,6 +174,7 @@ export const look = ({ daily, table, glass }: Now): Seen => ({
   looks: daily.looks.map((l) => l.id),
   mabel: !!daily.mabel?.rung,
   cracks: went(table),
+  ...(table?.sealed ? { sealed: true } : {}),
   ...(glass ? { odds: { now: glass.odds.now, sure: glass.odds.sure } } : {}),
 })
 /** Friends whose results have come in since `seen`, first come first where that is known. */
@@ -237,6 +240,36 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
 function yours({ ball, by }: Pick<Result, 'ball' | 'by'>, me: number) {
   const n = by.filter((id) => id === me).length
   return n === 1 && by[ball - 1] === me ? ', down your line' : n ? `, with ${balls(n)} on your chalk` : ''
+}
+
+/** What became of the last night a player was here for once they had left, for the first
+ * paper of a new day: who opened it, whoever went down the player's line first, and that
+ * the player's own can still be opened. Of a friend's vault that held it says only that
+ * they have been, and only to somebody who may see what they threw. `mine` is how the
+ * player left that night, and `who` the friend whose run the glass would open on. */
+export function overnight(
+  seen: Seen,
+  table: Table | undefined,
+  me: number,
+  mine?: Pick<Week['back'][number], 'stage' | 'ball' | 'paid'>,
+) {
+  const opened = !!(mine?.ball || mine?.paid)
+  const known = seen.sealed ? [] : seen.cracks
+  const lent = ({ ball, by }: Result) => (by[ball - 1] === me ? 2 : Number(by.includes(me)))
+  const all = (table && !table.sealed ? table.rows : [])
+    .flatMap((r) => (r.you || r.ball === null || known.includes(r.id) || !(r.ball || opened) ? [] : [r]))
+    .sort((a, b) => Number(!a.ball) - Number(!b.ball) || lent(b) - lent(a) || a.ball - b.ball)
+  // Two lines at most, however many have been.
+  const more = all.length > 2 ? all.slice(1) : []
+  const lines = (more.length ? all.slice(0, 1) : all).map((r) =>
+    r.ball
+      ? `${named(r)} opened it on ball ${r.ball}${yours(r, me)}.`
+      : `${named(r)} has been in too. Their four balls are on the glass.`,
+  )
+  if (more.length) lines.push(`${everybody(more)} have been in too.`)
+  if (mine?.stage === 'done' && !opened)
+    lines.push(`${all.length ? 'Yours' : 'The vault'} is still shut, and you can go back for it.`)
+  return { lines, friends: all.length, who: opened ? (all[0]?.id ?? 0) : 0 }
 }
 
 /** A player's shot on a ball. It may be written under whoever threw it before them. */

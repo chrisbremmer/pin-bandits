@@ -3,6 +3,7 @@
 // Run `npm run build` first.
 import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { version } from '../src/challenge'
 import type { Crew, Daily, From, Identity } from '../src/league'
@@ -32,7 +33,7 @@ test.beforeEach(async () => {
   const code = `
     import { partyServer } from './server/party.mjs'
     let ahead = ${ahead}
-    process.stdin.on('data', (text) => (ahead = Number(String(text).trim().split(' ').pop())))
+    process.stdin.on('data', (text) => console.log('at ' + (ahead = Number(text))))
     const server = await partyServer({ clock: () => Date.now() + ahead, league: { secret: 'coming back', wait: 0 } })
     server.listen(0, '127.0.0.1', () => console.log('port ' + server.address().port))`
   server = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code])
@@ -54,12 +55,15 @@ test.afterEach(() => {
 /** Turns every clock on. */
 async function wait(ms: number) {
   ahead += ms
-  server!.stdin!.write(ahead + ' ')
+  const heard = once(server!.stdout!, 'data')
+  server!.stdin!.write(ahead + '\n')
+  await heard
   for (const page of open) await page.clock.fastForward(ms)
 }
 const day = () => new Date(Date.now() + ahead).toISOString().slice(0, 10)
 async function ask<T>(op: string, body: object = {}): Promise<T> {
-  const headers = { 'Content-Type': 'application/json' }
+  // A connection that has idled may be shut by the time it is wanted again.
+  const headers = { 'Content-Type': 'application/json', Connection: 'close' }
   const sent = { method: 'POST', headers, body: JSON.stringify({ version, op, ...body }) }
   const said = await (await fetch(base + '/api/league', sent)).json()
   if (said.error) throw Error(said.error)
@@ -76,7 +80,7 @@ async function wire(name: string, crew?: Crew): Promise<Friend> {
 const drop = ({ lane, rail, nudge }: Shot) => ({ type: 'drop', lane, rail, nudge })
 /** Four balls or fewer that open tonight's vault on ball `on`, or leave it shut for 0. They
  * go down `like` where that has a shot for them, and differ for every `k`. */
-async function planned(on: number, like: (Shot | undefined)[] = [], k = 0) {
+async function planned(on: number, like: Shot[] = [], k = 0) {
   const { seed, rules } = await ask<Daily>('daily', { day: day() })
   const lock = lockOf(seed, rules)
   const go = (at: number, ball: number): Shot[] | undefined => {
@@ -96,7 +100,8 @@ async function planned(on: number, like: (Shot | undefined)[] = [], k = 0) {
 /** Looks round with the shots of a plan, on the half the league hands out. */
 async function look(who: Friend, plan: Shot[] = []) {
   const { from } = await who.ask<{ from: From }>('play', { day: day(), kind: 'look', actions: [] })
-  const spare = await planned(0)
+  // Nobody throws what somebody else has chalked, unless the test says so.
+  const spare = await planned(0, [], who.id)
   const two = [from, from + 1].map((ball) => plan[ball] ?? spare[ball])
   await who.ask('play', { day: day(), kind: 'look', actions: two.map(drop) })
   return from
@@ -118,6 +123,8 @@ async function visit(browser: Browser, who?: Friend, options: BrowserContextOpti
   await page.clock.install({ time: Date.now() + ahead })
   await page.addInitScript(
     (who) => {
+      // A blank page has nothing to keep it in.
+      if (location.protocol !== 'http:') return
       if (who && !localStorage.getItem('pb-league')) localStorage.setItem('pb-league', who)
     },
     who && JSON.stringify({ id: who.id, token: who.token, name: who.name }),
@@ -126,9 +133,11 @@ async function visit(browser: Browser, who?: Friend, options: BrowserContextOpti
   open.push(page)
   return page
 }
-/** Shuts the paper and opens it again, as somebody does who comes back. */
-async function again(page: Page) {
-  await page.reload()
+/** Goes away, for some time or for none, and comes back to the paper. */
+async function again(page: Page, after = 0) {
+  await page.goto('about:blank')
+  if (after) await wait(after)
+  await page.goto(base + '/#today')
   await expect(dialog(page)).toBeVisible({ timeout: 30000 })
 }
 const under = (page: Page) => page.locator('.tell').last()
@@ -211,4 +220,51 @@ test('the paper names who has looked and who has been in, and keeps what came of
     /^You\s*Ball 4/,
     /^Nimble Moth\s*$/,
   ])
+})
+
+test('the next morning begins with what came of last night, once', async ({ browser }) => {
+  const ann = await wire('Copper Fox')
+  const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
+  const bob = await wire('Dapper Magpie', crew)
+  const mine = await planned(3)
+  await look(ann, mine)
+  await crack(ann, mine)
+  const page = await visit(browser, ann)
+  await expect(command(page, 'today:copy')).toBeVisible({ timeout: 30000 })
+  // Bob comes when Ann has gone, and goes down both of her lines.
+  await page.goto('about:blank')
+  await look(bob)
+  await crack(bob, await planned(4, mine.slice(0, 2), 1))
+  await again(page, 20 * hour)
+  const last = dialog(page).locator('.news').first()
+  await expect(last.locator('b')).toHaveText('Last night')
+  await expect(last.locator('p')).toHaveText([
+    'Dapper Magpie opened it on ball 4, with two balls on your chalk.',
+  ])
+  await expect(command(page, 'today:look')).toBeVisible()
+  await last.getByRole('button').click()
+  await expect(page.locator('.chip[aria-pressed="true"]')).toContainText('Dapper Magpie')
+  await expect(page.locator('.lockplate')).toContainText('How Dapper Magpie opened it')
+  await page.locator('#controls [data-cmd="frame:exit"]').click()
+  await expect(dialog(page)).toContainText('Back issue')
+  await command(page, 'today:front').click()
+  await expect(dialog(page)).not.toContainText('Last night')
+
+  // The vault holds tonight. A friend opens it, and in the morning there is one line for each.
+  const held = await planned(0)
+  await look(ann, held)
+  await crack(ann, held)
+  await again(page)
+  await expect(dialog(page).locator('.verdict')).toHaveText('The vault held')
+  await page.goto('about:blank')
+  await look(bob)
+  await crack(bob, await planned(2, [], 1))
+  await again(page, 24 * hour)
+  await expect(last.locator('p')).toHaveText([
+    'Dapper Magpie opened it on ball 2.',
+    'Yours is still shut, and you can go back for it.',
+  ])
+  await expect(last.getByRole('button')).toHaveCount(0)
+  await again(page)
+  await expect(dialog(page)).not.toContainText('Last night')
 })

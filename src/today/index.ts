@@ -50,6 +50,7 @@ import {
   nth,
   orders,
   outcome,
+  overnight,
   shotOf,
   step,
   unfound,
@@ -211,6 +212,8 @@ export function createToday(house: House, ticket: HTMLElement) {
   let newest = 0
   let about = 0
   let was: Seen['odds']
+  /** What became of the last night the player was here for, until a paper has told it. */
+  let eve: (page.Eve & { read?: true }) | undefined
   let copied = false
   let dated = today()
 
@@ -243,15 +246,30 @@ export function createToday(house: House, ticket: HTMLElement) {
       host = kept.invite ? (await front(on)).crew : undefined
       const daily = await mine('daily', { day: on })
       const at = { day: on, ...lateOn(on) }
+      // The last night they were here for, if today's paper is the first since.
+      const { seen } = kept
+      const ago = seen && on === today() ? nth(on) - nth(seen.day) : 0
+      const left = ago > 0 && ago < 7 && eve?.day !== seen!.day ? seen : undefined
       try {
-        const [glass, openings, table, w] = await Promise.all([
+        const [glass, openings, table, w, then] = await Promise.all([
           daily.stage === 'look' ? undefined : mine('glass', at),
           daily.crack?.ball || daily.paid ? mine('openings', { day: on }) : undefined,
           crew ? mine('table', { day: on, crew: crew.code }) : undefined,
           mine('week', { day: today(), ...(crew ? { crew: crew.code } : {}) }),
+          // Without it there is still a paper.
+          crew && left && mine('table', { day: left.day, crew: crew.code }).catch(() => undefined),
         ])
         nights.set(on, { daily, glass, openings, table })
         week = w
+        if (left) {
+          const told = overnight(
+            left,
+            then,
+            me(),
+            w.back.find((b) => b.day === left.day),
+          )
+          eve = { day: left.day, ...told }
+        }
       } catch (error) {
         if (!crew || !(error instanceof Fault) || error.code !== 'crew') throw error
         // Out of the crew in another tab.
@@ -823,7 +841,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     ticket.hidden = !open
     const on = today()
     const at = nights.has(on) ? stepOf(on) : 'look'
-    const count = unread.length || Number(rang(nights.get(on)))
+    const news = unread.length + (eve?.read ? 0 : (eve?.friends ?? 0))
+    const count = news || Number(rang(nights.get(on)))
     ticket.innerHTML = `<small>Today’s vault</small><b>${orderOf(on)}</b>${count ? `<i>${count} new</i>` : ''}`
     ticket.classList.toggle('done', at === 'done' && !count)
     ticket.setAttribute('aria-label', `Today’s vault: ${orderOf(on)}${count ? `, ${count} new` : ''}`)
@@ -855,6 +874,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       me: me(),
       news: old ? [] : printed,
       about,
+      eve: old || !eve?.lines.length ? undefined : eve,
       was: old ? undefined : was,
       ball: Math.min(4, (run?.actions.length ?? 0) + 1),
       old,
@@ -911,6 +931,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (on === today()) {
       printed = [...new Set([...printed, ...unread])]
       about = newest || about
+      if (eve) eve.read = true
       caught()
     }
     const p = print(on)
@@ -928,6 +949,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (house.modal() !== 'paper') {
       printed = []
       about = 0
+      if (eve?.read) eve = undefined
       was = kept.seen?.day === on ? kept.seen.odds : undefined
       if (notice === told) notice = ''
     }
@@ -1101,6 +1123,9 @@ export function createToday(house: House, ticket: HTMLElement) {
         case 'glass':
           if (!arg && s?.day === on && s.run?.kind !== 'look' && g?.phase !== 'done') house.close()
           else await toGlass(on, Number(arg))
+          break
+        case 'eve':
+          if (eve) await toGlass(eve.day, eve.who)
           break
         case 'crack': {
           if (!s?.run || s.going) break

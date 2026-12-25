@@ -35,6 +35,7 @@ import {
   inside,
   list,
   low,
+  nth,
   orders,
   outcome,
   owing,
@@ -430,6 +431,14 @@ export const foundIt = (ids: number[], rules: Twist) =>
   `You found ${list(ids.map((id) => the(id, wanted({ twist: rules }))))}. Nobody else had.`
 
 // ---- The front page ------------------------------------------------------------------
+/** What the last night the player was here for came to after they had left. */
+export interface Eve {
+  day: string
+  lines: string[]
+  /** Friends in it, and the one whose run can be seen on the glass. */
+  friends: number
+  who: number
+}
 export interface Paper {
   step: Step
   daily: Daily
@@ -443,6 +452,8 @@ export interface Paper {
   news: string[]
   /** The friend that the last of it is about. */
   about?: number
+  /** For the first paper of a new day. */
+  eve?: Eve
   /** What the chalk was good for when the player last read it. */
   was?: Seen['odds']
   /** Ball that is next in a run under way. */
@@ -481,6 +492,11 @@ const wire = (o: Pick<Paper, 'news' | 'about' | 'openings'>) =>
           '',
         )}${o.openings ? button('today:glass' + (o.about ? ':' + o.about : ''), 'See it on the glass', 'ink') : ''}</div>`
     : ''
+function lately({ eve, daily }: Paper) {
+  if (!eve) return ''
+  const title = nth(daily.day) - nth(eve.day) > 1 ? dateline(eve.day).split(' ')[0] : 'Last'
+  return `<div class="news" role="status"><b>${title} night</b>${eve.lines.map((x) => `<p>${whole(x)}</p>`).join('')}${eve.who ? button('today:eve', 'See it on the glass', 'ink') : ''}</div>`
+}
 function scene(o: Paper) {
   const { house } = words(o.daily.rules)
   return `<div class="scene" style="background-image:url('${scenes[site(o.daily.seed)]}')">${lock(bare(o.daily.rules))}<p><b>${place(o.daily.seed)}</b>${house ? `<span>${house}</span>` : ''}</p></div>`
@@ -488,6 +504,7 @@ function scene(o: Paper) {
 /** What goes over any page of tonight's. */
 const top = (o: Paper) =>
   mast(o.daily.day, o.old ? 'Back issue · ' : '') +
+  lately(o) +
   (o.host
     ? `<div class="news"><b>An invitation</b><p>There is a seat for you in ${o.host.name}. You would read each other’s chalk.</p>${button('today:join', 'Join ' + o.host.name, 'ink strong')}</div>`
     : '')
