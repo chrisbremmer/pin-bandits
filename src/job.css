@@ -467,6 +467,11 @@ body:has(.jobplate) #toast {
 .jobplate span {
   text-wrap: balance;
 }
+/* What the next ball does for the kit. It takes two lines beside the board whatever it says, so
+ * that nothing under it moves as the chute is changed. On a phone every word of it fits on one. */
+.jobplate .wakes {
+  min-height: 2lh;
+}
 /* The fifth vault wears red: nothing comes after it. */
 .jobplate.last {
   background: var(--grain), linear-gradient(#ffd9a0, #eb8f4c);
@@ -1384,6 +1389,9 @@ dialog:has(.gadgets, .docket):after {
   }
   .jobplate > :is(b, i) {
     order: 0;
+  }
+  .jobplate .wakes {
+    min-height: 0;
   }
   body:has(.jobplate) #toast {
     top: max(48px, 8.5%);

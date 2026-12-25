@@ -72,7 +72,7 @@ export const woken = (g: Heist) => {
 }
 
 /** The heist one drop further on, as far as a gadget can see it. */
-const after = (g: Heist, d: Thumb): Heist => ({
+export const after = (g: Heist, d: Thumb): Heist => ({
   ...g,
   nudged: g.nudged + Math.abs(d.nudge),
   chutes: [...g.chutes, d.lane],

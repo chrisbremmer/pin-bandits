@@ -80,7 +80,7 @@ export const spoken = (kit: string[], paid: number[], up: Gadget[], lost: Gadget
           ? `${g.name} cannot pay on this vault any more after this drop. `
           : up.includes(g)
             ? ''
-            : `${g.name} cannot pay again on this vault. `,
+            : `${g.name} sleeps for the rest of this vault. `,
     )
     .join('')
 const lamps = () => [...document.querySelectorAll<HTMLElement>('.jobplate .token')]

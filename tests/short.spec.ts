@@ -132,7 +132,7 @@ test('every card of a night’s job counts to three', async ({ page }) => {
   await expect(dialog(page).locator('header small')).toHaveText(
     `Vault 1 of 3 · ${venues[plan[0].venue].name}`,
   )
-  await expect(dialog(page).locator('.ahead')).toHaveText(new RegExp(`^Next: ${full(crew[1])}`))
+  await expect(dialog(page).locator('.ahead')).toHaveText(new RegExp(`^Next: ${crew[1]} is owed`))
   await expect(dialog(page).locator('.gadget')).toHaveCount(3)
   await counted(page)
   // It waits on the front door as the second of three.
@@ -150,7 +150,7 @@ test('every card of a night’s job counts to three', async ({ page }) => {
   s = finish(s, 50)
   await open(page, desk(s))
   // The third is the last vault, and the only one with a house rule.
-  await expect(dialog(page).locator('.ahead')).toContainText(`The last vault: ${full(crew[2])}`)
+  await expect(dialog(page).locator('.ahead')).toContainText(`The last vault: ${crew[2]} is owed`)
   await expect(dialog(page).locator('.ahead')).toContainText(
     `New contract: ${plan[2].contract!.name}. ${job.rule(plan[2])}`,
   )

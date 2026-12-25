@@ -408,7 +408,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
         (o.mark
           ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol + lift()} more, and cup ${o.mark[1] + 1} ${markPay.cup + lift()} more.`
           : '') +
-        (o.watch === undefined ? '' : ` The watchman sits at chute ${o.watch + 1}.`) +
+        (o.watch === undefined ? '' : ` The watchman shuts chute ${o.watch + 1}.`) +
         (raised.length ? ` Both marks go up by ${raised.join(', ')}.` : ''),
     )
     selectors.forEach((button, i) => {

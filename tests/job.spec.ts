@@ -8,10 +8,12 @@ import { advance, start, titles, type Action, type Game, type Mode } from '../sr
 import { drive, escapePay, startGap, type Chase } from '../src/games/chase'
 import { gadget, kitPays, marked, markPay } from '../src/games/kit'
 import { asks, awake, fights, food, lost } from '../src/games/hints'
+import { band, chutes, raised as heard } from '../src/games/band'
 import { allows, missing, onBoard, openDoors, waiting, type Twist } from '../src/games/twist'
 import { chance, getawayHere, half, often } from '../src/games/odds'
 import { venues } from '../src/tricks'
 import { figure } from '../src/slips'
+import { list as listed } from '../src/today/day'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
@@ -26,6 +28,7 @@ const crew = tin.next(tin.blank(), job.stops)
 const full = (name: string) => `${name}, ${tin.worker(name).shop}`
 const n = (x: number) => x.toLocaleString('en-US')
 const pad = (x: number) => String(x).padStart(4, '0')
+const plain = (html: string) => html.replace(/<.*?>/g, '')
 const total = (g: Game) => g.setup + g.bonus
 /** What a kit adds to each mark, all its gadgets together. */
 const raised = (paid: number[]) => paid.reduce((sum, more) => sum + more, 0)
@@ -122,17 +125,29 @@ const blurb = (id: string, s: job.Sheet) => {
         .join(` ${word} `),
     ].join(', ')
   const [works, foes] = [food(card, s.kit), fights(card, s.kit)]
+  // The deals on which a chute that the card is about is shut.
+  const barred = rounds(s.seed, s.stop + 1, s.alarms).flatMap((lane, i) =>
+    chutes(card).includes(lane)
+      ? [`chute ${lane + 1} is shut on the ${['first', 'second', 'third'][i]} deal`]
+      : [],
+  )
   return (
     card.text +
     (works.length ? ` Works with your ${list(works, 'and')}.` : '') +
     (foes.length ? ` No vault pays both this and your ${list(foes, 'or')}.` : '') +
-    (awake(start(v.seed, undefined, v.twist)).includes(card) ? '' : ' It sleeps at the next vault.')
+    (barred.length ? ` ${barred.join(', ').replace('c', 'C')}.` : '') +
+    (barred.length || awake(start(v.seed, undefined, v.twist)).includes(card)
+      ? ''
+      : ' It sleeps at the next vault.')
   )
 }
-/** Where the watchman of a vault is, as every card says it. */
-const sits = (dealt: number, stop: number, attempt = 0) => {
-  const lane = job.watched(dealt, stop, attempt)
-  return lane === undefined ? '' : `The watchman sits at chute ${lane + 1}.`
+/** The chutes the watchman shuts at a vault: one for each deal there can still be of it. */
+const rounds = (dealt: number, stop: number, alarms = 0, attempt = 0) =>
+  Array.from({ length: job.alarms - alarms }, (_, i) => job.watched(dealt, stop, attempt + i)!)
+/** The same as every card says it. */
+const shuts = (...at: Parameters<typeof rounds>) => {
+  const [now, ...then] = rounds(...at).map((lane) => `chute ${lane + 1}`)
+  return `The watchman shuts ${now}${then.length ? `, after ${at[3] ? 'another' : 'an'} alarm ${then.join(', then ')}` : ''}.`
 }
 /** A chute the watchman leaves open, the first of them or a later one. */
 const free = (s: job.Sheet, i = 0) =>
@@ -412,19 +427,24 @@ test('one card before the first ball, one between two vaults, and a front page a
       await expect(dialog(page).locator('.strip').first()).toHaveText(
         `${full(crew[stop])}. ${tin.worker(crew[stop]).says}`,
       )
-      await expect(dialog(page).locator('.also')).toHaveText(
-        paid.also.length ? [`Also paid: ${paid.also.map((name) => full(name) + '.').join(' ')}`] : [],
-      )
+      // What the tin holds is told once, and folded away with the figures from then on.
+      const holds = `The tin holds ${n(books.tin)} of ${n(tin.full)}.`
       await expect(dialog(page).locator('.figures')).toHaveText(
-        `${n(e.score)} taken, ${n(e.target)} owed. ${n(e.score - e.target)} went in the tin. The tin holds ${n(books.tin)} of ${n(tin.full)}.`,
+        `${n(e.score)} taken, ${n(e.target)} owed. ${n(e.score - e.target)} went in the tin.` +
+          (paid.also.length
+            ? ` That filled it, and it paid ${listed(paid.also)} too.`
+            : stop
+              ? ''
+              : ' ' + holds),
       )
+      await expect(dialog(page).locator('.foot details p')).toHaveText(holds)
     }
     await card()
     const lines = await dialog(page).locator('.line strong').allTextContents()
     expect(lines.reduce((sum, text) => sum + Number(text.replace(/\D/g, '')), 0)).toBe(e.score)
     const next = plan[stop + 1]
     await expect(dialog(page).locator('.ahead')).toHaveText(
-      `${stop === job.stops - 2 ? 'The last vault' : 'Next'}: ${full(crew[stop + 1])}, is owed ${n(next.target)} at ${venues[next.venue].name}. ${sits(seed, stop + 1)}` +
+      `${stop === job.stops - 2 ? 'The last vault' : 'Next'}: ${crew[stop + 1]} is owed ${n(next.target)} at ${venues[next.venue].name}. ${shuts(seed, stop + 1)}` +
         (next.contract ? `New contract: ${next.contract.name}. ${job.rule(next)}` : ''),
     )
     s = await sheet(page)
@@ -455,8 +475,10 @@ test('one card before the first ball, one between two vaults, and a front page a
     await at(page, s.stop === job.stops - 1 ? 'The last vault' : `Vault ${s.stop + 1} of 5`)
     if (v.contract) await expect(plate(page)).toContainText(v.contract.name + '. ' + job.rule(v))
     await expect(plate(page).locator('.token')).toHaveCount(s.kit.length)
-    // The first gadget is explained over the first vault it is held at.
-    if (!stop) await expect(plate(page)).toContainText(gadget(cards[0])!.text)
+    // What the first ball does for the kit is said before it is let go.
+    await expect(plate(page).locator('.wakes')).toHaveText(
+      plain(band(job.heist(s, cased), { lane: 2, rail: 1, nudge: 0 })),
+    )
     for (const el of [plate(page), command(page, 'drop')]) await expect(el).toBeInViewport({ ratio: 1 })
     g = line(v)
     expect(total(g)).toBeGreaterThanOrEqual(v.target)
@@ -482,8 +504,8 @@ test('one card before the first ball, one between two vaults, and a front page a
     await expect(stops.locator('span')).toHaveText(crew)
     await expect(stops.locator('em')).toHaveText(plan.map((to) => n(to.target)))
     await expect(stops.locator('strong')).toHaveText([n(e.score), '☞', '', '', ''])
-    // The vault it stands at says where the watchman sits, set apart from the name of the place.
-    await expect(stops.nth(1).locator('small')).toHaveText(`${venues[v.venue].name} · ${sits(seed, 1)}`)
+    // The vault it stands at says what the watchman shuts, set apart from the name of the place.
+    await expect(stops.nth(1).locator('small')).toHaveText(`${venues[v.venue].name} · ${shuts(seed, 1)}`)
     await expect(dialog(page).locator('.sum')).toContainText(
       `The tin holds ${n(books.tin)} of ${n(tin.full)}.`,
     )
@@ -939,9 +961,11 @@ test('from the moment the target falls the player may take it and go, and a full
   const over = now.setup - v.target
   const paid = tin.pay(books, crew, crew[0], over)
   expect(paid.also).toHaveLength(1)
-  await expect(dialog(page).locator('.also')).toHaveText(`Also paid: ${full(paid.also[0])}.`)
-  await expect(dialog(page).locator('.figures')).toContainText(
-    `${n(now.setup)} taken, ${n(v.target)} owed. ${n(over)} went in the tin. The tin holds ${n(paid.books.tin)} of ${n(tin.full)}.`,
+  await expect(dialog(page).locator('.figures')).toHaveText(
+    `${n(now.setup)} taken, ${n(v.target)} owed. ${n(over)} went in the tin. That filled it, and it paid ${paid.also[0]} too.`,
+  )
+  await expect(dialog(page).locator('.foot details p')).toHaveText(
+    `The tin holds ${n(paid.books.tin)} of ${n(tin.full)}.`,
   )
   const s = await sheet(page)
   expect(s.inputs.at(-1)).toEqual({ type: 'go' })
@@ -1589,7 +1613,7 @@ test('the kit stands on the plate, and the tokens, the slips and the rules say t
           'aria-label',
           new RegExp(from.length ? `${words} ${from.join(', ')}\\.` : words),
         )
-        await label.toHaveAttribute('aria-label', /The watchman sits at chute 4\./)
+        await label.toHaveAttribute('aria-label', /The watchman shuts chute 4\./)
         await label.toHaveAttribute(
           'aria-label',
           new RegExp(`pays ${150 + raised(paid)} more, and cup \\d ${200 + raised(paid)} more`),
@@ -1642,54 +1666,89 @@ test('the kit stands on the plate, and the tokens, the slips and the rules say t
   await put(page, desk(spent))
   await holds(spent)
   expect(await asleep()).toEqual([0, 1, 1, 0])
-  await expect(plate(page)).toHaveAttribute('aria-label', /Door Shim cannot pay again on this vault\./)
+  await expect(plate(page)).toHaveAttribute('aria-label', /Door Shim sleeps for the rest of this vault\./)
   await tap(page, 'job:sheet')
   await expect(dialog(page).locator('.tool > span')).toHaveText(
     kit.map(
       (id, i) =>
         `${gadget(id)!.name}. ${gadget(id)!.text}` +
         (id === 'ring-of-keys' ? ' Works with your Pair of Gloves, Floor Plan and Door Shim.' : '') +
-        ([1, 2].includes(i) ? ' It cannot pay again on this vault.' : ''),
+        ([1, 2].includes(i) ? ' It cannot pay on this vault any more.' : ''),
     ),
   )
   expect(errors).toEqual([])
 })
 
-test('a first gadget is explained all through its first vault, and a slip is only spoken of where there is one', async ({
+test('the plate says of every chute what a ball from there does for the kit, and if that is nothing, why', async ({
   page,
 }) => {
-  const slip = 'A ring on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
+  test.setTimeout(120000)
   const errors = await open(page)
-  for (const [id, made] of [
-    // One chute right of nothing, then of chute 1.
-    ['right-boot', 0],
-    ['right-boot', 1],
-    // Its slips are on the rail buttons from the first drop on.
-    ['door-shim', 0],
-    // Asleep before the last ball, and then a nudge wakes it.
-    ['rubber-mallet', 2],
-    ['rubber-mallet', 3],
-    ['floor-plan', 0],
+  const wakes = plate(page).locator('.wakes')
+  const spot = (id: string) => page.locator(id).evaluate((el) => el.getBoundingClientRect().top)
+  for (const [kit, made, watch] of [
+    // Nothing to move from yet, then a move, then its chute is shut on this deal.
+    [['plumb-bob'], 0, 3],
+    [['plumb-bob'], 1, 3],
+    [['plumb-bob'], 1, 2],
+    [['right-boot'], 0, 3],
+    [['door-shim'], 0, 3],
+    [['rubber-mallet'], 2, 3],
+    [['rubber-mallet'], 3, 3],
+    [['floor-plan'], 1, 3],
+    [['floor-plan', 'knee-pads'], 3, 3],
   ] as const) {
-    const s = holding([id], (dealt) => job.watched(dealt, 1) === 4),
+    const s = holding([...kit], (dealt) => job.watched(dealt, kit.length) === watch),
       now = job.act(
         s,
         [0, 1, 0].slice(0, made).map((lane) => drop(lane, 1)),
         cased,
-      )
-    await put(page, desk(now))
-    const said = asks(job.heist(now, cased), { lane: 2, rail: 1 }),
-      hangs = [...said.chutes, ...said.rail.map((side) => side.lift), ...said.nudge].some((lift) => lift > 0)
-    await expect(plate(page).locator('> span:not(.tokens, .climb)')).toHaveText(
-      hangs ? slip : `${gadget(id)!.name}. ${gadget(id)!.text}`,
-    )
-    expect(hangs, `${id} after ${made}`).toBe([1, 0, 3].includes(made) && !(made === 0 && id !== 'door-shim'))
+      ),
+      g = job.heist(now, cased)
+    for (const [width, height] of [
+      [360, 640],
+      [1366, 768],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await put(page, desk(now, { jobs: 2 }))
+      const stood = await spot('[data-cmd="drop"]'),
+        one = await wakes.evaluate((el) => el.getBoundingClientRect().height)
+      for (const lane of [0, 1, 2, 3, 4].filter((lane) => lane !== watch)) {
+        await page.keyboard.press(String(lane + 1))
+        const set = { lane, rail: 1, nudge: 0 },
+          name = `${kit} after ${made}, chute ${lane + 1} at ${width}`
+        await expect(wakes, name).toHaveText(plain(band(g, set)))
+        // A price stands there only for a ball that gets it.
+        expect(/the marks pay/.test(await wakes.innerText()), name).toBe(raised(kitPays(g, set)) > 0)
+        // Whatever it says takes as much room, so Drop stays where the thumb is.
+        expect(Math.abs((await spot('[data-cmd="drop"]')) - stood), name).toBeLessThan(1)
+        expect(await wakes.evaluate((el) => el.getBoundingClientRect().height), name).toBe(one)
+      }
+      // One line on a phone.
+      if (width === 360) expect(one).toBeLessThan(20)
+    }
   }
-  // Somebody on a second job knows.
-  const again = holding(['right-boot'], (dealt) => job.watched(dealt, 1) === 4)
-  await put(page, desk(job.act(again, [drop(0, 1)], cased), { jobs: 2 }))
-  await at(page, 'Vault 2 of 5')
-  await expect(plate(page)).not.toContainText('ring on a slip')
+  expect(errors).toEqual([])
+})
+
+test('a nudge that wakes a gadget changes the line on the plate, and one that wakes nothing says so', async ({
+  page,
+}) => {
+  const s = holding(['door-shim'], (dealt) => job.watched(dealt, 1) === 4)
+  const errors = await open(page, { job: desk(s, { jobs: 2 }) })
+  const wakes = plate(page).locator('.wakes')
+  await page.keyboard.press('2')
+  await expect(wakes).toHaveText('Door Shim: asleep until you nudge right.')
+  for (const [way, says] of [
+    ['1', plain(heard(['door-shim'], [140]))],
+    ['-1', 'This ball wakes nothing.'],
+  ]) {
+    await put(page, desk(s, { jobs: 2 }))
+    await page.keyboard.press('2')
+    await tap(page, 'drop')
+    await command(page, 'nudge:' + way).click({ timeout: 30000 })
+    await expect(wakes).toHaveText(says)
+  }
   expect(errors).toEqual([])
 })
 
@@ -1703,7 +1762,7 @@ test('the ? explains the Job while one is on the table, and the ordinary game ot
   for (const words of [
     'The ringed symbol pays 150 more, lit or not, and the framed cup 200.',
     'both marks pay more for that ball, and only a mark pays it out.',
-    'He sits at one chute from the second vault on',
+    'He shuts one chute from the second vault on. An alarm moves him to another.',
     `${venues[v.venue].name} ${venues[v.venue].blurb}`,
     `${v.contract!.name} ${job.rule(v)}`,
     '3 moons',
