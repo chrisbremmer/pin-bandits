@@ -1,6 +1,6 @@
-// The drop feel: how a drop handles in the prototypes. One setting, with a switch
-// on the preview card and the same one in the Lab. Today's Vault has no part in
-// it: that heist is always today's drop, without a line.
+// The drop feel: how a drop handles in the Job and in the Lab. One setting, with its
+// switch in the Lab. Today's Vault has no part in it: that heist is always today's
+// drop, without a line.
 import { button } from './panels'
 
 /** `short` fits the switch, `label` the scorebox. */
@@ -52,15 +52,10 @@ export function keepFeel(m: Memory) {
 /** The Job came with its aim line. Only a switch that is kept takes the line away. */
 export const lined = () => !memory || feel() !== 'today'
 
-/** The switch. `cmd` is whose buttons these are, and `words` says more on one than its short name. */
-export const feelSwitch = (cmd: string, label: string, words: Partial<Record<Feel, string>> = {}) =>
+/** The switch. `cmd` is whose buttons these are. */
+export const feelSwitch = (cmd: string, label: string) =>
   `<div class="feel" role="group" aria-label="${label}"><span>Drop feel</span>${(Object.keys(feels) as Feel[])
     .map((f) =>
-      button(
-        `${cmd}:feel-${f}`,
-        words[f] ?? feels[f].short,
-        f === feel() ? 'on' : '',
-        `aria-pressed="${f === feel()}"`,
-      ),
+      button(`${cmd}:feel-${f}`, feels[f].short, f === feel() ? 'on' : '', `aria-pressed="${f === feel()}"`),
     )
     .join('')}</div>`
