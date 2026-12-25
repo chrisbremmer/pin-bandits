@@ -124,6 +124,19 @@ export function lockOf(
         ),
     )
   }
+  /** What there is to go down on every ball: the plan's own line, or else the chalk. */
+  const ahead = (glass: Glass, plan: Plan) =>
+    glass.map((lines, ball) => {
+      const mine = plan[ball]
+      return mine === undefined ? lines : [mine]
+    })
+  /** Whether a shot takes something that the quickest sure way through the balls after it
+   * needs. It is asked of shots that nobody has seen, so what it lights is not counted on. */
+  function blocks(at: number, ball: number, shot: number, glass: Glass, plan: Plan = []) {
+    const rest = ahead(glass, plan)
+    const now = sure(rest, at, ball + 1)
+    return !!now && sure(rest, at | took(shot), ball + 1) !== now
+  }
   /** A ball that Drop has no chalk for: a shot without a nudge that nobody has thrown on
    * it, while there is one. What it lights nobody knows, but everybody knows which chute it
    * takes. So where the balls after it can open the lock for certain, plan first and then
@@ -131,10 +144,7 @@ export function lockOf(
   function unseen(at: number, ball: number, glass: Glass, plan: Plan = []) {
     const may = spare(at, ball, plan)
     const plain = shots.flatMap((s, shot) => (!s.nudge && may[shot] ? [shot] : []))
-    const rest = glass.map((lines, k) => {
-      const mine = plan[k]
-      return mine === undefined ? lines : [mine]
-    })
+    const rest = ahead(glass, plan)
     const ends = new Map<number, number>()
     if (sure(rest, at, ball + 1))
       for (const shot of plain) {
@@ -334,6 +344,7 @@ export function lockOf(
     gain,
     blind,
     unseen,
+    blocks,
     button,
     choices,
     run,

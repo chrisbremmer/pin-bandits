@@ -64,6 +64,7 @@ import {
 } from './day'
 import {
   aimed,
+  blocks,
   ends,
   live,
   open as mayFollow,
@@ -777,12 +778,14 @@ export function createToday(house: House, ticket: HTMLElement) {
         if (s.at !== g.step) return page.back(g.step)
         const later = plan(g).find((l) => l && l.ball > g.step && l.lane === lane)
         const adds = (l: Chalk) => l.lit.some((id) => !g.tags.includes(id))
+        // Whoever points a ball by hand hears of it while there is still time to point it elsewhere.
+        const shuts = !looking && s.hand && !s.on && blocks(g, lines(on), plan(g), { lane, rail })
         return page.controls({
           game: g,
           rail,
           follow: s.on,
           beat: s.beat && { ms: s.beat.ms, gone: performance.now() - s.beat.from },
-          needed: later?.ball,
+          needed: later?.ball ?? (shuts ? 'chalk' : undefined),
           ...(!looking && {
             own: s.hand || s.own === g.step ? 'hand' : !g.step && yours(g, lines(on)) ? 'yours' : 'lot',
             helps: lines(on).some((l) => l.ball === g.step && mayFollow(g, l) && adds(l)),

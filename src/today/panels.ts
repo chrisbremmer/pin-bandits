@@ -364,8 +364,9 @@ export function controls(o: {
   own?: 'hand' | 'lot' | 'yours'
   /** There is chalk that would, down a chute or with a nudge that the plan needs. */
   helps?: boolean
-  /** A later ball of the plan that needs the chute this one would shut. */
-  needed?: number
+  /** A later ball of the plan that needs the chute this one would shut, or `chalk` where a
+   * sure way needs it that nobody has pencilled in. */
+  needed?: number | 'chalk'
 }) {
   const stuck = o.game.twist?.rail
   const side = (way: number) =>
@@ -376,7 +377,10 @@ export function controls(o: {
       `aria-label="Tilt ${way < 0 ? 'left' : 'right'}" aria-pressed="${o.rail === way}" ${stuck && stuck !== way ? 'disabled' : ''}`,
     )
   const dull = o.follow && !o.follow.lit.some((id) => !o.game.tags.includes(id))
-  const needs = o.needed === undefined ? '' : `ball ${o.needed + 1} needs this chute`
+  const needs =
+    o.needed === undefined
+      ? ''
+      : `${o.needed === 'chalk' ? 'a sure way' : `ball ${o.needed + 1}`} needs this chute`
   const says = o.follow
     ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
     : o.own === 'hand'

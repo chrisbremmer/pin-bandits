@@ -422,6 +422,12 @@ test('a ball thrown by lot keeps out of the chutes that a sure way still needs',
   assert.deepEqual(chutes([[0, 6, 25], [12], [18], []]), [1, 2, 5])
   // What the plan needs comes first, and the chalk has to make do with the rest.
   assert.deepEqual(chutes([[], [12], [18, 24], []], 0, 0, [undefined, undefined, 24]), [1, 2, 3, 4])
+  // Whoever points it by hand can be told as much. Shot 21 goes down chute 4, and 0 down chute 1.
+  assert.deepEqual(
+    [21, 0].map((shot) => lock.blocks(0, 0, shot, two)),
+    [true, false],
+  )
+  assert.equal(lock.blocks(0, 0, 21, [[], [12], [], []]), false, 'where there is a sure way at all')
   // With no sure way, or none any more, there is nothing to guard.
   assert.deepEqual(chutes([[], [12], [], []]), [1, 2, 3, 4, 5])
   assert.deepEqual(chutes(two, lock.after(0, 0, 21), 1), [3], 'and chalk that helps goes first')

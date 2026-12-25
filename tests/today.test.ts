@@ -65,6 +65,7 @@ import {
   wanted,
   word,
   type Plan,
+  blocks,
 } from '../src/today/glass'
 import type { End, Paper } from '../src/today/panels'
 import { courier, find, further, over, put, without, type Run } from '../src/today/runs'
@@ -402,6 +403,7 @@ test('a ball 1 of your own is set on no line and in no chute of the plan, and th
       const way = lock.sure(on, 0, 1)
       const left = lock.sure(on, lock.after(0, 0, shotAt(any)), 1)
       assert.ok(!way || (left && left <= way), `${way} before it, and ${left} after`)
+      assert.equal(blocks(g, lines, plan, any), false)
       // Whatever it lights, the plan opens the lock on the ball it said or sooner.
       const ball = ends(g, plan)
       if (!ball) continue
@@ -645,6 +647,7 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
   assert.equal(says({ own: 'yours' }), 'Rail Drop this ball is your own: aim it')
   // It says so as well when it is in the way of the plan.
   assert.equal(says({ own: 'hand', needed: 2 }), 'Rail Drop ball 3 needs this chute')
+  assert.equal(says({ own: 'hand', needed: 'chalk' }), 'Rail Drop a sure way needs this chute')
   assert.equal(says({ follow: l, needed: 2 }), 'Rail Drop on Dot’s chalk, ball 3 needs this chute')
   assert.equal(says({}), 'Rail Drop', 'a look round has no chalk to go by')
   // A line that lights only what is lit is a ball wasted, and nobody has to find out.

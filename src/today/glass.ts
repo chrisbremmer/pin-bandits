@@ -54,6 +54,12 @@ function known(g: Game, lines: Chalk[]) {
   const glass = [0, 1, 2, 3].map((ball) => lines.filter((l) => l.ball === ball).map(shotAt))
   return { lock, glass }
 }
+/** Where a run stands, as the odds count it. */
+const stands = (g: Game, lock: ReturnType<typeof lockOf>) =>
+  g.actions.reduce(
+    (at, a, ball) => (a.type === 'drop' ? lock.after(at, ball, shotAt({ ...a, nudge: a.nudge ?? 0 })) : at),
+    0,
+  )
 const places = (plan: Plan) => [0, 1, 2, 3].map((ball) => plan[ball] && shotAt(plan[ball]))
 /** Where Drop is set for the ball that is next, and the chalk it goes down there. */
 export interface Aim extends Throw {
@@ -64,13 +70,15 @@ export interface Aim extends Throw {
  * for a player who has rubbed theirs out. */
 export function aimed(g: Game, lines: Chalk[], plan: Plan, lot: (size: number) => number, own = false): Aim {
   const { lock, glass } = known(g, lines)
-  const at = g.actions.reduce(
-    (at, a, ball) => (a.type === 'drop' ? lock.after(at, ball, shotAt({ ...a, nudge: a.nudge ?? 0 })) : at),
-    0,
-  )
-  const may = lock[own ? 'unseen' : 'button'](at, g.step, glass, places(plan))
+  const may = lock[own ? 'unseen' : 'button'](stands(g, lock), g.step, glass, places(plan))
   const shot = may[lot(may.length)]
   return { ...shots[shot], line: lines.find((l) => l.ball === g.step && shotAt(l) === shot) }
+}
+/** Whether the next ball would shut a chute that the chalk still needs to open the lock for
+ * certain, if somebody points it down this one. */
+export function blocks(g: Game, lines: Chalk[], plan: Plan, to: Pick<Throw, 'lane' | 'rail'>) {
+  const { lock, glass } = known(g, lines)
+  return lock.blocks(stands(g, lock), g.step, shotAt({ ...to, nudge: 0 }), glass, places(plan))
 }
 /** What comes of a run in which nobody touches anything but Drop, from its first ball on:
  * how often it opens, and on which ball where all of it goes down lines of chalk. The

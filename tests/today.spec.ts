@@ -255,12 +255,13 @@ async function anyLook(page: Page) {
   return from
 }
 /** What the paper has under the crew's own name: the invitation, and the way out. */
-const crewIn = (page: Page) => dialog(page).locator('details:has(> #invitation) > summary')
+const crewIn = (page: Page) => dialog(page).locator('details:has(#invitation) > summary')
 async function leaveCrew(page: Page) {
   await crewIn(page).click({ timeout: 30000 })
+  await command(page, 'today:quit').click()
   // One slip of the thumb is not enough for it.
-  await expect(dialog(page).locator('[data-cmd="today:quit"]')).toBeHidden()
-  for (const id of ['today:quit', 'today:quit:yes']) await command(page, id).click()
+  await expect(command(page, 'today:found')).toHaveCount(0)
+  await command(page, 'today:quit:yes').click()
   await expect(command(page, 'today:found')).toBeVisible({ timeout: 30000 })
 }
 /** A friend without a browser: what they do is asked from this page, with their own key. */
@@ -573,7 +574,8 @@ test.describe('with a league', () => {
     // It is set on nobody's line and in no chute that the plan needs, and it waits for its player.
     await expect(command(page, 'drop')).toContainText('this ball is your own: aim it')
     const aimed = page.locator('#board button[aria-pressed="true"]')
-    expect(plan.filter(chalked).map((l) => String(l.lane + 1))).not.toContain(await aimed.textContent())
+    const chute = await aimed.getAttribute('aria-keyshortcuts')
+    expect(plan.filter(chalked).map((l) => String(l.lane + 1))).not.toContain(chute)
     if (chalked(plan[1])) await expect(plate).toContainText('After it your plan plays itself.')
     await page.waitForTimeout(2500)
     await expect(flying(page)).toHaveCount(0)
@@ -1241,6 +1243,7 @@ test.describe('with a league', () => {
     const away = (hidden: boolean) =>
       page.evaluate((hidden) => {
         Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+        document.dispatchEvent(new Event('visibilitychange'))
       }, hidden)
     await away(true)
     await mate.look(await tonight(page), 1)
@@ -1269,7 +1272,8 @@ test.describe('with a league', () => {
     const { rows } = await ask<Table>(page, 'table', { day, crew: code })
     const name = rows.at(-1)!.name
     const row = dialog(page).locator('.crew', { hasText: 'Chalk to go by' }).locator('tr', { hasText: name })
-    await expect(row).toHaveCount(0)
+    // Whoever has yet to have their go is on it as somebody who may still come.
+    await expect(row).toHaveClass(/due/)
     await mate.crack(day, planned(daily, [], [0]))
     await expect(row).toContainText('Held', { timeout: 20000 })
     await expect(dialog(page).locator('.verdict')).toHaveText('The vault held')
@@ -1389,15 +1393,14 @@ test.describe('with a league', () => {
     await command(page, 'today:home').click()
     await ask(page, 'evening')
     const late = await ask<Table>(page, 'table', { day: await tonight(page), crew: code })
-    // Who opened it, that is. Nobody is named in the paper for a vault that held.
+    // Whoever was held is news as well: that they have been, and not what came of it.
     const been = late.rows.filter((r) => !r.you && 'ball' in r && r.ball !== null)
-    const cracked = been.filter((r) => 'ball' in r && r.ball)
     expect(been.length).toBeGreaterThan(0)
     await page.reload()
-    const counted = cracked.length ? new RegExp(cracked.length + ' new$') : /Done for today$/
-    await expect(ticket).toHaveText(counted, { timeout: 30000 })
+    await expect(ticket).toHaveText(new RegExp(been.length + ' new$'), { timeout: 30000 })
     await ticket.click()
-    await expect(dialog(page).locator('.news p')).toHaveCount(cracked.length)
+    // The first line counts whoever has no room for one of their own.
+    await expect(dialog(page).locator('.news p')).toHaveCount(Math.min(been.length, 5))
     await expect(dialog(page).locator('.crew').first()).toContainText('You')
     await command(page, 'close').click()
     await expect(ticket).toHaveText(/Done for today$/)
