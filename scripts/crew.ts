@@ -8,7 +8,7 @@ import { initPhysics } from '../src/physics'
 import { advance, atTunnels, start, type Action, type Game, type Mode } from '../src/rules'
 import { shoot } from '../src/shot'
 import { counts } from '../src/games/setup'
-import { gadget, kitPays, markPay, thumbs, type Thumb } from '../src/games/kit'
+import { gadgets, kitPays, markPay, thumbs, type Family, type Gadget, type Thumb } from '../src/games/kit'
 import { allows, jobMet, openDoors, price, twistById, type Twist } from '../src/games/twist'
 import { chance, half } from '../src/games/odds'
 import * as job from '../src/job'
@@ -226,60 +226,72 @@ type Tree = typeof chuteTree
 const child = ({ width }: Tree, node: number, k: number) => node * width + 1 + k
 const spent = (past: Thumb[]) => past.filter((d) => d.nudge).length
 
+/** The gadgets that read one family at a time. */
+const singles = gadgets.filter((g) => g.reads && g.times!(1))
 /** One tree under one kit: what each step pays, how many gadgets pay it and which
  * of those that read one family pay with them, what it costs to put a gadget to
  * sleep, and the most that can still follow. */
-function branch(tree: Tree, kit: string[], nudges: number, watch?: number) {
+function grown(tree: Tree, cards: Gadget[], nudges: number, watch?: number) {
   const { width, past, thumb } = tree
-  const cards = kit.map((id) => gadget(id)!),
-    readers = cards.filter((g) => g.reads && g.times!(1)),
-    mine = cards.filter((g) => g.earns && (g.family === 'hand') === (tree === gripTree))
+  const each = range(width)
+  const readers = cards.filter((g) => singles.includes(g)),
+    mine = cards.filter((g) => g.earns)
   const pay = past.map(() => new Array<number>(width).fill(0)),
     count = past.map(() => new Array<number>(width).fill(0)),
     loss = past.map(() => new Array<number>(width).fill(0)),
     read = past.map(() => new Array<number>(width).fill(0)),
     open = past.map((so) =>
-      range(width).map((k) => spent([...so, thumb(k)]) <= nudges && !(tree === chuteTree && k === watch)),
+      each.map((k) => spent([...so, thumb(k)]) <= nudges && !(tree === chuteTree && k === watch)),
     )
-  const best = (each: number[][]) => {
+  const best = (points: number[][]) => {
     const top = past.map(() => 0)
     for (let n = past.length - 1; n >= 0; n--)
-      top[n] = Math.max(
-        ...range(width).map((k) => (open[n][k] ? each[n][k] + (top[child(tree, n, k)] ?? 0) : 0)),
-      )
+      top[n] = Math.max(...each.map((k) => (open[n][k] ? points[n][k] + (top[child(tree, n, k)] ?? 0) : 0)))
     return top
   }
   for (const card of mine) {
     const extra = readers.reduce((sum, g) => sum + (g.reads!.includes(card.family) ? g.pay : 0), 0)
     const alone = past.map((so) =>
-      range(width).map((k) => (card.earns!(thumb(k), so, so.length === steps - 1) ? card.pay + extra : 0)),
+      each.map((k) => (card.earns!(thumb(k), so, so.length === steps - 1) ? card.pay + extra : 0)),
     )
     const later = best(alone)
     for (const n of past.keys())
-      for (const k of range(width)) {
+      for (const k of each) {
         pay[n][k] += alone[n][k]
         count[n][k] += Number(alone[n][k] > 0)
         if (alone[n][k])
-          read[n][k] |= bits(readers.flatMap((g, i) => (g.reads!.includes(card.family) ? [i] : [])))
-        const rest = range(width).map((j) => (open[n][j] ? (later[child(tree, n, j)] ?? 0) : 0))
+          read[n][k] |= bits(
+            readers.filter((g) => g.reads!.includes(card.family)).map((g) => singles.indexOf(g)),
+          )
+        const rest = each.map((j) => (open[n][j] ? (later[child(tree, n, j)] ?? 0) : 0))
         if (!rest[k]) loss[n][k] += Math.max(...rest)
       }
   }
   // The best step from each node by how many gadgets it pays: none, one, or more.
   const tops = past.map((_, n) =>
     [0, 1, 2].map((many) =>
-      Math.max(
-        ...range(width).map((k) => (open[n][k] && Math.min(count[n][k], 2) === many ? pay[n][k] : -Infinity)),
-      ),
+      Math.max(...each.map((k) => (open[n][k] && Math.min(count[n][k], 2) === many ? pay[n][k] : -Infinity))),
     ),
   )
   return { pay, count, read, loss, open, tops, later: best(pay) }
 }
+/** Neither tree minds the gadgets that look at the other one, so the same few come
+ * up in kit after kit. */
+const branch = memo(
+  ([tree, cards, nudges, watch]: [Tree, Gadget[], number, number?]) => grown(tree, cards, nudges, watch),
+  ([tree, cards, nudges, watch]) => [tree.width, ...cards.map((g) => g.id), nudges, watch].join(),
+  1500,
+)
 /** A kit in the hands of somebody who has read its cards. */
 export function read(kit: string[], nudges: number, watch?: number) {
-  const chutes = branch(chuteTree, kit, nudges, watch),
-    hands = branch(gripTree, kit, nudges)
-  const pair = kit.map((id) => gadget(id)!).reduce((sum, g) => sum + (g.reads && !g.times!(1) ? g.pay : 0), 0)
+  const cards = gadgets.filter((g) => kit.includes(g.id))
+  const look = (at: Family[]) =>
+    cards.filter((g) =>
+      g.earns ? at.includes(g.family) : singles.includes(g) && g.reads!.some((f) => at.includes(f)),
+    )
+  const chutes = branch([chuteTree, look(['chute', 'foot']), steps, watch]),
+    hands = branch([gripTree, look(['hand']), nudges])
+  const pair = cards.reduce((sum, g) => sum + (g.reads && !g.times!(1) ? g.pay : 0), 0)
   const pays = (a: number, b: number, drop: number) => {
     const lane = Math.floor(drop / 6),
       grip = drop % 6
