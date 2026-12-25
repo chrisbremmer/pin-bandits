@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Game } from '../src/rules'
-import { allows } from '../src/games/twist'
+import { allows, missing, openDoors } from '../src/games/twist'
 import * as job from '../src/job'
 import * as night from '../src/night'
 import * as tin from '../src/tin'
@@ -29,11 +29,18 @@ const record = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getIt
 /** A player of their own: another browser, another device, the same evening. */
 async function player(
   browser: Browser,
-  { desk = {}, day = today, size = { width: 390, height: 844 }, shares = false, fresh = false } = {},
+  {
+    desk = {},
+    day = today,
+    size = { width: 390, height: 844 },
+    shares = false,
+    fresh = false,
+    moves = false,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: size,
-    reducedMotion: 'reduce',
+    reducedMotion: moves ? 'no-preference' : 'reduce',
     permissions: ['clipboard-read', 'clipboard-write'],
     ...(fresh && { storageState: { cookies: [], origins: [] } }),
   })
@@ -547,6 +554,55 @@ test('whoever comes back by the plain address to a night half way is led to it f
     timeout: 30000,
   })
   await expect(card.filter({ hasText: 'waits' })).toHaveCount(0)
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('a throw that pays and still leaves a vault short throws no gold', async ({ browser }) => {
+  test.setTimeout(90000)
+  const s = job.open(night.seed(today), job.tonight),
+    v = job.vault(s, cased),
+    lanes = [0, 1, 2, 3, 4]
+  // Four balls that leave the Getaway alone, where a wide throw is not enough.
+  const at = lanes
+    .flatMap((a) => lanes.flatMap((b) => lanes.flatMap((c) => lanes.map((d) => [a, b, c, d]))))
+    .map((all) => all.map((lane) => ({ type: 'drop' as const, lane, rail: 1 })))
+    .find((balls) => {
+      let g = start(v.seed, undefined, v.twist)
+      for (const ball of balls) {
+        if (!allows(g, ball.lane, 0)) return false
+        g = advance(g, ball)
+      }
+      if (openDoors(g).length !== 1 || !missing(g)) return false
+      const thrown = advance(advance(g, { type: 'choose', mode: 'getaway' }), {
+        type: 'volley',
+        wide: true,
+        rail: 1,
+      })
+      return thrown.bonus > 0 && missing(g) > thrown.bonus
+    })!
+  const { page, errors, context } = await player(browser, {
+    desk: inHand(job.act(s, at, cased), today),
+    moves: true,
+  })
+  await visit(page)
+  await tap(page, 'choose:getaway')
+  await expect(dialog(page)).toHaveCount(0)
+  await settled(page)
+  await page.evaluate(() => {
+    const seen = Object.assign(window, { gold: 0 })
+    new MutationObserver((all) => {
+      for (const { addedNodes } of all)
+        for (const node of addedNodes) if ((node as Element).matches?.('.flair-bits')) seen.gold++
+    }).observe(document.querySelector('.face')!, { childList: true, subtree: true })
+  })
+  // The way in is shown first, and a press before that is over does nothing.
+  await expect(async () => {
+    await command(page, 'drop').first().click({ timeout: 1000 })
+    await expect(page.locator('#app.flight, dialog[open]').first()).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 30000 })
+  await expect(dialog(page).locator('h2')).toHaveText('Alarm 1 of 3', { timeout: 30000 })
+  expect(await page.evaluate(() => (window as unknown as { gold: number }).gold)).toBe(0)
   expect(errors).toEqual([])
   await context.close()
 })
