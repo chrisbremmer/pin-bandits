@@ -2174,7 +2174,7 @@ async function command(t, env) {
   child.stderr.on('data', (chunk) => (said.err += chunk))
   const port = await new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
-      const url = /http:\/\/127\.0\.0\.1:(\d+)/.exec((said.out += chunk))
+      const url = /http:\/\/localhost:(\d+)/.exec((said.out += chunk))
       if (url) resolve(Number(url[1]))
     })
     child.on('exit', () => reject(Error('The party server stopped: ' + said.err)))
