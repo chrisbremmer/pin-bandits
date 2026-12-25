@@ -12,6 +12,7 @@ import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
 import { closed } from './lab'
+import { lined } from './feel'
 import { chance, half, often, plays } from './games/odds'
 import * as job from './job'
 import * as tin from './tin'
@@ -318,7 +319,9 @@ export function jobDesk(host: Host) {
     return (current = {
       seed: v.seed,
       twist: v.twist,
-      aim: true,
+      get aimLine() {
+        return lined()
+      },
       label: 'Target ' + n(v.target),
       exit: 'Park the job',
       log(actions) {

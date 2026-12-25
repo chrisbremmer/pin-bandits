@@ -25,13 +25,13 @@ dialog .bill h2 {
   font-size: 26px;
 }
 dialog .bill p {
-  margin: 0 0 10px;
+  margin: 0 0 9px;
   font-size: 16px;
   text-wrap: balance;
 }
 .acts {
   display: grid;
-  gap: 8px;
+  gap: 7px;
 }
 dialog .act {
   gap: 11px;
@@ -103,7 +103,27 @@ dialog .act.bottle {
   cursor: default;
 }
 dialog .bill .fine {
+  margin: 8px 0 0;
+}
+/* The one setting, with whom it is for underneath. */
+.bill .feel {
   margin: 10px 0 0;
+}
+dialog .feel button > span {
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+  line-height: 1.05;
+  text-transform: none;
+}
+.feel button small {
+  display: block;
+  font-size: 13px;
+}
+dialog .bill .feel + .fine {
+  margin-top: 7px;
+  font-size: 15px;
+  line-height: 1.2;
 }
 dialog .putaway {
   min-height: 0;

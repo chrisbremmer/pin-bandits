@@ -419,7 +419,7 @@ function showBoard(g: Game) {
     ball: vault.ball,
     ...onBoard(g),
     ...marked(g),
-    aim: !!frame?.aim && (g.phase === 'setup' || g.phase === 'quiet'),
+    aim: !!frame?.aimLine && (g.phase === 'setup' || g.phase === 'quiet'),
     physics: g.physics,
     saves: g.physics && g.phase === 'setup' ? nudgesLeft(g) : undefined,
   })
@@ -526,7 +526,12 @@ const desk = jobDesk({
   // The preview runs on an address of its own, where a regular has no record.
   regular: () => vault.heists >= 20 || preview.visited(),
 })
-const preview = previewDesk({ read, save, show: (html) => pop(html, 'preview') })
+const preview = previewDesk({
+  read,
+  save,
+  show: (html) => pop(html, 'preview'),
+  redraw: () => frame && physical(game) && display(game),
+})
 /** A heist that its frame keeps makes way for another, and gets its table back after it. */
 function stepAside() {
   if (!frame?.log || game.phase === 'done') return false

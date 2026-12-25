@@ -8,8 +8,8 @@ import type { Twist } from './games/twist'
 export interface Frame {
   seed: number
   twist?: Twist
-  /** Chalk each chute's first bounces on the board. Drawing only. */
-  aim?: boolean
+  /** Show each chute's first bounces on the board. Drawing only. */
+  readonly aimLine?: boolean
   /** Physics for the whole heist. Left out, the printed ones. */
   physics?: Physics
   /** A few words for the scorebox, where a staked heist shows what it pays. */

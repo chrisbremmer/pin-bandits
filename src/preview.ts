@@ -3,6 +3,7 @@
 // touches a rule, a chip or a record.
 import './preview.css'
 import { button, icon } from './panels'
+import { feelSwitch, keepFeel, setFeel, type Memory } from './feel'
 import { ask, type Fault } from './league'
 
 /** One thing to try. The card prints it and `cmd` is the command it gives, so
@@ -73,35 +74,43 @@ const shut = () =>
           : 'The league did not answer just now.',
   )
 
-export function previewDesk(host: {
-  read(key: string): string | null | undefined
-  save(key: string, value: string): void
-  show(html: string): void
-}) {
+export function previewDesk(host: Memory & { show(html: string): void }) {
   /** Has this browser ever been to #preview? */
   const visited = () => !!host.read(store)
   const out = () => host.read(store) === 'out'
   const ticket = () => (out() ? button('preview', '3.0 preview', 'pass') : '')
   function hang(where: 'out' | 'away') {
     host.save(store, where)
+    keepFeel(host)
     paint()
   }
   function paint() {
     document.querySelector('#vault > .pass')?.remove()
     document.querySelector('#vault')!.insertAdjacentHTML('beforeend', ticket())
   }
-  const act = (a: Act, i: number) =>
-    button(
+  /** What the league last answered, so a card opened again starts from it. */
+  let why = ''
+  const act = (a: Act, i: number) => {
+    const no = [a.missing, a.league && why].filter(Boolean).join(' ')
+    return button(
       a.cmd,
-      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${a.what}</small><em>${a.missing ?? a.watch}</em></span>`,
+      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${a.what}</small><em>${no || a.watch}</em></span>`,
       'act ' + a.look,
-      `data-act="${i}"${a.missing ? ' disabled' : ''}`,
+      `data-act="${i}"${no ? ' disabled' : ''}`,
     )
+  }
+  const drop = () =>
+    feelSwitch('preview', 'How a drop handles in the Job and in the Lab', {
+      today: 'Today’s drop',
+      save: '<span>Line + save<small>save: Lab only</small></span>',
+    })
   const card =
     () => `<div class="bill"><header><img src="/lookout.webp" alt=""><small>Coming attractions</small>
     <h2 tabindex="-1">Pin Bandits 3.0</h2></header>
-    <p>Four acts, all still in rehearsal. No chips change hands.</p>
+    <p>Four acts in rehearsal. No chips change hands.</p>
     <div class="acts">${acts.map(act).join('')}</div>
+    ${drop()}
+    <p class="fine">For the Job and the Lab. Today’s Vault always has today’s drop: its odds are measured on it, and your crew’s chalk shows each shot.</p>
     <p class="fine">${
       out()
         ? `The ticket on the cabinet brings you back here. ${button('preview:away', 'Put it away', 'putaway')}`
@@ -109,21 +118,28 @@ export function previewDesk(host: {
     }</p></div>`
   /** The league is asked while the card is read. Without one its acts say so and stay shut. */
   async function wire() {
-    const why = await shut()
+    const was = why
+    why = await shut()
+    if (why === was) return
+    // Only its own acts are drawn again, so a keyboard keeps its place on the card.
     for (const [i, a] of acts.entries()) {
-      const el = document.querySelector<HTMLButtonElement>(`dialog [data-act="${i}"]`)
-      if (!el || !a.league || !why) continue
-      el.disabled = true
-      el.querySelector('em')!.textContent = [a.missing, why].filter(Boolean).join(' ')
+      const el = document.querySelector(`.bill [data-act="${i}"]`)
+      if (el && a.league) el.outerHTML = act(a, i)
     }
   }
   function go(verb = '') {
+    if (verb.startsWith('feel-')) {
+      setFeel(verb.slice(5))
+      document.querySelector('.bill .feel')!.outerHTML = drop()
+      return document.querySelector<HTMLElement>('.bill .feel .on')!.focus()
+    }
     if (verb === 'away') hang('away')
     host.show(card())
     // On the heading: a ring round the first of four choices would read as advice.
     document.querySelector<HTMLElement>('dialog h2')!.focus()
     void wire()
   }
+  if (visited()) keepFeel(host)
   paint()
   return { visited, ticket, go, visit: () => hang('out') }
 }
