@@ -700,8 +700,8 @@ test('after a look the line for the chat asks for what the night still wants', (
   const [moon, star] = [lights(0, [0]), lights(1, [3])]
   const mine = [chalk(1, 0, moon), chalk(1, 1, star)]
   const bolt = chalk(moth.id, 3, lights(3, [6]))
-  const magpie = { id: 4, name: 'Dapper Magpie', from: 2 as const, at: 0 }
-  const moths = { ...moth, from: 2 as const, at: 0 }
+  const magpie = { id: 4, name: 'Dapper Magpie', from: 2 as const, at: 2 }
+  const moths = { ...moth, from: 2 as const, at: 3 }
   const says = (lines: Chalk[], more: Partial<Daily> = {}, fresh = true, rows?: Table) =>
     plea(
       { daily: daily({ looks: [], ...more }), glass: { ...glass(), lines }, table: rows },
@@ -712,12 +712,14 @@ test('after a look the line for the chat asks for what the night still wants', (
     says([chalk(1, 0, lights(0, []))]),
     'Copper Fox has looked. Nobody has found any of it. #today',
   )
-  // Whoever had it first has it. What a friend threw as well stands under one name.
-  const also = { ...chalk(moth.id, 0, moon), also: [me] }
+  // Whoever had it first has it, and what two of them threw is chalked once for both.
+  const also = [{ ...chalk(moth.id, 0, moon), also: [me] }, chalk(1, 1, star)]
+  const dark = ' Nobody has found the bolt. #today'
   assert.equal(
-    says([also, chalk(1, 1, lights(1, []))], { looks: [moths] }),
-    'Copper Fox has the moon. Nobody has found the star or the bolt. #today',
+    says(also, { looks: [moths], at: 5 }, false),
+    'Velvet Moth has the moon, and Copper Fox the star.' + dark,
   )
+  assert.equal(says(also, { looks: [moths], at: 1 }), 'Copper Fox has the moon and the star.' + dark)
   assert.equal(
     says([mine[0], chalk(magpie.id, 3, lights(3, [6]))], { looks: [magpie] }),
     'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has found the star. #today',

@@ -88,6 +88,8 @@ export interface Daily extends Board {
   look?: Action[]
   /** The wanted symbols I lit and nobody who had been before me did. */
   found?: number[]
+  /** When I looked. */
+  at?: number
   /** Missing while there is nothing Mabel could bring. */
   mabel?: Rung
   /** My run, once the lock has opened or held. */

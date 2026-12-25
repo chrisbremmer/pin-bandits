@@ -346,7 +346,9 @@ export function plea(
   const want = wanted({ twist: daily.rules })
   const names = (ids: number[]) => ids.map((id) => the(id, want))
   let left = want
-  const has = [o.me, ...daily.looks, { id: 0, name: 'Mabel' }].flatMap((who) => {
+  // Whoever had it first has it.
+  const all = [...daily.looks, { ...o.me, at: daily.at ?? 0 }].sort((a, b) => a.at - b.at)
+  const has = [...all, { id: 0, name: 'Mabel' }].flatMap((who) => {
     const lit = (glass?.lines ?? []).flatMap((l) =>
       [l, ...(l.also ?? [])].some((p) => p.id === who.id) ? l.lit : [],
     )
@@ -363,9 +365,9 @@ export function plea(
       return [`Found your ${what}, ${who}.`, dark, o.me.name + '.']
     }
     if (dark) {
-      const all = has.map(({ who, what }, i) => `${who} ${i ? '' : 'has '}${what}`)
-      const last = all.length > 1 ? ', and ' + all.pop() : ''
-      return [all.length ? all.join(', ') + last + '.' : o.me.name + ' has looked.', dark]
+      const says = has.map(({ who, what }, i) => `${who} ${i ? '' : 'has '}${what}`)
+      const last = says.length > 1 ? ', and ' + says.pop() : ''
+      return [says.length ? says.join(', ') + last + '.' : o.me.name + ' has looked.', dark]
     }
     // Whether somebody who has been in opened it is still sealed.
     const been = went(table).length

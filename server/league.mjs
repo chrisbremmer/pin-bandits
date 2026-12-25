@@ -761,6 +761,8 @@ export function createLeague({
             }
           : {}),
         ...(mine?.paid ? { paid: { ...resultOf(mine.paid), actions: mine.paid.actions ?? [] } } : {}),
+        // Their own place among the looks, which are first come first.
+        ...(mine?.look ? { at: mine.look.at } : {}),
         ...(mine?.log
           ? {
               playing: {

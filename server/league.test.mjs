@@ -1094,8 +1094,12 @@ test('a player hears once what their own look was the first to light', () => {
   ada.look(throwing(...pair(0, one)))
   // The first to look found nothing that anybody was looking for.
   assert.deepEqual(found(ada), [])
+  l.wind(60000)
   bo.look(throwing(...pair(2, one, two)))
   assert.deepEqual(found(bo), [two])
+  // Each of them can tell who was there before whom.
+  const at = (who) => who.ask('daily', { day }).at
+  assert.deepEqual([at(ada), at(bo), at(cy)], [l.now() - 60000, l.now(), undefined])
   cy.look(throwing(...pair(cy.look([]).from, two)))
   assert.deepEqual(found(cy), [], 'Bo was there before')
   // And it stays so, whoever looks after them.
