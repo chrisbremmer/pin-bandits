@@ -63,7 +63,14 @@ interface Seen {
   /** What this page asked the league. */
   asked: string[]
 }
-async function open(page: Page, address: string, motion: 'reduce' | 'no-preference' = 'reduce') {
+/** Which two balls a look round gets goes by who has been in, and the stand-ins come in as
+ * the minutes pass. `first` is for a test that is about ball 1. */
+async function open(
+  page: Page,
+  address: string,
+  motion: 'reduce' | 'no-preference' = 'reduce',
+  first = false,
+) {
   const seen: Seen = { errors: [], asked: [] }
   page.on('pageerror', (e) => seen.errors.push(e.message))
   await page.route('**/api/league', async (route) => {
@@ -71,7 +78,9 @@ async function open(page: Page, address: string, motion: 'reduce' | 'no-preferen
     seen.asked.push(request.postDataJSON().op)
     const headers = { ...request.headers(), origin: league }
     try {
-      await route.fulfill({ response: await route.fetch({ url: league + '/api/league', headers }) })
+      const response = await route.fetch({ url: league + '/api/league', headers })
+      const said = first ? await response.json() : {}
+      await route.fulfill({ response, ...('from' in said && { json: { ...said, from: 0 } }) })
     } catch {
       /* The last question of a test may never be answered. */
     }
@@ -439,16 +448,15 @@ test('a new location parks what waited, and is what Today’s Vault gives the ta
 
 test('a line pencilled in in another tab nudges no ball but its own', async ({ page, context }) => {
   test.setTimeout(120000)
-  const { errors } = await open(page, '/#today')
+  const { errors } = await open(page, '/#today', 'reduce', true)
   await lookRound(page)
-  const from = (await next(page, 3).isVisible()) ? 2 : 0
   // A nudged ball, so that there is a line with a nudge to pencil in.
   await settled(page)
   await point(page, { lane: 1, rail: 1 })
   await command(page, 'drop').click()
   await expect(canvas(page)).toHaveAttribute('data-nudge', /./, { timeout: 15000 })
   await page.keyboard.press('ArrowLeft')
-  await expect(next(page, from + 2)).toBeVisible({ timeout: 30000 })
+  await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
   await ball(page, { lane: 3, rail: 1 })
   await command(page, 'today:sign:crew').click()
   await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
