@@ -126,15 +126,16 @@ export interface Chalk extends Face, Throw {
   own?: true
 }
 /** What the glass is typically like once this many more friends have looked and
- * Mabel has rung: how often the lock opens, and how often a shorter certain way
- * has turned up. */
+ * Mabel has rung: how often the lock opens for whoever only presses Drop, and how
+ * often a shorter certain way has turned up. */
 export interface Later {
   friends: number
   open: number
   shorter: number
 }
-/** What the chalk is good for. `now` is how often a casual player opens this lock
- * with it, and `sure` the fewest balls it can open it in for certain, or 0. */
+/** What the chalk is good for. `now` is how often this lock opens for somebody who
+ * only presses Drop, and `sure` the fewest balls the chalk can open it in for certain,
+ * or 0. */
 export interface Odds {
   now: number
   sure: number

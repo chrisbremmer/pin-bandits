@@ -1,8 +1,10 @@
 // What the chalk on the glass says about a lock, and a player's own pencil on
-// top of it. Nothing here picks, sorts or adds up: which line to follow is the
-// whole of the game, and it is the player's.
-import type { Chalk } from '../league'
-import { allows, nudgesLeft } from '../games/twist'
+// top of it. Which line to follow is the whole of the game, and it is the player's.
+// One thing here picks a line: a ball that has none in the plan is aimed by the rule
+// that the printed chance goes by, so nobody has to aim to get what a button says.
+import type { Chalk, Throw } from '../league'
+import { allows, chuteShut, nudgesLeft } from '../games/twist'
+import { lazily, lockOf, shotAt, shots } from '../odds'
 import type { Game } from '../rules'
 
 /** At most one line pencilled in for each of the four balls. */
@@ -40,6 +42,58 @@ export function ends(g: Game, plan: Plan) {
     if (ball >= g.step && wanted(g).every((id) => lit.has(id))) return ball + 1
   }
   return 0
+}
+
+// ---- Whoever only presses Drop -------------------------------------------------
+/** Tonight's lock with this chalk on it, as the odds know it. */
+function known(g: Game, lines: Chalk[]) {
+  const lock = lockOf(g.seed, g.twist!, lazily(g.seed, g.twist!, lines))
+  const glass = [0, 1, 2, 3].map((ball) => lines.filter((l) => l.ball === ball).map(shotAt))
+  return { lock, glass }
+}
+const places = (plan: Plan) => [0, 1, 2, 3].map((ball) => plan[ball] && shotAt(plan[ball]))
+/** Where Drop is set for the ball that is next, and the chalk it goes down there. */
+export interface Aim extends Throw {
+  line?: Chalk
+}
+/** Where that is as long as nobody touches it, by the rule in src/odds.ts. `lot` picks one
+ * of the shots that nobody has seen, where no chalk helps, and `own` passes the chalk over
+ * for a player who has rubbed theirs out. */
+export function aimed(g: Game, lines: Chalk[], plan: Plan, lot: (size: number) => number, own = false): Aim {
+  const { lock, glass } = known(g, lines)
+  const at = g.actions.reduce(
+    (at, a, ball) => (a.type === 'drop' ? lock.after(at, ball, shotAt({ ...a, nudge: a.nudge ?? 0 })) : at),
+    0,
+  )
+  const may = lock[own ? 'unseen' : 'button'](at, g.step, glass[g.step], places(plan))
+  const shot = may[lot(may.length)]
+  return { ...shots[shot], line: lines.find((l) => l.ball === g.step && shotAt(l) === shot) }
+}
+/** What comes of a run in which nobody touches anything but Drop, from its first ball on:
+ * how often it opens, and on which ball where all of it goes down lines of chalk. The
+ * league has printed the first for a glass with no plan on it. */
+export function pressed(g: Game, lines: Chalk[], plan: Plan, printed?: number) {
+  const { lock, glass } = known(g, lines)
+  const open = printed ?? lock.run(glass, 'button', places(plan)).open
+  let [at, ball] = [0, 0]
+  while (ball < 4 && (at & lock.whole) !== lock.whole) {
+    const next = lock.button(at, ball, glass[ball], places(plan))
+    if (next.length > 1) return { open, ball: 0 }
+    at = lock.after(at, ball++, next[0])
+  }
+  return { open, ball: (at & lock.whole) === lock.whole ? ball : 0 }
+}
+/** Why the next line of the plan should not go by itself, or nothing: a ball that went
+ * another way has shut its chute, spent its nudge or lit all that it was there for. One
+ * that was never to light anything is as good as it was. */
+export function spoilt(g: Game, plan: Plan) {
+  const l = plan[g.step]
+  if (!l) return ''
+  if (chuteShut(g, l.lane)) return 'its chute is shut'
+  if (!open(g, l)) return 'the one nudge is spent'
+  const before = plan.slice(0, g.step).flatMap((k) => k?.lit ?? [])
+  const adds = (lit: number[]) => l.lit.some((id) => !lit.includes(id))
+  return adds(before) && !adds(g.tags) ? 'what it lights is lit already' : ''
 }
 
 /** One of the nine places on the lock plate. */

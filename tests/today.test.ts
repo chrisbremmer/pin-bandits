@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import { initPhysics } from '../src/physics'
+import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { lockRules, pictures, type House } from '../src/lock'
-import { lockOf, shots, type Shot } from '../src/odds'
+import { dice } from '../src/moves'
+import { lockOf, shotAt, shots, type Shot } from '../src/odds'
 import { Fault, type Chalk, type Daily, type Glass, type Result, type Table, type Week } from '../src/league'
 import { nightly } from '../src/payroll'
+import { supply } from '../src/shot'
+import { reader } from '../worker/shots'
+import shotTable from '../worker/shots.json'
 import {
   beat,
   brag,
@@ -28,7 +32,19 @@ import {
   tally,
   unfound,
 } from '../src/today/day'
-import { ends, live, open, pencil, plate, wanted, word, type Plan } from '../src/today/glass'
+import {
+  aimed,
+  ends,
+  live,
+  open,
+  pencil,
+  plate,
+  pressed,
+  spoilt,
+  wanted,
+  word,
+  type Plan,
+} from '../src/today/glass'
 import type { End, Paper } from '../src/today/panels'
 import { courier, find, further, over, put, without, type Run } from '../src/today/runs'
 
@@ -233,6 +249,129 @@ test('a plan says on which ball it opens the lock, and thrown for real it does',
     }
   }
   assert.ok(some > 40, String(some))
+})
+
+/** The glass of one night, dealt at random: `size` lines on every ball that has any. */
+function dealt(night: number, R: (n: number) => number, size = (_ball: number) => 3) {
+  const { seed, rules } = vault('today-test', 20800 + night)
+  const lock = lockOf(seed, rules)
+  const lines = [0, 1, 2, 3].flatMap((ball) => {
+    const some = new Set<number>()
+    while (some.size < size(ball)) {
+      const shot = R(shots.length)
+      if (lock.free(0)[shot]) some.add(shot)
+    }
+    return [...some].map((shot, id): Chalk => {
+      const lit = lock.want.filter((_, i) => lock.lights[ball][shot] & (1 << i))
+      return { id, name: 'Dot', ball, ...shots[shot], lit }
+    })
+  })
+  const glass = [0, 1, 2, 3].map((ball) => lines.filter((l) => l.ball === ball).map(shotAt))
+  return { g: start(seed, undefined, rules), lock, lines, glass }
+}
+
+test('whoever only presses Drop opens the lock as often as the button says', (t) => {
+  // It takes every shot of many boards, so they are looked up.
+  supply(reader(shotTable.shots))
+  t.after(() => supply(shoot))
+  const R = dice(11)
+  const sum = { said: 0, open: 0, blind: 0 }
+  const nights = 40
+  const times = 400
+  for (let night = 0; night < nights; night++) {
+    // On some nights nobody has been at one of the balls.
+    const { g: first, lock, lines, glass } = dealt(night, R, (ball) => (ball === night % 7 ? 0 : 1 + R(3)))
+    // Every other night a line or two is pencilled in.
+    let plan: Plan = []
+    if (night % 2)
+      for (const l of [lines[R(lines.length)], lines[R(lines.length)]]) plan = pencil(first, plan, l)
+    const { open: said, ball } = pressed(first, lines, plan)
+    assert.equal(
+      said,
+      lock.run(
+        glass,
+        'button',
+        [0, 1, 2, 3].map((i) => plan[i] && shotAt(plan[i])),
+      ).open,
+      'the page and the league work it out alike',
+    )
+    let open = 0
+    for (let i = 0; i < times; i++) {
+      let g = first
+      while (g.phase !== 'done') {
+        const { line, ...shot } = aimed(g, lines, plan, R)
+        // A line goes down as it was thrown. A ball without one has no nudge that nobody asked for.
+        if (line) assert.equal(word({ ...shot, ball: g.step }), word(line))
+        else assert.equal(shot.nudge, 0)
+        g = advance(g, drop(shot))
+      }
+      const opened = wanted(g).every((id) => g.tags.includes(id))
+      open += opened ? 1 / times : 0
+      if (ball) assert.deepEqual([opened, g.landed.length], [true, ball], 'and on the ball it says')
+    }
+    assert.ok(Math.abs(open - said) < 0.1, `night ${night}: ${open} and ${said}`)
+    sum.said += said / nights
+    sum.open += open / nights
+    if (said > 0.01 && said < 0.99) sum.blind++
+  }
+  assert.ok(sum.blind > 9, 'some of them had to throw a ball of their own')
+  assert.ok(Math.abs(sum.said - sum.open) < 0.01, `${sum.said} and ${sum.open}`)
+})
+
+test('a ball that nobody pencilled in is set on the line that lights the most', () => {
+  const g = begin()
+  const R = dice(1)
+  const [moon, star] = [chalk(2, 0, lights(0, [0], down(1))), chalk(3, 0, lights(0, [3]))]
+  const wide = chalk(4, 0, lights(0, []))
+  const both = { ...chalk(5, 0, lights(0, [6], down(4))), lit: [0, 6] }
+  const on = (lines: Chalk[], plan: Plan = [], at = g) => aimed(at, lines, plan, R).line?.name
+  const named = (l: Chalk, name: string) => ({ ...l, name })
+  const [Nell, Otis, Pearl, Gus] = [
+    named(moon, 'Nell'),
+    named(star, 'Otis'),
+    named(wide, 'Pearl'),
+    named(both, 'Gus'),
+  ]
+  assert.equal(on([Pearl, Nell, Otis]), 'Nell', 'the first in the row wins a tie')
+  assert.equal(on([Pearl, Otis, Nell]), 'Otis')
+  assert.equal(on([Nell, Otis, Gus]), 'Gus')
+  // A line the plan needs later stays free if another one helps, and even if none does.
+  const later = chalk(6, 2, { lane: 4, rail: 1, nudge: 0 })
+  assert.equal(on([Nell, Gus], [undefined, undefined, later]), 'Nell')
+  assert.equal(on([Gus], [undefined, undefined, later]), undefined)
+  // Nobody helps: a chute of the player's own, and nobody has thrown that yet.
+  for (let i = 0; i < 40; i++) {
+    const shot = aimed(g, [Pearl], [], R)
+    assert.deepEqual([shot.line, shot.nudge], [undefined, 0])
+    assert.notEqual(word({ ...shot, ball: 0 }), word(Pearl))
+  }
+  // Whoever rubs the name out gets the same, however good the line is.
+  assert.equal(aimed(g, [Nell, Otis], [], R, true).line, undefined)
+  // What a ball has lit is no reason to light it again.
+  const past = advance(g, drop(moon))
+  const [again, other] = [chalk(2, 1, lights(1, [0])), chalk(3, 1, lights(1, [3], down(2)))]
+  assert.equal(aimed(past, [again, other], [], R).line?.id, 3)
+  assert.equal(aimed(past, [again], [], R).line, undefined)
+})
+
+test('a plan stops where a ball of another kind has changed what its next line is good for', () => {
+  const g = begin()
+  const [moon, star] = [chalk(2, 0, lights(0, [0], down(0))), chalk(3, 1, lights(1, [3], down(1)))]
+  const plan = [moon, star]
+  assert.equal(spoilt(advance(g, drop(moon)), plan), '', 'all went as it was pencilled')
+  assert.equal(spoilt(advance(g, drop(lights(0, []))), [undefined, star]), '')
+  assert.equal(spoilt(advance(g, drop(lights(0, [0], down(1)))), [undefined, star]), 'its chute is shut')
+  assert.equal(spoilt(advance(g, drop(lights(0, [3]))), [undefined, star]), 'what it lights is lit already')
+  // A line that was never to light anything is as good as it was.
+  const wide = chalk(4, 1, lights(1, []))
+  assert.equal(spoilt(advance(g, drop(moon)), [moon, wide]), '')
+  assert.equal(spoilt(advance(g, drop(moon)), [moon]), '', 'and nothing is asked of a ball without one')
+  const nudge = begin('nudge')
+  const pushed = chalk(3, 1, { lane: 4, rail: 1, nudge: 1 })
+  assert.equal(
+    spoilt(advance(nudge, drop({ lane: 0, rail: 1, nudge: -1 })), [undefined, pushed]),
+    'the one nudge is spent',
+  )
 })
 
 test('the four tabs say what each ball adds, and never the same symbol twice', () => {

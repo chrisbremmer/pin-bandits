@@ -849,9 +849,9 @@ export function createLeague({
   }
 
   /** The chalk a player can read and what the lock does with it on. The figures
-   * are the casual player's of src/odds.ts. The first is worked out for the
-   * chalk that is really there. What is to come is dealt at random, so what a
-   * friend or Mabel will really bring is given away to nobody. */
+   * are the button's of src/odds.ts: what comes of only pressing Drop. The first is
+   * worked out for the chalk that is really there. What is to come is dealt at random,
+   * so what a friend or Mabel will really bring is given away to nobody. */
   function glass(me, day, d, over, back) {
     const mine = d.runs[me.id]
     const lines = glassOf(me.id, d, back)
@@ -867,7 +867,9 @@ export function createLeague({
     const more = Math.min(3, [...mates].filter((id) => id !== me.id && !own(d.runs, id)?.look).length)
     const still = !over && !mine.log?.glass && !mine.crack
     const hers = mabelOf(d, me.id)
-    const later = (friends) => ({ friends, ...lock.later(now, mine.from, { friends, looked }, R) })
+    const player = 'button'
+    const o = { looked, player, hers: lines.map((on) => on.filter((l) => !l.who).length) }
+    const later = (friends) => ({ friends, ...lock.later(now, mine.from, { ...o, friends }, R) })
     return {
       day,
       from: mine.from,
@@ -875,7 +877,7 @@ export function createLeague({
       ...hers,
       friends: others.length,
       odds: {
-        now: lock.run(now, 'casual').open,
+        now: lock.run(now, player).open,
         sure: lock.sure(now),
         ...(still && hers.mabel?.rung === false ? { mabel: later(0) } : {}),
         ...(still && more ? { friends: later(more) } : {}),

@@ -743,19 +743,22 @@ test('the figures on the glass are the ones measured for the chalk that is on it
   const check = () => {
     const { lines, odds } = ada.ask('glass', { day })
     const glass = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball).map(shotAt))
-    assert.equal(odds.now, lock.run(glass, 'casual').open)
-    // Played by hand, many times over, as somebody who follows any chalk that helps.
+    assert.equal(odds.now, lock.run(glass, 'button').open)
+    // Played by hand, many times over, as somebody who only presses Drop: down the chalk
+    // that lights the most, the first in the row first, or else where nobody has been.
     const R = dice(9)
     let open = 0
     for (let i = 0; i < 20000; i++) {
       let at = 0
       for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
-        const good = glass[ball].filter(
-          (shot) => lock.free(at)[shot] && lock.lights[ball][shot] & lock.whole & ~at,
+        const may = lock.free(at)
+        const more = (shot) =>
+          may[shot] ? lock.want.filter((_, i) => lock.lights[ball][shot] & ~at & (1 << i)).length : 0
+        const [best] = glass[ball].filter(more).sort((a, b) => more(b) - more(a))
+        const any = shots.flatMap((s, shot) =>
+          may[shot] && !s.nudge && !glass[ball].includes(shot) ? [shot] : [],
         )
-        const any = shots.flatMap((s, shot) => (lock.free(at)[shot] ? (s.nudge ? [shot] : [shot, shot]) : []))
-        const next = good.length ? good : any
-        at = lock.after(at, ball, next[R(next.length)])
+        at = lock.after(at, ball, best ?? any[R(any.length)])
       }
       if ((at & lock.whole) === lock.whole) open++
     }

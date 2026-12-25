@@ -7,8 +7,12 @@
 // Two players stand in for everybody. The casual one follows any chalk that
 // lights something still missing and compares nothing. The careful one follows
 // the chalk that lights the most. With nothing to follow the casual one drops a
-// ball anywhere, and the careful one down a chute nobody has tried. The figures
-// on the glass are the casual player's. On average the careful one does better.
+// ball anywhere, and the careful one down a chute nobody has tried. The dealer
+// goes by these two.
+//
+// The figures on the glass are the button's: what comes of a run in which somebody
+// only presses Drop. The page aims by the same function, so the button does what
+// is printed on it.
 import { allows, type Twist } from './games/twist'
 import { shoot } from './shot'
 
@@ -20,6 +24,8 @@ export interface Shot {
 }
 /** The chalk on each of the four balls, as places in `shots`. */
 export type Glass = number[][]
+/** At most one of them pencilled in for each ball. */
+export type Plan = (number | undefined)[]
 /** Every way to throw a setup ball. */
 export const shots: Shot[] = [0, 1, 2, 3, 4].flatMap((lane) =>
   [-1, 1].flatMap((rail) => [0, 1, -1].map((nudge) => ({ lane, rail, nudge }))),
@@ -32,6 +38,8 @@ const aimless = shots.flatMap((s, i) => (s.nudge ? [i] : [i, i]))
  * careful player's, four a sharp one's. The best of them is thrown. */
 export const thoughts = { casual: 1, careful: 2 }
 export type Player = keyof typeof thoughts
+/** Whoever goes down the chalk: one of the two, or the button by itself. */
+export type Hand = Player | 'button'
 /** A friend nobody knows yet: half are newcomers, and one in seven is sharp. */
 const friend = (R: Dice) => [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4][R(20)]
 
@@ -40,17 +48,33 @@ const ones = (m: number): number => (m ? 1 + ones(m & (m - 1)) : 0)
 export const phoned = 2
 
 export type Lock = ReturnType<typeof lockOf>
+/** What a shot lights of a lock's picture, a bit for every wanted symbol. */
+const picked = (rules: Twist, hits: number[]) =>
+  (rules.job?.kind === 'picture' ? rules.job.want : []).reduce(
+    (m, id, i) => m | (hits.includes(id) ? 1 << i : 0),
+    0,
+  )
+const thrown = (seed: number, rules: Twist, ball: number, { lane, rail, nudge }: Shot) =>
+  picked(rules, shoot(seed, ball, lane, rail, nudge).hits)
+/** The same for a page, which has no time for all of them. The chalk says what it lights,
+ * and any other shot is worked out when somebody asks for it. */
+export const lazily = (seed: number, rules: Twist, chalk: (Shot & { ball: number; lit: number[] })[]) =>
+  [0, 1, 2, 3].map((ball) => {
+    const known: number[] = []
+    for (const l of chalk) if (l.ball === ball) known[shotAt(l)] = picked(rules, l.lit)
+    return new Proxy(known, {
+      get: (_, shot) => (known[Number(shot)] ??= thrown(seed, rules, ball, shots[Number(shot)])),
+    })
+  })
 /** One night's lock, with what each shot lights of its picture. A run on it is one
  * number here: the wanted symbols lit, the chutes used, and whether a nudge is spent. */
-export function lockOf(seed: number, rules: Twist) {
+export function lockOf(
+  seed: number,
+  rules: Twist,
+  lights = [0, 1, 2, 3].map((ball) => shots.map((shot) => thrown(seed, rules, ball, shot))),
+) {
   const want = rules.job?.kind === 'picture' ? rules.job.want : []
   const whole = (1 << want.length) - 1
-  const lights = [0, 1, 2, 3].map((ball) =>
-    shots.map(({ lane, rail, nudge }) => {
-      const { hits } = shoot(seed, ball, lane, rail, nudge)
-      return want.reduce((m, id, i) => m | (hits.includes(id) ? 1 << i : 0), 0)
-    }),
-  )
   const open = new Map<number, boolean[]>()
   /** The shots the house still allows. */
   function free(at: number) {
@@ -85,8 +109,44 @@ export function lockOf(seed: number, rules: Twist) {
     const untried = any.filter((shot) => !chalk.some((c) => shots[c].lane === shots[shot].lane))
     return untried.length ? untried : any
   }
+  /** The shots that take no chute and no nudge which a later line of the plan needs. */
+  function spare(at: number, ball: number, plan: Plan) {
+    const may = free(at)
+    const later = plan
+      .slice(ball + 1)
+      .flatMap((shot) => (shot !== undefined && may[shot] ? [shots[shot]] : []))
+    return shots.map(
+      (s, shot) =>
+        may[shot] &&
+        !later.some(
+          (l) => (rules.once && l.lane === s.lane) || (rules.nudges !== undefined && !!l.nudge && !!s.nudge),
+        ),
+    )
+  }
+  /** A ball that Drop has no chalk for: a shot without a nudge that nobody has thrown on
+   * it, while there is one. */
+  function unseen(at: number, ball: number, chalk: number[], plan: Plan = []) {
+    const may = spare(at, ball, plan)
+    const plain = shots.flatMap((s, shot) => (!s.nudge && may[shot] ? [shot] : []))
+    const fresh = plain.filter((shot) => !chalk.includes(shot))
+    return fresh.length ? fresh : plain
+  }
+  /** Where Drop goes when nobody touches anything, each as likely as the others. A line
+   * pencilled in for this ball comes first. Else it is the chalk that lights the most of
+   * what is missing, and of two that light as much the first in the row, unless a later
+   * line of the plan needs its chute or the nudge. The page aims by this and by nothing else. */
+  function button(at: number, ball: number, chalk: number[], plan: Plan = []) {
+    const mine = plan[ball]
+    if (mine !== undefined && free(at)[mine]) return [mine]
+    const may = spare(at, ball, plan)
+    let [best, most] = [-1, 0]
+    for (const shot of chalk)
+      if (may[shot] && gain(at, ball, shot) > most) [best, most] = [shot, gain(at, ball, shot)]
+    return most ? [best] : unseen(at, ball, chalk, plan)
+  }
   /** What a player may throw next, each as likely as the others. */
-  function choices(at: number, ball: number, chalk: number[], player: Player) {
+  function choices(at: number, ball: number, chalk: number[], player: Hand, plan?: Plan) {
+    if (player === 'button') return button(at, ball, chalk, plan)
     const may = free(at)
     const good = chalk.filter((shot) => may[shot] && gain(at, ball, shot))
     if (!good.length) return blind(at, player === 'careful' ? chalk : [])
@@ -94,8 +154,9 @@ export function lockOf(seed: number, rules: Twist) {
     const most = Math.max(...good.map((shot) => gain(at, ball, shot)))
     return good.filter((shot) => gain(at, ball, shot) === most)
   }
-  /** The chance that a run on this glass opens the lock, and that it ends exactly one symbol short. */
-  function run(glass: Glass, player: Player): { open: number; short: number } {
+  /** The chance that a run on this glass opens the lock, and that it ends exactly one symbol
+   * short. A plan is the button's: it goes down the lines that are pencilled in. */
+  function run(glass: Glass, player: Hand, plan?: Plan): { open: number; short: number } {
     const known = new Map<number, [number, number]>()
     const from = (at: number, ball: number): [number, number] => {
       const missing = whole & ~at
@@ -104,7 +165,7 @@ export function lockOf(seed: number, rules: Twist) {
       const key = at * 4 + ball
       let sum = known.get(key)
       if (!sum) {
-        const next = choices(at, ball, glass[ball], player)
+        const next = choices(at, ball, glass[ball], player, plan)
         sum = [0, 0]
         for (const shot of next) {
           const [open, short] = from(after(at, ball, shot), ball + 1)
@@ -168,18 +229,20 @@ export function lockOf(seed: number, rules: Twist) {
    * average over many tries: how often the lock opens, and how often there is a
    * certain way in fewer balls than there is now, or one where there was none.
    * `looked` counts who has seen each half so far, and the next friend is given the
-   * half fewer have, as the league does it. */
+   * half fewer have, as the league does it. `hers` counts the lines of Mabel's that are
+   * up. They hang last, whoever comes after her, and the button goes by the row. */
   function later(
     glass: Glass,
     own: number,
-    o: { friends?: number; looked?: number[]; player?: Player },
+    o: { friends?: number; looked?: number[]; hers?: number[]; player?: Hand },
     R: Dice,
     times = 200,
   ) {
     const sum = { open: 0, shorter: 0 }
     const most = sure(glass) || 5
+    const theirs = glass.map((lines, ball) => lines.slice(0, lines.length - (o.hers?.[ball] ?? 0)))
     for (let i = 0; i < times; i++) {
-      const next = glass.map((lines) => [...lines])
+      const next = theirs.map((lines) => [...lines])
       const [a, b] = o.looked ?? (own ? [0, 1] : [1, 0])
       const looked = [a, b]
       for (let k = 0; k < (o.friends ?? 0); k++) {
@@ -187,13 +250,32 @@ export function lockOf(seed: number, rules: Twist) {
         looked[from / 2]++
         chalk(next, from, look(from, friend(R), R))
       }
+      for (const [ball, lines] of glass.entries())
+        for (const shot of lines) if (!next[ball].includes(shot)) next[ball].push(shot)
       for (const [ball, hers] of ring(next, own, R).entries()) next[ball].push(...hers)
       sum.open += run(next, o.player ?? 'casual').open / times
       sum.shorter += (sure(next) || 5) < most ? 1 / times : 0
     }
     return sum
   }
-  return { want, whole, lights, after, free, blind, choices, run, sure, look, chalk, ring, later }
+  return {
+    want,
+    whole,
+    lights,
+    after,
+    free,
+    gain,
+    blind,
+    unseen,
+    button,
+    choices,
+    run,
+    sure,
+    look,
+    chalk,
+    ring,
+    later,
+  }
 }
 
 /** What a lock does to one kind of player with their own two balls and Mabel's on

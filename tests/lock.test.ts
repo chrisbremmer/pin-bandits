@@ -275,7 +275,7 @@ test('the odds of a glass are worked out, and a thousand players agree with them
   const glass: Glass = [[], [], [], []]
   lock.chalk(glass, 0, lock.look(0, 2, R))
   lock.chalk(glass, 2, lock.look(2, 2, R))
-  for (const player of ['casual', 'careful'] as const) {
+  for (const player of ['casual', 'careful', 'button'] as const) {
     let open = 0,
       short = 0
     const times = 20000
@@ -302,6 +302,79 @@ test('the odds of a glass are worked out, and a thousand players agree with them
     for (const from of [0, 2, 0, 2]) lock.chalk(more, from, lock.look(from, 2, R))
     assert.ok((lock.sure(more) || 5) <= (lock.sure(less) || 5))
   }
+})
+
+test('Drop goes down the line that lights the most, and leaves the plan what it needs', () => {
+  const [moon, star, bolt] = [1, 2, 4]
+  const lock = lockOf(seed, lockRules(3, 'none'))
+  const nudge = lockOf(seed, lockRules(3, 'nudge'))
+  const lit: Record<number, number> = { 0: moon, 1: star | bolt, 6: moon, 12: moon | star, 18: star | bolt }
+  for (const { lights } of [lock, nudge])
+    for (const row of lights) row.splice(0, 30, ...shots.map((_, shot) => lit[shot] ?? 0))
+  assert.deepEqual(lock.button(0, 0, [0, 6, 12, 18]), [12], 'the first in the row of two that light two')
+  assert.deepEqual(lock.button(0, 0, [18, 12, 0]), [18])
+  assert.deepEqual(lock.button(moon, 1, [0, 6, 12]), [12], 'what is lit already is no reason')
+  // A chute that has been used is shut, and so is a nudge that has been spent.
+  assert.deepEqual(lock.button(lock.after(0, 0, 13), 1, [12, 0]), [0])
+  assert.deepEqual(nudge.button(nudge.after(0, 0, 7), 1, [1, 0]), [0])
+  // The plan goes first, whatever its line lights. No ball before it takes its chute or its nudge.
+  assert.deepEqual(lock.button(0, 1, [12, 0], [undefined, 24]), [24])
+  assert.deepEqual(lock.button(0, 0, [12, 6], [undefined, undefined, 13]), [6])
+  assert.deepEqual(nudge.button(0, 0, [1, 6], [undefined, 13]), [6])
+  assert.deepEqual(
+    lock.button(0, 0, [1, 6], [undefined, 13]),
+    [1],
+    'on most nights nobody runs out of nudges',
+  )
+  assert.deepEqual(
+    lock.button(lock.after(0, 0, 13), 1, [18, 0], [, , 12]),
+    [18],
+    'a line that is lost needs nothing',
+  )
+  // Where no chalk helps it is a shot nobody has seen, without a nudge, and clear of the plan.
+  const plain = (skip: number[], lanes: number[]) =>
+    shots.flatMap((s, i) => (!s.nudge && lanes.includes(s.lane) && !skip.includes(i) ? [i] : []))
+  assert.deepEqual(lock.button(0, 0, []), plain([], [0, 1, 2, 3, 4]))
+  assert.deepEqual(lock.button(0, 0, [24, 3, 7]), plain([24, 3], [0, 1, 2, 3, 4]))
+  assert.deepEqual(lock.button(0, 0, [12], [undefined, undefined, 13]), plain([], [0, 1, 3, 4]))
+  // With every one of those on the glass it is any of them, and there is always one.
+  const stuck = lockOf(seed, lockRules(3, 'left'))
+  for (const row of stuck.lights) row.fill(0)
+  const late = [0, 6, 12].reduce((at, shot, ball) => stuck.after(at, ball, shot), 0)
+  assert.deepEqual(stuck.button(late, 3, [18]), [24])
+  assert.deepEqual(stuck.button(late, 3, [18, 24]), [18, 24])
+})
+
+test('what is still to come is measured for the player it is printed for, on a row in its real order', () => {
+  const lock = lockOf(12, lockRules(4, 'none'))
+  const glass: Glass = [[], [], [], []]
+  lock.chalk(glass, 0, lock.look(0, 1, dice(2)))
+  const hers = lock.ring(glass, 0, dice(3))
+  for (const [ball, lines] of hers.entries()) glass[ball].push(...lines)
+  const said = lock.later(
+    glass,
+    0,
+    { friends: 2, hers: hers.map((l) => l.length), player: 'button' },
+    dice(4),
+    3000,
+  )
+  // The same evening, many times over. A friend's chalk goes up in front of Mabel's.
+  const R = dice(5)
+  let open = 0
+  const times = 3000
+  for (let i = 0; i < times; i++) {
+    const next: Glass = glass.map((lines, ball) => lines.slice(0, lines.length - hers[ball].length))
+    for (const from of [2, 0])
+      lock.chalk(
+        next,
+        from,
+        lock.look(from, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4][R(20)], R),
+      )
+    for (const [ball, lines] of hers.entries())
+      for (const shot of lines) if (!next[ball].includes(shot)) next[ball].push(shot)
+    open += lock.run(next, 'button').open / times
+  }
+  assert.ok(Math.abs(said.open - open) < 0.03, `${said.open} and ${open}`)
 })
 
 test('the balls the chalk needs are counted by the lines alone, one chute at a time', () => {
