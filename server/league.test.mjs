@@ -34,7 +34,7 @@ const hour = 60 * 60 * 1000
 const dayLong = 24 * hour
 // One of many whose nights suit the tests: today's has no second rule, so any shot may be
 // thrown first, and the nights around it open on whichever ball a test asks for.
-const secret = 'league-test 8'
+const secret = 'league-test 4'
 const dayName = (n) => new Date(n * dayLong).toISOString().slice(0, 10)
 // A Monday without a house rule, on which a lock can be opened with two balls or more.
 const today = Date.parse('2026-12-28') / dayLong
@@ -365,11 +365,21 @@ test('a night is dealt from the secret, alone or in any order, and never like th
     assert.notEqual(face(v), face(last), 'picture on ' + on)
     if (second(v) !== plain) assert.notEqual(second(v), second(last), 'second rule on ' + on)
   }
-  // No place has the same picture twice in three weeks, whatever the league.
+  // No place has the same picture twice in two weeks, whatever the league. And no board
+  // comes back while anybody can open a paper it was in: every shot would run as it did then.
+  const drawer = limits.back + openDays(noon(today)).length
+  assert.equal(drawer, 9)
   for (const other of [secret, 'one', 'two', 'three']) {
-    const long = Array.from({ length: 1200 }, (_, i) => both(vault(other, today + i)))
-    for (const [i, on] of long.entries())
-      assert.ok(!long.slice(Math.max(0, i - 21), i).includes(on), `${other}, ${dayName(today + i)}: ${on}`)
+    const long = Array.from({ length: 1200 }, (_, i) => vault(other, today + i))
+    for (const [i, v] of long.entries()) {
+      const on = `${other}, ${dayName(today + i)}`
+      const before = long.slice(Math.max(0, i - 14), i)
+      assert.ok(!before.some((o) => both(o) === both(v)), `${on}: ${both(v)}`)
+      assert.ok(
+        !before.slice(-drawer).some((o) => o.seed % 30 === v.seed % 30),
+        `${on}: board ${v.seed % 30}`,
+      )
+    }
   }
   // Two to five nights a week have a second rule, and each of the three has its turn.
   for (let i = 0; i + 7 <= 366; i++) {
@@ -379,7 +389,7 @@ test('a night is dealt from the secret, alone or in any order, and never like th
   assert.equal(new Set(nights.map(second)).size, 4)
   // A picture seldom comes back within a week, and every one with a fair lock has its night.
   const again = nights.filter((v, i) => nights.slice(Math.max(0, i - 6), i).some((o) => face(o) === face(v)))
-  assert.ok(again.length < 20, again.length + ' of 366')
+  assert.ok(again.length < 10, again.length + ' of 366')
   const fair = Object.values(found.fair).join(' ').split(' ')
   assert.equal(new Set(nights.map(face)).size, new Set(fair.map((lock) => lock.split('.')[1])).size)
   assert.ok(new Set(nights.map(face)).size >= 14)
@@ -768,7 +778,7 @@ test('the figures on the glass are the ones measured for the chalk that is on it
   assert.ok(alone.friends.open > alone.now, JSON.stringify(alone))
   assert.deepEqual(ada.ask('glass', { day }).odds, alone, 'the same glass has the same figures')
   // Bo thinks before he throws, so his chalk is of some use.
-  bo.look(throwing(...lock.look(2, 8, dice(5))))
+  bo.look(throwing(...lock.look(2, 8, dice(7))))
   const two = check()
   assert.ok(two.now > alone.now + 0.05, `${alone.now} and ${two.now}`)
   assert.equal(two.friends.friends, 2, 'no more is promised than there are to come')
@@ -1003,10 +1013,10 @@ test('the news can say what a friend was the first to light, once a player has l
   const none = [0, 1].map((ball) => throwing(shots.findIndex((_, shot) => !lock.lights[ball][shot]))[0])
   const some = throwing(...lock.look(2, 40, dice(1)))
   ada.look(none)
+  const hers = ada.ask('glass', { day }).lines.filter((x) => !x.id)
   bo.look(some)
   assert.ok(lit(2, some).length)
   const [seen] = ada.ask('daily', { day }).looks
-  const hers = ada.ask('glass', { day }).lines.filter((x) => !x.id)
   const known = new Set(hers.flatMap((x) => x.lit))
   // Mabel rang Ada before Bo looked. What she had brought was no find of his.
   assert.deepEqual(

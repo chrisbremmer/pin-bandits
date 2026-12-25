@@ -132,18 +132,35 @@ const fair = Object.entries(found.fair).flatMap(([house, text]) =>
   }),
 )
 
-/** Nights this close never have the same picture at the same place: three weeks. */
-const span = 21
-/** How much a lock looks like one dealt `far` nights before it. A million is too much:
- * the same picture at the same place, or a neighbour with either of them or with the
- * same second rule. Besides, what has been away longest should come first, and a
- * second rule every other night. */
+/** Nights this close never have the same picture at the same place: two weeks. */
+const span = 14
+/** Nights this close never have the same board: as far back as anybody can still play.
+ * Every shot runs there as it did then, so the old glass would be tonight's as well.
+ * The two are the dates that are today somewhere besides a player's own. */
+const reach = limits.back + 2
+/** Nights the dealer looks ahead. With fewer, one now and then would have nothing to deal. */
+const sight = 4
+/** Whether a lock may not come `far` nights after another: the same picture at the same
+ * place, a board that is still in the drawer, or a neighbour with the same picture, place
+ * or second rule. */
+function clash(lock, other, far) {
+  const picture = lock.picture === other.picture
+  const place = lock.board % 5 === other.board % 5
+  const rule = lock.ruled && lock.house === other.house
+  return (
+    (picture && place) ||
+    (lock.board === other.board && far <= reach) ||
+    (far < 2 && (picture || place || rule))
+  )
+}
+/** How much it looks like that other. A million is too much. Besides, what has been away
+ * longest should come first, and a second rule every other night. */
 function alike(lock, other, far) {
   const picture = lock.picture === other.picture
   const place = lock.board % 5 === other.board % 5
   const rule = lock.ruled && lock.house === other.house
-  if ((picture && place) || (far < 2 && (picture || place || rule))) return 1e6
   return (
+    (clash(lock, other, far) ? 1e6 : 0) +
     (picture ? (far < 8 ? 400 : 0) + 10 * (span + 1 - far) : 0) +
     (place && far < 5 ? 100 - 20 * far : 0) +
     (far < 2 && lock.ruled === other.ruled ? 200 : 0) +
@@ -151,22 +168,27 @@ function alike(lock, other, far) {
     (lock.board === other.board ? 30 : 0)
   )
 }
-const likeness = (lock, before) =>
-  before.reduce((sum, other, i) => sum + alike(lock, other, before.length - i), 0)
-/** The lock of night `n` after those of the three weeks before it, latest last. One that
- * would leave the night after it nothing to deal is passed over. */
+/** Whether that many nights more can be dealt after these. */
+const goesOn = (before, nights) =>
+  !nights ||
+  fair.some(
+    (lock) =>
+      !before.some((other, i) => clash(lock, other, before.length - i)) &&
+      goesOn([...before.slice(1 - span), lock], nights - 1),
+  )
+/** The lock of night `n` after those of the two weeks before it, latest last. One that
+ * would soon leave a night nothing to deal is passed over. */
 function deal(secret, n, before) {
   const R = dice(draw(secret, 'lock', n, 2 ** 31))
   const list = fair
-    .map((lock) => ({ lock, alike: likeness(lock, before), rank: R(2 ** 31) }))
+    .map((lock) => ({
+      lock,
+      alike: before.reduce((sum, other, i) => sum + alike(lock, other, before.length - i), 0),
+      rank: R(2 ** 31),
+    }))
     .sort((a, b) => a.alike - b.alike || a.rank - b.rank)
     .map(({ lock }) => lock)
-  return (
-    list.find((lock) => {
-      const next = [...before.slice(1 - span), lock]
-      return fair.some((other) => likeness(other, next) < 1e6)
-    }) ?? list[0]
-  )
+  return list.find((lock) => goesOn([...before.slice(1 - span), lock], sight)) ?? list[0]
 }
 /** Nights are dealt one after another, so the count has to begin somewhere: on 1 December
  * 2026, and afresh every eleven years, or a clock gone wrong could ask for a million. */
