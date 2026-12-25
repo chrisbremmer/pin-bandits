@@ -9,15 +9,18 @@ import { symbol } from './panels'
 
 export const sound = (name: string) => document.dispatchEvent(new CustomEvent('pb-sound', { detail: name }))
 const wait = (ms: number) => new Promise((next) => setTimeout(next, ms))
-const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+/** Where a symbol belongs. The pins stand a little askew, and by where they really are
+ * a neat V came out as a zigzag. */
+const at = ({ id }: Pick<Pin, 'id'>): Point => ({ x: Math.floor(id / 3), y: id % 3 })
+const far = (a: Pick<Pin, 'id'>, b: Pick<Pin, 'id'>) => Math.hypot(at(a).x - at(b).x, at(a).y - at(b).y)
 
 /** The picture as one stroke: round its middle where it has four corners or more,
  * and through the one between the other two where it has three. */
-export function stroke<T extends Point>(pins: T[]): T[] {
+export function stroke<T extends Pick<Pin, 'id'>>(pins: T[]): T[] {
   if (pins.length > 3) {
-    const x = pins.reduce((n, p) => n + p.x, 0) / pins.length
-    const y = pins.reduce((n, p) => n + p.y, 0) / pins.length
-    const turn = (p: Point) => Math.atan2(p.y - y, p.x - x)
+    const x = pins.reduce((n, p) => n + at(p).x, 0) / pins.length
+    const y = pins.reduce((n, p) => n + at(p).y, 0) / pins.length
+    const turn = (p: T) => Math.atan2(at(p).y - y, at(p).x - x)
     const round = [...pins].sort((a, b) => turn(a) - turn(b))
     return [...round, round[0]]
   }

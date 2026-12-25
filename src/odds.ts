@@ -8,7 +8,7 @@
 // lights something still missing and compares nothing. The careful one follows
 // the chalk that lights the most. With nothing to follow the casual one drops a
 // ball anywhere, and the careful one down a chute nobody has tried. The figures
-// on the card are the casual player's, so most people do better than it says.
+// on the glass are the casual player's. On average the careful one does better.
 import { allows, type Twist } from './games/twist'
 import { shoot } from './shot'
 

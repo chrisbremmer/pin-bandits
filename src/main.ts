@@ -181,6 +181,8 @@ function pop(html: string, kind: string, closable = true) {
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
   if (!dialog.open) dialog.showModal()
+  // A card printed over another one would leave the keyboard nowhere.
+  else dialog.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
   dialog.scrollTop = 0
 }
 function close() {
@@ -339,7 +341,7 @@ function HUD(g: Game) {
   app.classList.toggle('framed', !!frame)
   app.classList.toggle('briefed', !!brief)
   app.classList.toggle('exits', !!frame?.exit)
-  const out = document.querySelector('[data-cmd="frame:exit"]')
+  const out = document.querySelector('nav [data-cmd="frame:exit"]')
   if (!frame?.exit) out?.remove()
   else if (!out) $('nav').insertAdjacentHTML('afterbegin', btn('frame:exit', frame.exit, 'crew'))
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
@@ -359,9 +361,15 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    pop(frame?.doors?.(g) ?? doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
-  } else if (g.phase === 'done') result()
-  else display(g)
+    pop(doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
+  } else if (g.phase === 'done') {
+    // A heist that ends on the board shows it as it was left, under the card.
+    if (!g.mode) {
+      showBoard(g)
+      HUD(g)
+    }
+    result()
+  } else display(g)
 }
 function showBoard(g: Game) {
   $('#board').hidden = false
@@ -378,7 +386,7 @@ function showBoard(g: Game) {
     tags: g.tags,
     hits: g.hits,
     gold: g.phase === 'gold' ? g.gold : -1,
-    theme: g.phase === 'doors' ? 'setup' : g.phase,
+    theme: ['doors', 'done'].includes(g.phase) ? 'setup' : g.phase,
     reduced,
     trail: trailColors(wardrobe),
     ball: vault.ball,
@@ -398,7 +406,7 @@ function display(g: Game) {
 }
 /** A frame may know where its next drop should go. */
 function sight(g: Game) {
-  const to = g.phase === 'setup' ? frame?.aim?.(g) : undefined
+  const to = g.phase === 'setup' ? frame?.aim?.(g, lane, rail) : undefined
   if (to) ({ lane, rail } = to)
 }
 function fresh(g: Game, outside?: Frame) {
@@ -490,16 +498,22 @@ const today = createToday(
     modal: () => (dialog.open ? modal : ''),
     close,
     toast,
-    shut: () => (party.active ? 'Finish the party round first.' : busy ? 'Let the ball land first.' : ''),
+    shut: () =>
+      party.active || party.waiting
+        ? 'Finish the party round first.'
+        : busy
+          ? 'Let the ball land first.'
+          : '',
     point(l, r) {
       lane = l
       rail = r
       if (physical(game)) display(game)
     },
+    drop: () => go('drop'),
     redraw() {
       if (!frame || busy) return
-      if (['results', 'doors'].includes(modal)) present(game)
-      else if (!dialog.open && physical(game)) display(game)
+      if (modal === 'results') present(game)
+      else if (physical(game)) display(game)
     },
     freeze: () => board.pause(),
     thaw() {
@@ -562,7 +576,7 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         hits.add(id)
         const target = $('.meters')
         if (target) target.innerHTML = meters([...hits], [...hits], before.phase !== 'setup')
-        frame?.struck?.([...hits])
+        if (before.phase === 'setup') frame?.struck?.([...hits])
       },
       {
         live,
@@ -582,6 +596,8 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
 // Thresholds follow one action's real award, never how close it came.
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0
+/** When the ball in the air left. */
+let released = 0
 // The ball in the air, where a heist is kept for a refresh. A nudge is written down the moment it lands.
 let pending:
   | { book: (actions: Action[]) => void; actions: Action[]; drop: Extract<Action, { type: 'drop' }> }
@@ -602,6 +618,7 @@ async function act(a: Action) {
   const staked = riding()
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
+  released = performance.now()
   busy = true
   // A drop that comes with its nudge settled has none to offer.
   live = before.phase === 'setup' && a.type === 'drop' && a.nudge === undefined && nudgesLeft(before) > 0
@@ -671,7 +688,8 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   display(after)
-  const news = openDoors(after.tags, after.twist).filter((m) => !unlocked(before.tags).includes(m))
+  const known = openDoors(before.tags, before.twist)
+  const news = openDoors(after.tags, after.twist).filter((m) => !known.includes(m))
   if (news.length) {
     toast('Unlocked • ' + news.map((m) => titles[m]).join(' + '))
     sound.play('lock')
@@ -878,6 +896,8 @@ function nudge(direction: -1 | 1) {
   navigator.vibrate?.(18)
   setTimeout(() => app.classList.remove('nudged'), 260)
 }
+/** Aiming is for whoever has a Drop button in front of them. */
+const aiming = () => !!document.querySelector('[data-cmd="drop"]')
 function go(id: string) {
   if (id === 'skip') {
     board.skip()
@@ -908,12 +928,17 @@ function go(id: string) {
       }
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
-      else close()
+      else {
+        // Whoever came for today's vault has never seen the game that is under its paper.
+        const came = ['paper', 'wire'].includes(modal) && !frame
+        close()
+        if (came) welcome()
+      }
       break
     case 'drop': {
       // The space bar does what the button does, so it needs one on the table.
-      if (!document.querySelector('.launch')) break
-      const nudge = game.phase === 'setup' ? frame?.aim?.(game)?.nudge : undefined
+      if (!aiming()) break
+      const nudge = game.phase === 'setup' ? frame?.aim?.(game, lane, rail)?.nudge : undefined
       void act(
         side(game)
           ? { type: 'volley', rail, wide }
@@ -1059,7 +1084,7 @@ function go(id: string) {
       fresh(start(randomSeed(), arg as Mode))
       break
     case 'guide':
-      pop(guide(), 'guide')
+      pop(frame?.guide?.() ?? guide(), 'guide')
       break
     case 'keys':
       pop(keys(game), 'keys')
@@ -1153,7 +1178,14 @@ function go(id: string) {
 }
 app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
-  if (el && game) go(el.dataset.cmd!)
+  if (!el || !game) return
+  // The space bar is for the ball. It would press the menu again if closing a card led
+  // back to the button that a finger opened it with.
+  if (frame && e.detail) el.blur()
+  // Skip comes up where Drop was. The second tap of two is not meant for it, and in a
+  // frame it could take the only nudge of a ball that counts.
+  if (frame && el.dataset.cmd === 'skip' && e.isTrusted && performance.now() - released < 600) return
+  go(el.dataset.cmd!)
 })
 // Nudges answer on press. The matching click arrives after the one nudge is spent.
 app.addEventListener('pointerdown', (e) => {
@@ -1164,7 +1196,8 @@ document.addEventListener('pb-sound', (e) => sound.play((e as CustomEvent<string
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), { capture: true })
 dialog.oncancel = (e) => {
   e.preventDefault()
-  if (dialog.querySelector('.close')) go('close')
+  const out = dialog.querySelector<HTMLElement>('.close, [data-cancel]')
+  if (out) go(out.dataset.cmd!)
 }
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
@@ -1204,13 +1237,13 @@ document.addEventListener('keydown', (e) => {
     e.target instanceof HTMLSelectElement
   )
     return
-  if (/^[1-5]$/.test(e.key) && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
+  if (/^[1-5]$/.test(e.key) && aiming() && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
     lane = Number(e.key) - 1
     display(game)
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault()
-    go(e.key === 'ArrowLeft' ? 'left' : 'right')
+    if (aiming()) go(e.key === 'ArrowLeft' ? 'left' : 'right')
   }
   if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault()
@@ -1290,8 +1323,10 @@ async function boot() {
   // Somebody new sees the game explained once, even on the way to a friend's
   // room. Today's vault explains itself, to those who came for it.
   const linked = addressed(location.hash)
-  if (linked || today.waiting()) {
-    void today.boot(linked).then((there) => there || linked || welcome())
+  // Whoever has only ever been here for today's vault is not met by another game.
+  const came = linked || (!met() && today.known())
+  if (came || today.waiting()) {
+    void today.boot(linked, came).then((there) => there || linked || welcome())
     if (invite) party.open(invite)
   } else {
     if (!met() && !dialog.open && !party.active) {

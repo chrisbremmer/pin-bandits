@@ -12,7 +12,7 @@ export const word = (l: Pick<Chalk, 'ball' | 'lane' | 'rail' | 'nudge'>) =>
 export const wanted = (g: Pick<Game, 'twist'>) => (g.twist?.job?.kind === 'picture' ? g.twist.job.want : [])
 
 /** Two lines the house would not let one player follow in one run. */
-function clash(g: Game, a: Chalk, b: Chalk) {
+export function clash(g: Game, a: Chalk, b: Chalk) {
   if (g.twist?.once && a.lane === b.lane) return true
   return !!a.nudge && !!b.nudge && nudgesLeft(g) < 2
 }
@@ -30,6 +30,17 @@ export function pencil(g: Game, plan: Plan, l: Chalk): Plan {
 }
 /** The plan as far as it can still be followed. */
 export const live = (g: Game, plan: Plan): Plan => plan.map((l) => (l && open(g, l) ? l : undefined))
+/** The ball a plan opens the lock on, or 0 where it does not. It is as good as done:
+ * the same shot on the same ball always runs the same way, and a ball without a line
+ * takes nothing from it, since there are more chutes than balls. */
+export function ends(g: Game, plan: Plan) {
+  const lit = new Set(g.tags)
+  for (const [ball, l] of live(g, plan).entries()) {
+    for (const id of l?.lit ?? []) lit.add(id)
+    if (ball >= g.step && wanted(g).every((id) => lit.has(id))) return ball + 1
+  }
+  return 0
+}
 
 /** One of the nine places on the lock plate. */
 export interface Cell {
@@ -40,25 +51,30 @@ export interface Cell {
   state: 'lit' | 'pencil' | 'seen' | 'blank'
   /** The balls that light it: the plan's, or every one with chalk that does. */
   balls: number[]
+  /** Balls with chalk that does too, but the plan as it stands leaves no room for it. */
+  taken: number[]
 }
 /** The plate, by symbol. A symbol still missing says on which of the balls left
- * somebody has lit it. */
+ * somebody has lit it, and on which of those the plan has other business. */
 export function plate(g: Game, lines: Chalk[], plan: Plan): Cell[] {
   const want = wanted(g)
   const drawn = live(g, plan)
   return Array.from({ length: 9 }, (_, id) => {
-    const by = (list: (Chalk | undefined)[]) => [
-      ...new Set(list.flatMap((l) => (l?.lit.includes(id) ? [l.ball] : []))),
-    ]
+    const by = (list: (Chalk | undefined)[]) =>
+      [...new Set(list.flatMap((l) => (l?.lit.includes(id) ? [l.ball] : [])))].sort()
     const pencilled = by(drawn)
-    const seen = by(lines.filter((l) => open(g, l))).sort()
+    const seen = by(lines.filter((l) => open(g, l)))
+    const room = by(
+      lines.filter((l) => open(g, l) && !drawn[l.ball] && !drawn.some((k) => k && clash(g, k, l))),
+    )
     const [state, balls]: [Cell['state'], number[]] = g.tags.includes(id)
       ? ['lit', []]
       : pencilled.length
         ? ['pencil', pencilled.slice(0, 1)]
         : seen.length
-          ? ['seen', seen]
+          ? ['seen', room]
           : ['blank', []]
-    return { id, want: want.includes(id), state, balls }
+    const taken = state === 'seen' ? seen.filter((ball) => !room.includes(ball)) : []
+    return { id, want: want.includes(id), state, balls, taken }
   })
 }

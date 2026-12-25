@@ -105,6 +105,10 @@
 .nine .blank b {
   opacity: 0.75;
 }
+/* A ball that could, if the plan had not given it other work. */
+.nine s {
+  opacity: 0.5;
+}
 /* Pencil is grey and has not happened yet. */
 .nine .pencil svg {
   box-shadow: 0 0 0 1px #3a1c06;
@@ -113,7 +117,6 @@
 }
 .nine .pencil b {
   color: #dfe5e8;
-  font-style: italic;
 }
 .nine .lit svg {
   color: #3a1802;
@@ -249,12 +252,15 @@
 .tabs .off {
   opacity: 0.35;
 }
+/* Room for two rows from the start, so nothing moves when a friend's chalk comes in. */
 .chips {
   display: flex;
   flex-wrap: wrap;
+  align-content: start;
   justify-content: center;
   gap: 6px;
   width: 100%;
+  min-height: 94px;
   margin: 0 0 9px;
 }
 p.chips.none,
@@ -301,6 +307,9 @@ p.chips.none,
   white-space: nowrap;
   font-size: 16px;
   font-weight: 700;
+}
+.chip b small {
+  font-size: 13px;
 }
 .chip .si {
   color: #b9c6c3;
@@ -411,10 +420,39 @@ p.chips.none,
   text-shadow: none;
 }
 #controls .launch.turn {
-  font-size: 22px;
+  font-size: clamp(14px, 8cqw, 22px);
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 #controls .tilt button:disabled {
   opacity: 0.25;
+}
+/* The next ball of the plan goes by itself. A fuse says when, and Hold stands where
+   the tilt was. */
+#controls .tilt .hold {
+  width: 86%;
+}
+.launch.fuse {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.launch.fuse:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #ffb52e88 94%, #fff3b8);
+  transform-origin: left;
+  animation: fuse 0.9s linear both;
+}
+@keyframes fuse {
+  to {
+    scale: 0 1;
+  }
+}
+.still .launch.fuse:after {
+  animation: none;
 }
 
 /* The picture completes. */
@@ -663,8 +701,22 @@ dialog p.inside {
   font: 400 17px/1.25 'Rye';
   text-wrap: balance;
 }
+dialog p.seen {
+  text-wrap: balance;
+}
 dialog p.seen b {
   white-space: nowrap;
+}
+dialog p.story {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  text-align: left;
+}
+.story img {
+  width: 100%;
 }
 .news {
   margin: 10px 0;
@@ -719,6 +771,14 @@ dialog p.news {
   display: block;
   font: 400 19px/1.1 'Lilita One';
 }
+.hints {
+  margin: 0 0 12px;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 7px;
+  text-align: left;
+  line-height: 1.2;
+}
 .rest {
   margin-top: 12px;
   border-top: 1.5px solid #6b3b1677;
@@ -732,10 +792,11 @@ time {
   font-weight: 700;
 }
 
-/* ---- Two lines on a slate ---- */
+/* ---- Two lines on a slate ----
+   It leaves room for both ways to sign, so nobody has to scroll to find the second. */
 .slate {
   display: block;
-  width: clamp(150px, 62dvh - 195px, 300px);
+  width: clamp(120px, 78dvh - 358px, 300px);
   margin: 2px auto 8px;
   background:
     radial-gradient(circle at 30% 20%, #ffffff12, transparent 45%),
@@ -805,7 +866,7 @@ dialog p.signed {
   margin: 4px auto;
 }
 .signed b {
-  font: 400 22px/1 'Rye';
+  font: 400 clamp(17px, 5.6vw, 22px) / 1 'Rye';
   white-space: nowrap;
 }
 .signed button {
@@ -843,6 +904,10 @@ dialog p.verdict.held {
   border-style: solid;
   rotate: -2deg;
 }
+/* Lighter ink for what was done after its night. */
+dialog p.verdict.late {
+  opacity: 0.6;
+}
 .telegram {
   position: relative;
   margin: 10px 0;
@@ -876,15 +941,25 @@ dialog .telegram p {
   font-weight: 700;
   color: #0f5a4d;
 }
+.telegram i {
+  display: block;
+  font-style: normal;
+  font-size: 16px;
+  color: #5a3a1e;
+}
+dialog p.waits {
+  text-wrap: balance;
+}
 dialog p.credit {
   font-weight: 700;
 }
 .finis {
   margin: 12px 0;
-  padding: 10px 12px;
+  padding: 10px 112px 10px 14px;
   color: #fbefcd;
-  background: #2a1509;
+  background: #2a1509 url('/lookout.webp') right 4px bottom -5px / 112px auto no-repeat;
   border-radius: 6px;
+  text-align: left;
 }
 .finis b {
   font: 400 23px/1.1 'Lilita One';
@@ -905,6 +980,13 @@ dialog .paste p {
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
+}
+.paste small {
+  display: block;
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.15;
+  color: #5a3a1e;
 }
 dialog table.crew {
   width: 100%;
@@ -937,9 +1019,6 @@ dialog table.crew {
 .crew .you {
   background: #ffd98a88;
 }
-.crew .room td {
-  height: 32px;
-}
 .si {
   font-size: 13px;
   font-weight: 600;
@@ -965,6 +1044,10 @@ dialog table.crew {
 .stamps small {
   font-size: 13px;
   line-height: 1;
+}
+.stamps .now {
+  border-color: #6b3b16;
+  background: #fff6dc;
 }
 .stamps b {
   display: grid;
@@ -1140,14 +1223,35 @@ dialog .demo p {
   .tabs button {
     min-height: 44px;
   }
+  /* One row that slides. It starts at the left, so a chip stays under the thumb when
+     another one comes, and it fades out where there is more of it. */
   .chips {
     flex-wrap: nowrap;
-    justify-content: safe center;
+    justify-content: start;
+    min-height: 0;
     height: 46px;
     margin: 0 0 5px;
     padding: 1px 2px;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+  div.chips {
+    padding-right: 34px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0000);
+  }
+  p.chips.none {
+    justify-content: center;
+  }
+  #app:has(.lockplate) #controls .launch.turn {
+    width: min(64%, 270px);
+    font-size: 20px;
+  }
+  #controls .tilt .hold {
+    width: 118px;
+  }
+  /* The plate is where the toast would be. */
+  #app:has(.lockplate) #toast {
+    top: 46%;
   }
   .chip {
     flex: none;
@@ -1204,9 +1308,36 @@ dialog .demo p {
     font-size: 13px;
   }
 }
+/* The plate has five lines on some nights. They cost the board nothing here. */
+@media (max-aspect-ratio: 6/5) and (max-width: 385px), (max-aspect-ratio: 6/5) and (max-height: 700px) {
+  dialog:has(.mast) {
+    max-height: 94dvh;
+  }
+  .lockplate {
+    --cell: 24px;
+    grid-template-columns: 156px 1fr;
+    min-height: 84px;
+    padding: 5px 7px;
+  }
+  .lockplate p {
+    font-size: 14px;
+    line-height: 1.04;
+  }
+  .lockplate p b {
+    font-size: 17px;
+  }
+  .offer button {
+    gap: 1px;
+    padding: 4px 5px;
+  }
+  .offer small {
+    font-size: 13px;
+    line-height: 1;
+  }
+}
 @media (max-aspect-ratio: 6/5) and (max-height: 620px) {
   #app:has(.lockplate) {
-    --cab: min(92vw, calc((100dvh - 294px - var(--pad)) * 0.84));
+    --cab: min(92vw, calc((100dvh - 311px - var(--pad)) * 0.84));
     grid-template-rows: auto 0 auto auto 40px;
     gap: 2px;
   }
@@ -1224,7 +1355,6 @@ dialog .demo p {
   }
   .tabs button {
     min-height: 34px;
-    flex-direction: row;
   }
   .chips {
     height: 44px;
@@ -1265,9 +1395,40 @@ dialog .demo p {
     display: inline;
     margin-right: 10px;
   }
-  .slate {
-    float: left;
-    margin: 0 18px 0 0;
+  /* The slate stands beside its buttons, or the second of them would be out of sight. */
+  dialog[open]:has(.slate) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    column-gap: 18px;
+  }
+  dialog:has(.slate) > * {
+    grid-column: 2;
+  }
+  dialog:has(.slate) > :is(.mast, h2) {
+    grid-column: 1/-1;
+  }
+  dialog > .slate {
+    grid-area: 3/1 / span 6;
+    width: 150px;
+    margin: 0;
+  }
+  dialog:has(.slate) p {
+    margin: 3px auto;
+  }
+  dialog:has(.slate) button.main {
+    min-height: 50px;
+    margin: 7px 7px 10px;
+  }
+  .scene {
+    grid-template-columns: 150px 1fr;
+    gap: 10px;
+  }
+  .scene .nine {
+    --cell: 28px;
+  }
+  .scene p b {
+    font-size: 19px;
   }
   .how {
     grid-template-columns: repeat(3, 1fr);
@@ -1298,15 +1459,19 @@ dialog .demo p {
     margin: 0 0 5px;
   }
   .tabs button {
-    flex-direction: row;
     min-height: 34px;
   }
   .chips {
     flex-wrap: nowrap;
-    justify-content: safe center;
+    justify-content: start;
+    min-height: 0;
     overflow-x: auto;
     margin: 0 0 5px;
     scrollbar-width: none;
+  }
+  div.chips {
+    padding-right: 26px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000);
   }
   .chip {
     flex: none;
@@ -1320,9 +1485,36 @@ dialog .demo p {
     font-size: 12px;
   }
 }
+/* Wherever there is no height to spare, a tab is a number over a row of ticks. */
+@media (max-height: 620px) {
+  .tabs button {
+    gap: 0;
+    padding: 1px;
+  }
+  .tabs b {
+    font-size: 16px;
+  }
+  .tabs .next b {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .tabs span {
+    height: 13px;
+    font-size: 12px;
+  }
+  .tabs svg {
+    width: 13px;
+    height: 13px;
+  }
+  .tabs i {
+    height: 9px;
+  }
+}
 @media (min-aspect-ratio: 6/5) and (max-height: 465px) {
   .lockplate {
-    --cell: 18px;
+    --cell: 16px;
     gap: 3px;
     margin: 0 0 3px;
     padding: 4px;
@@ -1331,21 +1523,21 @@ dialog .demo p {
     font-size: 12px;
   }
   .nine {
-    gap: 3px;
+    gap: 2px;
   }
   .tabs {
     margin: 0 0 3px;
   }
   .tabs button {
-    min-height: 30px;
+    min-height: 32px;
   }
   .offer {
     grid-template-columns: 1fr;
-    gap: 6px;
+    gap: 5px;
   }
   .offer button {
-    min-height: 40px;
-    padding: 3px;
+    min-height: 37px;
+    padding: 2px;
   }
   .offer b {
     font-size: 17px;
@@ -1354,5 +1546,17 @@ dialog .demo p {
     min-height: 24px;
     margin-top: 4px;
     font-size: 13px;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 380px) {
+  .lockplate {
+    --cell: 14px;
+  }
+  .tabs button {
+    min-height: 30px;
+  }
+  .chip,
+  .offer button {
+    min-height: 34px;
   }
 }

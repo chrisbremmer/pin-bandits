@@ -14,19 +14,20 @@ export interface Frame {
   /** Told every input as it is made, and a nudge as it lands. Whoever wants the
    * heist to survive a refresh keeps them and hands them to `play` again. */
   log?(actions: Action[]): void
-  /** Where to point the next setup drop, if the supplier has a view. One that
-   * comes with a nudge, or with 0 for none, is played as it is: no nudge is offered. */
-  aim?(g: Game): { lane: number; rail: number; nudge?: number } | undefined
+  /** Where to point the next setup drop, if the supplier has a view. It is told where
+   * that points now. One that comes with a nudge, or with 0 for none, is played as it
+   * is: no nudge is offered. */
+  aim?(g: Game, lane: number, rail: number): { lane: number; rail: number; nudge?: number } | undefined
   /** The plate over the heist, in place of the twist's own. */
   plate?(g: Game): string
   /** What the glass shows besides, or in place of, the next drop. Told where that points. */
   marks?(g: Game, lane: number, rail: number): Partial<BoardView>
   /** A strip over the controls all through the setup, redrawn with every aim. */
   brief?(g: Game): string
-  /** The controls for a drop, in place of the rail and the Drop button. Without a
-   * `.launch` button in them no ball can be dropped, by keyboard either. */
+  /** The controls for a drop, in place of the rail and the Drop button. Without the
+   * Drop button in them no ball can be aimed or dropped, by keyboard either. */
   panel?(g: Game, lane: number, rail: number): string
-  /** Told of every symbol as the ball in the air lights it, with all that are lit by then. */
+  /** Told of every symbol as a setup ball lights it, with all that are lit by then. */
   struck?(tags: number[]): void
   /** An input has settled. The heist goes on when whatever this promises is over. */
   landed?(g: Game): Promise<void> | void
@@ -36,8 +37,8 @@ export interface Frame {
    * the heist some other way. It runs `on.exit`, and the heist waits as its
    * supplier kept it. */
   exit?: string
-  /** The dialog for the doors, in place of the list of them. */
-  doors?(g: Game): string
+  /** What the question mark explains, where the ordinary guide would explain another game. */
+  guide?(): string
   /** The results dialog for the finished heist. Its buttons carry
    * data-cmd="frame:<name>". The cabinet may ask for it more than once. */
   results(g: Game): string
