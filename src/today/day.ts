@@ -232,9 +232,9 @@ export function stamps(week: Week, me: number) {
     return { day, ball: ball ?? late?.ball ?? null, late: ball === null && !!late }
   })
 }
-/** The crew's week: the first four nights each of them played, then fewer balls. Whoever goes in
- * late, or only when the glass is full, has more chalk and opens more. So it goes by how many
- * more they opened than their chalk alone was good for. */
+/** The crew's week, over the first four nights each of them played. Whoever goes in late, or
+ * only when the glass is full, has more chalk and opens more. So it goes by how many more
+ * they opened than their chalk alone was good for, and then by fewer balls. */
 export const ranked = (members: Week['members']) => {
   const beyond = (m: Sum) => Math.round(10 * (m.opened - (m.chance ?? 0)))
   return members

@@ -863,6 +863,8 @@ test('whoever is done sees who else is, in order, and nobody is named who is not
   // Somebody whose night was over has read this glass as well. That is told, and no result.
   const late = done(went(3), { table: table([[moth, { ball: null, late: true }]]) })
   assert.match(text(late), /You Ball 3 one other in Velvet Moth Late does not count/)
+  const own = done(went(3), { old: true }, { crack: { ...went(3), actions: [], late: true } })
+  assert.match(text(own), /Played late\. Nobody else sees how it went, and it does not count in the week\./)
 })
 
 test('a run the league has not heard of is kept in sight, and every way back is there once', () => {

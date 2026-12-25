@@ -626,7 +626,7 @@ export function clipping(o: Paper, end?: End) {
   const small = paid
     ? 'Paid late. Your week stays as it was.'
     : crack.late
-      ? 'Played late. Nobody else sees it, and it does not count in the week.'
+      ? 'Played late. Nobody else sees how it went, and it does not count in the week.'
       : back
         ? `Everybody’s chalk is on the glass. Try as often as you like, until ${dateline(after(day, 7))}. Your week stays as it was.`
         : ''
