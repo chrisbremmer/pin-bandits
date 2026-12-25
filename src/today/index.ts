@@ -637,12 +637,14 @@ export function createToday(house: House, ticket: HTMLElement) {
         }
         if (s.at !== g.step) return page.back(g.step)
         const later = plan(g).find((l) => l && l.ball > g.step && l.lane === lane)
+        const here = looking ? [] : lines(on).filter((l) => l.ball === g.step)
         return page.controls({
           game: g,
           rail,
           follow: next(g),
           beat: !!s.beat,
-          seen: !looking && lines(on).some((l) => l.ball === g.step),
+          seen: here.length > 0,
+          along: here.find((l) => l.lane === lane && l.rail === rail && !l.nudge),
           needed: later?.ball,
         })
       },
@@ -893,6 +895,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       step: stepOf(on),
       daily: { ...daily, from },
       glass,
+      plan: glass ? ends(start(daily.seed, undefined, daily.rules), planOf(on)) : undefined,
       openings,
       table,
       week,
@@ -1353,7 +1356,7 @@ export function createToday(house: House, ticket: HTMLElement) {
   const reading = () =>
     seat?.day === today() &&
     seat.run?.kind !== 'look' &&
-    !seat.going &&
+    !seat.run?.actions.length &&
     seat.game?.phase === 'setup' &&
     !house.modal() &&
     !house.shut()

@@ -45,8 +45,8 @@ export const pictures: { name: string; want: number[] }[] = [
 export const houses = {
   none: { line: '', rules: {} },
   nudge: { line: 'One nudge in all.', rules: { nudges: 1 } },
-  left: { line: 'The tilt is stuck left.', rules: { rail: -1 } },
-  right: { line: 'The tilt is stuck right.', rules: { rail: 1 } },
+  left: { line: 'The rail is stuck left.', rules: { rail: -1 } },
+  right: { line: 'The rail is stuck right.', rules: { rail: 1 } },
 } satisfies Record<string, { line: string; rules: Partial<Twist> }>
 export type House = keyof typeof houses
 

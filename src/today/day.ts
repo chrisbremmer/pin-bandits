@@ -66,8 +66,10 @@ export const list = (names: string[], and = 'and') =>
 /** The half of a vault that starts at this ball. */
 // The last number never starts a line by itself.
 export const half = (from: number) => (from ? 'balls 3 and\u00a04' : 'balls 1 and\u00a02')
+// A friend may have lit it on the way to an open lock, and that is sealed until this player
+// has been. What nobody has shown is what is missing on the glass.
 const nobody = (ids: number[], want: number[]) =>
-  `Nobody has found ${
+  `Nobody has shown a way to ${
     ids.length === want.length
       ? 'any of it'
       : list(
@@ -86,7 +88,7 @@ export function errand(
   const n = seen[0] + seen[1]
   if (!n) return 'Nobody has looked yet. You would be the first.'
   if (job?.way && !fresh)
-    return `Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
+    return `Every symbol has been found. Nobody has shown a way ${job.way === 'any' ? 'to light them all' : 'in fewer balls'} yet.`
   const been = `${count(n)} of ${crew} ${n === 1 ? 'has' : 'have'} looked.`
   return job?.missing ? `${been} ${nobody(job.missing, wanted({ twist: rules }))}` : been
 }
@@ -107,7 +109,7 @@ export function everybody(who: { name: string; standin?: boolean }[]) {
   if (names.length > 4) names.splice(2, names.length, low(names.length - 2) + ' others')
   return list(names) + (all ? ' (stand-ins)' : '')
 }
-const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
+export const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 
 /** What came of a run, in a headline's words. */
 export const outcome = (ball: number) => (ball ? 'Cracked on ball ' + ball : 'The vault held')

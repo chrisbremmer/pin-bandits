@@ -960,6 +960,25 @@ test.describe('with a league', () => {
     expect(playing!.actions).toEqual([{ type: 'drop', lane: line.lane, rail: line.rail, nudge: line.nudge }])
   })
 
+  test('chalk goes on coming in until the first ball leaves its chute', async ({ browser }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    const mate = await friend(page)
+    await look(page)
+    const [{ code }] = (await ask<{ crews: Crew[] }>(page, 'me')).crews
+    await command(page, 'today:crack').click()
+    const dots = page.locator('.tabs i')
+    await expect(dots).toHaveCount((await night(page)).lines.length)
+    await point(page, { lane: 2, rail: 1 })
+    await mate.join(code)
+    await mate.look(await tonight(page))
+    const { lines } = await night(page)
+    expect(lines.length).toBeGreaterThan(await dots.count())
+    await expect(dots).toHaveCount(lines.length, { timeout: 20000 })
+    // And the ball still hangs where it was pointed.
+    await expect(page.locator('#board button[aria-pressed="true"]')).toHaveAttribute('aria-label', 'Chute 3')
+  })
+
   test('a job that waits and the vault each have a ticket that can be tapped', async ({ browser }) => {
     const { base } = await serve()
     const page = await visit(browser, base + '/#today')
