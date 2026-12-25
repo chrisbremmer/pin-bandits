@@ -762,6 +762,8 @@ export function createLeague({
       // Monday to Sunday: "the first four days you play" means the same days to everybody.
       const monday = n - ((n + 3) % 7)
       const { days, ids, members } = weekFrom(monday)
+      const eve = dayAt(n - 1)
+      const had = own(eve?.runs, me.id)?.crack
       return {
         ...(c ? { crew: { code: c.code, name: c.name } } : {}),
         days: days.map(({ day, sealed, runs }) => ({
@@ -772,6 +774,16 @@ export function createLeague({
         members,
         // How the week before it ended, for whoever opens the first paper of a new one.
         last: weekFrom(monday - 7).members.filter((m) => m.played),
+        // Friends went on coming after this player had closed last night's paper.
+        ...(had && !had.late
+          ? {
+              eve: {
+                day: dayName(n - 1),
+                runs: friends(me.id, eve, 'crack').map((run) => ({ ...run.face, ...resultOf(run) })),
+              },
+            }
+          : {}),
+        paid: me.paid ?? [],
         // The last seven issues, newest first, and how this player left each of them.
         back: Array.from({ length: limits.back }, (_, i) => {
           const on = n - 1 - i < first - limits.back ? undefined : dayAt(n - 1 - i, true)
@@ -812,6 +824,7 @@ export function createLeague({
                 actions: mine.crack.actions ?? [],
                 ...(mine.crack.late && { late: true }),
               },
+              best: lockAt(d).sure([0, 1, 2, 3].map(() => [...shots.keys()])),
               next: teaser(dayAt(n + 1, true)),
               payroll: me.paid?.length ?? 0,
             }

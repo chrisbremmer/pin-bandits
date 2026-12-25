@@ -94,11 +94,10 @@
 }
 /* Three balls or four stand in twos, or they would run into the next symbol. */
 .nine .many b {
-  width: 1.6em;
-  font-size: calc(var(--cell, 34px) * 0.47);
-  line-height: 0.95;
+  width: 1.75em;
+  font-size: calc(var(--cell, 34px) * 0.44);
+  line-height: 1;
   letter-spacing: 0;
-  word-spacing: 0.12em;
   white-space: normal;
   text-align: left;
 }
@@ -403,7 +402,7 @@ p.chips.none,
 .offer small {
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.05;
+  line-height: 1;
   text-wrap: balance;
 }
 .how-measured {
@@ -954,11 +953,34 @@ dialog .telegram p {
   font-size: 16px;
   color: #5a3a1e;
 }
-dialog p.waits {
+dialog p.waits,
+dialog p.credit {
   text-wrap: balance;
 }
 dialog p.credit {
   font-weight: 700;
+}
+.wires {
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  text-align: left;
+}
+.wires li {
+  padding: 7px 12px 8px;
+  background: #fffae0;
+  border: 1.5px solid #6b3b16;
+}
+dialog .wires p {
+  margin: 3px 0 0 !important;
+  font:
+    700 15px/1.25 'Courier New',
+    monospace;
+}
+.quit {
+  margin-top: 8px;
 }
 .finis {
   margin: 12px 0;
@@ -1269,7 +1291,9 @@ dialog .demo p {
     min-height: 44px;
   }
   .offer button {
+    gap: 1px;
     min-height: 58px;
+    padding: 4px 6px;
   }
   /* The line that explains the figures is beside the menu, which moves over. */
   #app:has(.offer) #controls {
@@ -1396,7 +1420,7 @@ dialog .demo p {
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 620px) {
   #app:has(.lockplate) {
-    --cab: min(92vw, calc((100dvh - 311px - var(--pad)) * 0.84));
+    --cab: min(92vw, calc((100dvh - 317px - var(--pad)) * 0.84));
     grid-template-rows: auto 0 auto auto 40px;
     gap: 2px;
   }
@@ -1417,6 +1441,9 @@ dialog .demo p {
   }
   .chips {
     height: 44px;
+  }
+  .offer {
+    margin-bottom: 4px;
   }
   .offer button {
     min-height: 48px;
@@ -1471,7 +1498,7 @@ dialog .demo p {
 @media (max-aspect-ratio: 1/2) {
   #app:has(.lockplate) {
     /* What the rows leave over. A cabinet is 1.188 times as high as it is wide. */
-    --spare: calc(100dvh - 356px - var(--pad) - var(--cab) * 1.188);
+    --spare: calc(100dvh - 366px - var(--pad) - var(--cab) * 1.188);
     --up: clamp(0px, (var(--spare) - 28px) * 999, min(var(--spare), 80px));
   }
   .lockplate {

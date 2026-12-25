@@ -256,10 +256,14 @@ async function friend(page: Page) {
   return {
     found: () => ask<Crew>(page, 'crew', { token, name: gang(R) }),
     join: (code: string) => ask(page, 'join', { token, code }),
-    async look(day: string) {
+    async look(day: string, from: 0 | 2 = 0) {
       const { rail = 1 } = (await ask<Daily>(page, 'daily', { token, day })).rules
       const actions = [0, 4].map((lane) => ({ type: 'drop', lane, rail }))
-      expect(await ask(page, 'play', { token, day, kind: 'look', actions })).toMatchObject({ kind: 'look' })
+      expect(await ask(page, 'play', { token, day, kind: 'look', from, actions })).toMatchObject({ from })
+    },
+    async crack(day: string, plan: Line[]) {
+      const actions = plan.map(({ lane, rail, nudge }) => ({ type: 'drop', lane, rail, nudge }))
+      expect(await ask(page, 'play', { token, day, kind: 'crack', actions })).toMatchObject({ kind: 'crack' })
     },
   }
 }
@@ -979,6 +983,69 @@ test.describe('with a league', () => {
     await expect(page.locator('#board button[aria-pressed="true"]')).toHaveAttribute('aria-label', 'Chute 3')
   })
 
+  test('news of a friend reaches a page that was put away, and leads to their chalk', async ({ browser }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    const mate = await friend(page)
+    await look(page)
+    const [{ code }] = (await ask<{ crews: Crew[] }>(page, 'me')).crews
+    await mate.join(code)
+    await command(page, 'today:later').click()
+    await command(page, 'close').click()
+    if (await command(page, 'close').isVisible()) await command(page, 'close').click()
+    const away = (hidden: boolean) =>
+      page.evaluate((hidden) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+      }, hidden)
+    await away(true)
+    await mate.look(await tonight(page), 2)
+    // Longer than the league is left in peace for.
+    await page.waitForTimeout(10000)
+    await expect(command(page, 'today:open')).not.toContainText('new')
+    await away(false)
+    await expect(command(page, 'today:open')).toContainText('1 new', { timeout: 5000 })
+    await command(page, 'today:open').click()
+    await expect(dialog(page).locator('.news')).toContainText('looked at balls 3')
+    await command(page, 'today:glass').click()
+    await expect(command(page, 'today:ball:2')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('the card of a run goes on hearing of friends', async ({ browser }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    const mate = await friend(page)
+    await look(page)
+    const { day, daily } = await night(page)
+    const [{ code }] = (await ask<{ crews: Crew[] }>(page, 'me')).crews
+    await mate.join(code)
+    await mate.look(day)
+    await command(page, 'today:crack').click()
+    await through(page, planned(daily, [], [0]))
+    const { rows } = await ask<Table>(page, 'table', { day, crew: code })
+    const name = rows.at(-1)!.name
+    const row = dialog(page).locator('.crew', { hasText: 'Chalk to go by' }).locator('tr', { hasText: name })
+    await expect(row).toHaveCount(0)
+    await mate.crack(day, planned(daily, [], [0]))
+    await expect(row).toContainText('Held', { timeout: 20000 })
+    await expect(dialog(page).locator('.verdict')).toHaveText('The vault held')
+  })
+
+  test('a crew is left on purpose, and a new one shows the line to send', async ({ browser }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    await look(page)
+    await command(page, 'today:later').click()
+    const crew = dialog(page).locator('details', { has: page.locator('#invitation') })
+    await crew.locator('summary').first().click()
+    await expect(command(page, 'today:invite')).toBeVisible()
+    await expect(dialog(page).locator('[data-cmd="today:quit"]')).toBeHidden()
+    await crew.locator('summary', { hasText: 'Leave this crew' }).click()
+    await command(page, 'today:quit').click()
+    await command(page, 'today:found').click()
+    await expect(page.locator('#invitation')).toBeInViewport({ ratio: 1 })
+    await expect(command(page, 'today:invite')).toBeInViewport({ ratio: 1 })
+  })
+
   test('a job that waits and the vault each have a ticket that can be tapped', async ({ browser }) => {
     const { base } = await serve()
     const page = await visit(browser, base + '/#today')
@@ -1422,6 +1489,34 @@ test.describe('with a league', () => {
       for (const id of ['today:crack', 'today:later', 'today:odds', 'frame:exit'])
         await expect(command(page, id)).toBeInViewport({ ratio: 1 })
       await page.close()
+    }
+  })
+
+  test('the longest figure on the two buttons pushes nothing off a phone', async ({ browser }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    await look(page)
+    // The chalk of a night seldom has all of it to say, so it is put there.
+    await page
+      .locator('[data-cmd="today:crack"] small')
+      .evaluate((el) => (el.textContent = 'your plan opens it on ball 4. The chalk can do it in three balls'))
+    for (const [width, height] of [
+      [320, 568],
+      [360, 640],
+      [375, 667],
+      [390, 664],
+      [390, 844],
+      [430, 932],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const [offer, menu, over] = await page.evaluate(() => [
+        document.querySelector('.offer button')!.getBoundingClientRect().bottom,
+        document.querySelector('nav button:not([hidden])')!.getBoundingClientRect().top,
+        document.documentElement.scrollHeight - innerHeight,
+      ])
+      // Its edge is drawn under it.
+      expect(menu - offer, `under the buttons at ${width} by ${height}`).toBeGreaterThanOrEqual(4)
+      expect(over, `off the page at ${width} by ${height}`).toBeLessThanOrEqual(0)
     }
   })
 })

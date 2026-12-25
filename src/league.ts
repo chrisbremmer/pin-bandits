@@ -95,6 +95,8 @@ export interface Daily extends Board {
   crack?: Result & { late?: true; actions: Action[] }
   /** The run that opened it after all, on a later day than the one it held on. */
   paid?: Result & { actions: Action[] }
+  /** The fewest balls that open it, down whatever chutes, once my run is in. */
+  best?: number
   /** How many of the people on the payroll I have paid, once my run is in. */
   payroll?: number
   /** What tomorrow brings, once my run is in: where, and the picture. */
@@ -182,6 +184,11 @@ export interface Week {
   members: Sum[]
   /** The same for the week before, without whoever did not play in it. */
   last: Sum[]
+  /** What friends made of the night before, first come first, for whoever had their go at
+   * it on the night. */
+  eve?: { day: string; runs: (Face & Result)[] }
+  /** Everybody this player has paid, by their place on the payroll, in that order. */
+  paid?: number[]
   /** The nights before this one that can still be played, newest first. `paid` is the
    * ball that opened one after it had held. */
   back: (Board & { stage: Stage; ball?: number; late?: true; paid?: number })[]

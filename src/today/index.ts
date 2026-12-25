@@ -41,6 +41,7 @@ import {
   line,
   look,
   midnight,
+  newest,
   news,
   nth,
   orders,
@@ -202,6 +203,8 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** News the player has not read, and what this visit to the paper has printed of it. */
   let unread: string[] = []
   let printed: string[] = []
+  /** The ball on which the latest of it hangs, until the glass has shown it. */
+  let scoop: number | undefined
   let was: Seen['odds']
   let copied = false
   let dated = today()
@@ -304,7 +307,9 @@ export function createToday(house: House, ticket: HTMLElement) {
   const rang = (n?: Night) =>
     n?.daily.stage === 'glass' && n.glass?.mabel?.rung === false && now() >= n.glass.mabel.at
   function hear() {
-    unread = news(kept.seen, nights.get(today())!, me(), hour)
+    const n = nights.get(today())!
+    unread = news(kept.seen, n, me(), hour)
+    scoop = newest(kept.seen, n) ?? scoop
   }
   /** The player has read the news up to here. */
   function caught() {
@@ -713,8 +718,9 @@ export function createToday(house: House, ticket: HTMLElement) {
       frame,
       run,
       going: looking || run.actions.length > 0,
-      // The player knows their own lines. It opens on the first one they have not seen.
-      at: lines(on).find((l) => !l.you)?.ball ?? 0,
+      // The player knows their own lines. It opens on what is new, or on the first one that
+      // somebody else threw.
+      at: scoop ?? lines(on).find((l) => !l.you)?.ball ?? 0,
       state: 'sending',
       ...(away && { away }),
     }
@@ -800,8 +806,8 @@ export function createToday(house: House, ticket: HTMLElement) {
       on: { exit: () => void visit(on) },
     }
     const s: Seat = { day: on, frame, going: false, at: 0, state: 'in' }
-    // It opens on the last ball that did something, which is the one worth seeing.
-    s.at = Math.max(0, ball - 1)
+    // It opens on what a friend has just done, or on the last ball that did something here.
+    s.at = scoop ?? Math.max(0, ball - 1)
     still()
     seat = s
     house.play(frame)
@@ -1009,21 +1015,24 @@ export function createToday(house: House, ticket: HTMLElement) {
     const n = known(on)
     if (!n?.glass) return void visit(on)
     if (on === today()) caught()
+    else scoop = undefined
     const { stage, seed, from } = n.daily
     const again = heldOver(on)
-    if (stage === 'done' && !again) return gaze(on)
-    sit(
-      running(on) ?? {
-        who: key(),
-        day: on,
-        seed,
-        kind: 'crack',
-        from,
-        actions: [],
-        ...lateOn(on),
-        ...(again && { again }),
-      },
-    )
+    if (stage === 'done' && !again) gaze(on)
+    else
+      sit(
+        running(on) ?? {
+          who: key(),
+          day: on,
+          seed,
+          kind: 'crack',
+          from,
+          actions: [],
+          ...lateOn(on),
+          ...(again && { again }),
+        },
+      )
+    scoop = undefined
   }
   /** Looking round. The league settles which half it is as the look begins. */
   async function begin(on: string) {
@@ -1172,8 +1181,15 @@ export function createToday(house: House, ticket: HTMLElement) {
         case 'glass': {
           // A glass that was only there to look at is not the one to go back for it with.
           const there = s?.day === on && (s.run ? s.run.kind !== 'look' : !heldOver(on))
-          if (there && g?.phase !== 'done') house.close()
-          else await toGlass(on)
+          if (!there || g?.phase === 'done') await toGlass(on)
+          else {
+            house.close()
+            if (scoop !== undefined && !s!.going) {
+              s!.at = scoop
+              reprint()
+            }
+            scoop = undefined
+          }
           break
         }
         case 'crack': {
@@ -1221,6 +1237,8 @@ export function createToday(house: House, ticket: HTMLElement) {
           founded = true
           await visit()
           founded = false
+          // The line to send is what they started it for.
+          document.querySelector('#invitation')?.scrollIntoView({ block: 'center' })
           break
         case 'quit':
           await mine('leave', { crew: crew!.code })
@@ -1360,6 +1378,10 @@ export function createToday(house: House, ticket: HTMLElement) {
     seat.game?.phase === 'setup' &&
     !house.modal() &&
     !house.shut()
+  /** On the card of a run that is in. The crew's results are under it, and go on coming. */
+  const finished = () => house.modal() === 'results' && seat?.run?.kind === 'crack' && seat.state === 'in'
+  /** The page was put away since the league was last asked. */
+  let slept = false
   function tick() {
     for (const el of document.querySelectorAll<HTMLElement>('time[data-until]'))
       el.textContent = clock(Number(el.dataset.until) - now())
@@ -1371,6 +1393,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       // is true of it from now on. The paper turns.
       dated = today()
       unread = []
+      scoop = undefined
       if (house.modal() === 'paper' && !issue) return void visit()
       paint()
       if (seat && !house.modal() && !house.shut()) reprint()
@@ -1385,16 +1408,23 @@ export function createToday(house: House, ticket: HTMLElement) {
     }
     // The league is asked for news while somebody is reading, and never otherwise:
     // once a minute, or a little faster in a demo, where a day takes minutes.
+    slept ||= document.hidden
     if (document.hidden || asking || post.busy() || house.shut()) return
     if (signed() && post.waiting() && Date.now() - tried > 10000)
       return void (seat?.run && find(own(), seat.run) ? hand(seat) : catchUp())
     if (rang(nights.get(today()))) paint()
     const paperOpen = house.modal() === 'paper'
-    if (!paperOpen && !reading()) return
+    const due = now() - asked > (demo ? 8 : 60) * 1000
+    if (!paperOpen && !reading() && !finished()) {
+      // Whoever comes back to the page finds its ticket as it should be.
+      if (slept && due && signed()) void refresh(today())
+      slept &&= !due
+      return
+    }
     const on = paperOpen ? day() : seat!.day
     const n = nights.get(on)
     const rings = rang(n) && asked < (n!.glass!.mabel?.at ?? 0)
-    if (now() - asked > (demo ? 8 : 60) * 1000 || rings) void poll(on)
+    if (due || rings) void poll(on)
   }
   async function poll(on: string) {
     const kind = house.modal()
@@ -1402,11 +1432,13 @@ export function createToday(house: House, ticket: HTMLElement) {
     // A card somebody opened meanwhile is never swept away for news.
     if (asking || house.modal() !== kind) return
     if (kind === 'paper') return day() === on ? paper(true) : undefined
+    if (kind === 'results') return seat && recard(seat)
     if (!reading() || !unread.length) return
     const latest = unread.at(-1)!
     sound(unread.some((x) => x.startsWith('Mabel')) ? 'phone' : 'chalk')
     // Its first sentence. The hour that may follow it begins with a digit.
     house.toast(latest.replace(/\. \D.*$/, '.'))
+    scoop = undefined
     caught()
     reprint()
   }
