@@ -1420,11 +1420,15 @@ test('one process owns the league file at a time', async (t) => {
     (error) => error instanceof Taken,
   )
   first.close()
-  // Another server that is running keeps it. Its message says which one to stop.
+  // Another server that is running keeps it. Its message says which one to
+  // stop, and what to delete if that number is somebody else's by now.
   writeFileSync(path + '.lock', String(process.ppid))
   assert.throws(
     () => fileStore(path),
-    (error) => error instanceof Taken && error.message.includes('process ' + process.ppid),
+    (error) =>
+      error instanceof Taken &&
+      error.message.includes('process ' + process.ppid) &&
+      error.message.endsWith('delete ' + path + '.lock.'),
   )
   assert.equal(readFileSync(path + '.lock', 'utf8'), String(process.ppid), 'and its lock is left alone')
   // One that crashed left its lock behind, and the next server takes over.

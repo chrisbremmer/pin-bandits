@@ -62,10 +62,12 @@ export function fileStore(path, { delay = 250 } = {}) {
     if (error.code !== 'EEXIST') throw error
     const pid = Number(readFileSync(lock, 'utf8'))
     const ours = [...files].some((file) => file.path === path)
-    // A crashed server leaves its lock behind. Take over from a process that is gone.
+    // A crashed server leaves its lock behind. Take over from a process that is
+    // gone. After a power cut its number may belong to something else by now,
+    // which nothing here can tell apart, so the message says what to delete.
     if (ours || (pid !== process.pid && Number.isInteger(pid) && pid > 0 && alive(pid)))
       throw new Taken(
-        `The league in ${path} is open in another server (process ${pid}). Stop that one first, or set LEAGUE_DATA to another file.`,
+        `The league in ${path} is open in another server (process ${pid}). Stop that one first, or set LEAGUE_DATA to another file. If no server is running, delete ${lock}.`,
       )
     writeFileSync(lock, String(process.pid))
   }
