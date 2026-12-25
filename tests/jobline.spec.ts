@@ -134,6 +134,10 @@ for (const feel of ['line', 'save', 'today'])
     const sheet = holding(kit, [{ type: 'drop', lane: 4, rail: 1 }])
     let g = job.heist(sheet, cased)
     await open(page, sheet, feel)
+    // The job sheet says what a slip is, where there are lines to speak of.
+    await command(page, 'job:sheet').click()
+    await expect(dialog(page).getByText('the symbols its line lights')).toHaveCount(feel === 'today' ? 0 : 1)
+    await dialog(page).locator('[data-cmd="job:next"]').click()
     let both = 0
     while (g.phase === 'setup') {
       const [ring] = g.twist!.marks![g.step]

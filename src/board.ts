@@ -1139,7 +1139,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
       spots.push({ x: x - way * sway, y: ball.y })
     }
-    if (view.kit) post(nudgeSlips(view.kit, spots, marked()))
+    // The slips hang over the arrows at the gate. The save has none there.
+    if (view.kit && !saving()) post(nudgeSlips(view.kit, spots, marked()))
     c.globalAlpha = 1
   }
   /** The arrow key that does the same, for players with a keyboard in front of them. */

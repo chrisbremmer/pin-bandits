@@ -415,10 +415,10 @@ export function jobDesk(host: Host) {
   /** A player's first gadget, all through its first vault: where its pay is said, and that a drop may pay it nothing. */
   const hint = ({ chutes, rail, nudge }: ReturnType<typeof asks>) =>
     [...chutes, rail[0].points, rail[1].points].some((points) => points > 0)
-      ? 'A white slip says what your kit pays on this drop.'
+      ? 'The number on a slip is what your kit pays on this drop.'
       : nudge.some((points) => points > 0)
         ? 'On this drop your kit pays for a nudge.'
-        : 'No white slip: your kit pays nothing on this drop.'
+        : 'No number on a slip: your kit pays nothing on this drop.'
   /** The brass plate over a job vault: which stop, what counts here, the kit and
    * the line to reach. Tapping it opens the job sheet. */
   function plate(v: job.Vault, g: Game, rung: number, set: Thumb, tip?: ReturnType<typeof job.tip>) {
@@ -614,6 +614,7 @@ export function jobDesk(host: Host) {
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
     ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
+    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and what your kit pays there.</p>' : ''}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red')}${out()}
     ${

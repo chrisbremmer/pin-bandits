@@ -1252,8 +1252,8 @@ test('the kit stands on the plate, and the tokens, the slips and the rules say t
 test('a first gadget is explained all through its first vault, by what the drop in hand can pay it', async ({
   page,
 }) => {
-  const slip = 'A white slip says what your kit pays on this drop.',
-    none = 'No white slip: your kit pays nothing on this drop.'
+  const slip = 'The number on a slip is what your kit pays on this drop.',
+    none = 'No number on a slip: your kit pays nothing on this drop.'
   const errors = await open(page)
   for (const [id, made, words] of [
     ['left-glove', [], slip],
@@ -1549,6 +1549,16 @@ test('the start card is set for whoever opens it: the first scale for a newcomer
   await ready(page)
   await expect(command(page, 'job:tier:1')).toHaveAttribute('aria-pressed', 'true')
   await expect(command(page, 'job:tier:0')).toHaveAttribute('aria-pressed', 'false')
+  // With the rules open, as a newcomer has them, both ways on are in view on a laptop and on a phone.
+  for (const [width, height] of [
+    [1366, 768],
+    [1280, 600],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const id of ['job:start', 'job:home'])
+      await expect(command(page, id), `${id} at ${width}x${height}`).toBeInViewport({ ratio: 1 })
+  }
   // Closing the card and coming back is no way to another job.
   const { draft } = await record(page)
   await tap(page, 'job:home')
