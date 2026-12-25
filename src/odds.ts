@@ -118,6 +118,18 @@ export function lockOf(seed: number, rules: Twist) {
     const [chance, short] = from(0, 0)
     return { open: chance, short }
   }
+  /** The fewest balls that light the whole picture for certain by chalk alone: one
+   * line a ball, in order, and a ball may also be thrown away, since there are more
+   * chutes than balls and the house never asks for a nudge. 0 when there is no such way. */
+  function sure(glass: Glass): number {
+    const ways = new Set([0])
+    for (const [ball, chalk] of glass.entries()) {
+      for (const at of [...ways])
+        for (const shot of chalk) if (free(at)[shot] && gain(at, ball, shot)) ways.add(after(at, ball, shot))
+      if ([...ways].some((at) => (at & whole) === whole)) return ball + 1
+    }
+    return 0
+  }
   /** Two balls thrown to look round, from ball 0 or 2 on. */
   function look(from: number, tries: number, R: Dice) {
     let at = 0
@@ -152,9 +164,11 @@ export function lockOf(seed: number, rules: Twist) {
       return hers
     })
   }
-  /** How the lock opens once `friends` more have looked and Mabel has rung, on
-   * average over many tries. `looked` counts who has seen each half so far, and
-   * the next friend is given the half fewer have, as the league does it. */
+  /** What the glass is like once `friends` more have looked and Mabel has rung, on
+   * average over many tries: how often the lock opens, and how often there is a
+   * certain way in fewer balls than there is now, or one where there was none.
+   * `looked` counts who has seen each half so far, and the next friend is given the
+   * half fewer have, as the league does it. */
   function later(
     glass: Glass,
     own: number,
@@ -162,7 +176,8 @@ export function lockOf(seed: number, rules: Twist) {
     R: Dice,
     times = 200,
   ) {
-    let open = 0
+    const sum = { open: 0, shorter: 0 }
+    const most = sure(glass) || 5
     for (let i = 0; i < times; i++) {
       const next = glass.map((lines) => [...lines])
       const [a, b] = o.looked ?? (own ? [0, 1] : [1, 0])
@@ -173,11 +188,12 @@ export function lockOf(seed: number, rules: Twist) {
         chalk(next, from, look(from, friend(R), R))
       }
       for (const [ball, hers] of ring(next, own, R).entries()) next[ball].push(...hers)
-      open += run(next, o.player ?? 'casual').open / times
+      sum.open += run(next, o.player ?? 'casual').open / times
+      sum.shorter += (sure(next) || 5) < most ? 1 / times : 0
     }
-    return open
+    return sum
   }
-  return { want, whole, lights, after, free, blind, choices, run, look, chalk, ring, later }
+  return { want, whole, lights, after, free, blind, choices, run, sure, look, chalk, ring, later }
 }
 
 /** What a lock does to one kind of player with their own two balls and Mabel's on
@@ -206,22 +222,16 @@ export function measure(lock: Lock, player: Player, R: Dice, times: number): Mea
   })
 }
 
-/** What the dealer asks of a lock. What a player is promised holds whichever half
- * they were given. What keeps a lock from being too easy holds on average.
+/** What the dealer asks of a lock, whichever half a player was given to look at.
  *  - A casual player opens it at least half of the time: wins are in reach.
  *  - Neither player ends one symbol short more often than the vault opens. A near
  *    miss is a miss, and nobody is to be kept playing by them.
  *  - A careful player opens it between 60 and 90 times in 100, and their own two
  *    balls light all of it 20 times at most, or the run that counts is a copy.
- * One night in seven is a hard lock and the front page says so: 40 to 50 times
- * in 100 for the casual player, 60 to 85 for the careful one. `slack` is room
- * for a measurement by other dice. */
-export function verdict(casual: Measured[], careful: Measured[], slack = 0): 'kind' | 'hard' | undefined {
-  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length
-  const within = (list: Measured[], low: number, high: number) =>
-    list.every((m) => m.open >= low + slack && m.short <= m.open - slack) &&
-    mean(list.map((m) => m.open)) <= high - slack
-  if (mean(careful.map((m) => m.copied)) > 0.2 - slack) return
-  if (within(casual, 0.5, 1) && within(careful, 0.6, 0.9)) return 'kind'
-  if (within(casual, 0.4, 0.5) && within(careful, 0.6, 0.85)) return 'hard'
-}
+ * There is no hard night. A lock that is harder alone stopped being harder once
+ * three friends had looked, so the paper would have warned of nothing. `slack` is
+ * room for a measurement by other dice. */
+export const fair = (casual: Measured[], careful: Measured[], slack = 0) =>
+  [...casual, ...careful].every((m) => m.short <= m.open - slack) &&
+  casual.every((m) => m.open >= 0.5 + slack) &&
+  careful.every((m) => m.open >= 0.6 + slack && m.open <= 0.9 - slack && m.copied <= 0.2 - slack)

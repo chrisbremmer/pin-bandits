@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { version } from '../src/challenge'
 import { houses, lockRules, pictures, type House } from '../src/lock'
 import { dice } from '../src/moves'
-import { lockOf, measure, thoughts, verdict, type Glass, type Lock } from '../src/odds'
+import { fair, lockOf, measure, thoughts, type Glass, type Lock } from '../src/odds'
 import { supply } from '../src/shot'
 import { boards, reader } from '../worker/shots'
 
@@ -46,19 +46,36 @@ function planner(lock: Lock, glass: Glass) {
   }
   return { value, blind, chalked, grabbed }
 }
+/** The chalk a careful player has once `friends` have looked, and Mabel has rung. */
+function chalked(lock: Lock, own: number, friends: number, R: (n: number) => number) {
+  const glass: Glass = [[], [], [], []]
+  lock.chalk(glass, own, lock.look(own, thoughts.careful, R))
+  for (let k = 0; k < friends; k++) {
+    const from = (own + 2 * (k + 1)) % 4
+    lock.chalk(glass, from, lock.look(from, [1, 1, 2, 4][R(4)], R))
+  }
+  for (const [ball, hers] of lock.ring(glass, own, R).entries()) glass[ball].push(...hers)
+  return glass
+}
+/** How often that chalk has a certain way in, by the balls it takes, and how often
+ * three more friends bring a shorter one. The offer on the glass says so when it is
+ * three times in ten or more for the chalk that is there. */
+function certain(lock: Lock, friends: number, R: (n: number) => number, times: number) {
+  const sum = { ways: [0, 0, 0, 0, 0], shorter: 0 }
+  for (let i = 0; i < times; i++) {
+    const own = i % 2 ? 2 : 0
+    const glass = chalked(lock, own, friends, R)
+    sum.ways[lock.sure(glass)] += 1 / times
+    sum.shorter += lock.later(glass, own, { friends: 3 }, R, 20).shorter / times
+  }
+  return sum
+}
 /** Plays the plan on many glasses, and counts how it differs from grabbing the
  * chalk that lights the most: on the first ball, on any ball, and by how much. */
 function parted(lock: Lock, friends: number, R: (n: number) => number, times: number) {
   const sum = { first: 0, any: 0, plan: 0, grab: 0, unseen: 0 }
   for (let i = 0; i < times; i++) {
-    const own = i % 2 ? 2 : 0
-    const glass: Glass = [[], [], [], []]
-    lock.chalk(glass, own, lock.look(own, thoughts.careful, R))
-    for (let k = 0; k < friends; k++) {
-      const from = (own + 2 * (k + 1)) % 4
-      lock.chalk(glass, from, lock.look(from, [1, 1, 2, 4][R(4)], R))
-    }
-    for (const [ball, hers] of lock.ring(glass, own, R).entries()) glass[ball].push(...hers)
+    const glass = chalked(lock, i % 2 ? 2 : 0, friends, R)
     const p = planner(lock, glass)
     sum.plan += p.value(0, 0) / times
     sum.grab += lock.run(glass, 'careful').open / times
@@ -87,15 +104,18 @@ function parted(lock: Lock, friends: number, R: (n: number) => number, times: nu
 
 if (process.argv[2] === 'odds') {
   const { vault } = (await import(String('../server/league.mjs'))) as {
-    vault: (secret: string, n: number) => { seed: number; rules: ReturnType<typeof lockRules>; hard: boolean }
+    vault: (secret: string, n: number) => { seed: number; rules: ReturnType<typeof lockRules> }
   }
-  const nights = Number(process.argv[3] ?? 42)
+  const nights = Number(process.argv[3] ?? 60)
   const R = dice(20261225)
   const deals = Array.from({ length: nights }, (_, n) => vault('odds', 20812 + n))
   const row = (name: string, list: number[]) => console.log(name.padEnd(58) + mean(list).toFixed(3))
+  const percent = (list: number[]) => (100 * mean(list)).toFixed(0) + '%'
   for (const [title, some] of [
     ['All nights', deals],
-    ['The hard ones', deals.filter((d) => d.hard)],
+    ['No second rule', deals.filter((d) => !d.rules.nudges && !d.rules.rail)],
+    ['One nudge', deals.filter((d) => d.rules.nudges)],
+    ['The tilt is stuck', deals.filter((d) => d.rules.rail)],
   ] as const) {
     const locks = some.map((d) => lockOf(d.seed, d.rules))
     console.log(`\n${title}: ${locks.length}`)
@@ -138,22 +158,27 @@ if (process.argv[2] === 'odds') {
     }
     for (const friends of [0, 1, 3]) {
       const list = locks.map((lock) => parted(lock, friends, R, 300))
+      const part = (k: keyof (typeof list)[number]) => percent(list.map((x) => x[k]))
       console.log(
-        `  ${friends} friends: the biggest chalk and the plan part on the first ball ${(100 * mean(list.map((x) => x.first))).toFixed(0)}% of nights, ` +
-          `on some ball ${(100 * mean(list.map((x) => x.any))).toFixed(0)}%; grabbing opens ${(100 * mean(list.map((x) => x.grab))).toFixed(0)}%, ` +
-          `planning ${(100 * mean(list.map((x) => x.plan))).toFixed(0)}%; balls of a good plan where nobody looked ${(100 * mean(list.map((x) => x.unseen))).toFixed(0)}%`,
+        `  ${friends} friends: the biggest chalk and the plan part on the first ball ${part('first')} of nights, ` +
+          `on some ball ${part('any')}; grabbing opens ${part('grab')}, ` +
+          `planning ${part('plan')}; balls of a good plan where nobody looked ${part('unseen')}`,
+      )
+      const sure = locks.map((lock) => certain(lock, friends, R, 100))
+      const [none, , two, three, four] = [0, 1, 2, 3, 4].map((ball) => percent(sure.map((x) => x.ways[ball])))
+      console.log(
+        `     a certain way in two balls ${two}, in three ${three}, in four ${four}, none ${none}; ` +
+          `three more friends bring a shorter one ${percent(sure.map((x) => x.shorter))}`,
       )
     }
   }
 } else {
-  const kind: Record<string, string[]> = {}
-  const hard: string[] = []
-  const fair: { list: string[]; any: number; casual: number; careful: number }[] = []
+  const found: Record<string, { lock: string; any: number; casual: number; careful: number }[]> = {}
   for (const house of Object.keys(houses) as House[]) {
-    kind[house] = []
+    found[house] = []
     for (let board = 0; board < boards; board++)
       for (const picture of pictures.keys()) {
-        const lock = lockOf(board, lockRules(picture, house, 'reels'))
+        const lock = lockOf(board, lockRules(picture, house))
         const seed = board * 97 + picture
         const both = (times: number, k: number) =>
           [
@@ -162,36 +187,27 @@ if (process.argv[2] === 'odds') {
           ] as const
         // Most pairs are hopeless, and that shows at once.
         const rough = both(100, 1)
-        if (!verdict(...rough, -0.12)) continue
+        if (!fair(...rough, -0.12)) continue
         // A point to spare, so that other dice come to the same verdict.
         const sums = both(6000, 2)
-        const found = verdict(...sums, 0.01)
-        if (!found || (found === 'hard' && house !== 'none')) continue
+        if (!fair(...sums, 0.01)) continue
         // A lock on which planning hardly ever beats grabbing is no puzzle.
         const { any } = parted(lock, 1, dice(seed), 1500)
         if (any < 0.2) continue
-        const list = found === 'kind' ? kind[house] : hard
-        list.push(board + '.' + picture)
         const [casual, careful] = sums.map((both) => mean(both.map((m) => m.open)))
-        fair.push({ list, any, casual, careful })
+        found[house].push({ lock: board + '.' + picture, any, casual, careful })
       }
   }
-  const line = (list: string[]) => JSON.stringify(list.join(' '))
-  writeFileSync(
-    file,
-    `{\n  "version": "${version}",\n  "kind": {\n` +
-      Object.entries(kind)
-        .map(([house, list]) => `    "${house}": ${line(list)}`)
-        .join(',\n') +
-      `\n  },\n  "hard": ${line(hard)}\n}\n`,
+  const lines = Object.entries(found).map(
+    ([house, list]) => `    "${house}": ${JSON.stringify(list.map((x) => x.lock).join(' '))}`,
   )
-  for (const [house, list] of [...Object.entries(kind), ['hard', hard] as const]) {
-    const at = (v: number) => list.filter((x) => Number(x.split('.')[0]) % 5 === v)
-    const faces = new Set(list.map((x) => x.split('.')[1])).size
-    const all = fair.filter((x) => x.list === list)
-    const share = (k: 'any' | 'casual' | 'careful') => (100 * mean(all.map((x) => x[k]))).toFixed(0) + '%'
+  writeFileSync(file, `{\n  "version": "${version}",\n  "fair": {\n${lines.join(',\n')}\n  }\n}\n`)
+  for (const [house, list] of Object.entries(found)) {
+    const at = list.map((x) => x.lock.split('.').map(Number))
+    const places = [0, 1, 2, 3, 4].map((v) => at.filter(([board]) => board % 5 === v).length)
+    const share = (k: 'any' | 'casual' | 'careful') => (100 * mean(list.map((x) => x[k]))).toFixed(0) + '%'
     console.log(
-      `${house.padEnd(6)} ${String(list.length).padStart(3)} locks, ${faces} pictures, by place ${[0, 1, 2, 3, 4].map((v) => at(v).length).join(' ')}. ` +
+      `${house.padEnd(6)} ${String(list.length).padStart(3)} locks, ${new Set(at.map(([, picture]) => picture)).size} pictures, by place ${places.join(' ')}. ` +
         `Casual ${share('casual')}, careful ${share('careful')}, planning parts from grabbing on ${share('any')} of nights`,
     )
   }

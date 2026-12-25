@@ -1,6 +1,5 @@
-// Today's lock: some of the nine symbols on the board, and tonight's room
-// behind them. The league deals it, the pages name it and draw it.
-import type { Mode } from './games/setup'
+// Today's lock: some of the nine symbols on the board. The league deals it, the
+// pages name it and draw it.
 import type { Twist } from './games/twist'
 
 /** What a lock can ask for, by what a person sees on the glass. Every board has
@@ -35,28 +34,34 @@ export const pictures: { name: string; want: number[] }[] = [
   { name: 'top right square', want: [3, 4, 6, 7] },
   { name: 'bottom left square', want: [1, 2, 4, 5] },
   { name: 'bottom right square', want: [4, 5, 7, 8] },
+  { name: 'top left elbow', want: [0, 1, 3] },
+  { name: 'top right elbow', want: [3, 6, 7] },
+  { name: 'bottom left elbow', want: [1, 2, 5] },
+  { name: 'bottom right elbow', want: [5, 7, 8] },
 ]
 
-/** What a house rule may be on a lock: it changes what can be thrown, and never
+/** A second house rule, for some nights. It changes what can be thrown, and never
  * what anything pays or how many balls there are. */
 export const houses = {
   none: { line: '', rules: {} },
-  once: { line: 'Each chute works once.', rules: { once: true } },
   nudge: { line: 'One nudge in all.', rules: { nudges: 1 } },
   left: { line: 'The tilt is stuck left.', rules: { rail: -1 } },
   right: { line: 'The tilt is stuck right.', rules: { rail: 1 } },
 } satisfies Record<string, { line: string; rules: Partial<Twist> }>
 export type House = keyof typeof houses
 
-/** A night's lock as the rules read it. */
-export function lockRules(picture: number, house: House, room: Mode): Twist {
+/** A night's lock as the rules read it. Each chute works once on every night: two
+ * good lines of chalk down one chute cannot both be followed, and that makes the
+ * glass a puzzle instead of a list. The blurb names only what is different tonight. */
+export function lockRules(picture: number, house: House): Twist {
   const { name, want } = pictures[picture]
   const { line, rules } = houses[house]
   return {
     id: 'todays-vault',
     name: 'Today’s Vault',
     blurb: ['Light the ' + name + '.', line].filter(Boolean).join(' '),
+    once: true,
     ...rules,
-    job: { kind: 'picture', want, room },
+    job: { kind: 'picture', want },
   }
 }

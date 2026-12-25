@@ -248,10 +248,12 @@ export function advance(before: Game, a: Action): Game {
         const done = !!job && jobMet(job, g)
         if (done && !jobMet(job, before)) award('Job done', job.pay ?? 0)
         g.step++
-        const over = g.step === setupDrops(g.twist)
-        // A look round opens nothing. A finished picture opens the vault with drops to spare.
-        if (g.twist?.look !== undefined) g.phase = over ? 'done' : phase
-        else if (over || (job?.kind === 'picture' && done)) g.phase = 'doors'
+        const look = g.twist?.look !== undefined
+        const picture = job?.kind === 'picture'
+        // Nothing comes after a look round or a picture, and a picture that is whole ends
+        // the heist with drops to spare. A look always has both of its drops.
+        if (g.step === setupDrops(g.twist) || (picture && done && !look))
+          g.phase = picture || look ? 'done' : 'doors'
       } else {
         g.hits = s.hits
         if (phase !== 'quiet' || ++g.step === 7) g.phase = 'done'
