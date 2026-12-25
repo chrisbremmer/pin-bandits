@@ -202,6 +202,45 @@ test('ten nights can be played in a row, sometimes first and sometimes not', () 
   assert.equal(d.ask('me', me.key).crews.length, 1)
 })
 
+test('each of the crew has a way of their own, and it holds over the nights', () => {
+  const d = living()
+  const me = sitDown(d)
+  const nights = Array.from({ length: 80 }, () => {
+    const on = d.ask('hello').day
+    me.look(on)
+    d.ask('evening', me.key)
+    me.crack(on)
+    const { rows } = me.table(on)
+    d.ask('tomorrow', me.key)
+    return rows.filter((r) => r.standin && r.ball !== null)
+  })
+  const share = (list, what) => list.filter(what).length / list.length
+  /** How often something is true of each of them, and whom it is truest of. */
+  const each = (what) =>
+    ['Nell', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((name) => {
+      const runs = nights.flatMap((rows) => rows.filter((r) => r.name === name))
+      return { name, share: share(runs, what) }
+    })
+  const most = (what) => each(what).reduce((a, b) => (b.share > a.share ? b : a)).name
+  const known = {
+    'opens it the most': most((r) => r.ball),
+    'goes in on next to no chalk': most((r) => r.on.friends < 3),
+    'goes down mine': most((r) => r.by.includes(me.id)),
+    'goes where nobody has been': most((r) => r.by.includes(null)),
+    'saves it for the last ball': most((r) => r.ball === 4),
+  }
+  assert.deepEqual(Object.values(known), ['Nell', 'Gus', 'Pearl', 'Dot', 'Lefty'], JSON.stringify(known))
+  // They are people: each opens it more often than not, and nobody every time.
+  const opened = each((r) => r.ball)
+  const say = JSON.stringify(opened)
+  assert.ok(!opened.some((x) => x.share < 0.5 || x.share === 1), say)
+  // The hasty one pays for it.
+  assert.ok(opened.find((x) => x.name === 'Gus').share < share(nights.flat(), (r) => r.ball) - 0.05, say)
+  // On most nights a vault holds, and those who open it seldom all finish on the same ball.
+  assert.ok(share(nights, (rows) => rows.some((r) => !r.ball)) > 0.5)
+  assert.ok(share(nights, (rows) => new Set(rows.flatMap((r) => r.ball || [])).size === 1) < 0.2)
+})
+
 test('a restart is the same demo on the same evening, and a fresh one starts over', () => {
   const d = living()
   const me = sitDown(d)
