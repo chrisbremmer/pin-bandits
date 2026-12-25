@@ -1300,26 +1300,80 @@ dialog:has(.gadgets, .docket):after {
   #app.nonboard:has(.takeit) .roommsg {
     visibility: hidden;
   }
-  /* The ticket hangs where the sign is. */
+  /* Today's Vault may hang where the sign is, so a job that waits hangs beside the
+   * menu, under the thumb. */
   #tracker .parked {
-    grid-area: 1/1;
+    grid-area: 5/1;
     justify-self: start;
-    align-self: center;
-    width: 32%;
+    width: 31%;
+    min-height: 44px;
+    margin: 0 0 0 3%;
+    padding: 3px 8px;
+    line-height: 1;
+  }
+  #tracker .parked b {
+    font-size: 16px;
+  }
+  #tracker .parked small {
+    font-size: 14px;
+  }
+  #app:has(#tracker .parked) nav {
+    justify-self: end;
+    margin-right: 3%;
+  }
+}
+/* On a phone it has a row of its own below the menu. */
+@media (max-aspect-ratio: 6/5) and (max-width: 599px) {
+  #tracker .parked {
+    grid-row: 6;
+    justify-self: center;
+    width: 90%;
+    margin: 2px 0 0;
+    padding-inline: 14px;
+  }
+  #app:has(#tracker .parked) nav {
+    justify-self: center;
+    margin-right: 0;
+  }
+}
+/* A short one has no such row. The menu gives up a word, and the ticket the name. */
+@media (max-aspect-ratio: 6/5) and (max-width: 599px) and (max-height: 759px) {
+  #tracker .parked {
+    grid-row: 5;
+    justify-self: start;
+    width: min(23%, 86px);
     margin: 0 0 0 2%;
-    padding: 5px 7px;
+    padding: 3px 6px;
   }
   #tracker .parked svg {
     display: none;
   }
-  #tracker .parked b {
-    font-size: 15px;
+  /* One line each, cut between two words. */
+  #tracker .parked :is(b, small) {
+    max-height: 1.15em;
+    overflow: hidden;
   }
   #tracker .parked small {
-    font-size: 13px;
+    font-size: min(14px, 3.9vw);
   }
-  #app:has(#tracker .parked) .brand {
-    visibility: hidden;
+  #app:has(#tracker .parked) nav {
+    justify-self: end;
+    gap: 4px;
+    margin-right: 2%;
+  }
+  #app:has(#tracker .parked) nav button {
+    width: 11vw;
+    max-width: 44px;
+    min-width: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #app:has(#tracker .parked) nav .crew span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 /* Short phones print the plate a size smaller, so Drop stays in view under any
@@ -1451,9 +1505,27 @@ dialog:has(.gadgets, .docket):after {
  * Park the job, so Drop stays in view. */
 @media (orientation: landscape) and (max-height: 500px) {
   #app:has(.jobplate) .openlist,
-  #app:has(.jobplate) nav > :not([data-cmd='guide'], [data-cmd='options']),
-  #tracker .parked {
+  #app:has(.jobplate) nav > :not([data-cmd='guide'], [data-cmd='options']) {
     display: none;
+  }
+  /* The panel is full. A job that waits stands in for the sign over the raccoon. */
+  #tracker .parked {
+    position: absolute;
+    top: -68px;
+    left: calc(50% - var(--side) - var(--cab) - 5.2vw);
+    width: calc(var(--side) * 0.86);
+    margin: 0;
+    translate: -50%;
+  }
+  #tracker .parked :is(b, small) {
+    max-height: 1.15em;
+    overflow: hidden;
+  }
+  #tracker .parked small {
+    max-height: 2.3em;
+  }
+  #app:has(#tracker .parked) .brand {
+    visibility: hidden;
   }
   /* A slip over the rail hangs clear of the bar above it. */
   #app:has(.jobplate) .tilt {
