@@ -185,18 +185,22 @@ dialog .climb strong {
     opacity: 0;
   }
 }
-/* From then on the player may stop. It waits while a ball is in the air. */
+/* From then on the player may stop. It is the way on, in the red of every other one, and
+ * waits while a ball is in the air. */
 .takeit {
   width: 100%;
   margin: 0 0 6%;
   padding: 7px 12px;
-  color: #311802;
-  background: linear-gradient(#fff1b8, #ffc066 78%, #d98526);
+  color: #fff4ce;
+  background: linear-gradient(#ef3c19, #be2011 71%, #8f150a);
   border-radius: 12px;
   box-shadow:
-    0 0 0 2px #7a3a10,
-    0 3px 6px #0008;
+    inset 0 1px 1px #ffeeab,
+    0 0 0 2px #ffce76,
+    0 0 0 3px #70280e,
+    0 4px 7px #0009;
   font: 400 19px/1.05 'Lilita One';
+  text-shadow: 1px 2px #7d1707;
 }
 .flight .takeit {
   visibility: hidden;
@@ -566,6 +570,16 @@ dialog .strip.dot,
 .strip b {
   text-transform: uppercase;
 }
+/* The stop of a telegram, for whoever has never had one: a full stop, and the word behind it. */
+.strip i {
+  font-size: 10px;
+  font-style: normal;
+  opacity: 0.6;
+}
+.strip i:before {
+  content: '.';
+  font-size: 14px;
+}
 .shelved {
   padding: 5px 8px;
   border: 1px dashed #2a1a10;
@@ -586,6 +600,37 @@ dialog .strip.dot,
   font-style: normal;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* The thirty of them, with a mark against whoever has their wages. */
+.wall summary {
+  padding: 8px 2px 2px;
+  color: #7c1c12;
+  font-weight: 700;
+}
+.wall ul {
+  columns: 2;
+  margin: 2px 0;
+  padding: 0;
+  font-size: 15px;
+  list-style: none;
+}
+.wall li {
+  color: #2a1a10b0;
+  line-height: 1.45;
+  break-inside: avoid;
+}
+.wall .done {
+  color: inherit;
+  font-weight: 700;
+}
+.wall small {
+  padding: 0 3px;
+  color: #a3231a;
+  border: 1px solid;
+  border-radius: 3px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 dialog .wire .figures {
   margin-bottom: 0;
@@ -623,6 +668,19 @@ dialog .scale {
 }
 .scale .best {
   color: #8ae8dc;
+}
+/* The scale after the last one that was cleared. */
+.scale em {
+  justify-self: center;
+  margin: -17px 0 3px;
+  padding: 1px 7px;
+  rotate: -3deg;
+  color: #fff4ce;
+  background: #be2011;
+  border-radius: 4px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
 }
 dialog .scale.on {
   color: #311802;

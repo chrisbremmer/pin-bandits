@@ -315,7 +315,7 @@ test('one card before the first ball, one between two vaults, and a front page a
   await expect(dialog(page).locator('.scale b')).toHaveText([
     'First job',
     'A proper night’s work',
-    'Only if you mean it',
+    'If you know the boards',
   ])
   await tap(page, 'job:tier:2')
   await expect(owed.last()).toContainText('is owed ' + n(job.tour(seed, 2)[4].target))

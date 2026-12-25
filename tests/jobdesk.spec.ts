@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import { version } from '../src/challenge'
 import { initPhysics } from '../src/physics'
-import { start, type Action, type Game } from '../src/rules'
+import { advance, start, type Action, type Game } from '../src/rules'
+import { allows } from '../src/games/twist'
+import { shift } from '../src/payroll'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
@@ -271,5 +273,91 @@ test('the front page of a job keeps still under its stamp, whatever the scale an
   await expect(dialog.locator('.press:not(.counting)')).toBeVisible({ timeout: 30000 })
   await expect(seal).toBeInViewport({ ratio: 1 })
   expect(await dialog.evaluate((el) => [el.scrollLeft, el.scrollWidth - el.clientWidth])).toEqual([0, 0])
+  expect(errors).toEqual([])
+})
+
+test('the start card shows everybody who has been paid, and the scale after the last one cleared', async ({
+  page,
+}) => {
+  const card = page.locator('dialog[open]')
+  const errors = await open(page, '#job', {})
+  await expect(card.locator('.scale')).toHaveCount(3)
+  await expect(card.locator('.wall, .scale em')).toHaveCount(0)
+  // The stop of a telegram is a full stop for whoever has never had one.
+  const stop = card.locator('.strip i').first()
+  await expect(stop).toHaveText('stop')
+  expect(await stop.evaluate((el) => getComputedStyle(el, ':before').content)).toBe('"."')
+
+  // Three jobs later. One name was missed, and heads the next sheet.
+  let books = tin.blank()
+  const paid = new Set<string>()
+  for (let k = 0; k < 3; k++) {
+    const five = tin.next(books, 5)
+    books = tin.sign(books, five)
+    for (const name of k ? five : five.slice(1)) {
+      books = tin.pay(books, five, name, 0).books
+      paid.add(name)
+    }
+  }
+  const later = { books, jobs: 3, tier: 1, cleared: [1, 1, 0] }
+  await page.evaluate((hand) => localStorage.setItem('pb-job', hand), JSON.stringify(later))
+  await page.reload()
+  const wall = card.locator('.wall')
+  await expect(wall.locator('summary')).toHaveText(`Paid so far: ${paid.size} of ${shift.length}`)
+  await wall.locator('summary').click()
+  await expect(wall.locator('li')).toHaveCount(shift.length)
+  await expect(wall.locator('.done')).toHaveText(
+    shift.filter((w) => paid.has(w.name)).map((w) => new RegExp(`^${w.name} paid`)),
+  )
+  await expect(card.locator('.scale em')).toHaveText(['Next for you'])
+  await expect(card.locator('[data-cmd="job:tier:2"] em')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('the last vault says that everyone is paid, and its plate is read out as it stands', async ({
+  page,
+}) => {
+  // The first ball that makes the sum, with the ones before it played already.
+  const s = played(job.stops - 1),
+    v = job.vault(s, cased)
+  const balls: Extract<Action, { type: 'drop' }>[] = []
+  let g = start(v.seed, undefined, v.twist)
+  while (g.setup < v.target) {
+    const [best] = [0, 1, 2, 3, 4]
+      .flatMap((lane) => [-1, 1].map((rail) => ({ type: 'drop' as const, lane, rail })))
+      .filter((a) => allows(g, a.lane, 0, a.rail))
+      .sort((a, b) => advance(g, b).setup - advance(g, a).setup)
+    balls.push(best)
+    g = advance(g, best)
+  }
+  const last = balls.pop()!
+  const errors = await open(page, '#job', desk(job.act(s, balls, cased)))
+  await expect(page.locator('.jobplate')).toContainText('The last vault')
+  await page.evaluate(() => {
+    const [said, stale]: string[][] = [[], []]
+    Object.assign(window, { said, stale })
+    new MutationObserver(() => {
+      const plate = document.querySelector('.jobplate')!,
+        bar = plate.querySelector('.climb strong')!.textContent!,
+        mark = document.querySelector('.fallen')?.textContent
+      if (mark && !said.includes(mark)) said.push(mark)
+      if (!plate.getAttribute('aria-label')!.includes(bar)) stale.push(bar)
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.keyboard.press(String(last.lane + 1))
+  await page.keyboard.press(last.rail < 0 ? 'ArrowLeft' : 'ArrowRight')
+  await page.locator('#controls [data-cmd="drop"]').click()
+  const go = page.locator('#tracker [data-cmd="job:go"]')
+  await expect(go).toBeVisible({ timeout: 30000 })
+  const heard = () =>
+    page.evaluate(() => {
+      const { said, stale } = window as unknown as Record<string, string[]>
+      return { said, stale }
+    })
+  expect(await heard()).toEqual({ said: ['Everyone paidThe last vault is cracked'], stale: [] })
+  // What leads on has the colour of whatever leads on.
+  const colour = (el: Element) => getComputedStyle(el).color
+  if (balls.length < 3)
+    expect(await go.evaluate(colour)).toBe(await page.locator('#controls [data-cmd="drop"]').evaluate(colour))
   expect(errors).toEqual([])
 })

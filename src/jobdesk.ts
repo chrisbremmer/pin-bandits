@@ -18,6 +18,7 @@ import { lined } from './feel'
 import { chance, getawayHere, half, often, plays } from './games/odds'
 import * as job from './job'
 import * as tin from './tin'
+import { shift } from './payroll'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 
@@ -118,7 +119,7 @@ const bellLines = [
   'A gadget that pays lifts both marks. That is the ball to aim with.',
 ]
 /** The scales in the words of somebody who has not met them. */
-const plain = ['First job', 'A proper night’s work', 'Only if you mean it']
+const plain = ['First job', 'A proper night’s work', 'If you know the boards']
 /** The Job in five steps. */
 const steps = `<ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and drop. The rail is the beam in the middle of the board.</li>
 <li><b>Nudge.</b> Time slows once a drop. Knock the ball left or right, or let it ride.</li>
@@ -294,13 +295,16 @@ export function jobDesk(host: Host) {
   /** The same for somebody who cannot see it, with what the kit has to say in between. */
   const spelled = (stop: number, kit = '') =>
     `Vault ${stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. ${kit}Open the job sheet`
-  /** Puts what is known now on every bar in sight. */
+  /** What the plate on the board is read out as. */
+  let label = () => ''
+  /** Puts what is known now on every bar in sight, and in the words of the plate. */
   function redraw() {
     for (const bar of document.querySelectorAll<HTMLElement>('.climb')) {
       bar.classList.toggle('over', down())
       bar.querySelector('u')!.style.width = width()
       bar.querySelector('strong')!.innerHTML = words()
     }
+    document.querySelector('.jobplate')?.setAttribute('aria-label', label())
   }
   /** The bar goes where the points on the table go, and never past what the rules settled. */
   function climbTo(points: number) {
@@ -325,14 +329,19 @@ export function jobDesk(host: Host) {
     fell = performance.now()
     fresh = true
     const cabinet = document.querySelector<HTMLElement>('#vault')!,
-      mark = document.createElement('div')
+      mark = document.createElement('div'),
+      last = !!document.querySelector('.jobplate.last')
     mark.className = 'fallen'
     mark.setAttribute('role', 'status')
-    mark.innerHTML = `<b>Vault cracked</b><small>${line.name} is paid</small>`
+    mark.innerHTML = last
+      ? '<b>Everyone paid</b><small>The last vault is cracked</small>'
+      : `<b>Vault cracked</b><small>${line.name} is paid</small>`
     cabinet.append(mark)
     setTimeout(() => mark.remove(), stay())
     chime('fanfare')
     burst(cabinet, 0.5, 0.24, 'coins', { count: 30, power: 1.2 })
+    // It is what the whole job was for, whichever ball or room it falls in.
+    if (last) for (const x of [0.1, 0.9]) burst(cabinet, x, 0.3, 'tickets', { count: 24, power: 1.4 })
   }
   // Every room keeps its running bonus in .pb-tally. The bar follows it, so it
   // says no more than the room has shown.
@@ -566,7 +575,8 @@ export function jobDesk(host: Host) {
       fit()
       if (kit.length) slipButtons(told)
     })
-    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="${spelled(v.stop, spoken(kit, paid, up, gone))}">
+    label = () => spelled(v.stop, spoken(kit, paid, up, gone))
+    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="${label()}">
     <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b>${kit.length ? slot(kit, paid, up, gone) : ''}<i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}
     ${climb()}</button>${down() && !['doors', 'done'].includes(g.phase) ? button('job:go', 'Take it and go', 'takeit') : ''}`
   }
@@ -582,7 +592,9 @@ export function jobDesk(host: Host) {
 
   // ─────────────── cards
 
-  const strip = (html: string, cls = '') => `<p class="strip ${cls}">${html}</p>`
+  /** A telegram says stop for a full stop. Here it is one, with the word small behind it. */
+  const strip = (html: string, cls = '') =>
+    `<p class="strip ${cls}">${html.replace(/ stop\b/g, '<i> stop</i>')}</p>`
   const stamp = (cls: string, name: string, note: string) =>
     `<span class="stamp ${cls}"><b>${name}</b><small>${note}</small></span>`
   const out = (cls = 'minor') => button('job:home', mine() ? 'Park the job' : 'Not now', cls)
@@ -603,6 +615,20 @@ export function jobDesk(host: Host) {
     <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. No chips, no clock.</p>`
   }
 
+  /** The whole shift, with a mark against everybody who has their wages. */
+  function wall() {
+    const { paid } = desk!.books,
+      done = shift.filter((w) => paid[w.name]).length
+    return done
+      ? `<details class="wall"><summary>Paid so far: ${done} of ${shift.length}</summary><ul>${shift
+          .map(({ name }) =>
+            paid[name]
+              ? `<li class="done">${name} <small>paid${paid[name] > 1 ? ` ×${paid[name]}` : ''}</small></li>`
+              : `<li>${name}</li>`,
+          )
+          .join('')}</ul></details>`
+      : ''
+  }
   /** The one card before the first ball: the wire, the five it is for and the
    * scale. Every figure on it is the job that the red button starts. */
   function startCard() {
@@ -619,7 +645,7 @@ export function jobDesk(host: Host) {
         (name, i) =>
           `<li><span><b>${name}</b>, ${tin.worker(name).shop}</span><em>is ${tin.owed(d.books, name) ? 'still ' : ''}owed ${n(plan[i].target)}</em></li>`,
       )
-      .join('')}</ol></div>
+      .join('')}</ol>${wall()}</div>
     ${
       first
         ? '<div class="howto"><p>Five vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Fall short and an alarm rings. The third ends the job.</p></div>'
@@ -629,7 +655,7 @@ export function jobDesk(host: Host) {
       .map((t, i) =>
         button(
           'job:tier:' + i,
-          `<b>${plain[i]}</b><small>${t.name}</small>${d.best[i] ? `<small class="best">Best ${n(d.best[i]!.take)}, ${plural(d.best[i]!.alarms, 'alarm')}</small>` : ''}`,
+          `${i && d.cleared[i - 1] && !d.cleared[i] ? '<em>Next for you</em>' : ''}<b>${plain[i]}</b><small>${t.name}</small>${d.best[i] ? `<small class="best">Best ${n(d.best[i]!.take)}, ${plural(d.best[i]!.alarms, 'alarm')}</small>` : ''}`,
           'scale' + (i === tier ? ' on' : ''),
           `aria-pressed="${i === tier}"`,
         ),
@@ -697,7 +723,7 @@ export function jobDesk(host: Host) {
     return `<div class="paper wire wages"><header><h2>Paid in full</h2><small>Vault ${e.stop + 1} of ${job.stops} · ${place(plan[e.stop].venue)}</small></header>
     ${strip(`<b>${full(who.name)}.</b> ${who.says}`)}
     ${also.length ? strip(`<b>Also paid:</b> ${names(also)}`, 'also') : ''}
-    <p class="figures"><b>${n(e.score)}</b> taken, ${n(e.target)} owed. ${over ? `${n(over)} went in the tin. ` : 'To the point. '}${inTin()}</p></div>
+    <p class="figures"><b>${n(e.score)}</b> taken, ${n(e.target)} owed. ${over ? `${n(over)} went in the tin. ` : 'Exactly what was owed. '}${inTin()}</p></div>
     <p class="ahead">${e.stop + 2 === job.stops ? 'The last vault' : 'Next'}: <b>${full(d.crew[e.stop + 1])}</b>, is owed <b>${n(next.target)}</b> at ${place(next.venue)}. ${sits(s.seed, e.stop + 1)}${next.contract ? `<span class="${fresh ? 'new' : ''}">${fresh ? 'New contract' : 'Contract'}: <em>${next.contract.name}</em>. ${job.rule(next)}</span>` : ''}</p>
     <h3>Pick a gadget</h3>
     <div class="gadgets">${job
