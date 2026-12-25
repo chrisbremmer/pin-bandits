@@ -570,7 +570,6 @@ const desk = jobDesk({
 const preview = previewDesk({
   read,
   save,
-  parked: () => desk.parked(),
   show: (html) => pop(html, 'preview'),
   redraw: () => frame && physical(game) && display(game),
 })

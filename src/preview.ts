@@ -78,7 +78,7 @@ const heard = (): Promise<Word> =>
     }),
   )
 
-export function previewDesk(host: Memory & { show(html: string): void; parked(): string }) {
+export function previewDesk(host: Memory & { show(html: string): void }) {
   /** Has this browser ever been to #preview? */
   const visited = () => !!host.read(store)
   const out = () => host.read(store) === 'out'
@@ -98,11 +98,9 @@ export function previewDesk(host: Memory & { show(html: string): void; parked():
     const no = a.league ? word.why : ''
     // Nobody should take the names in it for people.
     const what = a.what + (a.league && word.played ? ' The computer plays the crew.' : '')
-    // A job that waits says how far it is, in the words of its ticket on the cabinet.
-    const waits = a.cmd === 'job' && /<b>(.+)<\/b><small>(.+)<\/small>/.exec(host.parked())
     return button(
       a.cmd,
-      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small><em>${no || (waits ? `${waits[1]}: ${waits[2]}.` : a.watch)}</em></span>`,
+      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small><em>${no || a.watch}</em></span>`,
       'act ' + a.look,
       `data-act="${i}"${no ? ' disabled' : ''}`,
     )

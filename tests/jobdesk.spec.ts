@@ -116,23 +116,6 @@ test('a job that waits hangs beside Today’s Vault, in full view and under the 
   expect(errors).toEqual([])
 })
 
-test('the front page says how far a job is that waits', async ({ page }) => {
-  const errors = await open(page, '#preview')
-  const act = page.locator('dialog[open] .act[data-cmd="job"]')
-  await expect(act).toContainText(`Your job waits: Vault 3 of 5, for ${crew[2]}.`)
-  await act.click()
-  await expect(page.locator('#tracker .jobplate')).toContainText('Vault 3 of 5')
-  // Without one it says what the Job is, and what to watch for.
-  await page.evaluate(() => {
-    localStorage.setItem('pb-job', '{}')
-    location.hash = '#preview'
-    location.reload()
-  })
-  await expect(act).toContainText('Watch if gadgets change your aim.')
-  await expect(act).not.toContainText('waits')
-  expect(errors).toEqual([])
-})
-
 test('a job put aside under the Lab catches up with another tab before its next ball', async ({ page }) => {
   test.setTimeout(90000)
   const errors = await open(page, '#job')
