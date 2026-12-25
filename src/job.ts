@@ -13,7 +13,7 @@ import { shoot, type Physics, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job5'
+export const edition = version + '-job6'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -33,7 +33,8 @@ export interface Tier {
 }
 // Set with `npm run job`, never by feel. See the tables it prints. The odds of a
 // miss climb from stop to stop, so the way in is the easiest vault and the last
-// door the hardest.
+// door the hardest. The first two are set without the aim line, for whoever has
+// turned it off, and the last with it, as a job starts.
 export const tiers: Tier[] = [
   {
     id: 'apprentice',
@@ -54,7 +55,7 @@ export const tiers: Tier[] = [
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1250, 1750, 2300, 2950, 3500],
+    targets: [1250, 1900, 2500, 3100, 3650],
   },
 ]
 

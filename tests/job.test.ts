@@ -269,7 +269,7 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
     [
       [600, 950, 1350, 1700, 2050],
       [800, 1200, 1700, 2300, 2950],
-      [1250, 1750, 2300, 2950, 3500],
+      [1250, 1900, 2500, 3100, 3650],
     ],
   )
   assert.deepEqual(job.pitch, [3, -9, -1, 2, 5])
@@ -1044,7 +1044,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
     ['a score that is not a number', (x) => (x.log[0].score = '9999')],
     ['a target that is missing', (x) => delete x.log[0].target],
     ['a log longer than any job', (x) => (x.log = Array(9).fill(x.log[0]))],
-    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job5', 'job4'))],
+    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job6', 'job5'))],
     ['no word of which rules it was opened under', (x) => delete x.edition],
     ['a log that says the first vault held', (x) => (x.log[0].score = 0)],
     ['a target that is not the vault’s', (x) => (x.log[0].target += 50)],
