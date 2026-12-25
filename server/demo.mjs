@@ -47,13 +47,15 @@ const lines = new Set(pictures.slice(0, 6).map((p) => String(p.want)))
 
 /** A secret whose first night is an easy one to start on, three in a line and no
  * second house rule, and whose ten nights are ten different pictures on ten different
- * boards. The second night has a second rule: whoever plays only a few should meet one. */
+ * boards. The second night has a second rule, and on that one or the next ball 1 is
+ * everybody's own: whoever plays only a few should meet both. */
 export function goodSecret(first) {
-  const ruled = ({ rules }) => rules.nudges !== undefined || rules.rail !== undefined
+  const ruled = ({ rules }) => !!rules.own || rules.nudges !== undefined || rules.rail !== undefined
   for (let k = 0; ; k++) {
     const secret = 'demo ' + k
     const list = Array.from({ length: nights }, (_, i) => vault(secret, first + i))
     if (ruled(list[0]) || !ruled(list[1]) || !lines.has(String(list[0].rules.job.want))) continue
+    if (!list[1].rules.own && !list[2].rules.own) continue
     if (new Set(list.map((v) => v.seed % 30)).size < nights) continue
     if (new Set(list.map((v) => String(v.rules.job.want))).size < nights) continue
     const [half] = measure(lockOf(list[0].seed, list[0].rules), 'casual', dice(k), 60)

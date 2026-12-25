@@ -1,4 +1,5 @@
 // npm run locks                  writes server/locks.json: every lock the dealer may deal
+// npm run locks -- house own     measures one house rule again and keeps the rest of the file
 // npm run locks -- odds 42       plays the nights a league would deal and prints what they do
 //
 // A board is one of 30 (the seed mod 30 fixes its pegs, machines and deflectors)
@@ -9,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { version } from '../src/challenge'
 import { houses, lockRules, pictures, type House } from '../src/lock'
 import { dice } from '../src/moves'
-import { fair, lockOf, measure, thoughts, type Glass, type Lock } from '../src/odds'
+import { copied, fair, lockOf, measure, thoughts, type Glass, type Lock } from '../src/odds'
 import { supply } from '../src/shot'
 import { boards, reader } from '../worker/shots'
 
@@ -51,7 +52,7 @@ function chalked(lock: Lock, own: number, friends: number, R: (n: number) => num
   const glass: Glass = [[], [], [], []]
   lock.chalk(glass, own, lock.look(own, thoughts.careful, R))
   for (let k = 0; k < friends; k++) {
-    const from = (own + 2 * (k + 1)) % 4
+    const from = lock.halves[(lock.halves.indexOf(own) + k + 1) % 2]
     lock.chalk(glass, from, lock.look(from, [1, 1, 2, 4][R(4)], R))
   }
   for (const [ball, hers] of lock.ring(glass, own, R).entries()) glass[ball].push(...hers)
@@ -63,7 +64,7 @@ function chalked(lock: Lock, own: number, friends: number, R: (n: number) => num
 function certain(lock: Lock, friends: number, R: (n: number) => number, times: number) {
   const sum = { ways: [0, 0, 0, 0, 0], shorter: 0 }
   for (let i = 0; i < times; i++) {
-    const own = i % 2 ? 2 : 0
+    const own = lock.halves[i % 2]
     const glass = chalked(lock, own, friends, R)
     sum.ways[lock.sure(glass)] += 1 / times
     sum.shorter += lock.later(glass, own, { friends: 3 }, R, 20).shorter / times
@@ -75,7 +76,7 @@ function certain(lock: Lock, friends: number, R: (n: number) => number, times: n
 function parted(lock: Lock, friends: number, R: (n: number) => number, times: number) {
   const sum = { first: 0, any: 0, plan: 0, grab: 0, unseen: 0 }
   for (let i = 0; i < times; i++) {
-    const glass = chalked(lock, i % 2 ? 2 : 0, friends, R)
+    const glass = chalked(lock, lock.halves[i % 2], friends, R)
     const p = planner(lock, glass)
     sum.plan += p.value(0, 0) / times
     sum.grab += lock.run(glass, 'careful').open / times
@@ -126,11 +127,11 @@ if (process.argv[2] === 'odds') {
           let short = 0
           const times = 400
           for (let i = 0; i < times; i++) {
-            const own = i % 2 ? 2 : 0
+            const own = lock.halves[i % 2]
             const glass: Glass = [[], [], [], []]
             lock.chalk(glass, own, lock.look(own, thoughts[player], R))
             for (let k = 0; k < friends; k++) {
-              const from = (own + 2 * (k + 1)) % 4
+              const from = lock.halves[(i + k + 1) % 2]
               lock.chalk(glass, from, lock.look(from, [1, 1, 1, 2, 2, 4][R(6)], R))
             }
             if (mabel)
@@ -173,8 +174,11 @@ if (process.argv[2] === 'odds') {
     }
   }
 } else {
+  const only = process.argv[2] === 'house' ? process.argv[3] : undefined
+  const kept = JSON.parse(readFileSync(file, 'utf8')).fair
   const found: Record<string, { lock: string; any: number; casual: number; careful: number }[]> = {}
   for (const house of Object.keys(houses) as House[]) {
+    if (only && house !== only) continue
     found[house] = []
     for (let board = 0; board < boards; board++)
       for (const picture of pictures.keys()) {
@@ -185,12 +189,12 @@ if (process.argv[2] === 'odds') {
             measure(lock, 'casual', dice(seed + k), times),
             measure(lock, 'careful', dice(seed - k), times),
           ] as const
-        // Most pairs are hopeless, and that shows at once.
-        const rough = both(100, 1)
-        if (!fair(...rough, -0.12)) continue
+        // Most pairs are hopeless, and that shows at once. Many of the rest show it soon.
+        const copies = copied(lockRules(picture, house))
+        if (!fair(...both(100, 1), -0.12, copies) || !fair(...both(600, 3), -0.05, copies)) continue
         // A point to spare, so that other dice come to the same verdict.
         const sums = both(6000, 2)
-        if (!fair(...sums, 0.01)) continue
+        if (!fair(...sums, 0.01, copies)) continue
         // A lock on which planning hardly ever beats grabbing is no puzzle.
         const { any } = parted(lock, 1, dice(seed), 1500)
         if (any < 0.2) continue
@@ -198,8 +202,8 @@ if (process.argv[2] === 'odds') {
         found[house].push({ lock: board + '.' + picture, any, casual, careful })
       }
   }
-  const lines = Object.entries(found).map(
-    ([house, list]) => `    "${house}": ${JSON.stringify(list.map((x) => x.lock).join(' '))}`,
+  const lines = Object.keys(houses).map(
+    (house) => `    "${house}": ${JSON.stringify(found[house]?.map((x) => x.lock).join(' ') ?? kept[house])}`,
   )
   writeFileSync(file, `{\n  "version": "${version}",\n  "fair": {\n${lines.join(',\n')}\n  }\n}\n`)
   for (const [house, list] of Object.entries(found)) {
