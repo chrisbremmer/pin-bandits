@@ -192,6 +192,8 @@ for (const feel of ['line', 'save', 'today'])
       await expect(canvas(page)).not.toHaveAttribute('data-slips')
       await expect(page.locator('#score')).toHaveText(String(next.setup).padStart(4, '0'), { timeout: 20000 })
       await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible()
+      // For a moment the table takes a press for the second half of a double tap.
+      await page.waitForTimeout(200)
       g = next
     }
     if (feel !== 'today') expect(both).toBeGreaterThan(0)
@@ -208,7 +210,11 @@ test.describe('while a sum for the whole vault is counted up', () => {
     const [last, ...before] = [3, 0, 1, 2].map((lane) => ({ type: 'drop', lane, rail: 1 }) as const)
     // A cracked vault would hold the table for its own moment.
     await open(page, holding(['floor-plan'], before, [0, 1, 2, 3], last, 2), 'line')
-    await page.keyboard.press('4')
+    // The first moment on the table may be deaf to a key.
+    await expect(async () => {
+      await page.keyboard.press('4')
+      await expect(chutes(page).nth(3)).toHaveAttribute('aria-pressed', 'true', { timeout: 500 })
+    }).toPass()
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
     await command(page, 'drop').click()
     const skip = (await command(page, 'skip').boundingBox())!
