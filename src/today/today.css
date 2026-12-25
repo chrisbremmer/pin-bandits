@@ -220,6 +220,10 @@
   border-radius: 2px;
   background: var(--c);
 }
+.tabs small {
+  font-size: 13px;
+  line-height: 17px;
+}
 .tabs .pencil span svg {
   color: #dfe5e8;
   fill: none;
