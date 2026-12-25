@@ -52,7 +52,6 @@
 }
 
 /* A run of today's job puts the paper where Party was: the two cannot meet. */
-#app:not(.exits) [data-cmd='frame:exit'],
 #app.exits [data-cmd='party'] {
   display: none;
 }

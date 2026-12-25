@@ -70,7 +70,7 @@ app.innerHTML = `
    </div></div>
  </section>
  <aside id="right">
-   <nav aria-label="Menu">${btn('frame:exit', icon('Newspaper') + '<span></span>', 'crew')}${btn('party', icon('Users') + '<span>Party</span>', 'crew')}${btn('places', icon('MapPin'), 'round', 'aria-label="Choose a location" title="Locations"')}${btn('wardrobe', icon('Shirt'), 'round', 'aria-label="Wardrobe" title="Wardrobe"')}${btn('practice', icon('Target'), 'round', 'aria-label="Practice" title="Practice"')}${btn('guide', icon('CircleHelp'), 'round', 'aria-label="How to play" title="How to play"')}${btn('options', icon('Settings'), 'round', 'aria-label="Settings" title="Settings"')}</nav>
+   <nav aria-label="Menu">${btn('party', icon('Users') + '<span>Party</span>', 'crew')}${btn('places', icon('MapPin'), 'round', 'aria-label="Choose a location" title="Locations"')}${btn('wardrobe', icon('Shirt'), 'round', 'aria-label="Wardrobe" title="Wardrobe"')}${btn('practice', icon('Target'), 'round', 'aria-label="Practice" title="Practice"')}${btn('guide', icon('CircleHelp'), 'round', 'aria-label="How to play" title="How to play"')}${btn('options', icon('Settings'), 'round', 'aria-label="Settings" title="Settings"')}</nav>
    <section id="panel" class="plate"><div id="tracker"></div><div id="controls"></div></section>
  </aside>
  <button type="button" id="today" data-cmd="today:open" hidden></button>
@@ -336,7 +336,13 @@ function HUD(g: Game) {
   app.classList.toggle('framed', !!frame)
   app.classList.toggle('briefed', !!brief)
   app.classList.toggle('exits', !!frame?.exit)
-  $('[data-cmd="frame:exit"] span').textContent = frame?.exit ?? ''
+  const out = document.querySelector('[data-cmd="frame:exit"]')
+  if (!frame?.exit) out?.remove()
+  else if (!out)
+    $('nav').insertAdjacentHTML(
+      'afterbegin',
+      btn('frame:exit', icon('Newspaper') + `<span>${frame.exit}</span>`, 'crew'),
+    )
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
