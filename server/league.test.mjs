@@ -952,6 +952,15 @@ test('a run counts once, only after a look, and comes to what it came to here', 
     assert.throws(() => ada.crack(actions), { message: 'You have had your go at this one.' })
   const { crack, playing, payroll } = ada.ask('daily', { day })
   assert.deepEqual([crack.ball, crack.actions, playing, payroll], [3, balls, undefined, 1])
+  // Whoever is done hears how few balls it can be done in, and nobody before them.
+  const best = [1, 2, 3].find((ball) => {
+    try {
+      return setup(today, ball)
+    } catch {
+      return false
+    }
+  })
+  assert.deepEqual([ada.ask('daily', { day }).best, 'best' in bo.ask('daily', { day })], [best, false])
 
   // A lock that holds is a result too.
   bo.look(looking(today, 1, bo.look([]).from))
@@ -1308,7 +1317,7 @@ test('a vault that held can be gone back for from the next day on, until it open
 
 test('whoever has paid somebody has paid them for good', () => {
   const l = league()
-  const [ada] = l.old(ADA)
+  const [ada, bo] = l.old(ADA, BO)
   const paid = () => l.record().players[ada.id].paid ?? []
   for (let n = today - 3; n <= today; n++) {
     const on = dayName(n)
@@ -1323,6 +1332,30 @@ test('whoever has paid somebody has paid them for good', () => {
   assert.equal(ada.crack(run(later, 2).actions, dayName(later)).ball, 2)
   assert.equal(ada.ask('daily', { day: dayName(later) }).payroll, 3)
   assert.equal(new Set(paid()).size, 3)
+  // And their page has them by name, whichever night it is, to read what they wrote again.
+  assert.deepEqual(ada.ask('week', { day: dayName(later) }).paid, paid())
+  assert.deepEqual(bo.ask('week', { day: dayName(later) }).paid, [])
+})
+
+test('the next paper says what friends made of a night, to whoever had had their go at it', () => {
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  l.crew(OWLS, ada, bo, cy)
+  for (const who of [ada, bo, cy]) who.look(looking(today, 1, who.look([]).from))
+  ada.crack(run(today, 0).actions)
+  // Bo goes in after her, and Cy never does.
+  bo.crack(run(today, 3).actions)
+  l.set(noon(today + 1))
+  const next = { day: dayName(today + 1) }
+  const { eve } = ada.ask('week', next)
+  assert.equal(eve.day, day)
+  assert.deepEqual(
+    eve.runs.map((r) => [r.name, r.ball, r.by.length]),
+    [[BO, 3, 3]],
+  )
+  // To somebody who can still play it, it is as sealed as it was.
+  assert.equal('eve' in cy.ask('week', next), false)
+  assert.equal('eve' in ada.ask('week', { day: dayName(today) }), false, 'nor is there one before the first')
 })
 
 test('the first paper of a week says how the last one ended', () => {

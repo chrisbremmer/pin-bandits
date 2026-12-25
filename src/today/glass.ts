@@ -47,15 +47,17 @@ export interface Cell {
   id: number
   want: boolean
   /** `lit` for good, in `pencil` if the plan is followed, `seen` where some chalk
-   * lights it, `blank` where nobody has found it yet. */
-  state: 'lit' | 'pencil' | 'seen' | 'blank'
+   * lights it, `gone` where that chalk is used up, `blank` where nobody has lit it yet. */
+  state: 'lit' | 'pencil' | 'seen' | 'gone' | 'blank'
   /** The balls that light it: the plan's, or every one with chalk that does. */
   balls: number[]
-  /** Balls with chalk that does too, but the plan as it stands leaves no room for it. */
+  /** Balls with chalk that does too, but out of reach: the plan as it stands leaves no room
+   * for it, or the ball or its chute has gone. */
   taken: number[]
 }
 /** The plate, by symbol. A symbol still missing says on which of the balls left
- * somebody has lit it, and on which of those the plan has other business. */
+ * somebody has lit it, and on which of those the plan has other business. Where none of
+ * the balls left will do, it says on which it could be had. */
 export function plate(g: Game, lines: Chalk[], plan: Plan): Cell[] {
   const want = wanted(g)
   const drawn = live(g, plan)
@@ -64,6 +66,7 @@ export function plate(g: Game, lines: Chalk[], plan: Plan): Cell[] {
       [...new Set(list.flatMap((l) => (l?.lit.includes(id) ? [l.ball] : [])))].sort()
     const pencilled = by(drawn)
     const seen = by(lines.filter((l) => open(g, l)))
+    const gone = by(lines)
     const room = by(
       lines.filter((l) => open(g, l) && !drawn[l.ball] && !drawn.some((k) => k && clash(g, k, l))),
     )
@@ -73,8 +76,9 @@ export function plate(g: Game, lines: Chalk[], plan: Plan): Cell[] {
         ? ['pencil', pencilled.slice(0, 1)]
         : seen.length
           ? ['seen', room]
-          : ['blank', []]
-    const taken = state === 'seen' ? seen.filter((ball) => !room.includes(ball)) : []
+          : [gone.length ? 'gone' : 'blank', []]
+    const taken =
+      state === 'seen' ? seen.filter((ball) => !room.includes(ball)) : state === 'gone' ? gone : []
     return { id, want: want.includes(id), state, balls, taken }
   })
 }

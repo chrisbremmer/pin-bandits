@@ -131,9 +131,9 @@ test('a look has two drops and stops there, whatever they light', () => {
   assert.equal(advance(whole, throwing([one.a < 6 ? 6 : 0])[0]).phase, 'done')
 })
 
-test('a stuck tilt lets every drop of the setup go one way only', () => {
+test('a stuck rail lets every drop of the setup go one way only', () => {
   const left = lockRules(1, 'left')
-  assert.equal(left.blurb, 'Light the three stars. The tilt is stuck left.')
+  assert.equal(left.blurb, 'Light the three stars. The rail is stuck left.')
   let g = start(seed, undefined, left)
   for (let i = 0; i < 4 && g.phase === 'setup'; i++) {
     // Three ways to nudge a ball down every chute that has not been used.

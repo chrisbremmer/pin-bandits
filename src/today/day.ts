@@ -66,8 +66,10 @@ export const list = (names: string[], and = 'and') =>
 /** The half of a vault that starts at this ball. */
 // The last number never starts a line by itself.
 export const half = (from: number) => (from ? 'balls 3 and\u00a04' : 'balls 1 and\u00a02')
+// A friend may have lit it on the way to an open lock, and that is sealed until this player
+// has been. What nobody has shown is what is missing on the glass.
 const nobody = (ids: number[], want: number[]) =>
-  `Nobody has found ${
+  `Nobody has shown a way to ${
     ids.length === want.length
       ? 'any of it'
       : list(
@@ -79,15 +81,16 @@ const nobody = (ids: number[], want: number[]) =>
  * by symbol, never by ball: where to look is not the paper's to say. Somebody `fresh`
  * has never seen a way to light anything, and is not asked for a shorter one. */
 export function errand(
-  { seen, job, rules }: Pick<Daily, 'seen' | 'job' | 'rules'>,
+  { seen, looks, job, rules }: Pick<Daily, 'seen' | 'looks' | 'job' | 'rules'>,
   crew: string,
   fresh = false,
 ) {
-  const n = seen[0] + seen[1]
+  const n = looks.length || seen[0] + seen[1]
   if (!n) return 'Nobody has looked yet. You would be the first.'
   if (job?.way && !fresh)
-    return `Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
-  const been = `${count(n)} of ${crew} ${n === 1 ? 'has' : 'have'} looked.`
+    return `Every symbol has been found. Nobody has shown a way ${job.way === 'any' ? 'to light them all' : 'in fewer balls'} yet.`
+  // Friends go by name. A stranger only hears how many there are.
+  const been = `${looks.length ? everybody(looks) : `${count(n)} of ${crew}`} ${n === 1 ? 'has' : 'have'} looked.`
   return job?.missing ? `${been} ${nobody(job.missing, wanted({ twist: rules }))}` : been
 }
 /** What is left of that for whoever is looking now. */
@@ -107,7 +110,7 @@ export function everybody(who: { name: string; standin?: boolean }[]) {
   if (names.length > 4) names.splice(2, names.length, low(names.length - 2) + ' others')
   return list(names) + (all ? ' (stand-ins)' : '')
 }
-const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
+export const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 
 /** What came of a run, in a headline's words. */
 export const outcome = (ball: number) => (ball ? 'Cracked on ball ' + ball : 'The vault held')
@@ -130,14 +133,17 @@ export function credit(by: Result['by'], me: number, crew: (Face & { you?: boole
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {
   // Stand-ins are nobody's friends.
-  if (friends) return low(friends) + (friends === 1 ? ' other' : ' others') + ' in'
-  return mabel ? 'Mabel in' : 'alone'
+  if (friends) return `from ${low(friends)} ${friends === 1 ? 'other' : 'others'}`
+  return mabel ? 'from Mabel' : 'none'
 }
 type Run = Pick<Result, 'ball' | 'sure'>
 /** How many balls a run was better than the most its chalk could promise. 0 is not at
  * all, and `any` that the chalk could promise nothing. */
 const better = ({ ball, sure }: Run) =>
   !ball || sure === undefined ? 0 : sure ? Math.max(0, sure - ball) : 'any'
+/** How few balls it takes, for whoever has had their go. */
+export const par = (ball: number, best?: number) =>
+  !best ? '' : ball && ball <= best ? 'Nobody can do it in fewer.' : `It can be done in ${balls(best)}.`
 /** What beat the glass, on the card of whoever did it. */
 export function brag(run: Run) {
   const n = better(run)
@@ -220,6 +226,39 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       out.push(`${named(r)} cracked it on ball ${r.ball}${line}.`)
     }
   return out
+}
+
+/** The ball on which the latest of that news hangs. */
+export function newest(seen: Seen | undefined, { daily, table }: Now): number | undefined {
+  if (seen?.day !== daily.day) return
+  if (daily.stage === 'done') {
+    const id = went(table)
+      .filter((id) => !seen.cracks.includes(id))
+      .at(-1)
+    const row = table && !table.sealed ? table.rows.find((r) => r.id === id) : undefined
+    return row?.ball ? row.ball - 1 : undefined
+  }
+  const late = daily.looks.filter((l) => !seen.looks.includes(l.id)).at(-1)
+  if (late) return late.from
+  if (!daily.mabel?.rung || seen.mabel) return
+  const ball = daily.mabel.lines.findIndex(Boolean)
+  return ball < 0 ? undefined : ball
+}
+/** What friends made of the night before, who went on coming after the paper was closed.
+ * Nobody is named for a vault that held, and `mine` is whether the reader's opened. */
+export function aftermath(runs: NonNullable<Week['eve']>['runs'], me: number, mine: boolean) {
+  const opened = runs.filter((r) => r.ball)
+  if (!opened.length) return mine && runs.length ? 'Nobody else got in.' : ''
+  const by = [1, 2, 3, 4].flatMap((ball) => {
+    const who = opened.filter((r) => r.ball === ball)
+    return who.length ? [[everybody(who), `on ball ${ball}`]] : []
+  })
+  const down = opened.flatMap((r) => r.by).filter((id) => id === me).length
+  return (
+    list(by.map(([who, on], i) => `${who} ${i ? '' : 'cracked it '}${on}`)) +
+    '.' +
+    (down ? ` ${count(down)} of the balls went down your chalk.` : '')
+  )
 }
 
 /** Seven squares, Monday to Sunday: the ball that did it, held, or nothing. One
