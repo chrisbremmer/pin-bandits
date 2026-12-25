@@ -2640,8 +2640,9 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const daily = await mine(first, 'daily')
   // The secret is the server's own, so the runs are made for the vault it dealt.
   const throws = (rules) => stroll(start(daily.seed, undefined, rules), dice(1)).actions
-  const look = throws({ ...daily.rules, look: 0 })
-  assert.deepEqual(await mine(first, 'play', { kind: 'look', actions: look }), { kind: 'look', from: 0 })
+  const { from } = daily
+  const look = throws({ ...daily.rules, look: from })
+  assert.deepEqual(await mine(first, 'play', { kind: 'look', actions: look }), { kind: 'look', from })
   const done = await mine(first, 'play', { kind: 'crack', actions: throws(daily.rules) })
   assert.ok(done.ball >= 0)
   assert.match(first.said.out, new RegExp('The league is kept in ' + path.replace(/[.\\]/g, '\\$&')))
