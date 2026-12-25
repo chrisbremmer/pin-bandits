@@ -15,6 +15,7 @@ import * as tin from '../src/tin'
 import {
   cased,
   dice,
+  follower,
   heedless,
   heist,
   newcomer,
@@ -29,7 +30,7 @@ import {
 
 const { cracked, stops, tiers } = desk
 const jobs = Number(process.env.PB_JOBS ?? 2000)
-const people = [newcomer, regular, sharp, heedless]
+const people = [newcomer, regular, sharp, heedless, follower]
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
 const paidBy = (g: Game, label: string) => sum(g.events.filter((e) => e.label === label).map((e) => e.points))
 
@@ -181,7 +182,7 @@ const lowest = upTo(stops).map((stop) =>
 const most = upTo(stops - 1).map((i) => largest(i + 1))
 
 console.log(
-  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A sharp player never slips and plans the kit's route over the drops that are left. The regular who ignores the kit holds the same gadgets and never looks at them. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, the others the one they reckon adds the most at the locations ahead.`,
+  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A sharp player never slips and plans the kit's route over the drops that are left. The regular who ignores the kit holds the same gadgets and never looks at them. Whoever follows the line knows no location, and drops every ball through the chute whose slip is worth the most: what the kit pays there and the symbols its aim line lights. The targets were fitted without that player. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, whoever follows the line the one that pays them the most, and the others the one they reckon adds the most at the locations ahead.`,
 )
 
 say('The goals, in the order that counts when they fight. "About" is within seven points in a hundred.')
