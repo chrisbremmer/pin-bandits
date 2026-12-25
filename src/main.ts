@@ -354,7 +354,7 @@ function HUD(g: Game) {
     : `
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
-  ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
+  ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
   <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
   $('#controls').innerHTML =
     brief +
@@ -826,8 +826,8 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   display(after)
-  const known = openDoors(before.tags, before.twist)
-  const news = openDoors(after.tags, after.twist).filter((m) => !known.includes(m))
+  const known = openDoors(before)
+  const news = openDoors(after).filter((m) => !known.includes(m))
   if (news.length) {
     toast('Unlocked • ' + news.map((m) => titles[m]).join(' + '))
     sound.play('lock')

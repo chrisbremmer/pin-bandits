@@ -41,7 +41,7 @@ export function options(g: Game): Action[] {
     case 'quiet':
       return n(5).flatMap((lane) => rails.map((rail): Action => ({ type: 'drop', lane, rail })))
     case 'doors':
-      return openDoors(g.tags, g.twist).map((mode) => ({ type: 'choose', mode }))
+      return openDoors(g).map((mode) => ({ type: 'choose', mode }))
     case 'getaway':
     case 'gold': {
       const volleys = [false, true].flatMap((wide) =>

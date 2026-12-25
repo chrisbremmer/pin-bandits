@@ -113,7 +113,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
   // Practice plays the printed game, whatever twist is on the table.
   const twist = practice ? null : g.twist
   const shut = twist?.shut ?? []
-  const opened = practice ? modes : openDoors(g.tags, twist)
+  const opened = practice ? modes : openDoors(g)
   const c = counts(g.tags)
   const progress = {
     getaway: '',
@@ -155,7 +155,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
   return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 export function keys(g: Game) {
-  const open = openDoors(g.tags, g.twist)
+  const open = openDoors(g)
   const key = (m: Mode) =>
     open.includes(m) ? 'Open' : g.twist?.shut?.includes(m) ? 'Bricked up' : details[m][1]
   return `<h2>Bonus keys</h2><p>Collect distinct pins. Each lit door stays open until you choose one after ${setupDrops(g.twist) === 3 ? 'three' : 'four'} drops.</p>

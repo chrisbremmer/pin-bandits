@@ -931,7 +931,7 @@ test('each door says how often it pays what the vault still needs, from the meas
       const s = played(dealt, ...short),
         { target, venue, twist } = job.vault(s, cased),
         { setup, tags } = job.heist(s, cased),
-        ways = openDoors(tags, twist)
+        ways = openDoors(job.heist(s, cased))
       const sure = ways.every((m) => chance(m, venue, twist, target - setup) > 0.95)
       if (setup < target && ways.length > 1 && sure) return { s, venue, twist, ways }
     }
@@ -1868,7 +1868,7 @@ test('a save that makes no sense, or that older rules wrote, opens a new job and
     ['another edition of the rules', { ...standing(1), edition: '2.0.0-job1' }],
     [
       'a job from before the gadgets were changed',
-      { ...standing(1), edition: standing(1).edition.replace('job7', 'job6'), kit: ['swag-bag'] },
+      { ...standing(1), edition: standing(1).edition.replace(/job\d+/, 'job6'), kit: ['swag-bag'] },
     ],
     ['a job that is hardly one', { log: [] }],
   ] as const) {

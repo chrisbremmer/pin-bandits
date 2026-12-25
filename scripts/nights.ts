@@ -246,7 +246,11 @@ function rings(p: Player, who: number, night: number, stop: number, kit: string[
     const seen = new Map<number, { mode: Mode | null; setup: number; score: number }>()
     const at = (target: number) => {
       if (!seen.has(target)) {
-        const { g } = heist(p, { ...v, target }, luck(who, night, stop, attempt))
+        const { g } = heist(
+          p,
+          { ...v, target, twist: { ...v.twist, owed: target } },
+          luck(who, night, stop, attempt),
+        )
         seen.set(target, { mode: g.mode, setup: g.setup, score: g.setup + g.bonus })
       }
       return seen.get(target)!

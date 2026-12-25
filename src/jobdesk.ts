@@ -447,7 +447,7 @@ export function jobDesk(host: Host) {
       guide: () => guide(v),
       doors(g) {
         const to = need(g),
-          far = to > 0 && openDoors(g.tags, g.twist).every((m) => chance(m, v.venue, g.twist, to) < 0.15)
+          far = to > 0 && openDoors(g).every((m) => chance(m, v.venue, g.twist, to) < 0.15)
         queueMicrotask(() => {
           // Nobody has to play a room that will not do.
           const ring = `Let the alarm ring<small>Alarm ${rung + 1} of ${job.alarms}. ${rung + 1 === job.alarms ? 'It ends the job.' : 'The vault is dealt again.'}</small>`
@@ -469,7 +469,7 @@ export function jobDesk(host: Host) {
       },
       odds(g, door) {
         const to = need(g),
-          ways = openDoors(g.tags, g.twist),
+          ways = openDoors(g),
           reach = (points: number, m = door) => chance(m, v.venue, g.twist, points),
           even = `${n(half(door, v.venue, g.twist))} or more: half of the time`
         // Doors that would all do are told apart by what else they bring in.
@@ -516,7 +516,7 @@ export function jobDesk(host: Host) {
         : `<em>${card.name}</em>. ${card.text}`
     }
     if (v.stop) return ''
-    const open = `${openDoors(g.tags, g.twist).length} / 6 unlocked`
+    const open = `${openDoors(g).length} / 6 unlocked`
     const says = [
       tip &&
         `tap chute ${tip.lane + 1}, ${tip.rail < 0 ? 'tilt the rail left' : 'leave the rail right'}, press Drop. That pays ${tip.points}.`,

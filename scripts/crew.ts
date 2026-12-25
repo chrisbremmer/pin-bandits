@@ -131,7 +131,9 @@ const prospects = memo(
     )
     const bank = ids.map((tags) => {
       const met = twist.job && jobMet(twist.job, { tags, setup: 0, landed: [] })
-      return Math.max(...openDoors(tags, twist).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
+      return (
+        Math.max(...openDoors({ tags, twist, setup: 0 }).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
+      )
     })
     return range(steps).map((left) => {
       if (!left) return bank
@@ -536,7 +538,7 @@ export const trial = memo(
  * the vault still needs, and once it is cracked the one that pays the most half
  * of the time. A newcomer takes any open door half of the time. */
 function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
-  const doors = openDoors(g.tags, g.twist),
+  const doors = openDoors(g),
     need = v.target - g.setup
   if (p.green && roll(2)) return doors[roll(doors.length)]
   const promise = (m: Mode) => (need > 0 ? chance(m, v.venue, g.twist, need) : half(m, v.venue, g.twist))

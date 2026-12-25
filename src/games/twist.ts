@@ -60,6 +60,9 @@ export interface Twist {
   marks?: number[][]
   /** Gadgets carried into the heist, by id. Each adds points to a setup drop. */
   kit?: string[]
+  /** What a vault of the Job has to score. As long as its drops are short of it, no
+   * machine opens: see `openDoors`. */
+  owed?: number
 }
 
 /** What a twist reads off the heist on the table. */
@@ -91,10 +94,26 @@ export const chuteShut = (g: Table, lane: number) =>
 /** Whether the house lets this setup drop through. */
 export const allows = (g: Table, lane: number, nudge: number, rail?: number) =>
   !chuteShut(g, lane) && (!nudge || nudgesLeft(g) > 0) && (!rail || rail === (g.twist?.rail ?? rail))
-/** Doors the tags have opened, less any the house bricked up. A lock that opens by
- * a picture has none. */
-export const openDoors = (tags: number[], twist: Twist | null): Mode[] =>
+/** Doors the tags have lit, less any the house bricked up. A lock that opens by a
+ * picture has none. */
+const lit = ({ tags, twist }: Pick<Table, 'tags' | 'twist'>): Mode[] =>
   twist?.job?.kind === 'picture' ? [] : unlocked(tags).filter((m) => !twist?.shut?.includes(m))
+/** The doors behind which a hand decides: it throws, or it picks a safe. */
+export const byHand: Mode[] = ['getaway', 'dynamite']
+type Stand = Pick<Table, 'tags' | 'twist' | 'setup'>
+/** What the drops still have to score before a vault of the Job is paid. Nothing on any other heist. */
+export const missing = ({ twist, setup }: Pick<Table, 'twist' | 'setup'>) =>
+  Math.max(0, (twist?.owed ?? 0) - setup)
+/** Every door that can be opened as the heist stands, and the one place that says so.
+ * A sum that is still owed is made by hand or not at all: no wheel, no reel and no gem
+ * decides whether somebody is paid. Once it is made, what is behind a door can only add. */
+export const openDoors = (g: Stand): Mode[] =>
+  missing(g) ? lit(g).filter((m) => byHand.includes(m)) : lit(g)
+/** The rest of the lit ones. They open as soon as the sum is made. */
+export const waiting = (g: Stand): Mode[] => {
+  const open = openDoors(g)
+  return lit(g).filter((m) => !open.includes(m))
+}
 /** A lock that opens by a picture and a look round are not played for points. */
 export const unpaid = (twist: Twist | null) => twist?.job?.kind === 'picture' || twist?.look !== undefined
 /** What this door's awards pay tonight, in percent. */
@@ -300,6 +319,7 @@ export function checkTwist(value: unknown): Twist {
     'job',
     'marks',
     'kit',
+    'owed',
   ])
   const id = get('id', (v) => v)
   if (typeof id !== 'string' || id.length > 24 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) bad('id')
@@ -355,8 +375,10 @@ export function checkTwist(value: unknown): Twist {
       'kit',
     ),
   )
+  put('owed', (v) => whole(v, 1, 1e5, 'owed'))
   if (t.job?.kind === 'picture' && t.shut) bad('a picture has no doors')
-  if (unpaid(t) && (t.marks || t.kit)) bad('marks and gadgets pay points, and nothing here counts them')
+  if (unpaid(t) && (t.marks || t.kit || t.owed))
+    bad('marks, gadgets and a sum are about points, and nothing here counts them')
   // Half of the gadgets go by the tilt, and their slips would promise what nobody can do.
   if (t.rail && t.kit) bad('gadgets need a tilt that moves')
   return t
