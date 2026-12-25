@@ -116,7 +116,8 @@ export type PlayOptions = {
   slow?: boolean
   onFX?: (fx: FX) => void
   /** The nudge is spent, whichever way it was asked for. */
-  onNudge?: (way: -1 | 1) => void
+  /** `glass` is for a tap on the glass, which has no button of its own to answer. */
+  onNudge?: (way: -1 | 1, glass: boolean) => void
   /** A save is on offer, or no longer is. */
   onOffer?: (pays?: Offer) => void
   /** After each composited render, for clip recording. */
@@ -253,7 +254,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     const x = (e.clientX - r.left) / r.width
     const way = saving() ? cupAt(x * width) - mouth : x < 0.5 ? -1 : 1
     if (Math.abs(way) > 1) return
-    if (way ? nudge(way < 0 ? -1 : 1) : keep()) e.preventDefault()
+    if (way ? nudge(way < 0 ? -1 : 1, true) : keep()) e.preventDefault()
   })
   const saving = () => view.physics === 'save'
   // The chutes are a long way up from the thumb that drops, so between drops the
@@ -1553,11 +1554,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       raf = requestAnimationFrame(frame)
     })
   }
-  function nudge(direction: -1 | 1): boolean {
+  function nudge(direction: -1 | 1, glass = false): boolean {
     const before = lift(),
       pin = marked()
     if (paused || !flight?.nudge(direction)) return false
-    options.onNudge?.(direction)
+    options.onNudge?.(direction, glass)
     // A gadget the nudge wakes raises the symbol this ball has struck already.
     const more = lift() - before
     if (struck && pin && more > 0) took(more, pin.x, pin.y - 80, 36)
@@ -1569,7 +1570,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
   return {
     show,
     play,
-    nudge,
+    nudge: (direction: -1 | 1) => nudge(direction),
     keep,
     skip() {
       settle?.()

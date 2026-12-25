@@ -4,6 +4,9 @@ import * as bank from './bank'
 import type { Bank, Receipt, Ware } from './bank'
 import { ballIcon } from './balls'
 import { chipIcon, crateIcon } from './crate'
+import { chance, half, often, plays } from './games/odds'
+import type { Game, Mode } from './rules'
+import { site } from './tricks'
 import { button, icon } from './panels'
 
 const n = (x: number) => x.toLocaleString('en-US')
@@ -63,6 +66,18 @@ export function doubler(b: Bank, setup: number) {
         )
   }</div>`
 }
+/** How often a door brings the buy-in back or, once it is back, doubles it. */
+export function behind(b: Bank, g: Game, door: Mode) {
+  const table = bank.tableFor(b.ride!.stake),
+    venue = site(g.seed),
+    even = bank.breakEven(table) - g.setup,
+    to = even > 0 ? even : bank.doubles(table) - g.setup
+  if (to <= 0) return `${n(half(door, venue, g.twist))} or more: half of the time`
+  const what = even > 0 ? 'Gets your chips back' : 'Doubles your buy-in'
+  return `${what} ${often(chance(door, venue, g.twist, to))}.`
+}
+/** Where those numbers come from. */
+export const counted = () => `<p class="fine">Counted over ${n(plays)} plays of each room, picked blind.</p>`
 
 export const headline = (r: Receipt) =>
   r.net < 0

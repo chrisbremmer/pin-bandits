@@ -26,7 +26,9 @@ import { party } from './party'
 import * as bank from './bank'
 import {
   bankPanel,
+  behind,
   brokePanel,
+  counted,
   doubler,
   fencePanel,
   headline,
@@ -422,13 +424,16 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    const { odds } = frame ?? {}
+    const { odds } = frame ?? {},
+      // Whoever has seen the doors of the Job reads the same about these, before doubling down.
+      told = riding() && preview.visited()
     pop(
       doors(
         g,
         false,
-        riding() ? doubler(vault, g.setup) : (frame?.doors?.(g) ?? ''),
-        odds && ((m) => odds(g, m)),
+        riding() ? doubler(vault, g.setup) + (told ? counted() : '') : (frame?.doors?.(g) ?? ''),
+        odds ? (m) => odds(g, m) : told ? (m) => behind(vault, g, m) : undefined,
+        !!odds,
       ),
       'doors',
       false,
@@ -1058,8 +1063,10 @@ async function crate() {
   )
 }
 /** A nudge is spent, by button, key or a tap on the glass alike. */
-function nudged(direction: -1 | 1) {
+function nudged(direction: -1 | 1, glass: boolean) {
   if (pending) pending.book([...pending.actions, { ...pending.drop, nudge: direction }])
+  // The chip table has never jolted under a tap on its glass.
+  if (glass && !frame) return
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   const count = $('.saves span')
   if (count) count.firstChild!.textContent = saveCount(nudgesLeft(game) - 1)

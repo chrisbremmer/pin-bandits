@@ -109,7 +109,8 @@ const details = Object.fromEntries(
 ) as Record<Mode, [Icon, string, string]>
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
-export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string) {
+/** `held` is a vault that pays nothing yet, so it is not called open. */
+export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string, held = !!odds) {
   // Practice plays the printed game, whatever twist is on the table.
   const twist = practice ? null : g.twist
   const shut = twist?.shut ?? []
@@ -149,7 +150,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
   const locked = modes.filter((m) => !opened.includes(m) && !shut.includes(m))
   const head = practice
     ? '<h2>Practice</h2><p>Try any bonus. Your scores stay off the record.</p>'
-    : odds
+    : held
       ? '<h2>Pick a door</h2>'
       : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
   return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`

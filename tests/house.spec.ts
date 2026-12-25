@@ -1,8 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import * as bank from '../src/bank'
 import { version } from '../src/challenge'
+import { chance, often, plays } from '../src/games/odds'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
+import { site } from '../src/tricks'
 
 // What the chip table says at the end of a heist, when the buy-in is gone and when it is not.
 test.use({ viewport: { width: 390, height: 844 } })
@@ -156,5 +158,58 @@ test('a long lead stands clear of the mirror on a phone, with what it would pay'
     expect(lead!.x, String(width)).toBeGreaterThan(glass!.x + glass!.width * 0.706)
     expect(lead!.x + lead!.width).toBeLessThan(glass!.x + glass!.width)
   }
+  expect(errors).toEqual([])
+})
+
+test('a tap on the glass nudges the ball without a jolt, as it always has, and a refresh keeps it', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { jolts: 0 })
+    navigator.vibrate = () => !!++(window as unknown as { jolts: number }).jolts
+  })
+  const errors = await table(page, 1, drops([4, -1]), false)
+  const jolts = () => page.evaluate(() => (window as unknown as { jolts: number }).jolts)
+  const run = () => page.evaluate(() => JSON.parse(localStorage.getItem('pb-run')!).actions)
+  const glass = page.locator('#board canvas')
+  await command(page, 'drop').click()
+  await expect(glass).toHaveAttribute('data-nudge', /./, { timeout: 15000 })
+  const box = (await glass.boundingBox())!
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.6)
+  await expect.poll(async () => (await run())[1].nudge).toBe(-1)
+  expect(await jolts()).toBe(0)
+  await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 15000 })
+  // The arrows beside Drop have one, and that has not changed either.
+  await page.waitForTimeout(300)
+  await command(page, 'drop').click()
+  await expect(glass).toHaveAttribute('data-nudge', /./, { timeout: 15000 })
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(jolts).toBe(1)
+  expect(errors).toEqual([])
+})
+
+test('the doors say how often each brings the buy-in back, once somebody has seen the prototypes', async ({
+  page,
+}) => {
+  const before = drops([4, -1], [3, -1], [0, 1], [4, -1]),
+    g = play(1, before),
+    even = bank.breakEven(bank.tableFor(100)) - g.setup,
+    getaway = command(page, 'choose:getaway')
+  expect(even).toBeGreaterThan(0)
+  const errors = await table(page, 1, before)
+  // The game that everybody has: what a room is like, and no numbers.
+  await expect(dialog(page).locator('h2')).toHaveText('Vault open!')
+  await expect(getaway).toContainText('Three-ball volley, a precision job or a police chase.')
+  await expect(dialog(page)).not.toContainText('Counted over')
+
+  await page.addInitScript(() => localStorage.setItem('pb-preview', 'away'))
+  await page.reload()
+  await expect(dialog(page).locator('h2')).toHaveText('Vault open!', { timeout: 30000 })
+  await expect(getaway.locator('small')).toHaveText(
+    `Gets your chips back ${often(chance('getaway', site(1), null, even))}.`,
+  )
+  // They stand with the one chance to double, before anybody takes it.
+  await expect(command(page, 'raise')).toBeVisible()
+  await expect(dialog(page)).toContainText(`Counted over ${plays.toLocaleString('en-US')} plays of each room`)
   expect(errors).toEqual([])
 })
