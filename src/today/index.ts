@@ -31,6 +31,7 @@ import {
   type Table,
   type Week,
 } from '../league'
+import { dice } from '../moves'
 import { alias, gang } from '../names'
 import { icon } from '../panels'
 import { advance, start, type Action, type Game, type Twist } from '../rules'
@@ -51,7 +52,18 @@ import {
   type Seen,
   type Step,
 } from './day'
-import { ends, live, open as mayFollow, pencil, plate, wanted, word, type Plan } from './glass'
+import {
+  aimed,
+  ends,
+  live,
+  open as mayFollow,
+  pencil,
+  plate,
+  wanted,
+  word,
+  type Aim,
+  type Plan,
+} from './glass'
 import { opened, sound } from './opening'
 import * as page from './panels'
 import { courier, elsewhere, find, further, hopeless, over, put, without, type Run } from './runs'
@@ -118,6 +130,14 @@ interface Seat {
   settled?: true
   /** The door is opening. */
   opening?: Promise<void>
+  /** Where Drop was set by itself for a ball. */
+  aim?: Aim & { ball: number }
+  /** The player has set it somewhere else. */
+  hand?: boolean
+  /** The chalk it goes down as it is set now, whoever set it. */
+  on?: Chalk
+  /** A ball whose line the player rubbed out in the run, to throw it their own way. */
+  own?: number
   /** The next ball of the plan, about to go by itself. */
   beat?: ReturnType<typeof setTimeout>
   state: page.End['state']
@@ -461,6 +481,13 @@ export function createToday(house: House, ticket: HTMLElement) {
     clearTimeout(s?.beat)
     if (s) s.beat = undefined
   }
+  /** Sets Drop for the ball that is next. Where no chalk helps, the shot is drawn by lot,
+   * and is the same one for as long as that ball waits. */
+  function aimFor(s: Seat, g = s.game!) {
+    const lot = dice(g.seed + 7919 * me() + g.step)
+    s.hand = false
+    return (s.aim = { ...aimed(g, lines(s.day), planOf(s.day), lot, s.own === g.step), ball: g.step })
+  }
 
   const lastBall = (r: Run) => JSON.stringify([r.who, r.day, r.kind, r.actions.length])
   function sit(run: Run) {
@@ -498,30 +525,35 @@ export function createToday(house: House, ticket: HTMLElement) {
         book(actions)
         if (signed()) void post.push().catch(console.error)
       },
-      aim(g, lane, rail) {
+      aim(g) {
         if (s.going) s.at = g.step
-        const l = next(g)
-        if (l) return { lane: l.lane, rail: l.rail, nudge: l.nudge }
-        // A ball of the player's own starts over a chute that the plan has no use for.
-        const used = plan(g).flatMap((k) => (k ? [k.lane] : []))
-        const free = [0, 1, 2, 3, 4].filter((i) => !used.includes(i) && !chuteShut(g, i))
-        const near = free.sort((a, b) => Math.abs(a - lane) - Math.abs(b - lane))[0]
-        return near === undefined ? undefined : { lane: near, rail }
+        if (looking || !s.going) return
+        const now = s.aim?.ball === g.step
+        // Asked again as the ball is let go. Where the player has set it, it stays, and there
+        // is a nudge to be had. On a line of chalk it goes as that was thrown.
+        if (now && s.hand) return
+        const { lane, rail, line } = now ? s.aim! : aimFor(s, g)
+        return { lane, rail, nudge: line?.nudge }
       },
       marks(g, lane, rail) {
         s.game = g
         // The pins stay as they stood for the ball that ended it.
         if (g.phase === 'done') return { want, step: g.step - 1, lanes: [] }
         if (looking) return { want }
-        // Pointed somewhere else by hand: the line is not being followed any more.
+        const aim = s.aim?.ball === g.step ? s.aim : undefined
+        s.hand = !!aim && (aim.lane !== lane || aim.rail !== rail)
+        // Pointed somewhere else by hand: the line is not being followed any more. Where
+        // somebody has thrown just that, it is their chalk again.
         const l = next(g)
-        if (s.going && l && s.at === g.step && (l.lane !== lane || l.rail !== rail)) {
+        if (s.hand && l) {
           still(s)
           draw(on, pencil(g, planOf(on), l))
         }
+        const here = word({ ball: g.step, lane, rail, nudge: 0 })
+        s.on = s.hand ? lines(on).find((k) => word(k) === here) : aim?.line
         s.drawn = chalked(lines(on))
         const aiming = s.going && !s.away && s.at === g.step
-        const chosen = planOf(on)[s.at]
+        const chosen = aiming ? s.on : planOf(on)[s.at]
         return {
           want,
           chalk: hung(on, g.seed, lines(on), s.at, chosen && word(chosen)),
@@ -552,20 +584,25 @@ export function createToday(house: House, ticket: HTMLElement) {
           )
         }
         const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
-        return page.tabs({ ...glass, lit: lit(g) }) + page.chips(glass)
+        const now = s.at === g.step ? s.on : undefined
+        return page.tabs({ ...glass, lit: lit(g) }) + page.chips({ ...glass, on: now })
       },
       panel(g, lane, rail) {
         if (s.away) return page.away(g.step)
         if (!s.going) return page.offer(nights.get(on)!.glass!, ends(g, planOf(on)))
         if (s.at !== g.step) return page.back(g.step)
         const later = plan(g).find((l) => l && l.ball > g.step && l.lane === lane)
+        const adds = (l: Chalk) => l.lit.some((id) => !g.tags.includes(id))
         return page.controls({
           game: g,
           rail,
-          follow: next(g),
+          follow: s.on,
           beat: !!s.beat,
-          seen: !looking && lines(on).some((l) => l.ball === g.step),
           needed: later?.ball,
+          ...(!looking && {
+            own: s.hand || s.own === g.step ? 'hand' : 'lot',
+            helps: lines(on).some((l) => l.ball === g.step && mayFollow(g, l) && adds(l)),
+          }),
         })
       },
       struck(tags) {
@@ -988,7 +1025,13 @@ export function createToday(house: House, ticket: HTMLElement) {
         sound('peg')
         const gone = old.filter((k) => k && k.ball !== l.ball && !plan[k.ball])
         if (gone.length) house.toast(page.rubbedOut(l, gone as Chalk[]))
-        return reprint(plan[l.ball] && l.ball === g.step ? l : undefined)
+        // In the run, a name that is rubbed out on the ball that is next is one the player
+        // will not have. Drop goes where nobody has been.
+        if (s.going && l.ball === g.step) {
+          s.own = plan[l.ball] ? undefined : l.ball
+          s.hand = false
+        }
+        return reprint()
       }
       case 'hold':
         still()
@@ -1049,7 +1092,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           s.going = true
           s.at = 0
           sound('lock')
-          reprint(live(s.game!, planOf(s.day))[0])
+          reprint()
           break
         }
         case 'later': {
@@ -1112,13 +1155,17 @@ export function createToday(house: House, ticket: HTMLElement) {
       asking = false
     }
   }
-  /** Prints the glass again, with the row of chips where the thumb left it. */
-  function reprint(to?: Chalk) {
+  /** Prints the glass again, with the row of chips where the thumb left it. The chalk or
+   * the plan may be another one now, so Drop is set anew unless the player has set it. */
+  function reprint() {
     const row = () => document.querySelector('.chips')
     const place = row()?.scrollLeft ?? 0
-    const ball = seat?.at
-    if (to) house.point(to.lane, to.rail)
-    else house.redraw()
+    const s = seat
+    const ball = s?.at
+    if (s?.going && s.run?.kind === 'crack' && !s.hand && s.game?.phase === 'setup') {
+      const { lane, rail } = aimFor(s)
+      house.point(lane, rail)
+    } else house.redraw()
     if (row() && ball === seat?.at) row()!.scrollLeft = place
   }
   function complain(error: unknown) {

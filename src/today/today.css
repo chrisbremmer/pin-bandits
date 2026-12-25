@@ -419,6 +419,11 @@ p.chips.none,
   letter-spacing: 0.02em;
   text-transform: none;
   text-shadow: none;
+  text-wrap: balance;
+}
+/* Two lines of it keep clear of the round ends. */
+#controls .launch:has(small) {
+  padding-inline: 22px;
 }
 #controls .launch.turn {
   font-size: clamp(14px, 8cqw, 22px);
@@ -1247,6 +1252,10 @@ dialog .demo p {
   #app:has(.lockplate) #controls .launch.turn {
     width: min(64%, 270px);
     font-size: 20px;
+  }
+  #app:has(.lockplate) #controls .launch:has(small) {
+    width: 46%;
+    font-size: 25px;
   }
   /* Under a line or two of text it comes down to the menu, and its rim needs room. */
   #controls .tell + .launch.turn {

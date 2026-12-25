@@ -431,16 +431,20 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.match(chips({ game: past, lines: [again], plan: [], crew: [2], at: 2 }), /<em><s>/)
 })
 
-test('Drop says whose chalk it goes down, and when it is in the way of the plan', () => {
+test('Drop says whose chalk it goes down, or that it is a shot of your own', () => {
   const g = begin()
   const l = chalk(2, 0, lights(0, [0]))
   const says = (more: Partial<Parameters<typeof controls>[0]>) =>
-    text(controls({ game: g, rail: 1, beat: false, seen: true, ...more }))
+    text(controls({ game: g, rail: 1, beat: false, ...more }))
   assert.equal(says({ follow: l }), 'Tilt Drop on Dot’s chalk')
   assert.equal(says({ follow: { ...l, you: true } }), 'Tilt Drop on your own chalk')
-  assert.equal(says({}), 'Tilt Drop without chalk')
-  assert.equal(says({ seen: false }), 'Tilt Drop')
-  assert.equal(says({ needed: 2 }), 'Tilt Drop ball 3 needs this chute')
+  assert.equal(says({ own: 'hand', helps: true }), 'Tilt Drop a shot of your own')
+  assert.equal(says({ own: 'lot' }), 'Tilt Drop no chalk helps: aim it yourself')
+  assert.equal(says({ own: 'lot', helps: true }), 'Tilt Drop no chalk fits: aim it yourself')
+  // It says so as well when it is in the way of the plan.
+  assert.equal(says({ own: 'hand', needed: 2 }), 'Tilt Drop ball 3 needs this chute')
+  assert.equal(says({ follow: l, needed: 2 }), 'Tilt Drop on Dot’s chalk, ball 3 needs this chute')
+  assert.equal(says({}), 'Tilt Drop', 'a look round has no chalk to go by')
   // A line that lights only what is lit is a ball wasted, and nobody has to find out.
   const past = advance(g, drop(lights(0, [0], down(0))))
   assert.equal(
@@ -448,7 +452,7 @@ test('Drop says whose chalk it goes down, and when it is in the way of the plan'
     'Tilt Drop on Dot’s chalk, nothing new',
   )
   // While the plan plays itself there is a way to stop it.
-  assert.match(controls({ game: g, rail: 1, beat: true, seen: true, follow: l }), /today:hold/)
+  assert.match(controls({ game: g, rail: 1, beat: true, follow: l }), /today:hold/)
 })
 
 test('both buttons say what the glass can do, and nothing that was not measured', () => {

@@ -173,13 +173,16 @@ export function chips(o: {
   plan: Plan
   crew: number[]
   at: number
+  /** The chalk that Drop goes down as it is set. */
+  on?: Chalk
   /** The glass of a vault that is done with, and the shot held up to the light. */
   back?: { pick?: string }
 }) {
   const lines = o.lines.filter((l) => l.ball === o.at)
   if (!lines.length)
     return `<p class="chips none">${o.back ? 'Nobody needed this ball.' : 'Nobody has seen this ball.'}</p>`
-  const pick = o.back ? o.back.pick : o.plan[o.at] && word(o.plan[o.at]!)
+  const chosen = o.on ?? o.plan[o.at]
+  const pick = o.back ? o.back.pick : chosen && word(chosen)
   return `<div class="chips" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
     .map((l) => {
       const does = l.lit.filter((id) => !o.game.tags.includes(id))
@@ -244,11 +247,15 @@ export const rubbedOut = (l: Chalk, gone: Chalk[]) =>
 export function controls(o: {
   game: Game
   rail: number
+  /** The chalk that Drop goes down as it is set. */
   follow?: Chalk
   /** The next ball goes by itself in a moment. */
   beat: boolean
-  /** Somebody has been at this ball, and the player goes another way. */
-  seen: boolean
+  /** Without chalk: the player has set it by hand, or it was drawn by lot because none
+   * helps. A look round has no chalk to speak of. */
+  own?: 'hand' | 'lot'
+  /** There is chalk that would, down a chute or with a nudge that the plan needs. */
+  helps?: boolean
   /** A later ball of the plan that needs the chute this one would shut. */
   needed?: number
 }) {
@@ -261,12 +268,13 @@ export function controls(o: {
       `aria-label="Tilt ${way < 0 ? 'left' : 'right'}" aria-pressed="${o.rail === way}" ${stuck && stuck !== way ? 'disabled' : ''}`,
     )
   const dull = o.follow && !o.follow.lit.some((id) => !o.game.tags.includes(id))
+  const needs = o.needed === undefined ? '' : `ball ${o.needed + 1} needs this chute`
   const says = o.follow
-    ? `on ${whose(o.follow)}${dull ? ', nothing new' : ''}`
-    : o.needed !== undefined
-      ? `ball ${o.needed + 1} needs this chute`
-      : o.seen
-        ? 'without chalk'
+    ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
+    : o.own === 'hand'
+      ? needs || 'a shot of your own'
+      : o.own
+        ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
         : ''
   return `<div class="tilt">${o.beat ? button('today:hold', 'Hold', 'hold') : `${side(-1)}<span>Tilt</span>${side(1)}`}</div>
   ${button('drop', `Drop${says ? `<small>${says}</small>` : ''}`, 'launch' + (o.follow ? ' follow' : '') + (o.beat ? ' fuse' : ''))}`

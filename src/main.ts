@@ -387,7 +387,8 @@ function HUD(g: Game) {
   else if (!exit) $('nav').insertAdjacentHTML('afterbegin', btn('frame:exit', frame.exit, 'crew'))
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
-  choice(app, !!frame && !volley && !busy && !picked && aiming() && !pencilled())
+  const set = pencilled() || !!document.querySelector('.launch.follow')
+  choice(app, !!frame && !volley && !busy && !picked && aiming() && !set)
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
   sound.mood(g.phase, site(g.seed))
 }
