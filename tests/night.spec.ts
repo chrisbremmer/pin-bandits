@@ -29,12 +29,13 @@ const record = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getIt
 /** A player of their own: another browser, another device, the same evening. */
 async function player(
   browser: Browser,
-  { desk = {}, day = today, size = { width: 390, height: 844 }, shares = false } = {},
+  { desk = {}, day = today, size = { width: 390, height: 844 }, shares = false, fresh = false } = {},
 ) {
   const context = await browser.newContext({
     viewport: size,
     reducedMotion: 'reduce',
     permissions: ['clipboard-read', 'clipboard-write'],
+    ...(fresh && { storageState: { cookies: [], origins: [] } }),
   })
   const page = await context.newPage()
   const errors: string[] = []
@@ -89,6 +90,20 @@ function nearly(day: string) {
   if (!end) throw Error('This night needs a better player: ' + day)
   return end
 }
+/** A go that is over at the vault after these: one ball a deal there, and it is called off. */
+function lost(day: string, paid: number) {
+  const { inputs } = nearly(day)
+  let at = 0
+  for (let k = 0; k < paid; at++) if (inputs[at].type === 'gadget') k++
+  let s = job.replay(night.seed(day), job.tonight, inputs.slice(0, at), cased)
+  while (s.state === 'vault') {
+    const v = job.vault(s, cased),
+      g = start(v.seed, undefined, v.twist),
+      lane = [0, 1, 2, 3, 4].find((lane) => allows(g, lane, 0))!
+    s = job.quit(job.act(s, [{ type: 'drop', lane, rail: 1 }], cased), cased)
+  }
+  return s
+}
 const inHand = (s: job.Sheet, day?: string, crew = day ? night.crew(day) : tin.next(tin.blank(), 5)) => ({
   ...(day && { night: day }),
   sheet: s,
@@ -129,8 +144,12 @@ test('a night is played, sent, opened on another device, played there, and the t
   await visit(a.page)
   await expect(plate(a.page)).toHaveText('The last vault')
   await command(a.page, 'job:go').first().click()
-  await expect(dialog(a.page).locator('.press')).toContainText('25 December')
-  await expect(dialog(a.page).locator('.beside')).toHaveCount(0)
+  const page1 = dialog(a.page).locator('.press')
+  await expect(page1).toContainText('25 December')
+  await expect(page1.locator('.names b')).toHaveText(night.crew(today))
+  await expect(page1.locator('.names .stamp')).toHaveText(['Paid', 'Paid', 'Paid'])
+  await expect(page1.locator('.morrow')).toHaveText('Tomorrow. ' + night.special(tomorrow))
+  await expect(page1.locator('.reply')).toHaveCount(0)
 
   // What goes out is one line and a link, under a name that was there to be read beforehand.
   const said = await command(a.page, 'job:send').locator('small').innerText()
@@ -160,12 +179,21 @@ test('a night is played, sent, opened on another device, played there, and the t
   expect([s.seed, s.tier]).toEqual([whole.seed, job.tonight])
   for (let i = 0; i < 3; i++) await callOff(b.page)
 
+  // The envelope is open, and stands on the first screen: one sentence on the two of them, and how they stand.
+  const mine = (await record(b.page)).sheet,
+    reply = card.locator('.reply')
+  await expect(reply).toBeInViewport({ ratio: 1 })
+  await expect(reply.locator('b')).toHaveText(name)
+  await expect(reply.locator('p')).toHaveText(night.between(mine, { name, sheet: whole }, cased))
+  await expect(reply.locator('small')).toHaveText(`One night: you 0, ${name} 1.`)
+  // A vault that stayed shut says how much was missing, each time it was dealt.
+  const [first, ...others] = await card.locator('.names li').allInnerTexts()
+  for (const { short } of night.stuck(mine)) expect(first).toContain(n(short))
+  for (const other of others) expect(other).toContain('Nobody got there')
   const rows = card.locator('.beside tbody')
   await expect(rows).toHaveCount(2)
-  await expect(rows.first()).toContainText('You')
-  await expect(rows.last().locator('th')).toHaveText(name)
-  await expect(rows.last().locator('td').nth(3)).toHaveText(n(job.take(whole)))
-  await expect(card.locator('.beside > p')).toHaveText(`${name} paid all three, and you paid nobody yet.`)
+  await expect(rows.first().locator('th')).toHaveText(name)
+  await expect(rows.last().locator('th')).toHaveText('You')
 
   // Back it goes, over the clipboard this time, and there it shows at once.
   await tap(b.page, 'job:send')
@@ -173,13 +201,13 @@ test('a night is played, sent, opened on another device, played there, and the t
   const answer = await b.page.evaluate(() => navigator.clipboard.readText())
   expect(answer).toMatch(/^Tonight’s job, 25 December: three alarms before anybody was paid\. The same/)
   await a.page.evaluate((hash) => (location.hash = hash), new URL(answer.split(' ').at(-1)!).hash)
-  await expect(dialog(a.page).locator('.beside tbody')).toHaveCount(2)
-  await expect(dialog(a.page).locator('.beside > p')).toContainText('You paid all three')
+  await expect(page1.locator('.reply small')).toHaveText(/^One night: you 1, \w+ \w+ 0\.$/)
+  await expect(page1.locator('.beside tbody')).toHaveCount(2)
   expect(new URL(a.page.url()).hash).toBe('#job')
 
   // The go that counts has been. A practice changes neither it nor the books.
   const { books, nights } = await record(b.page)
-  await tap(b.page, 'job:again')
+  await tap(b.page, 'job:again:0')
   await expect(b.page.locator('#best')).toContainText('practice')
   await command(b.page, 'drop').click()
   await expect(b.page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
@@ -279,6 +307,228 @@ test('a link that is not whole says so in a sentence, and one of another night o
   await page.clock.setFixedTime(new Date(tomorrow + 'T00:00:05'))
   await expect(dialog(page).locator('.wire header')).toContainText('Tonight, 26 December')
   await expect(dialog(page).locator('.owed b')).toHaveText(night.crew(tomorrow))
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+/** A night somebody has finished, the way the desk files it. */
+const filed = (day: string, sheet = job.go(nearly(day), cased), more = {}) => ({
+  link: night.pack({ day, name: 'Copper Fox', sheet }),
+  also: [],
+  ...more,
+})
+
+test('a letter stays open when its night is over, and other nights are found again from the card', async ({
+  browser,
+}) => {
+  const [before, last] = ['2026-12-23', '2026-12-24'],
+    from = (day: string) => night.pack({ day, name: 'Smoky Pigeon', sheet: job.go(nearly(day), cased) })
+  const { page, errors, context } = await player(browser, {
+    desk: {
+      jobs: 1,
+      nights: { gone: { [last]: filed(last, undefined, { tin: 1234 }) }, mail: { [before]: [from(before)] } },
+    },
+  })
+  await visit(page, '/' + new URL(from(today), 'http://x').hash)
+  const card = dialog(page),
+    others = card.locator('.past button')
+  await expect(card.locator('.wire header')).toContainText('Tonight, 25 December')
+  await expect(card.locator('.once')).toHaveText('The same job for everybody tonight. One go counts.')
+  await expect(others).toHaveText(['24 Decemberdone', '23 Decembera letter'])
+
+  // The night turns over the open letter. It stays, and only its night has another name.
+  await page.clock.setFixedTime(new Date(tomorrow + 'T00:00:05'))
+  await expect(card.locator('.wire header')).toContainText('The night of 25 December')
+  await expect(card.locator('.letter')).toContainText('Smoky Pigeon has done this job')
+  await expect(card.locator('.once')).toHaveText('The same job for everybody that night. One go counts.')
+  await page.reload()
+  await expect(card.locator('.letter')).toContainText('Smoky Pigeon', { timeout: 30000 })
+
+  // On to tonight's, and from there back to a letter, and to the page of a night that is done.
+  await tap(page, 'job:turn:' + tomorrow)
+  await expect(others).toHaveText(['25 Decembera letter', '24 Decemberdone', '23 Decembera letter'])
+  await tap(page, 'job:turn:' + before)
+  await expect(card.locator('.wire header')).toContainText('The night of 23 December')
+  await expect(card.locator('.letter')).toContainText('Smoky Pigeon has done this job')
+  await tap(page, 'job:turn:' + last)
+  await expect(card.locator('.press header')).toContainText('24 December')
+  // It has the figures of its own night, whatever the tin has come to since.
+  await expect(card.locator('.press')).toContainText('The tin holds 1,234 of 2,000.')
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('whoever has been paid comes back for the next week, and nobody is promised a sheet they are not on', async ({
+  browser,
+}) => {
+  const crew = night.crew(tomorrow),
+    [one, two] = crew,
+    // The tin has paid the first of them, and the second has waited since a vault that held.
+    books = tin.sign({ ...tin.blank(), turns: { [one]: 1 }, paid: { [one]: 1 } }, [two])
+  const { page, errors, context } = await player(browser, {
+    desk: { jobs: 1, books, nights: { gone: { [today]: filed(today, lost(today, 1)) } } },
+    day: tomorrow,
+  })
+  await visit(page)
+  const owed = dialog(page).locator('.owed em'),
+    [a, b, c] = job.tour(night.seed(tomorrow), job.tonight).map((to) => n(to.target))
+  await expect(owed).toHaveText([`is owed another ${a}`, `is still owed ${b}`, `is owed ${c}`])
+  await expect(dialog(page).locator('.weeks')).toHaveText(
+    'Everybody is owed for many weeks. Whoever has been paid is owed the next one.',
+  )
+  // Two of last night's are still owed, and tonight's sheet has three others.
+  await tap(page, 'job:turn:' + today)
+  await expect(dialog(page).locator('.press')).toContainText(night.crew(today)[1])
+  await expect(dialog(page).locator('.press')).not.toContainText('next sheet')
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('the last vault that held gets a page, and is practised as it was dealt', async ({ browser }) => {
+  const sheet = lost(today, 2),
+    [last] = night.crew(today).slice(-1)
+  const { page, errors, context } = await player(browser, {
+    desk: { ...inHand(sheet, today), told: true, nights: { gone: { [today]: filed(today, sheet) } } },
+  })
+  await visit(page)
+  const card = dialog(page)
+  await expect(card.locator('.press h2')).toHaveText('Two paid before the bells')
+  await expect(card.locator('.press .deck')).toContainText('That last door can be learned.')
+  await expect(card.locator('.names .held')).toContainText(last)
+  await expect(card.locator('.names .held')).toContainText(n(night.stuck(sheet).at(-1)!.short))
+
+  const kept = await record(page)
+  await tap(page, 'job:again:2')
+  await expect(plate(page)).toHaveText('The last vault')
+  const hand = await record(page)
+  expect(hand.practice).toBe(true)
+  // The board of the go that counts, with the kit it had by then.
+  const dealt = sheet.log.findIndex((e) => e.stop === 2)
+  expect(hand.sheet).toMatchObject({ stop: 2, attempt: 0, kit: sheet.kit, log: sheet.log.slice(0, dealt) })
+  for (let i = hand.sheet.alarms; i < job.alarms; i++) await callOff(page)
+  await expect(card.locator('.practice')).toBeVisible()
+  await expect(card.locator('.reply, .morrow')).toHaveCount(0)
+  await tap(page, 'job:again')
+  await expect(plate(page)).toHaveText('The last vault')
+  await command(page, 'job:sheet').first().click()
+  await tap(page, 'job:turn:' + today)
+  await expect(card.locator('.press h2')).toHaveText('Two paid before the bells')
+  const { nights, books } = await record(page)
+  expect([nights.gone, books]).toEqual([kept.nights.gone, kept.books])
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('friends stand in the order of how it went, and the next night begins with the last one', async ({
+  browser,
+}) => {
+  const last = '2026-12-24',
+    whole = job.go(nearly(today), cased),
+    goes = [
+      { name: 'Quiet Magpie', sheet: lost(today, 1) },
+      { name: 'Smoky Moth', sheet: lost(today, 0) },
+      { name: 'Dapper Fox', sheet: whole },
+      { name: 'Rusty Otter', sheet: lost(today, 1) },
+      { name: 'Lucky Teacup', sheet: lost(today, 0) },
+      { name: 'Velvet Hatpin', sheet: whole },
+    ],
+    mail = goes.map((go) => night.pack({ day: today, ...go })),
+    mine = lost(today, 2)
+  const { page, errors, context } = await player(browser, {
+    desk: {
+      ...inHand(mine, today),
+      told: true,
+      nights: {
+        gone: { [today]: filed(today, mine), [last]: filed(last) },
+        mail: {
+          [today]: mail,
+          [last]: [night.pack({ day: last, name: 'Quiet Magpie', sheet: lost(last, 1) })],
+        },
+      },
+    },
+  })
+  await visit(page)
+  const card = dialog(page),
+    table = card.locator('.reply tbody tr')
+  const order = night.ranked([{ name: 'You', sheet: mine }, ...goes], cased).map((go) => go.name)
+  expect(order.indexOf('You')).toBe(2)
+  await expect(table.locator('th')).toHaveText(order.slice(0, 5).map((name, i) => `${i + 1} ${name}`))
+  await expect(card.locator('.reply .me th')).toHaveText('3 You')
+  // The rest is behind one tap.
+  await expect(card.locator('.beside')).toBeHidden()
+  await card.locator('.rest summary').click()
+  await expect(card.locator('.beside tbody')).toHaveCount(7)
+  await expect(card.locator('.beside p').first()).toContainText('Two nights: you 2, Quiet Magpie 0.')
+
+  await page.clock.setFixedTime(new Date(tomorrow + 'T20:00:00'))
+  await page.reload()
+  await expect(card.locator('.since')).toHaveText(
+    `Last night${order[0]} did best, then ${order[1]} and you.`,
+    { timeout: 30000 },
+  )
+  await expect(card.locator('.wire .strip')).toHaveText('Tonight ' + night.special(tomorrow))
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('one name for everything a player signs, and another for one tap until a line has gone out', async ({
+  browser,
+}) => {
+  const { page, errors, context } = await player(browser, {
+    desk: {
+      ...inHand(lost(today, 1), today),
+      told: true,
+      nights: { gone: { [today]: filed(today, lost(today, 1)) } },
+    },
+  })
+  await visit(page)
+  const name = async () => (await dialog(page).locator('.sendoff small').innerText()).replace('signed ', '')
+  const was = await name(),
+    seen = new Set([was])
+  for (let i = 0; i < 4; i++) {
+    await tap(page, 'job:reroll')
+    seen.add(await name())
+  }
+  expect(seen.size).toBeGreaterThan(1)
+  const kept = await name()
+  await page.reload()
+  await expect.poll(name).toBe(kept)
+  await tap(page, 'job:send')
+  await expect(command(page, 'job:send')).toContainText('copied')
+  await expect(command(page, 'job:reroll')).toHaveCount(0)
+  await page.reload()
+  await expect.poll(name).toBe(kept)
+  await expect(command(page, 'job:reroll')).toHaveCount(0)
+  // The league signs with the same one, and has the last word on it.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'pb-league',
+      JSON.stringify({ id: 1, token: 'a'.repeat(64), name: 'Dusty Lantern' }),
+    ),
+  )
+  await page.reload()
+  await expect.poll(name).toBe('Dusty Lantern')
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('whoever comes back by the plain address to a night half way is led to it first', async ({
+  browser,
+}) => {
+  const half = job.replay(night.seed(today), job.tonight, nearly(today).inputs.slice(0, 2), cased)
+  // Somebody who has never seen the main game, and its card about chips.
+  const { page, errors, context } = await player(browser, { desk: inHand(half, today), fresh: true })
+  await page.goto('/')
+  const card = dialog(page)
+  await expect(card.locator('h2')).toHaveText('Tonight’s job waits', { timeout: 30000 })
+  await expect(card).toContainText('Vault 1 of 3, for ' + night.crew(today)[0])
+  await card.locator('.red').click()
+  await expect(plate(page)).toHaveText('Vault 1 of 3')
+  expect((await record(page)).sheet.inputs).toEqual(half.inputs)
+  // The main game is one tap from the same card, and explains itself there.
+  await page.goto('/')
+  await card.locator('[data-cmd="close"]').click()
+  await expect(card.locator('.intro')).toBeVisible()
   expect(errors).toEqual([])
   await context.close()
 })

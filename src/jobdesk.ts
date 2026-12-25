@@ -609,6 +609,11 @@ export function jobDesk(host: Host) {
   /** The job and the names on the start card: the night's, the same for everybody, or the player's own. */
   const dealt = () => (desk!.night ? night.seed(desk!.night) : desk!.draft!)
   const five = () => (desk!.night ? night.crew(desk!.night) : tin.next(desk!.books, job.stops, nights.seen()))
+  /** Whether these are all on the next sheet of one's own. */
+  const heads = (names: string[]) => {
+    const next = tin.next(desk!.books, job.stops, nights.seen())
+    return names.every((name) => next.includes(name))
+  }
   const inTin = () => `The tin holds ${n(desk!.books.tin)} of ${n(tin.full)}.`
 
   /** What the ? says while a vault of the job is on the table. */
@@ -633,15 +638,19 @@ export function jobDesk(host: Host) {
       tier = chosen!,
       first = !d.jobs,
       plan = job.tour(dealt(), tier)
-    return `${nights.letters()}<div class="paper wire"><header><h2>The Job</h2><small>${nights.dated('the same for everybody') || 'Halftone City Telegraph · night letter'}</small></header>
+    /** Somebody who has had a week's wages already, and is back for the next. */
+    const again = (name: string) => !!d.books.paid[name] && !tin.owed(d.books, name)
+    return `${nights.since()}${nights.letters()}<div class="paper wire"><header><h2>The Job</h2><small>${nights.dated() || 'Halftone City Telegraph · night letter'}</small></header>
     ${shelved ? '<p class="shelved">The job you had in hand could not be picked up again. The tin, the names and your stamps are all here.</p>' : ''}
-    ${strip(`${wires[d.jobs % wires.length]}<br>Dot at the night desk`, 'dot')}
+    ${first || !d.night ? strip(`${wires[d.jobs % wires.length]}<br>Dot at the night desk`, 'dot') : strip(nights.special())}
     <ol class="owed">${five()
       .map(
         (name, i) =>
-          `<li><span><b>${name}</b>, ${tin.worker(name).shop}</span><em>is ${tin.owed(d.books, name) ? 'still ' : ''}owed ${n(plan[i].target)}</em></li>`,
+          `<li><span><b>${name}</b>, ${tin.worker(name).shop}</span><em>is ${tin.owed(d.books, name) ? 'still ' : ''}owed ${again(name) ? 'another ' : ''}${n(plan[i].target)}</em></li>`,
       )
-      .join('')}</ol></div>
+      .join(
+        '',
+      )}</ol>${five().some(again) ? '<p class="weeks">Everybody is owed for many weeks. Whoever has been paid is owed the next one.</p>' : ''}</div>
     ${
       first
         ? `<div class="howto"><p>${count(plan.length)} vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Do what it says and both marks on the board pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>`
@@ -657,7 +666,7 @@ export function jobDesk(host: Host) {
         ),
       )
       .join('')}</div>
-    ${button('job:start', d.night ? nights.title(d.night) : 'To work', 'red')}
+    ${nights.once()}${button('job:start', d.night ? nights.title(d.night) : 'To work', 'red')}
     <p class="fine">No chips, no clock. It waits as long as you like.</p>${nights.ways()}${out()}`
   }
   /** Dot's tip reads thirty shots. One a frame while the wire is read, so the first vault opens at once. */
@@ -796,7 +805,16 @@ export function jobDesk(host: Host) {
     ${d.night ? '' : `<details class="quit"><summary>Give up this job</summary><p>It cannot be picked up again. A new job is free.</p>${button('job:new', 'Give it up')}</details>`}${nights.ways()}`
   }
 
-  /** The front page a job ends on, cleared or not. Every figure on it is from the job's own record. */
+  /** What the paper says over a night: one of its headlines in turn, or how far it got before the bells. */
+  const headline = (s: job.Sheet, turn: number) =>
+    s.state === 'done' ? headlines[(turn - 1) % headlines.length] : bells[s.log.filter(job.cracked).length]
+  /** The front page a job ends on, cleared or not, and the ways on from it. A night has a page of its own. */
+  const endCard = () => {
+    const { night: day, sheet } = desk!
+    return `${day ? nights.page(headline(sheet!, night.nth(day))) : paperCard()}${nights.ways()}
+    <div class="actions">${nights.next() || button('job:new', 'New job', 'red')}${button('job:home', 'Main game')}</div>`
+  }
+  /** That of a job of one's own. Every figure on it is from the job's own record. */
   function paperCard() {
     const d = desk!,
       s = d.sheet!,
@@ -823,7 +841,7 @@ export function jobDesk(host: Host) {
     const deck = won
       ? `${full(teller.name)}, has been told. ${teller.says} Mr. Vanderhoard could not be reached.`
       : 'The third bell sent the night shift home at a walk. Mr. Vanderhoard, a walrus, is said to have slept through it.'
-    const wire = `<b>${won ? `All ${low(plan.length)} paid` : wins.length ? `${wins.length} of ${plan.length} paid` : 'Nobody paid yet'}${paid.length ? ' stop' : ''}</b> ${paid.join(', ')}${owed.length ? ` stop <b>Still owed</b> ${owed.join(', ')} stop They head the next sheet` : ''}${also.length > 3 ? ` stop <b>From the tin</b> ${also.length} more` : also.length ? ` stop <b>From the tin</b> ${also.join(', ')}` : ''} stop Dot`
+    const wire = `<b>${won ? `All ${low(plan.length)} paid` : wins.length ? `${wins.length} of ${plan.length} paid` : 'Nobody paid yet'}${paid.length ? ' stop' : ''}</b> ${paid.join(', ')}${owed.length ? ` stop <b>Still owed</b> ${owed.join(', ')}${heads(owed) ? ' stop They head the next sheet' : ''}` : ''}${also.length > 3 ? ` stop <b>From the tin</b> ${also.length} more` : also.length ? ` stop <b>From the tin</b> ${also.join(', ')}` : ''} stop Dot`
     const record =
       best && won && take === best.take && d.cleared[s.tier] > 1
         ? ' The best yet on this scale.'
@@ -835,16 +853,18 @@ export function jobDesk(host: Host) {
       top = most((e) => e.score),
       close = most((e) => e.target - e.score)
     // It is drawn as the count starts, so that nothing is read out before it.
-    const counting = won && !still() && (!d.night || nights.fresh())
-    return `<div class="paper press${won ? '' : ' early'}${counting ? ' counting' : ''}"><header><b>The Evening Racket</b><small><span>Halftone City</span><span>${d.night ? night.date(d.night) : 'No. ' + d.jobs}</span><span>Two cents</span></small></header>
-    <h2>${won ? headlines[(d.night ? night.nth(d.night) : d.cleared.reduce((a, b) => a + b, 0) - 1) % headlines.length] : bells[wins.length]}</h2>
+    const counting = won && !still()
+    return `<div class="paper press${won ? '' : ' early'}${counting ? ' counting' : ''}"><header><b>The Evening Racket</b><small><span>Halftone City</span><span>No. ${d.jobs}</span><span>Two cents</span></small></header>
+    <h2>${headline(
+      s,
+      d.cleared.reduce((a, b) => a + b, 0),
+    )}</h2>
     <div class="lede"><figure><img src="/lookout.webp" alt=""><figcaption>The Tin Can Kid, listening at a door.</figcaption></figure>
     <p class="deck">${deck}</p></div>
     ${strip(wire, 'last')}
     <div class="swag"><p><small>The take</small><b data-take="${sum}">${n(counting ? 0 : sum)}</b><small class="due">${n(wins.reduce((all, e) => all + e.target, 0))} of it was owed</small></p>${won ? stamp('s' + s.tier, job.scales[s.tier].stamp, job.scales[s.tier].name) : stamp('early', 'Carried over', plural(owed.length, 'name') + ' still owed')}</div>
     <ol class="haul"><li class="head"><span>Vault</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
-    <p class="facts">Alarms: ${s.alarms} of ${job.alarms}.${top ? ` Best vault: ${n(top.score)} at ${place(plan[top.stop].venue)}.` : ''}${close ? ` Closest: ${n(close.score - close.target)} over at ${place(plan[close.stop].venue)}.` : ''}${record}${s.kit.length ? ` Carried: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.` : ''} ${inTin()}</p>${nights.beside()}</div>${nights.ways()}
-    <div class="actions">${nights.next() || button('job:new', 'New job', 'red')}${button('job:home', 'Main game')}</div>`
+    <p class="facts">Alarms: ${s.alarms} of ${job.alarms}.${top ? ` Best vault: ${n(top.score)} at ${place(plan[top.stop].venue)}.` : ''}${close ? ` Closest: ${n(close.score - close.target)} over at ${place(plan[close.stop].venue)}.` : ''}${record}${s.kit.length ? ` Carried: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.` : ''} ${inTin()}</p></div>`
   }
   /** Where the middle of an element falls on its host, from 0 to 1 each way. */
   function spot(el: Element, host: Element): [number, number] {
@@ -864,7 +884,7 @@ export function jobDesk(host: Host) {
       rows.forEach((row) => row.classList.add('in'))
       take.textContent = n(Number(take.dataset.take))
       // The stamp lands last, and on a short screen it may land out of sight.
-      const seal = page.querySelector('.stamp')!
+      const seal = [...page.querySelectorAll('.stamp')].at(-1)!
       seal.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       chime('fanfare')
       burst(page, ...spot(seal, page), 'tickets', { count: 28, power: 1.4 })
@@ -887,7 +907,7 @@ export function jobDesk(host: Host) {
     const s = desk!.sheet
     if (!s) return nights.note() + startCard()
     if (s.state === 'offer') return nights.note() + wageCard()
-    if (s.state !== 'vault') return nights.note() + paperCard()
+    if (s.state !== 'vault') return nights.note() + endCard()
     return nights.note() + (desk!.told && s.attempt ? alarmCard() : sheetCard())
   }
   /** What has just come up cannot be pressed by the second half of a double tap. */
@@ -912,6 +932,7 @@ export function jobDesk(host: Host) {
       hold(el as HTMLElement, () => el.contains(first) && first!.focus({ preventScroll: true }))
     const page = dialog.querySelector<HTMLElement>('.press.counting')
     if (page && !still()) tally(page)
+    nights.watch()
   }
   function show(html = card()) {
     address(true)
@@ -930,7 +951,6 @@ export function jobDesk(host: Host) {
       save()
     }
     show()
-    nights.watch()
     if (!d.jobs) warm(job.vault(job.open(dealt(), chosen!), cased).seed)
   }
   /** Back to the vault, or to the card, exactly as it was left. */
@@ -1042,6 +1062,7 @@ export function jobDesk(host: Host) {
       case 'turn':
       case 'again':
       case 'send':
+      case 'reroll':
         return nights.go(verb, arg)
       default:
         return nights.door(!verb)
@@ -1052,5 +1073,10 @@ export function jobDesk(host: Host) {
     if (!desk || stale()) desk = load()
     nights.mail()
   }
-  return { go, parked, address, mail }
+  /** What stands before everything else at the plain address, or nothing. */
+  function back() {
+    desk ??= load()
+    return nights.back()
+  }
+  return { go, parked, address, mail, back }
 }
