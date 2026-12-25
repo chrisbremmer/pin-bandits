@@ -1,0 +1,221 @@
+// The league as a page sees it: who this browser is, what each operation
+// takes and what it answers. No screen lives here. The server side, and the
+// reasons behind the three steps of a day, are in server/league.mjs.
+import { version } from './challenge'
+import { Fault } from './party/api'
+import type { Action } from './rules'
+
+/** `absent` means nothing here speaks the league protocol, `offline` that it
+ * did not answer this time, `aborted` that the caller gave up. Every other
+ * code and message comes from the server, worded for a player: `token` (the
+ * league does not know this browser), `name`, `crew`, `day`, `full`, `sealed`,
+ * `illegal`, `unfinished`, `version`, `busy`, `closed` (this server keeps no
+ * league) and `invalid`. */
+export { Fault }
+
+/** A player. The token is the only key to them, so it stays in this browser. */
+export interface Identity {
+  id: number
+  token: string
+  name: string
+}
+export interface Crew {
+  code: string
+  name: string
+}
+export interface Joined extends Crew {
+  size: number
+}
+export type Stage = 'blind' | 'intel' | 'done'
+export interface Daily {
+  day: string
+  seed: number
+  /** An id from the twist catalogue, or null for the game as printed. */
+  twist: string | null
+  /** The median of a few hundred heists nobody steered on this vault. */
+  par: number
+  /** `blind` before my first finished run, `intel` after it, `done` after my second. */
+  stage: Stage
+  blind?: number
+  inside?: number
+  /** My best practice run, once both counted runs are in. */
+  best?: number
+  /** When my lookouts report, in milliseconds since 1970. Present once the blind run is in. */
+  lookoutsAt?: number
+}
+export interface Submitted {
+  kind: 'blind' | 'inside' | 'practice'
+  score: number
+  par: number
+}
+export interface Member {
+  id: number
+  name: string
+  you: boolean
+  /** Played by this computer so one person can see a living crew. */
+  standin: boolean
+}
+/** A day is sealed until the asker has a blind run on it. Sealed, each run says
+ * only whether it was played. Open, it is a score, or null before the run. */
+type Rows<Row> =
+  | { sealed: true; rows: (Row & { blind: boolean; inside: boolean })[] }
+  | { sealed: false; rows: (Row & { blind: number | null; inside: number | null })[] }
+export interface Row extends Member {
+  /** Times a crewmate's inside job repeated a drop this member made first. */
+  scout: number
+}
+export type Table = { day: string; crew: Crew; par: number } & Rows<Row>
+export interface Route {
+  id: number
+  name: string
+  standin?: true
+  kind: 'blind' | 'inside'
+  score: number
+  /** Replays exactly on the day's seed and twist. */
+  actions: Action[]
+}
+/** One setup shot. `shoot(seed, step, chute, rail, nudge)` shows what it does. */
+export interface Shot {
+  step: number
+  chute: number
+  rail: number
+  nudge: number
+}
+export interface Intel {
+  /** Every counted run in the crew, my own included, first played first. */
+  routes: Route[]
+  /** Three shots nobody in the crew has shown, once the wait is over. */
+  lookouts: { ready: false; at: number } | { ready: true; at: number; shots: Shot[] }
+}
+export interface Week {
+  crew: Crew
+  /** Seven days, oldest first. A day nobody was dealt has no par. */
+  days: ({ day: string; par?: number } & Rows<{ id: number }>)[]
+  /** `take` adds up the best four blind scores among the days the asker played too. */
+  members: (Member & { played: number; scout: number; take: number })[]
+}
+
+type Key = { token: string }
+/** What each operation takes, and what it answers. */
+export interface Calls {
+  hello: [object, { version: string; day: string }]
+  enroll: [{ name: string }, Identity]
+  me: [Key, { id: number; name: string; standin?: true; crews: Joined[] }]
+  crew: [Key & { name: string }, Crew]
+  join: [Key & { code: string }, Joined]
+  leave: [Key & { crew: string }, { left: true }]
+  daily: [Key & { day: string }, Daily]
+  // The league counts a player's first two finished runs. It answers the same
+  // run sent again within half a minute as the same run, so a lost answer may
+  // be retried at once. After a longer silence ask `daily` first: by then a
+  // second copy would be spent as the inside job.
+  submit: [Key & { day: string; actions: Action[] }, Submitted]
+  table: [Key & { day: string; crew: string }, Table]
+  intel: [Key & { day: string; crew: string }, Intel]
+  week: [Key & { day: string; crew: string }, Week]
+}
+
+export async function ask<K extends keyof Calls>(
+  op: K,
+  body: Calls[K][0],
+  abort?: AbortSignal,
+): Promise<Calls[K][1]> {
+  if (location.protocol === 'file:') throw new Fault('No league here.', 'absent')
+  const control = new AbortController()
+  const cancel = () => control.abort()
+  const timer = setTimeout(cancel, 8000)
+  abort?.addEventListener('abort', cancel, { once: true })
+  // A caller that gave up before asking never hears the event.
+  if (abort?.aborted) cancel()
+  let response: Response, text: string
+  try {
+    response = await fetch('/api/league', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version, op, ...body }),
+      signal: control.signal,
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
+    // Still on the clock. A connection can die halfway through an answer.
+    text = await response.text()
+  } catch {
+    if (abort?.aborted) throw new Fault('Replaced by a newer request.', 'aborted')
+    throw new Fault('The league did not answer.', 'offline')
+  } finally {
+    clearTimeout(timer)
+    abort?.removeEventListener('abort', cancel)
+  }
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    // A static host answers with a page. A tunnel answers 502 while it restarts.
+    throw response.status >= 500
+      ? new Fault('The league did not answer.', 'offline')
+      : new Fault('No league here.', 'absent')
+  }
+  if (typeof data?.code === 'string' && typeof data.error === 'string') throw new Fault(data.error, data.code)
+  if (response.ok && data && typeof data === 'object') return data
+  throw new Fault('No league here.', 'absent')
+}
+
+// ---- Who this browser is ------------------------------------------------------
+const store = 'pb-league'
+// Private browsing may refuse to keep anything. The identity then lasts as long as the page.
+const memory = new Map<string, string>()
+
+/** The player this browser enrolled as, or undefined. */
+export function identity(): Identity | undefined {
+  let text: string | null | undefined
+  try {
+    text = localStorage.getItem(store) ?? memory.get(store)
+  } catch {
+    text = memory.get(store)
+  }
+  try {
+    const x = JSON.parse(text ?? 'null')
+    if (
+      Number.isSafeInteger(x?.id) &&
+      typeof x.name === 'string' &&
+      typeof x.token === 'string' &&
+      /^[0-9a-f]{64}$/.test(x.token)
+    )
+      return { id: x.id, token: x.token, name: x.name }
+  } catch {
+    /* Damaged storage is no identity. */
+  }
+}
+/** Keeps a player in this browser. Pass nothing to forget them, which cannot be undone:
+ * the league holds no copy of a token. */
+export function remember(who?: Identity) {
+  try {
+    if (who) memory.set(store, JSON.stringify(who))
+    else memory.delete(store)
+    if (who) localStorage.setItem(store, JSON.stringify(who))
+    else localStorage.removeItem(store)
+  } catch {
+    /* private mode */
+  }
+}
+/** Enrols under a name and keeps the new player in this browser. */
+export async function enroll(name: string): Promise<Identity> {
+  const who = await ask('enroll', { name })
+  remember(who)
+  return who
+}
+/** Any other operation, asked as the player this browser holds. */
+export function mine<K extends Exclude<keyof Calls, 'hello' | 'enroll'>>(
+  op: K,
+  body: Omit<Calls[K][0], 'token'>,
+  abort?: AbortSignal,
+): Promise<Calls[K][1]> {
+  const who = identity()
+  if (!who) return Promise.reject(new Fault('Join the league first.', 'token'))
+  return ask(op, { ...body, token: who.token } as Calls[K][0], abort)
+}
+/** The date on this player's own calendar. Their vault changes at their midnight. */
+export function today(now = new Date()) {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate())
+}

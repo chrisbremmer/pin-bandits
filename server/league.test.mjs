@@ -12,6 +12,7 @@ import { createLeague, LeagueError, limits, openDays, parOf, vault } from './lea
 import { PartyError } from './lobby.mjs'
 import { partyServer } from './party.mjs'
 import { fileStore, leaguePath, lookoutWait, Taken } from './store.mjs'
+import * as page from '../src/league.ts'
 import { initPhysics, shoot } from '../src/physics.ts'
 import { version } from '../src/challenge.ts'
 import { twistById, twists } from '../src/games/twist.ts'
@@ -1128,6 +1129,136 @@ function client(port) {
     (await raw(JSON.stringify({ version, op, ...body }), headers)).data
   return { raw, post }
 }
+
+/** As much of a browser as src/league.ts needs: an address, storage, and a
+ * fetch that reaches this server. */
+function browser(t, port) {
+  const kept = new Map()
+  const real = ['fetch', 'location', 'localStorage'].map((key) => [
+    key,
+    Object.getOwnPropertyDescriptor(globalThis, key),
+  ])
+  const put = (key, value) =>
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
+  const { fetch } = globalThis
+  put('fetch', (path, init) => fetch('http://127.0.0.1:' + port + path, init))
+  put('location', { protocol: 'http:' })
+  put('localStorage', {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => void kept.set(key, String(value)),
+    removeItem: (key) => void kept.delete(key),
+  })
+  t.after(() => {
+    for (const [key, was] of real)
+      if (was) Object.defineProperty(globalThis, key, was)
+      else delete globalThis[key]
+  })
+  return kept
+}
+const fault = (expected, message) => (error) =>
+  error instanceof page.Fault && error.code === expected && (!message || error.message === message)
+
+test('the browser client enrols, forms a crew and trades verified runs', async (t) => {
+  const { port, raw, post } = await listen(t, {
+    clock: () => noon(today),
+    league: { secret, lookoutWait: 0 },
+  })
+  const kept = browser(t, port)
+  assert.deepEqual(await page.ask('hello', {}), { version, day })
+  assert.equal(page.identity(), undefined)
+  await assert.rejects(page.mine('me', {}), fault('token', 'Join the league first.'))
+  const ada = await page.enroll(' Ada ')
+  assert.deepEqual(Object.keys(ada), ['id', 'token', 'name'])
+  assert.deepEqual(page.identity(), ada)
+  assert.deepEqual(JSON.parse(kept.get('pb-league')), ada, 'kept under the one key the game knows')
+  const { code: crew } = await page.mine('crew', { name: 'Owls' })
+  // Bo is another browser. All that tells them apart here is the token.
+  const bo = await page.ask('enroll', { name: 'Bo' })
+  const his = (op, body) => page.ask(op, { token: bo.token, ...body })
+  assert.deepEqual(await his('join', { code: crew }), { code: crew, name: 'Owls', size: 2 })
+
+  const daily = await page.mine('daily', { day })
+  const rules = twistById(daily.twist)
+  const run = wander(daily.seed, 1, rules)
+  const score = replay(daily.seed, run, rules)
+  assert.deepEqual(await page.mine('submit', { day, actions: run }), { kind: 'blind', score, par: daily.par })
+  assert.equal((await his('table', { day, crew })).sealed, true)
+  await assert.rejects(his('intel', { day, crew }), fault('sealed', 'Play your blind run first.'))
+  await his('submit', { day, actions: run })
+  const intel = await his('intel', { day, crew })
+  assert.deepEqual(intel.routes, [
+    { id: ada.id, name: 'Ada', kind: 'blind', score, actions: run },
+    { id: bo.id, name: 'Bo', kind: 'blind', score, actions: run },
+  ])
+  assert.equal(intel.lookouts.shots.length, 3)
+  assert.equal((await page.mine('week', { day, crew })).days.at(-1).day, day)
+  assert.deepEqual(await his('leave', { crew }), { left: true })
+  assert.deepEqual((await page.mine('me', {})).crews, [{ code: crew, name: 'Owls', size: 1 }])
+  assert.equal(
+    page.today(new Date(2026, 11, 24, 23, 59)),
+    '2026-12-24',
+    'the date on the player\u2019s own wall',
+  )
+
+  // Forgotten or damaged, the browser is nobody. The league has no copy of a token to give back.
+  for (const text of ['{"id":1,"name":"Ada"', JSON.stringify({ ...ada, token: 'short' }), 'null', '7']) {
+    kept.set('pb-league', text)
+    assert.equal(page.identity(), undefined, text)
+  }
+  page.remember(ada)
+  assert.deepEqual(page.identity(), ada)
+  page.remember()
+  assert.deepEqual([page.identity(), kept.has('pb-league')], [undefined, false])
+  // A browser that keeps nothing still knows who it is for as long as the page lives.
+  globalThis.localStorage = undefined
+  page.remember(ada)
+  assert.equal((await page.mine('me', {})).name, 'Ada')
+  page.remember()
+
+  // Every way of getting no answer is a code a screen can act on.
+  const answers = [
+    [() => Promise.reject(new TypeError('fetch failed')), 'offline'],
+    [async () => new Response('Bad gateway', { status: 502 }), 'offline'],
+    [async () => new Response('<!doctype html>'), 'absent'],
+    [async () => new Response('{"ok":true}', { status: 404 }), 'absent'],
+  ]
+  for (const [answer, expected] of answers) {
+    globalThis.fetch = answer
+    await assert.rejects(page.ask('hello', {}), fault(expected), expected)
+  }
+  // A league gone quiet is given eight seconds, and a caller may give up sooner.
+  globalThis.fetch = (_, { signal }) =>
+    new Promise((_, no) =>
+      signal.aborted ? no(signal.reason) : signal.addEventListener('abort', () => no(signal.reason)),
+    )
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const quiet = page.ask('hello', {})
+  t.mock.timers.tick(7999)
+  const stop = new AbortController()
+  const dropped = page.ask('hello', {}, stop.signal)
+  stop.abort()
+  await assert.rejects(dropped, fault('aborted'))
+  await assert.rejects(page.ask('hello', {}, stop.signal), fault('aborted'), 'or before asking')
+  t.mock.timers.tick(1)
+  await assert.rejects(quiet, fault('offline', 'The league did not answer.'))
+  t.mock.timers.reset()
+  globalThis.location.protocol = 'file:'
+  await assert.rejects(page.ask('hello', {}), fault('absent'))
+
+  // A refusal is JSON with a code and a status, and says nothing of rooms or boots.
+  const refused = await raw(JSON.stringify({ version, op: 'me', token: 'x' }))
+  assert.equal(refused.status, 403)
+  assert.deepEqual(refused.data, {
+    error: 'The league does not know this player. Enrol again.',
+    code: 'token',
+  })
+  assert.equal(refused.headers['cache-control'], 'no-store')
+  // The party protocol is still next door, and neither answers for the other.
+  const next = (path) => raw(JSON.stringify({ version, op: 'hello' }), {}, 'POST', path)
+  assert.equal((await next('/api/party')).data.day, undefined)
+  assert.equal((await post('create', { name: 'Ada', rounds: 1 })).error, 'Unknown request.')
+  assert.equal((await next('/api/league/')).status, 405)
+})
 
 test('the league has the same guards on its door as the party', async (t) => {
   const { port, raw, log } = await listen(t, { hosts: ['party.example'], league: { secret } })
