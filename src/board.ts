@@ -1,11 +1,23 @@
-import { lanes, radius, railPin, saveGate, shift, shoot, type Path, type Pin, type Point } from './physics'
+import {
+  cupAt,
+  cups,
+  lanes,
+  radius,
+  railPin,
+  saveGate,
+  shift,
+  shoot,
+  type Path,
+  type Pin,
+  type Point,
+} from './physics'
 import type { Physics } from './shot'
 import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } from './tricks'
 import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
-import { Flight, hover, type Cue, type FX, type Run } from './flight'
+import { cues, Flight, hover, type Cue, type FX, type Run } from './flight'
 import { aim, aimY, saveAimY, type Aim } from './aim'
-import { circled, lean, stroke, tally } from './chalk'
+import { circled, lean, saves, stroke, tally } from './chalk'
 import {
   arc,
   box,
@@ -62,13 +74,22 @@ export interface BoardView {
   aim?: boolean
   /** The heist's physics, for the shots the board works out itself. */
   physics?: Physics
+  /** Saves left, on a heist that has them. */
+  saves?: number
 }
+/** What the launched ball will pay in the cup to its left, in its own and in the
+ * one to its right. At a wall there is no cup on that side. */
+export type Offer = [left: number | null, stay: number, right: number | null]
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
   live?: boolean
   /** Cinematic slow motion for a replay. */
   slow?: boolean
   onFX?: (fx: FX) => void
+  /** The nudge is spent, whichever way it was asked for. */
+  onNudge?: (way: -1 | 1) => void
+  /** A save is on offer, or no longer is. */
+  onOffer?: (pays?: Offer) => void
   /** After each composited render, for clip recording. */
   onFrame?: (canvas: HTMLCanvasElement) => void
 }
@@ -130,6 +151,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let jolt = { x: 0, y: 0 }
   let camera = { ...calm }
   let offer = 0
+  // The cup under the launched ball when its save comes up.
+  let mouth = 0
   // Chalk: each chute's shot as far as the aim line, and how much of the
   // chosen one has been drawn in.
   let lines: (Aim & { rail: number })[] = []
@@ -166,15 +189,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   })
 
   // Tapping either half of the glass during the slow window nudges that way.
-  // The save's arrows stand by the ball above the cups, so there a tap is read
-  // against the pair: whatever is left of them pushes left.
+  // A save is asked for by the cup: left of the ball's, right of it, or its own.
   host.addEventListener('pointerdown', (e) => {
     if (paused || !flight?.offered || !e.isPrimary || e.button > 0) return
     const r = canvas.getBoundingClientRect()
-    const ball = view.physics === 'save' && where(flight.balls[0], flight.t)
-    const split = ball ? (arrows(ball).left + arrows(ball).right) / 2 / width : 0.5
-    if (nudge(e.clientX < r.left + r.width * split ? -1 : 1)) e.preventDefault()
+    const x = (e.clientX - r.left) / r.width
+    const way = saving() ? Math.sign(cupAt(x * width) - mouth) : x < 0.5 ? -1 : 1
+    if (way ? nudge(way < 0 ? -1 : 1) : keep()) e.preventDefault()
   })
+  const saving = () => view.physics === 'save'
 
   // ─────────────── static layer
 
@@ -192,13 +215,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   function bake(chosen: number[], omit: Set<number>) {
     const { seed, step } = view
     omitted = omit
-    base.drawImage(
-      field(venue, view.theme, scale, view.physics === 'save' ? saveGate.y : undefined),
-      0,
-      0,
-      width,
-      height,
-    )
+    base.drawImage(field(venue, view.theme, scale, saving() ? saveGate.y : undefined), 0, 0, width, height)
     hardware(
       base,
       {
@@ -238,7 +255,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     cancelAnimationFrame(sketching)
     const { seed, step, rail, physics } = view
     const board = [seed, step, physics].join()
-    const depth = physics === 'save' ? saveAimY : aimY
+    const depth = saving() ? saveAimY : aimY
     const line = (lane: number) =>
       (lines[lane] = { ...aim(shoot(seed, step, lane, rail, 0, physics), depth), rail })
     if (!chalked.startsWith(board + '/')) lines = []
@@ -278,7 +295,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         ', ' +
         o.tags.length +
         ' tags.' +
-        (aiming() ? ' The chalk line from this chute tags ' + fresh().length + ' more.' : ''),
+        (aiming() ? ' The chalk line from this chute tags ' + fresh().length + ' more.' : '') +
+        (saving() && o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -875,6 +893,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (lines[chosen]) stroke(c, lines[chosen].line, true, Math.floor(t))
       return
     }
+    // In the middle cup, or beside it while the neon marker has the middle.
+    const spot = venue === 1 && multiplier(view.step, 0) === 3 ? 4.5 : 3.5
+    if (saving() && view.saves) saves(c, view.saves, spot * well)
     lean(c, view.rail)
     lines.forEach((l, lane) => {
       if (lane === chosen || view.shut?.includes(lane)) return
@@ -884,14 +905,6 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     if (!lines[chosen]) return
     stroke(c, lines[chosen].line, true, 0, drawn)
     for (const pin of fresh()) circled(c, pin, drawn)
-  }
-  /** Where the two nudge arrows stand for a ball here. Down by the cups they
-   * are smaller, so the dividers, the prices and the last row of symbols stay
-   * in view. Both are held on the glass even when the ball hugs a wall. */
-  function arrows(ball: Point) {
-    const size = ball.y > 520 ? 0.72 : 1
-    const x = (way: number) => clamp(ball.x + way * 78 * size, way < 0 ? 44 : 140, way < 0 ? 460 : 556)
-    return { size, left: x(-1), right: x(1) }
   }
   /** Big brass arrows either side of the ball while a nudge is on offer. */
   function chevrons(ball: Point) {
@@ -912,12 +925,19 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     c.strokeStyle = '#ffe08a'
     c.stroke()
     const sway = view.reduced ? 0 : 5 * Math.sin(clock * 7)
-    const at = arrows(ball)
     for (const way of [-1, 1]) {
-      const x = (way < 0 ? at.left : at.right) + way * sway
-      put(c, arrow(way), x, ball.y, at.size)
-      // Down there the keycaps go above the arrows, off the prices.
-      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + (at.size < 1 ? -44 : 56), at.size)
+      if (saving()) {
+        // Over the divider and into the cup it leads to. A wall gets no arrow.
+        if (cups[mouth + way] === undefined) continue
+        const x = (mouth + (way > 0 ? 1 : 0)) * well
+        put(c, hopping(way), x + (way * sway) / 2, 631)
+        if (keyboard.matches) put(c, keycap(way), x + way * 43, 578, 0.8)
+        continue
+      }
+      // Hold both arrows on the glass even when the ball hugs a wall.
+      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
+      put(c, arrow(way), x, ball.y)
+      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
     }
     c.globalAlpha = 1
   }
@@ -975,6 +995,49 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       poly(g, face, linear(g, 0, -18, 0, 36, ['#ff7a55', '#dd2e16', '#8d1606']), '#fff0b1', 1.6)
     })
 
+  /** The save's arrow, from this side of a divider to the middle of the next cup. */
+  const hopping = (way: number) =>
+    stamp('hopping' + way, 72, (g) => {
+      g.scale(way, 1)
+      g.lineCap = 'round'
+      const curve = (w: number, color: string | CanvasGradient) => {
+        g.beginPath()
+        g.moveTo(-9, -4)
+        g.quadraticCurveTo(6, -46, 43, -10)
+        g.lineWidth = w
+        g.strokeStyle = color
+        g.stroke()
+      }
+      const head = [
+        [20, -8],
+        [66, -8],
+        [43, 21],
+      ]
+      const metal = linear(g, 0, -34, 0, 56, brass)
+      g.save()
+      g.translate(2, 4)
+      curve(20, '#0009')
+      poly(g, head, '#0009')
+      g.restore()
+      curve(20, '#150a08')
+      poly(g, head, metal, '#150a08', 7)
+      curve(14, metal)
+      poly(g, head, metal)
+      const face = linear(g, 0, -30, 0, 46, ['#ff7a55', '#dd2e16', '#8d1606'])
+      curve(7, face)
+      poly(
+        g,
+        [
+          [29, -4],
+          [57, -4],
+          [43, 14],
+        ],
+        face,
+        '#fff0b1',
+        1.6,
+      )
+    })
+
   function follow(dt: number, ball: Point | undefined) {
     const wide = !options.slow || view.reduced || !flight
     const best = flight?.beats.reduce((n, b) => Math.min(n, Math.abs(b.time - flight!.t)), 1e9) ?? 1e9
@@ -1018,10 +1081,18 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647
       label(c, '+' + gildPay[view.gold], (view.gold + 0.5) * well, y, 25, '#fff3a8', '#5a1a04', 6)
     }
+    if (saving()) {
+      // Round the ball that hangs, whatever split balls are about, and behind it.
+      awards()
+      const own = flight && where(flight.balls[0], t)
+      if (own) chevrons(own)
+    }
     const ball = flight && balls(t)
     decorations()
-    if (ball) chevrons(ball)
-    awards()
+    if (!saving()) {
+      if (ball) chevrons(ball)
+      awards()
+    }
     if (options.slow && !view.reduced && flight) {
       // A soft picture-house vignette, fixed to the glass.
       c.setTransform(scale, 0, 0, scale, 0, 0)
@@ -1081,9 +1152,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         slow: opts.slow,
         reduced: view.reduced,
         variant,
-        window: view.physics === 'save' ? hover : undefined,
+        window: saving() ? hover : undefined,
       },
     )
+    if (paths[0].gate) mouth = cupAt(paths[0].frames[paths[0].gate].x)
+    // What each way ends in, to the point: the neon marker and the house's prices are in it.
+    const pays = (p: Path) => cues([p], view).find((q) => q.kind === 'cup' && !q.ball)!.points
+    const side = (way: -1 | 1) => (cups[mouth + way] === undefined ? null : pays(variant(way)))
+    const stakes: Offer | undefined = live && saving() ? [side(-1), pays(paths[0]), side(1)] : undefined
     // Pegs that any outcome of this drop might break leave the static layer.
     const doomed = new Set<number>()
     for (const p of live ? [...paths, variant(-1), variant(1)] : paths)
@@ -1098,7 +1174,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     return new Promise((resolve) => {
       const own = flight!
       let last = performance.now(),
-        raf = 0
+        raf = 0,
+        up = false
       function finish() {
         if (flight !== own) return
         cancelAnimationFrame(raf)
@@ -1128,6 +1205,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         drift(dt)
         for (const cue of own.tick(ms)) perform(cue, onHit)
         offer = clamp(offer + (own.offered ? dt : -dt) * 8, 0, 1)
+        if (stakes && up !== own.offered) opts.onOffer?.((up = own.offered) ? stakes : undefined)
         const lead = where(own.balls[0], own.t)
         // For tests: how low the ball hangs while a nudge is on offer.
         if (own.offered && lead) canvas.dataset.nudge = String(Math.round(lead.y))
@@ -1143,13 +1221,18 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     })
   }
   function nudge(direction: -1 | 1): boolean {
-    return !paused && !!flight?.nudge(direction)
+    if (paused || !flight?.nudge(direction)) return false
+    options.onNudge?.(direction)
+    return true
   }
+  /** Turn a save down, so the ball drops at once. */
+  const keep = () => !paused && !!flight?.keep()
 
   return {
     show,
     play,
     nudge,
+    keep,
     skip() {
       settle?.()
     },

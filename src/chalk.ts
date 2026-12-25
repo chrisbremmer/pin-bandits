@@ -1,7 +1,7 @@
 // Everything the board draws in chalk while a drop is being aimed: the lines,
-// the symbols they will tag and the way the rail throws.
+// the symbols they will tag, the way the rail throws and the saves left.
 import { railHalf, railY, tilt, type Pin, type Point } from './physics'
-import { emblem, poly, type Ctx } from './board-art'
+import { emblem, label, poly, type Ctx } from './board-art'
 
 const chalk = '#fff4d6',
   ink = '#150a08'
@@ -114,5 +114,12 @@ export function lean(c: Ctx, side: number) {
       true,
     )
   }
+  c.restore()
+}
+/** How many saves are left, chalked in the mouth of a cup, where they are taken. */
+export function saves(c: Ctx, left: number, x: number) {
+  c.save()
+  c.globalAlpha = 0.92
+  label(c, left + (left > 1 ? ' saves' : ' save'), x, 649, 24, chalk, ink, 5)
   c.restore()
 }

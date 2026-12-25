@@ -1,7 +1,7 @@
 // The clock and score ledger of a drop, without any drawing. The board feeds it
 // elapsed milliseconds and performs whatever it returns, so a slow phone and a
 // fast desktop hear, see and count the same events in the same order.
-import { fps, type Path, type Pin, type Point } from './physics'
+import { fps, hop, type Path, type Pin, type Point } from './physics'
 import { gildPay } from './games/gild'
 import { ripple, site, type Impact, type Kind } from './tricks'
 
@@ -134,11 +134,21 @@ export const lead = 62
 export const crawl = 44
 /** A slow window: `lead` ticks before the gate, gliding down over the first
  * `ease` of them to `crawl` ticks a second. */
-export type Slow = { lead: number; crawl: number; ease: number }
+export type Slow = {
+  lead: number
+  crawl: number
+  ease: number
+  /** A press counts only while the arrows are up, and they are up as long for every drop. */
+  locked?: boolean
+  /** How fast a carried ball makes its hop, in ticks a second. */
+  hop?: number
+}
 const printed: Slow = { lead, crawl, ease: 12 }
-/** The save's window. A push can only be read in the last moments above the
- * cups, so the ball all but hangs there. `npm run feel` chose it to add no time. */
-export const hover: Slow = { lead: 16, crawl: 13.5, ease: 4 }
+/** The save's window: a second and a half, with the ball all but still in the
+ * mouth of its cup. By then that cup is certain: three ticks out it was right on
+ * all 1,200 setup drops. The hop is as slow in reduced motion, where it is the
+ * only sign of what a push did. */
+export const hover: Slow = { lead: 3, crawl: 2, ease: 0, locked: true, hop: 120 }
 const normal = fps * 1.35
 const swift = fps * 2.1
 export type Pace = {
@@ -146,6 +156,8 @@ export type Pace = {
   /** Board tick of the gate, or 0 when nobody may nudge. */
   gate: number
   chosen: number
+  /** The player has let the ball fall without waiting for the window to close. */
+  kept?: boolean
   slow: boolean
   reduced: boolean
   /** Cinematic replay lingers around these ticks. */
@@ -155,18 +167,19 @@ export type Pace = {
 }
 /** Whether the player is being offered the nudge right now. */
 export const offered = (p: Pace) =>
-  p.gate > 0 && !p.chosen && p.t >= p.gate - (p.window ?? printed).lead && p.t < p.gate
+  p.gate > 0 && !p.chosen && !p.kept && p.t >= p.gate - (p.window ?? printed).lead && p.t < p.gate
 /** Simulation ticks per real second. */
 export function pace(p: Pace): number {
   const base = p.reduced ? swift : normal
   const w = p.window ?? printed
   if (offered(p)) {
     // Glide into the crawl over the first few ticks.
-    const settle = p.reduced ? 1 : Math.min(1, (p.t - p.gate + w.lead) / w.ease)
+    const settle = p.reduced || !w.ease ? 1 : Math.min(1, (p.t - p.gate + w.lead) / w.ease)
     return base + (w.crawl - base) * settle
   }
   // A nudge has been called: hurry to the gate so the thumb feels the kick.
   if (p.gate && p.chosen && p.t < p.gate) return base * (p.t > p.gate - w.lead ? 2.2 : 1)
+  if (w.hop && p.gate && p.chosen && p.t < p.gate + hop.ticks) return w.hop
   if (p.slow && !p.reduced) {
     let near = 1
     for (const b of p.beats) {
@@ -199,6 +212,7 @@ export type FlightOptions = {
 export class Flight {
   t = 0
   chosen: -1 | 0 | 1 = 0
+  kept = false
   cues: Cue[]
   balls: Run[]
   beats: Cue[]
@@ -230,6 +244,7 @@ export class Flight {
       t: this.t,
       gate: this.gate,
       chosen: this.chosen,
+      kept: this.kept,
       slow: !!this.opts.slow,
       reduced: !!this.opts.reduced,
       beats: this.beats.map((b) => b.time),
@@ -242,8 +257,11 @@ export class Flight {
   /** Move the clock and return what happened, in order. Long gaps are cut into
    * short slices so the slow window lasts as long at any frame rate. */
   tick(ms: number): Cue[] {
+    const from = this.gate - this.window.lead
     for (let left = ms; left > 0 && !this.done; left -= 4) {
-      this.t += (pace(this.clock) * Math.min(4, left)) / 1000
+      const to = this.t + (pace(this.clock) * Math.min(4, left)) / 1000
+      // Three ticks are soon stepped over. Stop at the first, so no drop hangs shorter than another.
+      this.t = this.window.locked && this.gate && this.t < from && to > from ? from : to
       if (this.t >= this.end) {
         this.t = this.end
         this.done = true
@@ -253,12 +271,22 @@ export class Flight {
   }
   nudge(direction: -1 | 1): boolean {
     if (!this.gate || this.chosen || this.done || this.t >= this.gate || !this.opts.variant) return false
-    this.paths = [this.opts.variant(direction)]
+    // An early press would spend the save blind.
+    if (this.window.locked && !this.offered) return false
+    const path = this.opts.variant(direction)
+    // Nothing answers a push at the wall, so it costs nothing.
+    if (!path.triggers.some((t) => t.kind === 'nudge')) return false
+    this.paths = [path]
     this.chosen = direction
     this.cues = cues(this.paths, this.scene)
     this.balls = runs(this.paths, site(this.scene.seed))
     this.beats = highlights(this.cues)
     return true
+  }
+  /** Let a hanging ball fall where it is. */
+  keep(): boolean {
+    if (!this.window.locked || !this.offered) return false
+    return (this.kept = true)
   }
   /** Settle everything that is left, with the nudge chosen so far. */
   finish(): Cue[] {

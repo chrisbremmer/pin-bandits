@@ -39,13 +39,20 @@ export const railHalf = 90
 export const cupY = 658
 /** Dome of cooled lava that closes a crater. */
 export const plugR = 31
+/** The cup below a point. */
+export const cupAt = (x: number) => Math.max(0, Math.min(6, Math.floor((x * 7) / 600)))
 /** Nudges shove the ball this fast, in cabinet pixels per second. */
 export const shove = 370
-/** Where the one nudge of a setup drop acts, and how hard. */
-export type Gate = { y: number; shove: number }
-/** The save: the same nudge, taken where the cup is decided. `npm run feel`
- * chose these two numbers. */
-export const saveGate: Gate = { y: 600, shove: 600 }
+/** Where the one nudge of a setup drop acts. With a shove it kicks the ball that
+ * hard. Without one it carries the ball over the divider into the next cup. */
+export type Gate = { y: number; shove?: number }
+/** The save: a nudge taken with the ball in the mouth of a cup. Left alone from
+ * there it touches no more symbols and lands in the cup it hangs over. No kick
+ * that was tried does what its arrow says even nine times in ten, so this one
+ * carries. See `npm run feel`. */
+export const saveGate: Gate = { y: 628 }
+/** The arc of a carried ball: ticks in the air, and its rise above a straight line. */
+export const hop = { ticks: 42, rise: 40 }
 
 let ready: Promise<void> | undefined
 export function initPhysics(): Promise<void> {
@@ -166,6 +173,8 @@ export function simulate(
     const breaking = new Set<number>()
     let gate = 0
     let frame = 0
+    // The cup a save is about to carry the launched ball to.
+    let lift = -1
 
     // A spent volcano cools over: its cone is solid until the next drop.
     const cooling: Part[] = []
@@ -180,6 +189,22 @@ export function simulate(
         anchor(C.ball(plugR).setTranslation(x, y + 8), { x, y: y + 8, r: plugR, id: -1 })
         cooling.splice(k--, 1)
       }
+    }
+    /** A ball is down. */
+    function land(ball: Ball, cup: number, tick: number) {
+      ball.cup = cup
+      ball.value = cups[cup] * (venue === 1 && multiplier(step, tick) === cup ? 2 : 1)
+      ball.body.setEnabled(false)
+    }
+    /** Set a ball down in the middle of a cup. It meets nothing on the way. */
+    function carry(ball: Ball, cup: number) {
+      const { x, y } = ball.frames.at(-1)!
+      const to = ((cup + 0.5) * 600) / 7
+      for (let k = 1; k <= hop.ticks; k++) {
+        const s = k / hop.ticks
+        ball.frames.push({ x: x + (to - x) * s, y: y + (cupY - y) * s - 4 * hop.rise * s * (1 - s) })
+      }
+      land(ball, cup, frame + hop.ticks)
     }
     function remove(n: number) {
       const collider = solids.get(n)
@@ -297,9 +322,14 @@ export function simulate(
         ball.frames.push({ x: at.x, y: at.y })
         if (i === 0 && step < 4 && !gate && at.y >= kick.y) {
           gate = frame
-          if (nudge) {
-            const v = ball.body.linvel()
-            ball.body.setLinvel({ x: nudge * kick.shove + v.x * 0.35, y: Math.max(40, v.y * 0.62) }, true)
+          const next = cupAt(at.x) + nudge
+          // Past the first and last cup is only wall, so nothing carries a ball that way.
+          if (nudge && (kick.shove !== undefined || cups[next] !== undefined)) {
+            if (kick.shove === undefined) lift = next
+            else {
+              const v = ball.body.linvel()
+              ball.body.setLinvel({ x: nudge * kick.shove + v.x * 0.35, y: Math.max(40, v.y * 0.62) }, true)
+            }
             triggers.push({
               frame,
               kind: 'nudge',
@@ -405,10 +435,11 @@ export function simulate(
       for (const ball of balls) {
         const at = ball.frames.at(-1)!
         if (ball.cup >= 0 || ball.held || at.y < cupY) continue
-        ball.cup = Math.max(0, Math.min(6, Math.floor((at.x * 7) / 600)))
-        ball.value = cups[ball.cup] * (venue === 1 && multiplier(step, frame) === ball.cup ? 2 : 1)
-        ball.body.setEnabled(false)
+        land(ball, cupAt(at.x), frame)
       }
+      // Last, so the gate's own tick is the same tick whichever way the ball goes.
+      if (lift >= 0) carry(balls[0], lift)
+      lift = -1
       if (balls.every((b) => b.cup >= 0) && !fuses.length) {
         const [main, ...children] = balls
         const branches = children.map(({ start, frames, cup, value, parent }) => ({

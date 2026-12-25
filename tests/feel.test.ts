@@ -1,12 +1,25 @@
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
-import { cupY, gateY, initPhysics, lanes, radius, saveGate, shoot, type Path } from '../src/physics'
+import {
+  cupAt,
+  cups,
+  cupY,
+  gateY,
+  hop,
+  initPhysics,
+  lanes,
+  radius,
+  saveGate,
+  shoot,
+  type Path,
+} from '../src/physics'
 import { supply } from '../src/shot'
 import { advance, start, type Action, type Game, type Mode, type Physics } from '../src/rules'
 import { decode, encode, replay, version } from '../src/challenge'
 import { draw } from '../src/games/setup'
-import { aim, aimY } from '../src/aim'
-import { Flight, hover, type Slow } from '../src/flight'
+import { allows, nudgesLeft, saves, twistById } from '../src/games/twist'
+import { aim, aimY, saveAimY } from '../src/aim'
+import { Flight, hover } from '../src/flight'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 import { fields, frames, ledger, moves, options, type Recorded } from './untwisted'
@@ -32,7 +45,9 @@ function heist(seed: number): Game[] {
   const list = [g]
   for (let turn = 0; g.phase !== 'done'; turn++) {
     assert.ok(turn < 48)
-    const legal = options(g)
+    const legal = options(g).filter(
+      (a) => g.phase !== 'setup' || a.type !== 'drop' || allows(g, a.lane, a.nudge ?? 0),
+    )
     const was = structuredClone(bare(g))
     const next = freeze(advance(g, freeze({ ...legal[draw(seed, 'feel', turn, 0, legal.length)] })))
     assert.deepEqual(bare(g), was)
@@ -126,36 +141,63 @@ test('a heist on the save replays from its seed, option and inputs, and advance 
   )
 })
 
+test('a heist has two saves, and a twist that rations nudges rations these too', () => {
+  const begun = start(5, undefined, null, 'save')
+  assert.equal(saves, 2)
+  assert.equal(nudgesLeft(begun), saves)
+  const spent = [drop(1, 1, 1), drop(2), drop(3, 1, -1)].reduce(advance, begun)
+  assert.equal(nudgesLeft(spent), 0)
+  assert.throws(() => advance(spent, drop(2, 1, 1)), /^Error: Invalid heist action$/)
+  assert.equal(advance(spent, drop(2)).phase, 'doors')
+  // The printed game still has one a drop.
+  assert.equal(nudgesLeft(start(5)), 4)
+  const steady = twistById('steady-hands')!
+  assert.equal(nudgesLeft(start(5, undefined, steady, 'save')), Math.min(saves, steady.nudges!))
+})
+
 test('the chalk line is the first part of the real flight, whatever the rail, the nudge or the physics', () => {
-  let ringed = 0
+  // On the save nothing bends a fall before the cups, so its chalk may run on.
+  // It still ends in the upper half of the glass, above the rail.
+  assert.ok(aimY === gateY && saveAimY > aimY && saveAimY < 360)
+  let ringed = 0,
+    told = 0,
+    chutes = 0
   for (let seed = 0; seed < 30; seed++)
     for (let step = 0; step < 4; step++)
       for (let lane = 0; lane < 5; lane++) {
         const [left, right] = [-1, 1].map((rail) => shoot(seed, step, lane, rail))
-        const a = aim(right)
-        // From the chute to the first tick on the line, and not a tick further.
-        assert.equal(a.line[0].x, lanes[lane])
-        assert.ok(a.line.at(-1)!.y >= aimY && a.line.at(-2)!.y < aimY)
-        // The rail hangs below the line, so tilting it moves nothing up here.
-        assert.deepEqual(aim(left), a, [seed, step, lane].join('/'))
-        for (const p of [left, right]) {
-          assert.deepEqual(p.frames.slice(0, a.line.length), a.line)
-          for (const pin of a.pins) assert.ok(p.hits.includes(pin.id))
+        chutes++
+        for (const y of [aimY, saveAimY]) {
+          const a = aim(right, y)
+          // From the chute to the first tick on the line, and not a tick further.
+          assert.equal(a.line[0].x, lanes[lane])
+          assert.ok(a.line.at(-1)!.y >= y && a.line.at(-2)!.y < y)
+          // The rail hangs below the line, so tilting it moves nothing up here.
+          assert.deepEqual(aim(left, y), a, [seed, step, lane].join('/'))
+          for (const p of [left, right]) {
+            assert.deepEqual(p.frames.slice(0, a.line.length), a.line)
+            for (const pin of a.pins) assert.ok(p.hits.includes(pin.id))
+          }
+          if (y === aimY) ringed += a.pins.length
+          else for (const p of [left, right]) if (cupAt(a.line.at(-1)!.x) === p.cup) told++
         }
-        ringed += a.pins.length
       }
   assert.ok(ringed > 200, 'lines reach symbols')
-  for (const { seed, step, lane, rail } of sample) {
-    const a = aim(shoot(seed, step, lane, rail))
-    for (const physics of [undefined, 'save'] as const)
+  assert.ok(told < 0.4 * 2 * chutes, 'the end of the line gives the cup away: ' + told)
+  for (const { seed, step, lane, rail } of sample)
+    for (const [physics, y] of [
+      [undefined, aimY],
+      ['save', saveAimY],
+    ] as const) {
+      const a = aim(shoot(seed, step, lane, rail), y)
       for (const nudge of [-1, 0, 1]) {
         const p = shoot(seed, step, lane, rail, nudge, physics)
-        assert.deepEqual(aim(p), a, [seed, step, lane, rail, nudge, physics].join('/'))
+        assert.deepEqual(aim(p, y), a, [seed, step, lane, rail, nudge, physics].join('/'))
         assert.deepEqual(p.frames.slice(0, a.line.length), a.line)
         // A ringed symbol is tagged, however the rest of the fall goes.
         for (const pin of a.pins) assert.ok(p.hits.includes(pin.id))
       }
-  }
+    }
   // Quiet Crack has no gate, and its drops are chalked to the same depth.
   for (let seed = 0; seed < 5; seed++) {
     const p = shoot(seed, 5, seed, 1)
@@ -165,90 +207,108 @@ test('the chalk line is the first part of the real flight, whatever the rail, th
   }
 })
 
-test('the save leaves the ball alone until it is just above the cups', () => {
+test('a save carries the ball one cup over, never into the wall, and changes nothing else', () => {
   assert.ok(saveGate.y > gateY + 200 && saveGate.y < cupY - 2 * radius)
-  let moved = 0,
-    backwards = 0
+  let walls = 0
   for (const { seed, step, lane, rail } of sample) {
+    const name = [seed, step, lane, rail].join('/')
     const printed = shoot(seed, step, lane, rail)
     const free = shoot(seed, step, lane, rail, 0, 'save')
     const at = free.gate
     // Left alone it is the printed drop. Only the tick of its gate is later.
     assert.deepEqual({ ...free, gate: 0 }, { ...printed, gate: 0 })
-    assert.ok(at > printed.gate)
     assert.ok(free.frames[at].y >= saveGate.y && free.frames[at - 1].y < saveGate.y)
+    // From the moment the arrows come up it hangs over the cup it will land in,
+    // with every symbol it is going to touch behind it.
+    for (let t = at - hover.lead; t <= at; t++) assert.equal(cupAt(free.frames[t].x), free.cup, name)
+    assert.ok(free.contacts.every((c) => c.ball || c.pin.id < 0 || c.frame < at - hover.lead))
     const until = (p: Path) => ({
       frames: p.frames.slice(0, at + 1),
       contacts: p.contacts.filter((c) => c.frame <= at),
-      triggers: p.triggers.filter((t) => t.frame <= at && t.kind !== 'nudge'),
-      branches: p.branches
-        .filter((b) => b.start <= at)
-        .map((b) => ({ start: b.start, frames: b.frames.slice(0, at + 1 - b.start) })),
+      triggers: p.triggers.filter((t) => t.kind !== 'nudge'),
+      branches: p.branches,
     })
     for (const way of [-1, 1]) {
       const p = shoot(seed, step, lane, rail, way, 'save')
-      // The three outcomes share everything up to the gate, the gate's own tick included.
+      const pushes = p.triggers.filter((t) => t.kind === 'nudge')
+      if (cups[free.cup + way] === undefined) {
+        walls++
+        assert.deepEqual(p, free, name + ' pushed at the wall')
+        continue
+      }
+      assert.equal(p.cup, free.cup + way, name)
+      // Same symbols, same machines, same split balls, and the same fall up to
+      // the push, its own tick included.
       assert.equal(p.gate, at)
-      assert.deepEqual(until(p), until(free), [seed, step, lane, rail, way].join('/'))
-      const kicks = p.triggers.filter((t) => t.kind === 'nudge')
-      assert.equal(kicks.length, 1)
-      assert.equal(kicks[0].frame, at)
-      assert.ok(kicks[0].y >= saveGate.y)
-      assert.deepEqual(kicks[0].to, { x: way, y: 0 })
-      // The very next tick, the ball has gone the way it was pushed.
-      const across = (q: Path) => q.frames[at + 1].x - q.frames[at].x
-      assert.equal(Math.sign(across(p) - across(free)), way)
-      if (p.cup !== free.cup) moved++
-      if ((p.cup - free.cup) * way < 0) backwards++
+      assert.deepEqual(until(p), until(free), name)
+      assert.deepEqual(p.hits, free.hits)
+      assert.deepEqual(
+        pushes.map((t) => [t.frame, t.to]),
+        [[at, { x: way, y: 0 }]],
+      )
+      // One hop, down into the middle of the cup.
+      assert.equal(p.frames.length - 1 - at, hop.ticks)
+      assert.ok(Math.abs(p.frames.at(-1)!.x - ((p.cup + 0.5) * 600) / 7) < 1e-9)
     }
   }
-  assert.ok(moved > 40, 'a push changes the cup often enough to matter: ' + moved)
-  assert.ok(backwards < 8, 'and next to never against the arrow: ' + backwards)
+  assert.ok(walls > 20, 'some of them hung by a wall: ' + walls)
 })
 
-test('the slow window sits on the save, the same for every drop, and a drop takes no longer', () => {
-  const windows: number[][] = [[], []]
+test('the save hangs as long on every drop and takes only a press it can answer', () => {
+  const frame = 1000 / 60
+  const waits: number[] = []
   for (const { seed, step, lane, rail } of sample.filter((_, i) => i % 4 === 0))
     for (const reduced of [false, true]) {
+      const name = [seed, step, lane, rail, reduced].join('/')
       const scene = { seed, step, theme: 'setup', tags: [], hits: [], gold: -1 }
-      /** Fly untouched at 60 frames a second: when the arrows were up, and how long it all took. */
-      const fly = (physics?: Physics, window?: Slow) => {
-        const variant = (way: -1 | 1) => shoot(seed, step, lane, rail, way, physics)
-        const p = shoot(seed, step, lane, rail, 0, physics)
-        const flight = new Flight([p], scene, { live: true, reduced, variant, window })
-        let offered = 0,
-          total = 0
-        const ticks: number[] = []
-        for (; !flight.done; total += 1000 / 60) {
-          if (flight.offered) {
-            offered += 1000 / 60
-            ticks.push(flight.t)
-          }
-          flight.tick(1000 / 60)
-        }
-        return { p, offered, total, from: ticks[0], to: ticks.at(-1)! }
+      const free = shoot(seed, step, lane, rail, 0, 'save')
+      const variant = (way: -1 | 1) => shoot(seed, step, lane, rail, way, 'save')
+      const flight = () => new Flight([free], scene, { live: true, reduced, variant, window: hover })
+      /** Fly on until the arrows are up, or gone again. */
+      const until = (f: Flight, up: boolean) => {
+        let ms = 0
+        for (; !f.done && f.offered !== up; ms += frame) f.tick(frame)
+        return ms
       }
-      const today = fly()
-      const save = fly('save', hover)
-      // It slows because the ball is a set number of ticks from the line: the
-      // un-nudged path alone decides when, and all three outcomes share it.
-      assert.ok(save.from >= save.p.gate - hover.lead && save.from < save.p.gate - hover.lead + 5)
-      assert.ok(save.to < save.p.gate && save.p.frames[Math.floor(save.from)].y > 400)
-      for (const way of [-1, 1] as const)
-        assert.equal(shoot(seed, step, lane, rail, way, 'save').gate, save.p.gate)
-      assert.ok(today.to < today.p.gate && today.p.frames[Math.ceil(today.to)].y < gateY + 12)
-      assert.ok(save.total <= today.total, [seed, step, reduced, save.total, today.total].join('/'))
-      windows[+reduced].push(save.offered)
+      // The arrows come up a set number of ticks above the cups, for every drop
+      // alike, and stay up as long whatever is under the ball.
+      const alone = flight()
+      until(alone, true)
+      assert.ok(alone.t >= free.gate - hover.lead && alone.t < free.gate - hover.lead + 0.1, name)
+      waits.push(until(alone, false))
+      // A press before them is not taken, and not held against the player.
+      const early = flight()
+      for (let i = 0; i < 20; i++) early.tick(frame)
+      assert.equal(early.nudge(1), false)
+      assert.equal(early.keep(), false)
+      until(early, true)
+      assert.equal(early.offered, true)
+      // Nor is one at the wall. The other side is still on offer.
+      const way = cups[free.cup + 1] === undefined ? -1 : 1
+      if (cups[free.cup - way] === undefined) assert.equal(early.nudge(way === 1 ? -1 : 1), false)
+      assert.equal(early.nudge(way), true)
+      assert.equal(early.nudge(way), false)
+      // The hop takes a third of a second, long enough to see in reduced motion too.
+      let ms = 0
+      for (; early.t < free.gate + hop.ticks; ms += frame) early.tick(frame)
+      assert.ok(ms > 330 && ms < 420, name + ' hopped in ' + ms)
+      early.finish()
+      assert.equal(early.cues.find((q) => q.kind === 'cup' && !q.ball)!.cup, free.cup + way)
+      // Letting go drops the ball at once, into the cup it hangs over.
+      const kept = flight()
+      until(kept, true)
+      assert.equal(kept.keep(), true)
+      assert.equal(kept.offered, false)
+      ms = 0
+      for (; kept.t < free.frames.length - 1; ms += frame) kept.tick(frame)
+      assert.ok(ms < 200, name + ' fell in ' + ms)
+      assert.equal(kept.chosen, 0)
+      // With no save left nothing hangs, and the drop is as short as today's.
+      const plain = (gate: Path) => new Flight([gate], scene, { live: false, reduced, window: hover })
+      const [spent, today] = [free, shoot(seed, step, lane, rail)].map((p) => until(plain(p), true))
+      assert.equal(spent, today)
     }
-  // Long enough for a thumb, and every drop is given the same: the board's
-  // clock steps in, so two windows can differ by a tick of the crawl.
-  for (const list of windows) {
-    assert.ok(Math.min(...list) >= 900, 'window ' + Math.min(...list))
-    assert.ok(
-      Math.max(...list) - Math.min(...list) < 1100 / hover.crawl + 17,
-      'spread to ' + Math.max(...list),
-    )
-  }
+  assert.ok(Math.min(...waits) > 1450 && Math.max(...waits) < 1550, waits.join())
 })
 
 test('a heist on the save has no challenge code and is turned away by the shot table', () => {
