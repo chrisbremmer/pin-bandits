@@ -358,9 +358,9 @@ body:has(.jobplate) #toast {
 /* Over the token, so that the bar under it can be watched as it climbs. */
 .token .slip {
   bottom: 80%;
-  padding: 1px 3px;
+  padding: 1px;
   border-width: 1.5px;
-  font-size: 13px;
+  font-size: calc(var(--coin) * 0.46);
 }
 .tilt button,
 .nudges button {

@@ -100,7 +100,8 @@ export function slipButtons({ rail, nudge }: ReturnType<typeof asks>) {
 }
 
 /** Every gadget that paid adds its share, one after the other: its token hops
- * and a slip says how much. Nothing blinks: a slip stays until the last is up.
+ * and a slip says how much. Nothing blinks: a slip stays until the last is up,
+ * and has no plus, so that four of them stand side by side.
  * Any tap or key, or reduced motion, counts the whole kit at once. */
 export function countUp(paid: number[], still: boolean, add: (points: number) => void) {
   const all = lamps(),
@@ -110,7 +111,7 @@ export function countUp(paid: number[], still: boolean, add: (points: number) =>
     add(paid[i])
     if (still || !all[i]) return
     all[i].classList.add('hop')
-    all[i].insertAdjacentHTML('beforeend', `<em class="slip">+${paid[i]}</em>`)
+    all[i].insertAdjacentHTML('beforeend', `<em class="slip">${paid[i]}</em>`)
   }
   if (still) {
     due.forEach(one)

@@ -522,7 +522,7 @@ export function jobDesk(host: Host) {
       .map((id) => gadget(id)!)
       .map(
         (card) =>
-          `<p class="tool">${token(card)}<span><b>${card.name}</b>. ${card.text}${reads(card, kit)}${up.includes(card) ? '' : ' <em>It cannot pay again on this vault.</em>'}</span></p>`,
+          `<p class="tool">${token(card, up.includes(card) ? '' : 'asleep')}<span><b>${card.name}</b>. ${card.text}${reads(card, kit)}${up.includes(card) ? '' : ' <em>It cannot pay again on this vault.</em>'}</span></p>`,
       )
       .join('')
   }

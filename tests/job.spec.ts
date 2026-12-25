@@ -1294,7 +1294,7 @@ test('a nudge says what it is worth to the kit, wakes its token, and the kit is 
   const errors = await open(page, { still: false, job: desk(s) })
   // When a token hops, and what the bar has got to by then.
   await page.evaluate(() => {
-    const hops: { at: number; bar: string; hopping: number }[] = []
+    const hops: { at: number; bar: string; hopping: number; slips: { left: number; right: number }[] }[] = []
     Object.assign(window, { hops })
     new MutationObserver((changes) => {
       if (changes.some((c) => (c.target as Element).classList.contains('hop')))
@@ -1302,10 +1302,15 @@ test('a nudge says what it is worth to the kit, wakes its token, and the kit is 
           at: performance.now(),
           bar: document.querySelector('#tracker .climb.live strong')!.textContent!,
           hopping: document.querySelectorAll('.token.hop').length,
+          slips: [...document.querySelectorAll('.token .slip')].map((el) =>
+            el.getBoundingClientRect().toJSON(),
+          ),
         })
     }).observe(document, { subtree: true, attributeFilter: ['class'] })
   })
-  type Hops = { hops: { at: number; bar: string; hopping: number }[] }
+  type Hops = {
+    hops: { at: number; bar: string; hopping: number; slips: { left: number; right: number }[] }[]
+  }
   const hops = () => page.evaluate(() => (window as unknown as Hops).hops)
   const v = job.vault(s, cased)
   const fall = async (a: Action) => {
@@ -1337,6 +1342,10 @@ test('a nudge says what it is worth to the kit, wakes its token, and the kit is 
   expect(all.map((h) => h.hopping)).toEqual([1, 2, 3, 4])
   expect(all.map((h) => h.bar)).toEqual(paid.map((points) => short((shown += points))))
   expect(all.at(-1)!.at - all[0].at).toBeLessThan(900)
+  // Every figure stays up and none covers its neighbour's.
+  const { slips } = all.at(-1)!
+  expect(slips).toHaveLength(4)
+  for (const [i, { left }] of slips.slice(1).entries()) expect(slips[i].right).toBeLessThanOrEqual(left)
   await expect(page.locator('#score')).toHaveText(pad(to.setup))
   await expect(page.locator('.token .slip')).toHaveCount(0)
 
