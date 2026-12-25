@@ -14,13 +14,17 @@ import { reader } from '../worker/shots'
 // lets go of a vault that is lost. The vaults themselves are job.spec.ts.
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 const crew = tin.next(tin.blank(), job.stops)
+/** The vault on the table is cracked, `over` past its target. */
+function cracked(s: job.Sheet, over = 0) {
+  const v = job.vault(s, cased),
+    done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target + over } as Game
+  return job.settle(s, done, cased)
+}
 /** A job that has been played as far as this vault, and `over` past every target. */
 function played(stop: number, tier = 0, over = 0) {
   let s = job.open(2026, tier)
   while (s.stop < stop && s.state !== 'done') {
-    const v = job.vault(s, cased),
-      done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target + over } as Game
-    s = job.settle(s, done, cased)
+    s = cracked(s, over)
     if (s.state === 'offer') s = job.pick(s, job.offer(s)[0])
   }
   return s
@@ -306,6 +310,24 @@ test('the front page of a job keeps still under its stamp, whatever the scale an
   await expect(dialog.locator('.press:not(.counting)')).toBeVisible({ timeout: 30000 })
   await expect(seal).toBeInViewport({ ratio: 1 })
   expect(await dialog.evaluate((el) => [el.scrollLeft, el.scrollWidth - el.clientWidth])).toEqual([0, 0])
+  expect(errors).toEqual([])
+})
+
+test('the card with the gadgets on it fades out at the foot only where it goes on', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const errors = await open(page, '#job', desk(cracked(played(0))))
+  const dialog = page.locator('dialog[open]')
+  await expect(dialog.locator('.gadgets')).toBeVisible()
+  const foot = () =>
+    dialog.evaluate((el) => [
+      el.scrollHeight > el.clientHeight,
+      Number(getComputedStyle(el, ':after').opacity),
+    ])
+  await expect.poll(foot).toEqual([false, 0])
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect.poll(foot).toEqual([true, 1])
+  await dialog.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect.poll(foot).toEqual([true, 0])
   expect(errors).toEqual([])
 })
 

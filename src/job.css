@@ -1181,6 +1181,20 @@ dialog:has(.gadgets, .docket):after {
   background: linear-gradient(#0000, #061f2d);
   pointer-events: none;
 }
+/* One that fits has nothing to scroll, so this never runs and the foot stays clean. */
+@supports (animation-timeline: scroll()) {
+  dialog:has(.gadgets, .docket):after {
+    opacity: 0;
+    animation: goes-on linear;
+    animation-timeline: scroll();
+  }
+}
+@keyframes goes-on {
+  0%,
+  97% {
+    opacity: 1;
+  }
+}
 /* Paper runs to the edge of its frame on a phone. */
 @media (max-width: 760px) {
   dialog:has(.paper) {
