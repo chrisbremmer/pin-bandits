@@ -598,7 +598,10 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.match(text(rung), /Mabel at random/)
   assert.match(rung, /aria-label="Mabel, at random: lights top moon"/)
   const help = text(page.guidePanel(day))
-  assert.match(help, /picked at random and no advice, unless the glass says that she looked them up/)
+  assert.match(
+    help,
+    /nobody’s glass but yours, picked at random and no advice, unless the glass says that she looked them up/,
+  )
   // When she rings and what she brings takes two sentences to tell, and no more.
   const rule = /Mabel, at .*?(?= Once your first)/.exec(help)![0]
   assert.equal(rule.match(/[.!?](?= |$)/g)?.length, 2)

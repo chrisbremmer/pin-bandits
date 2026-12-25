@@ -477,7 +477,7 @@ export const guidePanel = (day: string, own?: boolean) => `${mast(day)}<h2>How i
   <li>The pins stand a little differently for every ball. A line on ball 1 is no use on ball 2.</li>
   <li>On some nights ball 1 is your own: nobody’s chalk is on it before you have had your go. Your plan waits for that ball, and plays itself after it if it left the plan its chutes.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
-  <li>Mabel, at the telephone exchange, rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots are picked at random and no advice, unless the glass says that she looked them up, which she tries on your first night and after three that held.</li>
+  <li>Mabel, at the telephone exchange, rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots hang on nobody’s glass but yours, picked at random and no advice, unless the glass says that she looked them up, which she tries on your first night and after three that held.</li>
   <li>Once your first ball drops, no new chalk comes in. The run is played on the glass as it is then.</li>
   <li>Keys: 1–5 aim, ← → tilt and nudge, Space drops.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
