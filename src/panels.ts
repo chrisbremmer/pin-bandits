@@ -192,7 +192,11 @@ export function meters(tags: number[], hits: number[], bonus: boolean) {
     })
     .join('')
 }
-const nudges = (n: number) => (n ? n + (n > 1 ? ' nudges' : ' nudge') + ' left' : 'No nudges left')
+/** Under the name the glass and the buttons use, so one count never reads as two. */
+function nudges(g: Game) {
+  const n = nudgesLeft(g)
+  return (n || 'No') + (g.physics ? ' save' : ' nudge') + (n === 1 ? '' : 's') + ' left'
+}
 /** The brass plate over a twisted heist: its name, its one rule, how the job
  * stands, how many nudges a tight-fisted house has left and, behind a door,
  * the rate that every number in the room is already at. */
@@ -202,7 +206,7 @@ export function twistPlate(g: Game) {
   const job = t.job && jobProgress(t.job, g)
   const notes = [
     job && (jobMet(t.job!, g) ? 'Job done' : job.have + ' / ' + job.need),
-    t.nudges !== undefined && g.phase === 'setup' && nudges(nudgesLeft(g)),
+    t.nudges !== undefined && g.phase === 'setup' && nudges(g),
     rate(t, g.mode) !== 100 && 'Pays ' + rate(t, g.mode) + '%',
   ]
   return `<p class="twist"><b>${t.name}</b>${notes.map((n) => (n ? `<i>${n}</i>` : '')).join('')}<span>${t.blurb}</span></p>`

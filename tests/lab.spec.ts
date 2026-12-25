@@ -384,6 +384,10 @@ for (const feel of ['today', 'line', 'save'] as const)
       else await expect(glass).toHaveAttribute('data-aim', /^3/)
       const said = (await glass.getAttribute('aria-label'))!.match(/Saves left: (\d)/)?.[1]
       expect(said, id).toBe(own === 'save' ? String(nudgesLeft(g)) : undefined)
+      if (twist?.nudges)
+        await expect(page.locator('#tracker .twist i')).toHaveText(
+          own === 'save' ? '1 save left' : '1 nudge left',
+        )
       await shoot(page, 3, 1)
       const { setup } = advance(g, { type: 'drop', lane: 2, rail: 1 })
       await expect(page.locator('#score'), id).toHaveText(String(setup).padStart(4, '0'))
