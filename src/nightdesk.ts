@@ -227,6 +227,7 @@ export function nightDesk(bench: Bench) {
   function mail() {
     const link = location.hash
     if (!night.sent(link)) return
+    refused = ''
     try {
       history.replaceState({ challenge: '' }, '', location.pathname + location.search + '#job')
     } catch {
