@@ -16,7 +16,7 @@ import { half, outcome } from '../src/today/day'
 import type { Calls, Identity } from '../src/league'
 import { supply } from '../src/shot'
 import { reader } from '../worker/shots'
-import { cast, crack, home, look, onDuty } from './cast'
+import { cast, comers, crack, home, look } from './cast'
 
 // The server is plain JavaScript, so its types are written here.
 type League = {
@@ -97,17 +97,17 @@ function play() {
     // A day that is over is played as it would have been: from noon, a few minutes apart.
     clock = open ? Date.now() : n * dayLong + dayLong / 2
     const pass = () => void (clock += open ? 0 : 7 * 60 * 1000)
-    const here = crowd.filter((who) => onDuty(n, who.seat))
+    const here = comers(crowd, n)
     const at = { token: here[0].token, day, crew: code }
     for (const who of here) {
       look(ask, who, day)
       pass()
     }
-    const mate = ask('daily', at).looks.find((l) => !l.standin)
+    const real = ask('daily', at).looks.some((l) => !l.standin)
     // Nobody real can still play a day that is over, so there is nothing to wait for.
-    const ready = here.filter((who) => !who.late || !open || mate)
+    const ready = here.filter((who) => !who.late || !open || real)
     for (const who of ready) {
-      crack(ask, who, day, who.late && who === ready.find((p) => p.late) ? mate?.id : undefined)
+      crack(ask, who, day)
       pass()
     }
     held ||= ready.length < here.length
@@ -127,7 +127,7 @@ function play() {
             : 'waits for you'
         : been || (row.looked ? 'has looked' : '')
       console.log(
-        `  ${row.name.padEnd(16)}  ${(who?.skill ?? 'Player').padEnd(8)}  ${(row.looked && from !== undefined ? half(from).replace('\u00a0', ' ') : '').padEnd(13)}  ${notes}`.trimEnd(),
+        `  ${row.name.padEnd(16)}  ${(who?.way ?? 'Player').padEnd(8)}  ${(row.looked && from !== undefined ? half(from).replace('\u00a0', ' ') : '').padEnd(13)}  ${notes}`.trimEnd(),
       )
     }
   }

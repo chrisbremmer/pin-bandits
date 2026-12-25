@@ -12,40 +12,13 @@ import { dice } from '../src/moves'
 import { fair, lockOf, measure, thoughts, type Glass, type Lock } from '../src/odds'
 import { supply } from '../src/shot'
 import { boards, reader } from '../worker/shots'
+import { mean, planner } from './plan'
 
 const file = new URL('../server/locks.json', import.meta.url)
 const table = JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8'))
 if (table.version !== version) throw Error('Run npm run shots first.')
 supply(reader(table.shots))
-const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length
 
-/** Somebody who plans all four balls: the chance of opening from here if every
- * ball goes where it does most for the whole run. A shot nobody has seen is
- * worth what such a shot does on average. */
-function planner(lock: Lock, glass: Glass) {
-  const known = new Map<number, number>()
-  const blind = (at: number, ball: number) =>
-    mean(lock.blind(at, glass[ball]).map((shot) => value(lock.after(at, ball, shot), ball + 1)))
-  const chalked = (at: number, ball: number) => glass[ball].filter((shot) => lock.free(at)[shot])
-  function value(at: number, ball: number): number {
-    // A hair less for every ball, so of two sure plans the quicker one wins.
-    if ((at & lock.whole) === lock.whole) return 1 - ball / 1000
-    if (ball === 4) return 0
-    const key = at * 4 + ball
-    let best = known.get(key)
-    if (best === undefined) {
-      const sure = chalked(at, ball).map((shot) => value(lock.after(at, ball, shot), ball + 1))
-      known.set(key, (best = Math.max(blind(at, ball), ...sure)))
-    }
-    return best
-  }
-  /** What the grabber's next ball is worth to a planner. */
-  function grabbed(at: number, ball: number) {
-    const next = lock.choices(at, ball, glass[ball], 'careful')
-    return mean(next.map((shot) => value(lock.after(at, ball, shot), ball + 1)))
-  }
-  return { value, blind, chalked, grabbed }
-}
 /** The chalk a careful player has once `friends` have looked, and Mabel has rung. */
 function chalked(lock: Lock, own: number, friends: number, R: (n: number) => number) {
   const glass: Glass = [[], [], [], []]

@@ -2645,7 +2645,7 @@ test('npm run standins seats a flagged crew, plays its nights and takes it away 
   assert.equal(played.status, 0, played.out)
   const crew = /^Crew Night Shift, code ([A-HJ-NP-Z2-9]{10})\./m.exec(played.out)?.[1]
   assert.ok(crew, played.out)
-  for (const word of [...days, 'Newcomer', 'Regular', 'Sharp', 'day off', 'balls 3 and 4', 'Cracked on ball'])
+  for (const word of [...days, 'Planner', 'Hasty', 'Copycat', 'day off', 'balls 3 and 4', 'Cracked on ball'])
     assert.ok(played.out.includes(word), word + ' in:\n' + played.out)
   const text = readFileSync(path, 'utf8')
   const record = JSON.parse(text)
@@ -2702,8 +2702,8 @@ test('stand-ins play tonight in the crew they are given, and latecomers wait for
   assert.equal(first.status, 0, first.out)
   assert.ok(first.out.startsWith(`Crew ${OWLS}, code ${crew}.`), first.out)
   const [late, others] = [
-    ['Gus', 'Dot'],
-    ['Nell', 'Otis', 'Pearl', 'Lefty'],
+    ['Nell', 'Pearl'],
+    ['Otis', 'Gus', 'Dot', 'Lefty'],
   ]
   const been = (rows, what) => rows.filter((r) => r.standin && r[what]).map((r) => r.name)
   // Everybody on duty has looked round. The late ones have not gone in.
@@ -2744,7 +2744,7 @@ test('stand-ins play tonight in the crew they are given, and latecomers wait for
   assert.equal(readFileSync(path, 'utf8'), before)
 })
 
-test('over four weeks the sharper stand-ins open more', async (t) => {
+test('over four weeks each stand-in keeps to their own way', async (t) => {
   const { path, run, serve } = await script(t, noon(today))
   // On a secret of the test's own, so these are the same four weeks every time.
   serve(() => {})
@@ -2753,13 +2753,15 @@ test('over four weeks the sharper stand-ins open more', async (t) => {
   const { players, days } = JSON.parse(readFileSync(path, 'utf8'))
   assert.equal(Object.values(days).filter((d) => Object.keys(d.runs).length).length, 28)
   /** How often they opened it, and with how many balls. */
-  const record = (...names) => {
-    const ids = Object.values(players).flatMap((p) => (names.includes(p.name) ? [p.id] : []))
-    const cracks = Object.values(days).flatMap(({ runs }) => ids.flatMap((id) => runs[id]?.crack ?? []))
+  const record = (name) => {
+    const { id } = Object.values(players).find((p) => p.name === name)
+    const cracks = Object.values(days).flatMap(({ runs }) => runs[id]?.crack ?? [])
     const open = cracks.filter((c) => c.ball)
     return { share: open.length / cracks.length, balls: open.reduce((n, c) => n + c.ball, 0) / open.length }
   }
-  const [sharp, fresh] = [record('Nell', 'Dot'), record('Pearl', 'Lefty')]
-  assert.ok(sharp.share > fresh.share, JSON.stringify({ sharp, fresh }))
-  assert.ok(sharp.balls < fresh.balls, JSON.stringify({ sharp, fresh }))
+  const all = Object.fromEntries(['Nell', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((n) => [n, record(n)]))
+  const say = JSON.stringify(all)
+  // The planner opens more than the hasty one, and whoever saves it for the last ball needs the most.
+  assert.ok(all.Nell.share > all.Gus.share, say)
+  assert.equal(Math.max(...Object.values(all).map((x) => x.balls)), all.Lefty.balls, say)
 })

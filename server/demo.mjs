@@ -12,7 +12,7 @@
 // timer runs: what is due by the league's clock happens when somebody next asks
 // something, at the time it was due.
 import table from '../worker/shots.json' with { type: 'json' }
-import { cast, crack, home, look, onDuty } from '../scripts/cast.ts'
+import { cast, comers, crack, home, look } from '../scripts/cast.ts'
 import { version } from '../src/challenge.ts'
 import { pictures } from '../src/lock.ts'
 import { dice } from '../src/moves.ts'
@@ -103,28 +103,26 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
     for (const { token } of crowd) ask('join', { token, code })
     const standins = new Set(crowd.map((who) => who.token))
 
-    /** Everybody's part in a night, in order: who looks before a real player does,
-     * and what comes after. Whoever was there first is the first to go down that
-     * player's chalk, and the places turn over every night. */
+    /** Everybody's part in a night, in order: what happens before a real player looks,
+     * and what comes after. */
     function parts(n) {
-      const here = crowd.map((_, i) => crowd[(i + n) % crowd.length]).filter((who) => onDuty(n, who.seat))
+      const here = comers(crowd, n)
       // Somebody is always still to come, or an evening would bring nothing new.
       const many = n < state.first ? 0 : early[(n - state.first) % early.length]
-      const before = here.slice(0, Math.min(many, here.length - 1))
-      const looks = here.slice(before.length).map((who) => () => look(ask, who, dayName(n)))
-      const cracks = here.map((who, i) => () => {
-        const mate = ask('daily', { token: who.token, day: dayName(n) }).looks.find((l) => !l.standin)
-        crack(ask, who, dayName(n), i ? undefined : mate?.id)
-      })
-      // Two more have looked before anybody goes in. Then they come as they like.
-      const rest = looks.splice(0, 2)
+      const there = here.slice(0, Math.min(many, here.length - 1))
+      const looks = here.map((who) => () => look(ask, who, dayName(n)))
+      // Whoever is hasty has gone in with the look.
+      const cracks = here.filter((who) => who.way !== 'Hasty').map((who) => () => crack(ask, who, dayName(n)))
+      const before = looks.splice(0, there.length)
+      // Three more have looked before anybody else goes in. Then they come as they like.
+      const rest = looks.splice(0, 3)
       while (cracks.length || looks.length) rest.push(...cracks.splice(0, 1), ...looks.splice(0, 1))
-      return { before, rest }
+      return { there, before, rest }
     }
     /** Plays what is left of a night between two times. */
     function finish(n, from, to) {
       const { before, rest } = parts(n)
-      const all = [...before.map((who) => () => look(ask, who, dayName(n))), ...rest]
+      const all = [...before, ...rest]
       for (const [i, act] of all.entries()) at(from + ((to - from) * (i + 1)) / (all.length + 1), act)
       state.over[dayName(n)] = true
       keep()
@@ -137,11 +135,11 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
         if (!state.over[dayName(past)]) finish(past, oClock(past, 9), oClock(past, 22))
       const day = dayName(n)
       if (state.over[day]) return
-      const { before, rest } = parts(n)
-      if (n === state.first) for (const who of before) league.seat(who.id, day, 2)
+      const { there, before, rest } = parts(n)
+      if (n === state.first) for (const who of there) league.seat(who.id, day, 2)
       const morning = oClock(n, 0)
-      for (const [i, who] of before.entries())
-        at(morning + ((time - morning) * (i + 1)) / (before.length + 1), () => look(ask, who, day))
+      for (const [i, act] of before.entries())
+        at(morning + ((time - morning) * (i + 1)) / (before.length + 1), act)
       const came = state.came[day]
       if (came === undefined) return
       const [first, last] = arrivals

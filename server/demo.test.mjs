@@ -24,11 +24,11 @@ function living(disk = {}, { hour = 9, ...options } = {}) {
   const league = wrap(createLeague(record))
   return { disk, wait: (ms) => (now += ms), ask: (op, body = {}) => league({ version, op, ...body }) }
 }
-/** Somebody real sits down with the stand-ins. They play like a sharp one. */
+/** Somebody real sits down with the stand-ins. They follow the chalk that lights the most. */
 function sitDown(d) {
   const { code } = d.ask('hello').demo.crew
   const { id, token } = d.ask('enroll', { name: alias(dice(3)) })
-  const me = { id, token, skill: 'Sharp', seat: 9 }
+  const me = { id, token, way: 'Grabber', thoughts: 2, seat: 9 }
   d.ask('join', { token, code })
   const at = (on) => ({ token, day: on, crew: code })
   const night = (on = day) => d.ask('daily', at(on))
@@ -51,11 +51,12 @@ test('on the first evening one of the crew has been, and the others come once a 
   assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 24, 9).getTime(), 'the page asks what time it is')
   const me = sitDown(d)
 
-  // Six nights behind them, all flagged, and nobody played every one of them.
+  // Six nights behind them, all flagged, and some took one off.
   const { members, days } = me.week()
   const standins = members.filter((m) => m.standin)
   assert.deepEqual([standins.length, members.length], [6, 7])
   assert.ok(standins.every((m) => m.played >= 1 && m.played < 7))
+  assert.ok(standins.some((m) => m.played < 6))
   assert.ok(days.every((x) => x.day >= day || x.rows.filter((r) => r.ball !== null).length >= 3))
 
   // One has looked, at balls 3 and 4, so a new player gets the order anybody expects.
