@@ -7,12 +7,12 @@ import { button, icon, rooms } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
-import { asks, awake, fights, food, kitPaid, lost, slipped } from './games/hints'
+import { asks, awake, fights, food, kitPaid, lost, slipped, woken } from './games/hints'
 import { jobMet, jobProgress, nudgesLeft, openDoors, rate } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
-import { countUp, families, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
+import { countUp, kind, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
 import { chance, half, often, plays } from './games/odds'
@@ -114,8 +114,8 @@ const bellLines = [
   'Bells are only bells. Find the ring on the new board first, then pick the chute that gets there.',
   'Knock the ball. A nudge costs nothing, or Vanderhoard would have docked it.',
   'A door you open is a fifth ball. Three alike opens a good one.',
-  'Let the brass slips pick two chutes and the marks pick between them.',
-  'A gadget that pays lifts both marks. That is the ball to aim with.',
+  'Let the slips pick two chutes and the marks pick between them.',
+  'A gadget awake makes both marks pay more. That is the ball to aim with.',
 ]
 /** The scales in the words of somebody who has not met them. */
 const plain = ['First job', 'A proper night’s work', 'Only if you mean it']
@@ -124,7 +124,7 @@ const steps = `<ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and
 <li><b>Nudge.</b> Time slows once a drop. Knock the ball left or right, or let it ride.</li>
 <li><b>Hit the marks.</b> The ringed symbol pays ${markPay.symbol} more, lit or not, and the framed cup ${markPay.cup}. Every drop has two of its own.</li>
 <li><b>Crack it.</b> Four drops and the room behind one door have to make what the name is owed. Fall short and an alarm rings. The third ends the job.</li>
-<li><b>Pick a gadget.</b> Every cracked vault adds one to your kit. It pays for what your thumb does, and a brass slip says how much before you drop. Each one that pays lifts both marks by ${markPay.raise} for that ball.</li></ol>`
+<li><b>Pick a gadget.</b> Every cracked vault adds one to your kit. Do what its card says and it wakes: both marks pay more for that ball, and only a mark pays it out.</li></ol>`
 
 export function jobDesk(host: Host) {
   let desk: Desk | undefined
@@ -402,7 +402,8 @@ export function jobDesk(host: Host) {
         }
         const g = actions.reduce(advance, start(v.seed, undefined, v.twist))
         const last = actions.at(-1)
-        if (last?.type === 'drop' && last.nudge) relight(kitPaid(g))
+        // A nudge may have woken a gadget. That is told, and never whether the ball will strike.
+        if (last?.type === 'drop' && last.nudge) relight(woken(g))
         over = g.phase === 'done'
         line.settled = job.sure(g)
         line.setup = g.setup
@@ -507,9 +508,9 @@ export function jobDesk(host: Host) {
     if (desk!.jobs > 1 || g.phase !== 'setup') return ''
     if (v.stop === 1) {
       const card = gadget(v.twist.kit![0])!
-      // Beside a number a slip may have the symbols of its line, and one with no number has only those.
-      return slip
-        ? `A number on a slip is certain pay, and it lifts both marks by ${markPay.raise}.`
+      // A card for the whole vault says all there is to say. Its slip has a plus and is certain.
+      return slip && !card.whole
+        ? 'An arrow up on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
         : `<em>${card.name}</em>. ${card.text}`
     }
     if (v.stop) return ''
@@ -687,7 +688,7 @@ export function jobDesk(host: Host) {
       .map((g) =>
         button(
           'job:take:' + g.id,
-          `${token(g)}<b>${g.name}</b><small>${families[g.family]}</small><span>${g.text}${reads(g, s.kit)}${clashes(g, s)}</span>`,
+          `${token(g)}<b>${g.name}</b><small>${kind(g)}</small><span>${g.text}${reads(g, s.kit)}${clashes(g, s)}</span>`,
           'gadget',
         ),
       )
@@ -698,7 +699,7 @@ export function jobDesk(host: Host) {
             .map((id) => gadget(id)!)
             .map((g) => `<span>${token(g)}${g.name}</span>`)
             .join(' ')}</p>`
-        : `<p class="fine">It stays in your kit. Whenever one pays, both marks pay ${markPay.raise} more for that ball.</p>`
+        : '<p class="fine">It stays in your kit. While it is awake, both marks pay more, and only a mark pays it out.</p>'
     }<div class="foot">${out()}${ledger(e)}</div>`
   }
 

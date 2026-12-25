@@ -425,6 +425,10 @@ body:has(.jobplate) #toast {
 .slip.cost {
   background: #e9a48c;
 }
+/* It raises the marks and pays nothing by itself, so it is white like them. */
+.slip.raise {
+  background: #fff6df;
+}
 .slip svg {
   width: 0.95em;
   height: 0.95em;

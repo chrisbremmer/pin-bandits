@@ -3,16 +3,18 @@
 // Plain arithmetic and no drawing, so that a test can hold every slip against
 // the numbers, the ball, the gold pins and the marks.
 import { gateY, lanes } from './physics'
+import type { Worth } from './games/kit'
 
-/** What a kit pays on this drop: from each chute, and what a nudge to the left
+/** What a kit makes of this drop: from each chute, and what a nudge to the left
  * and one to the right would add to it or take away. See `asks` in games/hints. */
 export interface Asks {
-  chutes: number[]
-  nudge: number[]
+  chutes: Worth[]
+  nudge: Worth[]
   /** What each side of the rail would add, which its own button says. */
-  rail: { points: number }[]
-  /** What both marks pay on top: nudged to the left, not nudged, nudged to the right. */
-  raise: number[]
+  rail: Worth[]
+  /** What both marks are worth on top, gadget by gadget: nudged to the left, not nudged,
+   * nudged to the right. */
+  raise: [name: string, lift: number][][]
   /** Chutes used so far, where the kit minds. */
   used: number[]
 }
@@ -28,6 +30,11 @@ export interface Sign extends Spot {
   /** It has the ring on this drop. */
   ringed: boolean
 }
+/** What a slip says. A sum with a sign is certain. An arrow up is not: it says how far
+ * both marks go up, and pays nothing by itself. The board and the buttons draw it. What
+ * would be lost for good is said before anything else. */
+export const figure = ({ sure, lift }: Worth) =>
+  sure < 0 ? '−' + -sure : sure ? '+' + sure + (lift > 0 ? '↑' : '') : lift > 0 ? '↑' + lift : ''
 /** A slip and its middle. */
 export interface Slip extends Spot {
   text: string
@@ -35,22 +42,22 @@ export interface Slip extends Spot {
   h: number
   /** Of the type, which shrinks to keep a four-figure sum on its paper. */
   size: number
-  /** Worth more than another chute, or a cost. The rest are plain. */
-  look: '' | 'best' | 'cost'
+  /** It wakes a gadget, or costs something. The rest are plain. */
+  look: '' | 'up' | 'cost'
   /** The middle of the type, where symbols stand beside it. */
   at?: number
   signs?: Sign[]
 }
-/** A sign or a figure of the board's type is at most 0.62 of its size wide. */
-const printed = (points: number, room: number) => {
-  const text = (points < 0 ? '−' : '+') + Math.abs(points)
-  return { text, size: Math.min(24, Math.floor(room / (0.62 * text.length))) }
-}
+/** A sign or a figure of the board's type is at most 0.62 of its size wide, and so is the arrow. */
+const printed = (text: string, room: number) => ({
+  text,
+  size: text ? Math.min(24, Math.floor(room / (0.62 * text.length))) : 0,
+})
 
 /** All that is known of a drop before it is made. */
 export interface Chances {
-  /** What the kit pays through each chute. */
-  pays: number[]
+  /** What the kit makes of each chute. */
+  pays: Worth[]
   /** The symbols each chute's line reaches, by number. None while there are no lines. */
   lines: number[][]
   /** Symbols that are lit already. */
@@ -61,25 +68,23 @@ export interface Chances {
   /** The chute that holds the ball. */
   chosen: number
 }
-/** The one slip under each chute: what the kit pays through it and, beside that,
- * the symbols its line lights. The ringed one is there lit or not, for its ring
- * pays both ways. A chute with neither has no slip, and a shut one never has.
- * All five hang in one row between the numbers and the marks. The paper reaches
- * under the waiting ball and the gold pins, and the print keeps to the gap
- * between those. The highest pay stands out. Where every open chute pays the same
- * there is nothing to choose, and the one that holds the ball says it for all. */
+/** The one slip under each chute: what the kit makes of it and, beside that, the
+ * symbols its line lights. The ringed one is there lit or not, for its ring pays both
+ * ways. A chute with neither has no slip, and a shut one never has. All five hang in
+ * one row between the numbers and the marks. The paper reaches under the waiting ball
+ * and the gold pins, and the print keeps to the gap between those. No slip shines
+ * brighter than another: which chute is best is up to the marks. Where every open chute
+ * says the same there is nothing to choose, and the one that holds the ball says it for all. */
 export function chuteSlips({ pays, lines, lit, ringed, shut = [], chosen }: Chances): Slip[] {
-  const open = [0, 1, 2, 3, 4].filter((lane) => !shut.includes(lane))
-  const most = Math.max(...open.map((lane) => pays[lane])),
-    apart = open.some((lane) => pays[lane] < most)
+  const open = [0, 1, 2, 3, 4].filter((lane) => !shut.includes(lane)),
+    apart = new Set(open.map((lane) => figure(pays[lane]))).size > 1
   return open.flatMap((lane) => {
-    const points = apart || lane === chosen ? pays[lane] : 0,
+    const says = apart || lane === chosen ? figure(pays[lane]) : '',
       ids = lines[lane].filter((id) => id === ringed || !lit.includes(id))
-    if (!points && !ids.length) return []
-    const look = points && apart && points === most ? 'best' : ''
-    // Two symbols share the paper a little closer, so that the pay beside them stays readable.
+    if (!says && !ids.length) return []
+    // Two symbols share the paper a little closer, so that the figure beside them stays readable.
     const each = ids.length > 1 ? 19 : 24,
-      { text, size } = points ? printed(points, 88 - each * ids.length) : { text: '', size: 0 }
+      { text, size } = printed(says, 88 - each * ids.length)
     const type = 0.62 * size * text.length,
       w = 6 + type + each * ids.length
     const x = lanes[lane],
@@ -88,7 +93,7 @@ export function chuteSlips({ pays, lines, lit, ringed, shut = [], chosen }: Chan
     const signs = ids.map((id, i) => {
       return { id, x: left + type + each * (i + 0.5), y, size: each - 3, ringed: id === ringed }
     })
-    return [{ x, y, w, h: 28, text, size, at: left + type / 2, look, signs }]
+    return [{ x, y, w, h: 28, text, size, at: left + type / 2, look: text ? 'up' : '', signs }]
   })
 }
 /** An arrow of a nudge, with the cap of its key and its slip. */
@@ -122,12 +127,13 @@ const hides = (s: Spot, mark: Spot) => Math.abs(s.x - mark.x) < 72 && s.y > mark
  * gate that closes it, and over the arrow once that is up. It stays on the wall
  * where it would hide the marked symbol from a player who is aiming at it. */
 export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Spot): Slip[] =>
-  nudge.flatMap((points, i) => {
-    if (!points) return []
+  nudge.flatMap((worth, i) => {
+    const says = figure(worth)
+    if (!says) return []
     const wall = { x: i ? 569 : 31, y: gateY + 35 },
       over = arrows?.[i].slip
     const at = over && over.y > 16 && !(mark && hides(over, mark)) ? over : wall
-    return [{ ...at, ...printed(points, 53), w: 56, h: 30, look: points < 0 ? 'cost' : 'best' }]
+    return [{ ...at, ...printed(says, 53), w: 56, h: 30, look: worth.sure < 0 ? 'cost' : 'up' }]
   })
 /** Where the tag of the framed cup hangs, and how far its tip leans to reach that cup.
  * It steps over the neon marker when that stands on the same cup, and off to one side
