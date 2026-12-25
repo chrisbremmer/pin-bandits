@@ -32,6 +32,8 @@ const books = (page: Page) =>
   )
 const sheet = (page: Page): Promise<job.Sheet> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pb-job') ?? '{}').sheet)
+/** How many win banners the page has shown. */
+const banners = (page: Page) => page.evaluate(() => (window as unknown as { banners: number }).banners)
 
 test.beforeAll(() => initPhysics())
 
@@ -50,6 +52,12 @@ async function open(page: Page, hash = '#job', still = true) {
         else draw(into)
         return into
       }) as typeof crypto.getRandomValues
+      const seen = window as unknown as { banners: number }
+      seen.banners = 0
+      new MutationObserver((changes) => {
+        for (const { addedNodes } of changes)
+          for (const node of addedNodes) if ((node as Element).classList?.contains('flair')) seen.banners++
+      }).observe(document, { childList: true, subtree: true })
     },
     [bank.dump(bank.opening()), seed] as const,
   )
@@ -197,6 +205,8 @@ test('a job plays from the telegram to the front page on a phone, through a refr
   await expect(dialog(page)).toContainText(
     `Target ${n(first.target)}. Cleared by ${n(total - first.target)}.`,
   )
+  // A cracked vault may celebrate its last ball. See the alarms below for one that may not.
+  expect(await banners(page)).toBeGreaterThan(0)
   const lines = await dialog(page).locator('.line strong').allTextContents()
   expect(lines.reduce((sum, text) => sum + Number(text.replace(/\D/g, '')), 0)).toBe(total)
   await untouched()
@@ -273,18 +283,22 @@ test('a job plays from the telegram to the front page on a phone, through a refr
     await command(page, 'job:next').click()
     await expect(dialog(page).locator('h2')).toHaveText('Pick a gadget')
     const at = plan[stop]
+    const last = stop === job.stops - 1
     await expect(dialog(page).locator('.ahead')).toContainText(
-      `Next: ${venues[at.venue].name}, target ${n(at.target)}.` +
+      `${last ? 'The last vault' : 'Next'}: ${venues[at.venue].name}, target ${n(at.target)}.` +
         (at.contract ? ` Contract: ${at.contract.name}. ${at.contract.blurb}` : ' No contract.'),
     )
     await dialog(page).locator('.gadget').first().click()
     await expect(dialog(page).locator('.tool')).toHaveCount(stop)
+    await expect(command(page, 'job:next')).toHaveText(
+      `Open ${last ? 'the last vault' : 'vault ' + (stop + 1)} · ${venues[at.venue].name}`,
+    )
     await command(page, 'job:next').click()
     await expect(dialog(page)).toHaveCount(0)
     s = await sheet(page)
     v = job.vault(s, cased)
     expect([s.stop, s.kit.length, s.alarms]).toEqual([stop, stop, 0])
-    await expect(plate(page).locator('b')).toHaveText(`Vault ${stop + 1} of 5`)
+    await expect(plate(page).locator('b')).toHaveText(last ? 'The last vault' : `Vault ${stop + 1} of 5`)
     // A contract is printed on the vault before the first drop.
     if (at.contract) await expect(plate(page)).toContainText(at.contract.name + ' ' + at.contract.blurb)
     for (const id of s.kit) await expect(plate(page).locator('.kitline')).toContainText(gadget(id)!.name)
@@ -292,7 +306,7 @@ test('a job plays from the telegram to the front page on a phone, through a refr
     g = line(v)
     expect(g.setup + g.bonus).toBeGreaterThanOrEqual(v.target)
     await play(page, v, g)
-    await expect(dialog(page).locator('h2')).toHaveText('Vault cracked')
+    await expect(dialog(page).locator('h2')).toHaveText(last ? 'The last door is open' : 'Vault cracked')
     await expect(dialog(page).locator('.total')).toHaveText(n(g.setup + g.bonus) + ' PTS')
     total += g.setup + g.bonus
     await untouched()
@@ -366,8 +380,19 @@ test('three alarms end a job plainly, and a new one is free', async ({ page }) =
     const g = line(v, false)
     const score = g.setup + g.bonus
     expect(score).toBeLessThan(target)
-    await play(page, v, g)
+    await play(page, v, g, 0, g.actions.length - 1)
+    await expect(dialog(page)).toHaveCount(0)
+    // The last ball pays enough for a fanfare, and a missed vault does not get one.
+    const paid = g.events
+      .filter((e) => e.action === g.actions.length - 1)
+      .reduce((sum, e) => sum + e.points, 0)
+    expect(paid).toBeGreaterThanOrEqual(220)
+    const cheered = await banners(page)
+    await play(page, v, g, g.actions.length - 1)
     const card = dialog(page)
+    await expect(card.locator('h2')).toHaveText(alarm < job.alarms ? 'Alarm' : 'The job is off')
+    expect(await banners(page)).toBe(cheered)
+    await expect(card.locator('.cracked')).toHaveCount(0)
     const short = `${n(score)} scored, ${n(target)} needed, ${n(target - score)} short.`
     // A miss is the score, the target and the gap, without a winner's total.
     await expect(card.locator('.total')).toHaveCount(0)
@@ -464,9 +489,9 @@ test('the Job opens from the Lab, and waits while chips are on the table', async
   const score = await page.locator('#score').innerText()
   await command(page, 'options').click()
   await command(page, 'lab').click()
-  await dialog(page).locator('.jobcard').click()
+  // The Lab is shut, and the Job with it. The address bar still names the Job.
   await expect(dialog(page)).toContainText('Finish your heist first. Your buy-in is on the table.')
-  await expect(dialog(page).locator('.tier')).toHaveCount(0)
+  await expect(dialog(page).locator('.jobcard')).toHaveCount(0)
   await command(page, 'close').last().click()
   await expect(dialog(page)).toHaveCount(0)
   await page.evaluate(() => (location.hash = '#job'))
@@ -478,4 +503,24 @@ test('the Job opens from the Lab, and waits while chips are on the table', async
   expect(await saved(page)).toEqual(staked)
   expect(await sheet(page)).toBeUndefined()
   expect(errors).toEqual([])
+})
+
+test.describe('somebody who has never played', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('comes back to a vault after a refresh, not to the card about buy-ins', async ({ page }) => {
+    const errors = await open(page)
+    await begin(page, 0)
+    await command(page, 'job:next').click()
+    await command(page, 'job:next').click()
+    await perform(page, command(page, 'drop'))
+    const score = await page.locator('#score').innerText()
+    await page.reload()
+    await expect(page.locator('.balls .full')).toHaveCount(3, { timeout: 30000 })
+    await expect(page.locator('#score')).toHaveText(score)
+    // The card would open once the page has started, over the vault.
+    await page.waitForTimeout(600)
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(plate(page).locator('b')).toHaveText('Vault 1 of 5')
+    expect(errors).toEqual([])
+  })
 })

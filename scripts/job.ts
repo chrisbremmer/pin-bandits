@@ -9,8 +9,30 @@ import { initPhysics } from '../src/physics'
 import { advance, atTunnels, start, type Action, type Game, type Mode } from '../src/rules'
 import { counts } from '../src/games/setup'
 import { gadgets } from '../src/games/kit'
-import { chuteShut, jobMet, jobProgress, nudgesLeft, openDoors, rate, type Twist } from '../src/games/twist'
-import { cracked, offer, open, pick, settle, stops, tiers, tour, vault, type Sheet } from '../src/job'
+import {
+  chuteShut,
+  jobMet,
+  jobProgress,
+  nudgesLeft,
+  openDoors,
+  rate,
+  setupDrops,
+  type Twist,
+} from '../src/games/twist'
+import {
+  cracked,
+  offer,
+  open,
+  pick,
+  settle,
+  stops,
+  tiers,
+  tour,
+  vault,
+  wouldPay,
+  type Sheet,
+  type Vault,
+} from '../src/job'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 await initPhysics()
@@ -110,15 +132,17 @@ const names = Object.keys(people) as (keyof typeof people)[]
 const paidBy = (g: Game, label: string) =>
   g.events.filter((e) => e.label === label).reduce((n, e) => n + e.points, 0)
 type Played = { stop: number; venue: number; contract: string; kit: string[]; g: Game }
-type Taste = (sheet: Sheet) => string
+/** Which of the three cards to take, with the vault just cracked still in hand. */
+type Taste = (sheet: Sheet, v: Vault, g: Game) => string
 /** One whole job, with every heist it took. */
 function job(tier: number, skill: number, taste: Taste) {
   let sheet = open(R(2 ** 32), tier)
   const heists: Played[] = []
   const offers: { shown: string[]; took: string }[] = []
+  let last: [Vault, Game] | undefined
   while (sheet.state === 'vault' || sheet.state === 'offer') {
     if (sheet.state === 'offer') {
-      const took = taste(sheet)
+      const took = taste(sheet, ...last!)
       offers.push({ shown: offer(sheet), took })
       sheet = pick(sheet, took)
       continue
@@ -126,6 +150,7 @@ function job(tier: number, skill: number, taste: Taste) {
     const v = vault(sheet, cased)
     const g = heist(v.seed, v.twist, skill)
     heists.push({ stop: sheet.stop, venue: v.venue, contract: v.contract?.id ?? '', kit: sheet.kit, g })
+    last = [v, g]
     sheet = settle(sheet, g, cased)
   }
   return { sheet, heists, offers }
@@ -162,14 +187,18 @@ const blind = Object.fromEntries(
     return [name, runs]
   }),
 )
-// A sensible player takes the card that has paid their kind of player the
-// most over the stops still ahead: under each stop's contract, and by as much
-// more or less as the card pays at that location.
+// A sensible player weighs the two things they have to go on. One is what a
+// card has paid people like them over the stops still ahead: under each stop's
+// contract, and by as much more or less as it pays at that location. The other
+// is what the offer prints on the card, what it would have paid on the vault
+// just cracked. One vault is thin evidence, so it counts for a third.
 const sensible =
   (name: string): Taste =>
-  (sheet) => {
+  (sheet, v, g) => {
     const ahead = tour(sheet.seed, sheet.tier).slice(sheet.stop + 1)
-    const value = (id: string) =>
+    // Gadgets read setup drops only, so the bonus behind the door can stay out.
+    const drops = g.actions.slice(0, setupDrops(v.contract ?? null))
+    const known = (id: string) =>
       ahead.reduce(
         (n, at) =>
           n +
@@ -177,11 +206,12 @@ const sensible =
             (paid(name, id) || 1),
         0,
       )
+    const value = (id: string) => (2 * known(id) + ahead.length * wouldPay(v, drops, id)) / 3
     return offer(sheet).reduce((a, b) => (value(b) > value(a) ? b : a))
   }
 
 console.log(
-  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. Everybody takes the gadget that has paid their kind of player the most over the stops still ahead, and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
+  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. Everybody takes the gadget they value most, two parts what it has paid people like them over the stops still ahead and one part what the card says it would have paid on the vault just cracked, and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
 )
 console.log('| Tier | Targets | Player | Jobs finished | Alarms a job | Heists a job | Take when finished |')
 console.log('|---|---|---|---:|---:|---:|---:|')
