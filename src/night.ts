@@ -44,17 +44,39 @@ export interface Go {
   name: string
   sheet: job.Sheet
 }
-// A job has three inputs more than a heist has: which of the gadgets on offer, taking
-// it and going, and calling it off. Their letters are ones the code of a heist leaves empty.
-const cards = 'lmn',
-  gone = 'o',
-  called = 'p'
+// A chat makes something else of two ~ or _ in a row, and cuts others off. So a link has letters and
+// digits alone, with dots between its parts.
+const letters = alphabet.slice(0, 62)
+const common = ['drop', 'choose', 'pick', 'steer', 'volley', 'respin']
+const known = [...table, ...extra].filter(Boolean),
+  often = known.filter((a) => common.includes(a.type))
+/** Everything that can be done on a job: which of the gadgets on offer, taking it and going, calling
+ * it off, and then what a heist knows. A letter of a link is a place in this list, so another
+ * order of it is another edition. */
+const moves: (number | job.Input)[] = [
+  0,
+  1,
+  2,
+  { type: 'go' },
+  { type: 'quit' },
+  ...often,
+  ...known.filter((a) => !often.includes(a)),
+]
+// The last letter says that another follows. What comes up most does without.
+const more = letters.length - 1
+const spelt = new Map(
+  moves.map((move, at) => [sign(move), at < more ? letters[at] : letters[more] + letters[at - more]]),
+)
+function sign(move: number | job.Input) {
+  if (typeof move === 'number') return 'card ' + move
+  return move.type === 'go' || move.type === 'quit' || move.type === 'gadget' ? move.type : code(move)
+}
 /** Four letters over everything before them. The modulus is a prime, so that one changed
  * character never leaves them as they were. */
 function seal(text: string) {
   let n = 7
-  for (const c of text) n = (n * 131 + c.charCodeAt(0)) % 16777213
-  return [18, 12, 6, 0].map((at) => alphabet[(n >> at) & 63]).join('')
+  for (const c of text) n = (n * 131 + c.charCodeAt(0)) % 14776331
+  return [62 ** 3, 62 ** 2, 62, 1].map((unit) => letters[Math.floor(n / unit) % 62]).join('')
 }
 const over = (s: job.Sheet) => s.state === 'done' || s.state === 'off'
 
@@ -63,12 +85,10 @@ function written({ seed, inputs }: job.Sheet) {
   let kit: string[] = []
   return inputs
     .map((input) => {
-      if (input.type === 'go') return gone
-      if (input.type === 'quit') return called
-      if (input.type !== 'gadget') return code(input)
+      if (input.type !== 'gadget') return spelt.get(sign(input))
       const at = job.offer({ seed, stop: kit.length, kit }).indexOf(input.id)
       kit = [...kit, input.id]
-      return cards[at]
+      return spelt.get(sign(at))
     })
     .join('')
 }
@@ -77,17 +97,16 @@ function written({ seed, inputs }: job.Sheet) {
 export function pack({ day, name, sheet }: Go): string {
   if (!over(sheet) || sheet.seed !== seed(day) || !isAlias(name)) throw Error('Finish a night to send it')
   const [a, b] = name.split(' ')
-  const head = [sheet.tier, first.indexOf(a), second.indexOf(b)].map((n) => alphabet[n]).join('')
+  const head = [sheet.tier, first.indexOf(a), second.indexOf(b)].map((n) => letters[n]).join('')
   const text = `#job.${job.edition}.${nth(day).toString(36)}.${head}${written(sheet)}`
-  // On a letter at the end, so that a chat keeps the punctuation before it.
-  return text + seal(text) + 'z'
+  return text + seal(text)
 }
 /** The same go, whoever has signed it. */
 export const same = (a: job.Sheet, b: job.Sheet) => a.tier === b.tier && written(a) === written(b)
 
 export const broken = 'That link is not whole, so it could not be opened.'
 export const foreign = 'That link is from another edition of the Job, so it could not be opened.'
-const shape = /^#job\.([a-z0-9-]+)\.([0-9a-z]{3})\.([0-9a-zA-Z_~!-]{10,400})z$/
+const shape = /^#job\.([a-z0-9-]+)\.([0-9a-z]{3})\.([0-9a-zA-Z]{10,400})$/
 /** Whether an address was sent by somebody. The Job's own ends before the dot. */
 export const sent = (hash: string) => hash.startsWith('#job.')
 /** Whether a link is one of this edition's, before the trouble of playing it. */
@@ -97,31 +116,36 @@ export const ours = (hash: unknown): hash is string =>
 /** The go a link holds, played through from its first ball. Whatever does not come out as a
  * whole job, written as this file writes it, is refused in words that can be shown. */
 export function unpack(hash: string, shots: Shoot = shoot): Go {
-  const [, edition, night, body] = shape.exec(hash) ?? []
+  // An older one was spelt in other signs, and is known by its edition all the same.
+  const [, edition] = /^#job\.([a-z0-9-]+)\./.exec(hash) ?? []
   if (edition && edition !== job.edition) throw Error(foreign)
   try {
-    if (seal(hash.slice(0, -5)) !== hash.slice(-5, -1)) throw Error()
+    const [, , night, body] = shape.exec(hash)!
+    if (seal(hash.slice(0, -4)) !== hash.slice(-4)) throw Error()
     const day = dated(parseInt(night, 36)),
       dealt = seed(day),
-      [tier, a, b] = [...body.slice(0, 3)].map((c) => alphabet.indexOf(c)),
+      [tier, a, b] = [...body.slice(0, 3)].map((c) => letters.indexOf(c)),
       log = body.slice(3, -4)
     // A night has one scale. A job of one's own is nobody else's business.
     if (tier !== job.tonight) throw Error()
     const inputs: job.Input[] = [],
       kit: string[] = []
     for (let i = 0; i < log.length; i++) {
-      const card = cards.indexOf(log[i])
-      if (card >= 0) {
-        const id = job.offer({ seed: dealt, stop: kit.length, kit })[card]
+      let at = letters.indexOf(log[i])
+      if (at === more) at += letters.indexOf(log[++i])
+      const move = moves[at]
+      if (typeof move !== 'number') inputs.push(move)
+      else {
+        const id = job.offer({ seed: dealt, stop: kit.length, kit })[move]
         kit.push(id)
         inputs.push({ type: 'gadget', id })
-      } else if (log[i] === gone) inputs.push({ type: 'go' })
-      else if (log[i] === called) inputs.push({ type: 'quit' })
-      else inputs.push(log[i] === '!' ? extra[alphabet.indexOf(log[++i])] : table[alphabet.indexOf(log[i])])
+      }
     }
     const go = { day, name: first[a] + ' ' + second[b], sheet: job.replay(dealt, tier, inputs, shots) }
     // Half a job, or another spelling of a whole one, does not come out as it went in.
     if (pack(go) !== hash) throw Error()
+    // While the table is at hand. The words for it are then ready without a ball being worked out.
+    deals(go.sheet, shots)
     return go
   } catch {
     throw Error(broken)
