@@ -1191,6 +1191,50 @@ dialog:has(.press) > .actions {
   .takeit {
     font-size: 14px;
   }
+  /* And the reward card, so that all three gadgets are seen before one is picked. */
+  .wages {
+    margin-bottom: 8px;
+    padding: 7px 10px;
+    font-size: 15px;
+  }
+  .wages header {
+    padding-bottom: 3px;
+  }
+  dialog .wages h2 {
+    margin: 0;
+    font-size: 24px;
+  }
+  dialog .wages p {
+    margin: 5px 0 0;
+  }
+  dialog .wages .strip {
+    padding: 2px 6px;
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  dialog .wages ~ .ahead {
+    margin-bottom: 0;
+    padding: 4px 8px;
+    font-size: 15px;
+  }
+  .ahead .new {
+    padding: 3px 6px;
+  }
+  .wages + .ahead + h3 {
+    margin: 7px 0 0;
+  }
+  .gadgets {
+    gap: 5px;
+    margin: 5px 0 8px;
+  }
+  dialog .gadget {
+    --coin: 38px;
+    padding: 5px 9px 6px;
+  }
+  .gadget span {
+    font-size: 16px;
+    line-height: 1.1;
+  }
 }
 /* The shortest of them have one row for the title, the kit and the alarms. */
 @media (orientation: portrait) and (max-height: 600px) {

@@ -1376,15 +1376,31 @@ test('an offer shows three gadgets by their token, and says what one that reads 
   await expect(dialog(page).locator('.inkit')).toHaveText(/In your kit:\s*1\s*Left Glove\s*Hand Mirror/)
   // Nothing here says which one would have paid more.
   await expect(dialog(page)).not.toContainText('just cracked')
-  for (const size of [phone, { width: 360, height: 640 }, { width: 1366, height: 768 }]) {
-    await page.setViewportSize(size)
-    await page.waitForTimeout(100)
-    if (size.height > 700)
-      for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: 1 })
-    // The words stay on their card.
-    for (const card of await cards.all())
-      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  // On every screen all three are seen before one is picked, and their words stay on the card.
+  const inSight = async () => {
+    for (const size of [phone, { width: 360, height: 640 }, { width: 1366, height: 768 }]) {
+      await page.setViewportSize(size)
+      await page.waitForTimeout(100)
+      for (const card of await cards.all()) {
+        await expect(card).toBeInViewport({ ratio: 1 })
+        expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      }
+    }
   }
+  await inSight()
+  // The fullest card: a new contract on the last vault, and two gadgets that work with a kit of three.
+  const three = [...kit, 'kid-gloves']
+  dealt = 1
+  const last = (stop: number) => job.offer({ seed: dealt, stop, kit: three.slice(0, stop) })
+  while (
+    !three.every((id, stop) => last(stop).includes(id)) ||
+    !['matched-set', 'strong-arm'].every((id) => last(3).includes(id))
+  )
+    dealt++
+  await put(page, desk(cracked(standing(3, dealt, 0, three)), { told: true }))
+  await expect(dialog(page).locator('.ahead .new')).toBeVisible()
+  await expect(cards.locator('em')).toHaveCount(2)
+  await inSight()
   expect(errors).toEqual([])
 })
 
