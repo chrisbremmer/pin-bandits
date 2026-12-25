@@ -67,6 +67,8 @@ export type PlayOptions = {
   /** Cinematic slow motion for a replay. */
   slow?: boolean
   onFX?: (fx: FX) => void
+  /** The nudge is spent, whichever way it was asked for. */
+  onNudge?: (way: -1 | 1) => void
   /** After each composited render, for clip recording. */
   onFrame?: (canvas: HTMLCanvasElement) => void
 }
@@ -129,8 +131,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let jolt = { x: 0, y: 0 }
   let camera = { ...calm }
   let offer = 0
-  // The marked symbol pays once a drop, however often the ball comes back to it.
+  // The marked symbol and the marked cup each pay once a drop, whichever ball
+  // takes them and however often one comes back.
   let struck = false
+  let framed = false
 
   // Match the five physical chutes with native focusable buttons. Their
   // hit regions extend below the brass to support one-handed phone play.
@@ -208,6 +212,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     lit.clear()
     offer = 0
     struck = false
+    framed = false
     camera = { ...calm }
     jolt = { x: 0, y: 0 }
   }
@@ -225,7 +230,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         (o.rail === 1 ? 'right' : 'left') +
         ', ' +
         o.tags.length +
-        ' tags.',
+        ' tags.' +
+        (o.mark
+          ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol} more, and cup ${o.mark[1] + 1} ${markPay.cup} more.`
+          : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -330,14 +338,20 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
     const alone = solo(view.step)
     if (pin && pin !== railPin && !(pin as Part).bar) flash.set(pin, clock)
-    // A job's marks float what they pay the moment they are taken.
+    // A job's marks pay, and float what they pay, the moment they are taken.
+    const took = (points: number, at: number, low: number, size: number) => {
+      if (!cue.skipped) note('+' + points, at, low, size, chalk)
+      options.onFX?.({ kind: 'mark', x, y, points, ball: cue.ball, ...(cue.skipped && { skipped: true }) })
+    }
     if (view.mark && pin?.id === view.mark[0] && !struck) {
       struck = true
-      if (!cue.skipped) note('+' + markPay.symbol, pin.x, pin.y - 80, 36, chalk)
       if (busy) halo(pin.x, pin.y, 84, chalk, 0.6)
+      took(markPay.symbol, pin.x, pin.y - 80, 36)
     }
-    if (view.mark && kind === 'cup' && !cue.ball && cue.cup === view.mark[1] && !cue.skipped)
-      note('+' + markPay.cup, (cue.cup + 0.5) * well, 588, 38, chalk)
+    if (view.mark && kind === 'cup' && cue.cup === view.mark[1] && !framed) {
+      framed = true
+      took(markPay.cup, (cue.cup + 0.5) * well, 588, 38)
+    }
     if (kind === 'tag') {
       lit.set(pin!.id, pin!)
       if (busy) {
@@ -698,7 +712,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       put(c, light('#ffffff'), pin.x, pin.y, 0.85)
       c.globalAlpha = 1
       c.globalCompositeOperation = 'source-over'
-      dashed(() => c.arc(pin.x, pin.y, 31 + 2.5 * beat, 0, round), struck)
+      // On the rim itself: a ball that passes outside the ring has not touched the symbol.
+      dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
       tag('+' + markPay.symbol, clamp(pin.x, 42, width - 42), pin.y - 60, true)
     }
     const x = cup * well
@@ -1108,7 +1123,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     })
   }
   function nudge(direction: -1 | 1): boolean {
-    return !paused && !!flight?.nudge(direction)
+    if (paused || !flight?.nudge(direction)) return false
+    options.onNudge?.(direction)
+    return true
   }
 
   return {

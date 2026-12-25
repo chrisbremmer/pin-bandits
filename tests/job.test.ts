@@ -164,6 +164,84 @@ test('a mark pays its printed bonus on the drop it stands on, each on a line of 
   assert.deepEqual(marked(start(1)), { mark: undefined })
 })
 
+test('any ball of a drop takes the framed cup, the one that split off like the one launched, once a drop', () => {
+  const marks = [0, 1, 2, 3].map(() => [8, 2])
+  const shots: Fake[] = [
+    // The second ball alone, with the first beside the frame.
+    { cup: 3, branches: [2], hits: [8] },
+    // Every ball of the drop.
+    { cup: 2, branches: [2, 2] },
+    // Two came down next to it.
+    { cup: 5, branches: [1, 3] },
+    { cup: 2, branches: [0] },
+  ]
+  const kit = ['chalk', 'birds', 'plumb', 'crowbar']
+  rigged(
+    (step) => shots[step],
+    () => {
+      const g = play(start(1, undefined, twist({ marks, kit })), drop(0), drop(1), drop(2), drop(3))
+      const pays = [0, 1, 2, 3].map((action) =>
+        Object.fromEntries(Object.entries(paid(g, action)).filter(([label]) => extra.includes(label))),
+      )
+      assert.deepEqual(pays, [
+        { 'Marked symbol': 150, 'Marked cup': 200, 'Chalk Line': 125, 'Two Birds': 450, 'Plumb Bob': 225 },
+        { 'Marked cup': 200, 'Chalk Line': 125 },
+        { 'Plumb Bob': 225 },
+        { 'Marked cup': 200, 'Chalk Line': 125, Crowbar: 90 },
+      ])
+    },
+  )
+  // Boards where only the ball that split off finds the frame, with the real physics.
+  for (const [seed, tier, stop, lane, rail, nudge] of [
+    [316969044, 0, 0, 1, 1, 0],
+    [2390701457, 0, 0, 2, -1, 0],
+    [7, 0, 0, 0, -1, 0],
+    [11, 0, 0, 1, -1, 1],
+  ]) {
+    const v = job.deal(seed, tier, stop, 0, [], cased)
+    const g = advance(start(v.seed, undefined, v.twist), drop(lane, rail, nudge))
+    const cup = v.twist.marks![0][1]
+    assert.notEqual(g.landed[0], cup)
+    assert.ok(g.paths[0].branches.some((b) => b.cup === cup))
+    assert.equal(paid(g)['Marked cup'], 200, 'job ' + seed)
+  }
+})
+
+test('no card pays for the cup or the symbol beside the one it names', () => {
+  /** The lines a job adds to one drop, with the fourth cup from the left framed out of the way. */
+  const lines = (shot: Fake, kit: string[]) =>
+    rigged(
+      () => shot,
+      () =>
+        Object.keys(
+          paid(play(start(1, undefined, twist({ marks: Array(4).fill([4, 2]), kit })), drop(0, 1, 1))),
+        ).filter((label) => extra.includes(label)),
+    )
+  for (let cup = 0; cup < 7; cup++)
+    assert.deepEqual(
+      lines({ cup }, ['chalk', 'plumb', 'crowbar', 'birds']),
+      [
+        cup === 2 && 'Marked cup',
+        cup === 2 && 'Chalk Line',
+        cup === 3 && 'Plumb Bob',
+        (cup === 0 || cup === 6) && 'Crowbar',
+      ].filter(Boolean),
+      'cup ' + (cup + 1),
+    )
+  for (let id = 0; id < 9; id++)
+    assert.deepEqual(
+      lines({ cup: 1, hits: [id] }, ['loupe', 'owl', 'swag', 'set']),
+      [id === 4 && 'Marked symbol', id === 4 && 'Jeweller’s Loupe', id < 3 && 'Night Owl', 'Swag Bag'].filter(
+        Boolean,
+      ),
+      'symbol ' + id,
+    )
+  // Neither mark is both marks, and a nudged drop with nothing to show for it pays no habit but the chute's.
+  assert.deepEqual(lines({ cup: 2 }, ['birds']), ['Marked cup'])
+  assert.deepEqual(lines({ cup: 1, hits: [4] }, ['birds']), ['Marked symbol'])
+  assert.deepEqual(lines({ cup: 1 }, ['gloves', 'plan', 'oil', 'keys']), ['Floor Plan'])
+})
+
 /** Four drops for each gadget, and how many times over its card is earned on them. */
 const cases: Record<string, { marks?: number[][]; shots?: Fake[]; drops?: Action[]; times: number }> = {
   chalk: {
@@ -739,16 +817,18 @@ test('contracts and the kit together: the contract prices the board, and the mar
     assert.ok(added.every((e) => e.action < 4))
     // Each mark and each card, read back off the heist itself.
     const marks = v.twist.marks!
+    const balls = marks.map((_, step) => shot(v, g, step))
+    const symbols = marks.filter(([symbol], step) => balls[step].hits.includes(symbol)).length
+    const framed = marks.filter(([, cup], step) => balls[step].cups.includes(cup)).length
     const want: Record<string, number> = {
-      'Marked symbol':
-        150 * marks.filter(([symbol], step) => g.actions[step] && hit(v, g, step).includes(symbol)).length,
-      'Marked cup': 200 * marks.filter(([, cup], step) => g.landed[step] === cup).length,
-      'Plumb Bob': 225 * g.landed.filter((cup) => cup === 3).length,
+      'Marked symbol': 150 * symbols,
+      'Marked cup': 200 * framed,
+      'Plumb Bob': 225 * balls.filter(({ cups }) => cups.includes(3)).length,
       'Swag Bag': 25 * g.tags.length,
       'Kid Gloves': 35 * 3,
-      'Chalk Line': 125 * marks.filter(([, cup], step) => g.landed[step] === cup).length,
+      'Chalk Line': 125 * framed,
       'Floor Plan': 35 * 4,
-      'Jeweller’s Loupe': 100 * marks.filter(([symbol], step) => hit(v, g, step).includes(symbol)).length,
+      'Jeweller’s Loupe': 100 * symbols,
     }
     for (const label of ['Marked symbol', 'Marked cup', ...kit.map((id) => gadget(id)!.name)])
       assert.equal(line(g, label), want[label], label + ' at stop ' + (stop + 1))
@@ -763,10 +843,11 @@ test('contracts and the kit together: the contract prices the board, and the mar
     }
   }
 })
-/** The symbols the launched ball struck on one setup drop of a finished heist. */
-function hit(v: job.Vault, g: Game, step: number) {
+/** What one setup drop of a finished heist struck, and the cup each of its balls landed in. */
+function shot(v: job.Vault, g: Game, step: number) {
   const a = g.actions[step] as Extract<Action, { type: 'drop' }>
-  return shoot(v.seed, step, a.lane, a.rail, a.nudge ?? 0).hits
+  const { hits, cup, branches } = shoot(v.seed, step, a.lane, a.rail, a.nudge ?? 0)
+  return { hits, cups: [cup, ...branches.map((b) => b.cup)] }
 }
 
 test('what a card would have paid is what it pays when it is carried', () => {

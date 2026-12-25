@@ -1,7 +1,7 @@
 // What a job adds to a setup drop: two marks to aim at and a kit of gadgets.
 // Everything here adds points and nothing multiplies, so a kit can grow to
-// four without running away. It reads only what the hosted shot table keeps:
-// the cup, the symbols struck, trick points and the player's own inputs.
+// four without running away. Any ball of a drop can earn a mark or a gadget,
+// and each pays once a drop.
 import { counts, unlocked } from './setup'
 import type { Table } from './twist'
 
@@ -16,8 +16,8 @@ export interface Drop {
   last: boolean
   lane: number
   nudged: boolean
-  /** The launched ball's cup. */
-  cup: number
+  /** The cup each ball of the drop landed in, the launched one first. */
+  cups: number[]
   /** Symbols tagged for the first time on this drop. */
   fresh: number[]
   /** Columns of three this drop finished. */
@@ -57,8 +57,14 @@ export const gadgets: Gadget[] = [
   make('chalk', 'Chalk Line', 125, 'The marked cup pays # more.', (d) => d.marked),
   make('loupe', 'Jeweller’s Loupe', 100, 'The marked symbol pays # more.', (d) => d.symbol),
   make('birds', 'Two Birds', 450, 'Both marks on one drop pay # more.', (d) => d.symbol && d.marked),
-  make('plumb', 'Plumb Bob', 225, 'The middle cup pays # more.', (d) => d.cup === 3),
-  make('crowbar', 'Crowbar', 90, 'A corner cup pays # more.', (d) => d.cup === 0 || d.cup === 6),
+  make('plumb', 'Plumb Bob', 225, 'The middle cup pays # more.', (d) => d.cups.includes(3)),
+  make(
+    'crowbar',
+    'Crowbar',
+    90,
+    'A corner cup pays # more.',
+    (d) => d.cups.includes(0) || d.cups.includes(6),
+  ),
   make('set', 'Matched Set', 140, 'Finishing three of a kind pays #.', (d) => d.sets),
   make('keys', 'Ring of Keys', 50, 'After the last drop, each open door pays #, the Getaway too.', (d) =>
     d.last ? d.doors : 0,
@@ -84,23 +90,25 @@ export const gadgets: Gadget[] = [
 export const gadget = (id: string) => gadgets.find((g) => g.id === id)
 
 /** A setup drop as the rules hold it, before and after. */
-type Settled = Table & { paths: { cup: number; hits: number[] }[] }
+type Settled = Table & { paths: { cup: number; hits: number[]; branches: { cup: number }[] }[] }
 const sets = (tags: number[]) => counts(tags).filter((n) => n === 3).length
 /** The drop the rules have just settled, read the way a gadget needs it. */
 export function read(before: Table, after: Settled, tricks: number): Drop {
   const twist = after.twist,
     step = before.landed.length,
-    ball = after.paths[0]
+    ball = after.paths[0],
+    // A ball that split off lands in full view, so its cup counts like any other.
+    cups = [ball.cup, ...ball.branches.map((b) => b.cup)]
   const [symbol, cup] = twist?.marks?.[step] ?? [-1, -1]
   return {
     last: step === (twist?.drops ?? 4) - 1,
     lane: after.chutes[step],
     nudged: after.nudged > before.nudged,
-    cup: ball.cup,
+    cups,
     fresh: after.tags.filter((id) => !before.tags.includes(id)),
     sets: sets(after.tags) - sets(before.tags),
     symbol: ball.hits.includes(symbol),
-    marked: ball.cup === cup,
+    marked: cups.includes(cup),
     used: before.chutes,
     doors: unlocked(after.tags).filter((m) => !twist?.shut?.includes(m)).length,
     tricks,
