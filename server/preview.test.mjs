@@ -8,12 +8,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { version } from '../src/challenge.ts'
+import { leaguePath } from './store.mjs'
 
 const server = fileURLToPath(new URL('./party.mjs', import.meta.url))
 /** The command as somebody types it, with no HOST, and everything it prints. `open` is the
  * address it says to open. */
-function command(t, port, env) {
-  const child = spawn(process.execPath, ['--import', 'tsx', server, '--preview', '--port', String(port)], {
+function command(t, port, env, flag = '--preview') {
+  const child = spawn(process.execPath, ['--import', 'tsx', server, flag, '--port', String(port)], {
     env: { ...process.env, HOST: '', ...env },
   })
   t.after(() => child.kill('SIGKILL'))
@@ -22,7 +23,9 @@ function command(t, port, env) {
   const open = new Promise((resolve) => {
     for (const pipe of [child.stdout, child.stderr])
       pipe.on('data', (chunk) => {
-        const at = /^Open (\S+)\n/m.exec((said.text += chunk))
+        const at = (flag === '--demo' ? /^Today's Vault: (\S+)\n/m : /^Open (\S+)\n/m).exec(
+          (said.text += chunk),
+        )
         if (at) resolve(at[1])
       })
     void ended.then(() => resolve(undefined))
@@ -64,6 +67,26 @@ test('it says which address to open, has a crew for one, and starts again where 
   assert.match((await hello(await again.open)).day, /^\d{4}-\d\d-\d\d$/)
   assert.equal(await again.stop(), 0)
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).league.secret, secret)
+})
+
+test('npm run today still gives the vault alone, by the same name of this computer', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pb3-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(join(dir, 'index.html'), '<title>Pin Bandits</title>')
+  const one = command(t, 0, { LEAGUE_DATA: join(dir, 'demo.json'), PARTY_DIST: dir }, '--demo')
+  const open = await one.open
+  assert.match(open ?? one.said.text, /^http:\/\/localhost:\d+\/#today$/)
+  assert.equal((await hello(open)).demo.crew.name, 'Night Shift')
+  assert.equal(await one.stop(), 0)
+})
+
+test('the prototypes, the demo and a real crew each have a file of their own', () => {
+  const files = ['pb3', 'demo', 'league'].map((name) => leaguePath({}, name))
+  assert.equal(new Set(files).size, 3)
+  // Out of git, and nothing the dev server hands out.
+  for (const file of files) assert.match(file, /\/data\.nosync\/\w+\.json$/)
+  assert.equal(leaguePath({}), files[2])
+  assert.equal(leaguePath({ LEAGUE_DATA: '/elsewhere.json' }, 'pb3'), '/elsewhere.json')
 })
 
 test('on a port that is taken it says where the earlier one is and how to ask for another', async (t) => {

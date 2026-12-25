@@ -219,11 +219,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     process.exit(1)
   }
   const demoing = preview || process.argv.includes('--demo')
-  // Never the file of a real crew, and a file each, so that neither has the other's open.
-  const path =
-    demoing && !process.env.LEAGUE_DATA
-      ? fileURLToPath(new URL(`../data.nosync/${preview ? 'pb3' : 'demo'}.json`, import.meta.url))
-      : leaguePath()
+  // A file each, so that both demos and a real crew can be open at the same time.
+  const path = leaguePath(process.env, preview ? 'pb3' : demoing ? 'demo' : 'league')
   let wait
   try {
     wait = mabelWait()

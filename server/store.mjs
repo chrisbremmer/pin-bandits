@@ -16,9 +16,10 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Where the league is kept unless LEAGUE_DATA says otherwise. Only whoever
- * starts the server chooses: no request can name or move the file. */
-export const leaguePath = (env = process.env) =>
-  env.LEAGUE_DATA || fileURLToPath(new URL('../data.nosync/league.json', import.meta.url))
+ * starts the server chooses: no request can name or move the file. A demo has
+ * another `name`, so that it is never the file of a real crew. */
+export const leaguePath = (env = process.env, name = 'league') =>
+  env.LEAGUE_DATA || fileURLToPath(new URL(`../data.nosync/${name}.json`, import.meta.url))
 
 /** LEAGUE_MABEL_MINUTES in milliseconds: how long after a player's look Mabel
  * rings. Unset leaves the league's own three hours, and 0 means at once. */
