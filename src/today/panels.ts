@@ -452,6 +452,8 @@ export interface Paper {
   news: string[]
   /** The friend that the last of it is about. */
   about?: number
+  /** What came in while this card was open, and the friend that the last of it is about. */
+  just?: { lines: string[]; who: number }
   /** For the first paper of a new day. */
   eve?: Eve
   /** What the chalk was good for when the player last read it. */
@@ -482,20 +484,23 @@ export interface Paper {
 }
 export const copied = 'Copied. Paste it to your friends.'
 /** The latest of the news. A big crew's would push everything else off the page. */
-const latest = (all: string[]) =>
-  all.length > 5 ? [`${count(all.length - 4)} more of you have been.`, ...all.slice(-4)] : all
-const wire = (o: Pick<Paper, 'news' | 'about' | 'openings'>) =>
-  o.news.length
-    ? `<div class="news" role="status"><b>Since you left</b>${latest(o.news)
+const latest = (all: string[], most = 5) =>
+  all.length > most ? [`${count(all.length - most + 1)} more of you have been.`, ...all.slice(1 - most)] : all
+const bulletin = (title: string, lines: string[], see = '', cls = '') =>
+  lines.length
+    ? `<div class="news${cls}" role="status"><b>${title}</b>${lines
         .map((x) => `<p>${whole(x)}</p>`)
-        .join(
-          '',
-        )}${o.openings ? button('today:glass' + (o.about ? ':' + o.about : ''), 'See it on the glass', 'ink') : ''}</div>`
+        .join('')}${see && button(see, 'See it on the glass', 'ink')}</div>`
     : ''
+const wire = ({ news, about, openings }: Pick<Paper, 'news' | 'about' | 'openings'>) =>
+  bulletin('Since you left', latest(news), openings && 'today:glass' + (about ? ':' + about : ''))
+/** News for an open card goes along its lower edge, where it moves nothing and covers little. */
+const strip = ({ just, openings }: Paper) =>
+  just ? bulletin('Just in', latest(just.lines, 2), openings && 'today:glass:' + just.who, ' just') : ''
 function lately({ eve, daily }: Paper) {
   if (!eve) return ''
   const title = nth(daily.day) - nth(eve.day) > 1 ? dateline(eve.day).split(' ')[0] : 'Last'
-  return `<div class="news" role="status"><b>${title} night</b>${eve.lines.map((x) => `<p>${whole(x)}</p>`).join('')}${eve.who ? button('today:eve', 'See it on the glass', 'ink') : ''}</div>`
+  return bulletin(title + ' night', eve.lines, eve.who ? 'today:eve' : '')
 }
 function scene(o: Paper) {
   const { house } = words(o.daily.rules)
@@ -648,7 +653,7 @@ export function clipping(o: Paper, end?: End) {
       : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
   }
   <div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}${o.invite ? `<small>The link has a seat in ${o.crew!.name} for whoever opens it.</small>` : ''}</div>
-  ${o.old ? button('today:front', 'Back to today’s paper', back ? 'ink wide' : 'red main', back ? 'data-cancel' : 'autofocus data-cancel') : end || o.over ? button('today:home', 'Back to the game', 'ink wide', 'autofocus data-cancel') : ''}${lost(o)}</div>${rest(o)}`
+  ${o.old ? button('today:front', 'Back to today’s paper', back ? 'ink wide' : 'red main', back ? 'data-cancel' : 'autofocus data-cancel') : end || o.over ? button('today:home', 'Back to the game', 'ink wide', 'autofocus data-cancel') : ''}${lost(o)}</div>${rest(o)}${strip(o)}`
 }
 
 const turning = ({ over }: Demo) =>

@@ -86,7 +86,8 @@ async function planned(on: number, like: Shot[] = [], k = 0) {
   const go = (at: number, ball: number): Shot[] | undefined => {
     const opened = (at & lock.whole) === lock.whole
     if (opened || ball === 4) return (opened ? ball : 0) === on ? [] : undefined
-    const turned = shots.map((_, i) => shots[(i + 7 * k) % shots.length])
+    // None of these takes a nudge, so a hand can throw them as well.
+    const turned = shots.map((_, i) => shots[(i + 7 * k) % shots.length]).filter((s) => !s.nudge)
     for (const s of like[ball] ? [like[ball]] : turned) {
       if (!lock.free(at)[shotAt(s)]) continue
       const rest = go(lock.after(at, ball, shotAt(s)), ball + 1)
@@ -141,6 +142,29 @@ async function again(page: Page, after = 0) {
   await expect(dialog(page)).toBeVisible({ timeout: 30000 })
 }
 const under = (page: Page) => page.locator('.tell').last()
+/** Goes in and throws these, by hand. */
+async function play(page: Page, plan: Shot[]) {
+  await command(page, 'today:glass').click()
+  await command(page, 'today:crack').click()
+  for (const [ball, { lane, rail }] of plan.entries()) {
+    await expect(page.locator('.tabs .next b')).toHaveText(String(ball + 1), { timeout: 30000 })
+    await page.waitForTimeout(200)
+    await page.keyboard.press(String(lane + 1))
+    await page.keyboard.press(rail < 0 ? 'ArrowLeft' : 'ArrowRight')
+    await command(page, 'drop').click()
+    await page.waitForTimeout(450)
+    await command(page, 'skip')
+      .click({ timeout: 500 })
+      .catch(() => {})
+  }
+  await expect(dialog(page).locator('.verdict')).toBeVisible({ timeout: 30000 })
+}
+/** Turns the page away from whoever is looking, or back to them. */
+const turn = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
 
 test('the news leads to the friend’s own ball, and it falls once more', async ({ browser }) => {
   const ann = await wire('Copper Fox')
@@ -267,4 +291,82 @@ test('the next morning begins with what came of last night, once', async ({ brow
   await expect(last.getByRole('button')).toHaveCount(0)
   await again(page)
   await expect(dialog(page)).not.toContainText('Last night')
+})
+
+test('a card left open hears of a friend, and nothing on it moves', async ({ browser }) => {
+  const ann = await wire('Copper Fox')
+  const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
+  const [bob, cat] = [await wire('Dapper Magpie', crew), await wire('Nimble Moth', crew)]
+  await look(ann)
+  const page = await visit(browser, ann, { viewport: { width: 390, height: 600 } })
+  await page.evaluate(() => {
+    const heard: string[] = []
+    Object.assign(window, { heard })
+    document.addEventListener('pb-sound', (e) => heard.push((e as CustomEvent<string>).detail))
+  })
+  const heard = () =>
+    page.evaluate(() =>
+      (window as unknown as { heard: string[] }).heard.splice(0).filter((x) => x !== 'click'),
+    )
+  let asked = 0
+  page.on('request', (r) => (asked += Number(r.url().endsWith('/api/league'))))
+  await play(page, await planned(4))
+  await expect(dialog(page).locator('.crew .due')).toHaveCount(2)
+  const strip = dialog(page).locator('.just')
+  await expect(strip).toHaveCount(0)
+
+  // Somewhere down the page, with a drawer open.
+  const back = dialog(page).locator('summary', { hasText: 'Back issues' })
+  await back.click()
+  const top = () => back.evaluate((el) => Math.round(el.getBoundingClientRect().top))
+  await back.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const before = await top()
+  await heard()
+  await look(bob)
+  await crack(bob, await planned(2, [], 3))
+  await wait(61000)
+  await expect(strip.locator('p')).toHaveText([/^Dapper Magpie cracked it on ball 2/])
+  await expect(strip.getByRole('button')).toBeInViewport({ ratio: 1 })
+  expect(Math.abs((await top()) - before)).toBeLessThan(2)
+  await expect(dialog(page).locator('details', { hasText: 'Back issues' })).toHaveAttribute('open')
+  await expect(dialog(page).locator('.crew .due')).toHaveCount(1)
+  expect(await heard()).toEqual(['chalk'])
+  // Nothing new is nothing to print, and nothing to hear.
+  await wait(61000)
+  await page.waitForTimeout(1500)
+  expect(await heard()).toEqual([])
+
+  // Nobody asks while nobody looks, and whoever turns to it again is told at once.
+  await turn(page, true)
+  asked = 0
+  await look(cat)
+  await crack(cat, await planned(0, [], 4))
+  await wait(10 * 61000)
+  await page.waitForTimeout(1500)
+  expect(asked).toBe(0)
+  await turn(page, false)
+  await expect(strip.locator('p')).toHaveText([/^Dapper Magpie/, /^Nimble Moth has been in\./])
+  await strip.getByRole('button').click()
+  await expect(page.locator('.lockplate')).toContainText('What Nimble Moth threw')
+})
+
+test('the ticket says that there is news when there is', async ({ browser }) => {
+  const ann = await wire('Copper Fox')
+  const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
+  const bob = await wire('Dapper Magpie', crew)
+  await look(ann)
+  const page = await visit(browser, ann)
+  await page.evaluate(() => localStorage.setItem('pb-intro', '1'))
+  await command(page, 'close').click({ timeout: 30000 })
+  const ticket = command(page, 'today:open')
+  await expect(ticket).toHaveText(/Read the chalk$/)
+  await look(bob)
+  await turn(page, true)
+  await wait(hour)
+  await turn(page, false)
+  await expect(ticket).toHaveText(/Read the chalk1 new$/)
+  // It hears of more while it hangs there, too.
+  await crack(bob, await planned(3))
+  await wait(5 * 61000)
+  await expect(ticket).toHaveText(/Read the chalk2 new$/)
 })

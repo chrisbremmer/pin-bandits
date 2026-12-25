@@ -948,6 +948,21 @@ test('what the others did is news with a way to see it, for whoever may', () => 
   assert.match(done(went(0)), />See the glass again</)
 })
 
+test('what comes in while the card is open stands under everything else on it', () => {
+  const just = { lines: ['Dot (stand-in) cracked it on ball 2.'], who: 2 }
+  const openings = { day, runs: [], lines: [] }
+  for (const end of [undefined, { state: 'in' as const, problem: '' }]) {
+    const html = done(went(3), { just, openings }, {}, end)
+    const strip = /<div class="news just" role="status">.*$/s.exec(html)![0]
+    assert.equal(text(strip), 'Just in Dot (stand-in) cracked it on ball 2. See it on the glass')
+    assert.match(strip, /data-cmd="today:glass:2"/)
+    assert.equal(html.replace(strip, ''), done(went(3), { openings }, {}, end), 'and changes nothing else')
+  }
+  assert.doesNotMatch(done(went(0), { just }), /See it on the glass/)
+  const many = done(went(3), { just: { lines: ['One.', 'Two.', 'Three.', 'Four.'], who: 2 } })
+  assert.match(text(many), /Just in Three more of you have been\. Four\.$/, 'and covers little of it')
+})
+
 test('a crew of any size leaves room on the page', () => {
   const crowd = Array.from({ length: 12 }, (_, i) => ({ id: i + 2, name: 'Owl ' + i }))
   assert.equal(everybody(crowd.slice(0, 3)), 'Owl 0, Owl 1 and Owl 2')

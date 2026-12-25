@@ -133,6 +133,8 @@ interface Seat {
   opening?: Promise<void>
   /** The next ball of the plan, about to go by itself. */
   beat?: ReturnType<typeof setTimeout>
+  /** The card it ended on, as it was last printed. */
+  card?: string
   state: page.End['state']
 }
 const store = 'pb-vault'
@@ -211,6 +213,8 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** The friend that the last of either is about. */
   let newest = 0
   let about = 0
+  /** What came in while the card of a night that is done was open. */
+  let just: page.Paper['just']
   let was: Seen['odds']
   /** What became of the last night the player was here for, until a paper has told it. */
   let eve: (page.Eve & { read?: true }) | undefined
@@ -307,8 +311,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     unread = news(kept.seen, n, me(), hour)
     newest = arrivals(kept.seen, n).at(-1)?.id ?? 0
   }
-  /** The player has read the news up to here. */
+  /** The player has read the news up to here, unless nobody is looking at the page. */
   function caught() {
+    if (document.hidden) return
     const n = nights.get(today())
     if (n && signed()) keep({ seen: look(n) })
     unread = []
@@ -421,7 +426,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     s.state = fault ? 'failed' : 'in'
     problem = fault?.message ?? ''
     paint()
-    if (s === seat && s.game?.phase === 'done') house.redraw()
+    recard(s)
   }
   /** The same run went on in another tab or another browser, and that one stands. */
   async function moved(s: Seat) {
@@ -434,7 +439,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       return house.toast('This run went on somewhere else. Here it is.')
     }
     s.state = 'other'
-    if (s.game?.phase === 'done' && s.run!.kind === 'crack') return house.redraw()
+    if (s.game?.phase === 'done' && s.run!.kind === 'crack') return recard(s)
     leave()
     notice = `This ${s.run!.kind === 'look' ? 'look' : 'vault'} was done in another tab or browser.`
     paper()
@@ -641,10 +646,17 @@ export function createToday(house: House, ticket: HTMLElement) {
       },
       results(g) {
         s.game = g
-        return looking ? leaving(s) : ended(s)
+        // What came in on another card is in the table of this one.
+        if (!s.card) just = undefined
+        const html = looking ? leaving(s) : ended(s)
+        s.card = words(html)
+        return html
       },
       on: {
-        retry: () => void hand(s).then(house.redraw),
+        retry() {
+          void hand(s)
+          recard(s)
+        },
         glass: () => void toGlass(on),
         // The run is kept, so closing the paper goes on with it.
         exit: () => void visit(on),
@@ -874,6 +886,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       me: me(),
       news: old ? [] : printed,
       about,
+      just: old ? undefined : just,
       eve: old || !eve?.lines.length ? undefined : eve,
       was: old ? undefined : was,
       ball: Math.min(4, (run?.actions.length ?? 0) + 1),
@@ -901,25 +914,51 @@ export function createToday(house: House, ticket: HTMLElement) {
     }
   }
   let drawn = ''
-  /** Swaps a page's print without losing the reader's place. */
-  function show(html: string, again: boolean) {
+  /** What a page says. Every second changes a countdown, and that alone is no reason to print. */
+  const words = (html: string) => html.replace(/(<time[^>]*>)[^<]*/g, '$1')
+  /** Prints over a page, and `again` without losing the reader's place on it. */
+  function swap(print: () => void, again: boolean) {
     const box = document.querySelector('dialog')!
-    // Every second changes a countdown, and that alone is no reason to print.
-    const text = html.replace(/(<time[^>]*>)[^<]*/g, '$1')
-    if (again && drawn === text) return
     const held = again ? (document.activeElement as HTMLElement | null)?.dataset.cmd : undefined
     const place = again ? box.scrollTop : 0
-    const opened = again ? [...box.querySelectorAll('details')].map((d) => d.open) : []
+    const drawers = () => [...box.querySelectorAll('details')]
+    const name = (d: Element) => d.querySelector('summary')?.textContent
+    const opened = new Map(again ? drawers().map((d) => [name(d), d.open]) : [])
+    // What is printed alike every time. The first of it in view stays where it is, whatever
+    // has been put in over it.
+    const marks = () =>
+      [...box.querySelectorAll('.verdict, caption, .finis b, h3, summary')].map((el) => ({
+        text: el.textContent,
+        top: el.getBoundingClientRect().top,
+      }))
+    const mark = place ? marks().find((m) => m.top > box.getBoundingClientRect().top) : undefined
+    // A stamp comes down once, chalk is drawn once, and news slides in once.
+    const moving = () => [...box.querySelectorAll('.verdict, .slate, .just')]
+    const there = again ? moving().map((el) => el.textContent) : []
+    print()
+    for (const el of moving()) el.classList.toggle('dry', there.includes(el.textContent))
+    for (const d of drawers()) d.open = opened.get(name(d)) ?? d.open
+    const to = (held && box.querySelector<HTMLElement>(`[data-cmd="${held}"]`)) || box.querySelector('.main')
+    ;(to as HTMLElement | null)?.focus({ preventScroll: true })
+    box.scrollTop = place
+    const same = mark && marks().find((m) => m.text === mark.text)
+    if (same) box.scrollTop += same.top - mark.top
+  }
+  function show(html: string, again: boolean) {
+    const text = words(html)
+    if (again && drawn === text) return
     drawn = text
     // With a run on the table the space bar drops the ball. It would open the
     // paper again if closing it led back to the button that did.
     if (seat && !again) (document.activeElement as HTMLElement | null)?.blur()
-    house.pop(html, 'paper')
-    for (const [i, d] of [...box.querySelectorAll('details')].entries()) d.open = opened[i] ?? d.open
-    const to = (held && box.querySelector<HTMLElement>(`[data-cmd="${held}"]`)) || box.querySelector('.main')
-    ;(to as HTMLElement | null)?.focus({ preventScroll: true })
-    box.scrollTop = place
+    swap(() => house.pop(html, 'paper'), again)
     address()
+  }
+  /** The card a run ended on, once there is something else to say on it. */
+  function recard(s: Seat) {
+    if (s !== seat || house.modal() !== 'results') return
+    const { card } = s
+    if (words(s.frame.results(s.game!)) !== card) swap(house.redraw, true)
   }
   /** The front page, or the clipping once the night is done. */
   function paper(again = false) {
@@ -931,7 +970,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (on === today()) {
       printed = [...new Set([...printed, ...unread])]
       about = newest || about
-      if (eve) eve.read = true
+      if (eve && !document.hidden) eve.read = true
       caught()
     }
     const p = print(on)
@@ -949,6 +988,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (house.modal() !== 'paper') {
       printed = []
       about = 0
+      just = undefined
       if (eve?.read) eve = undefined
       was = kept.seen?.day === on ? kept.seen.odds : undefined
       if (notice === told) notice = ''
@@ -1319,7 +1359,16 @@ export function createToday(house: House, ticket: HTMLElement) {
     seat.game?.phase === 'setup' &&
     !house.modal() &&
     !house.shut()
-  function tick() {
+  /** Today's run is over and the league has it. Friends' results go on its card. */
+  const ending = () =>
+    seat?.day === today() &&
+    seat.run?.kind === 'crack' &&
+    ['in', 'other'].includes(seat.state) &&
+    house.modal() === 'results'
+  /** The ticket is in sight, and there are friends who could be news on it. */
+  const hanging = () => signed() && !!crew && !house.modal() && !!ticket.getClientRects().length
+  /** `soon` is somebody who has just turned to the page again, and wants to know now. */
+  function tick(soon = false) {
     for (const el of document.querySelectorAll<HTMLElement>('time[data-until]'))
       el.textContent = clock(Number(el.dataset.until) - now())
     address()
@@ -1339,24 +1388,35 @@ export function createToday(house: House, ticket: HTMLElement) {
       const all = seat.run ? lines(seat.day) : (n?.openings?.lines ?? n?.glass?.lines ?? [])
       if (seat.drawn !== chalked(all)) reprint()
     }
-    // The league is asked for news while somebody is reading, and never otherwise:
-    // once a minute, or a little faster in a demo, where a day takes minutes.
+    // The league is asked for news while somebody is reading: once a minute, or a little
+    // faster in a demo, where a day takes minutes.
     if (document.hidden || asking || post.busy() || house.shut()) return
     if (signed() && post.waiting() && Date.now() - tried > 10000)
       return void (seat?.run && find(own(), seat.run) ? hand(seat) : catchUp())
     if (rang(nights.get(today()))) paint()
     const paperOpen = house.modal() === 'paper'
-    if (!paperOpen && !reading()) return
+    if (!paperOpen && !reading() && !ending()) {
+      // Now and then for the ticket, where nothing else would tell of a friend.
+      if (hanging() && now() - asked > (soon ? 5 : demo ? 30 : 300) * 1000) void refresh(today())
+      return
+    }
     const on = paperOpen ? day() : seat!.day
     const n = nights.get(on)
     const rings = rang(n) && asked < (n!.glass!.mabel?.at ?? 0)
-    if (now() - asked > (demo ? 8 : 60) * 1000 || rings) void poll(on)
+    if (now() - asked > (soon ? 5 : demo ? 8 : 60) * 1000 || rings) void poll(on)
   }
   async function poll(on: string) {
     const kind = house.modal()
     await refresh(on)
     // A card somebody opened meanwhile is never swept away for news.
     if (asking || house.modal() !== kind) return
+    // Once a night is done its card is there to be read, and news must not push it about.
+    if ((ending() || (kind === 'paper' && !issue)) && unread.length && nights.get(on)!.daily.crack) {
+      just = { lines: [...(just?.lines ?? []), ...unread], who: newest }
+      caught()
+      sound('chalk')
+    }
+    if (ending()) return recard(seat!)
     if (kind === 'paper') return day() === on ? paper(true) : undefined
     if (!reading() || !unread.length) return
     const latest = unread.at(-1)!
@@ -1370,6 +1430,13 @@ export function createToday(house: House, ticket: HTMLElement) {
     const run = seat?.run && find(own(), seat.run)
     if (run && further(run, seat!.run!) && !house.shut()) sit(run)
   }
+  document.addEventListener('visibilitychange', () => {
+    if (!open || document.hidden) return
+    // What was printed while nobody looked is read now. What is new since is asked for at once.
+    if (house.modal() === 'paper') paper(true)
+    else if (ending()) recard(seat!)
+    tick(true)
+  })
   addEventListener('storage', (e) => {
     if (e.key !== store || refused) return
     kept = saved()
