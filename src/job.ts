@@ -6,14 +6,14 @@ import { advance, start, type Action, type Game } from './rules'
 import { version } from './challenge'
 import { draw } from './games/setup'
 import { worth } from './games/diamond'
-import { gadgets } from './games/kit'
+import { gadgets, twins } from './games/kit'
 import { useful } from './games/hints'
 import { allows, nudgesLeft, scaled, setupDrops, twistById, type Twist } from './games/twist'
 import { shoot, type Physics, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job4'
+export const edition = version + '-job7'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -33,28 +33,29 @@ export interface Tier {
 }
 // Set with `npm run job`, never by feel. See the tables it prints. The odds of a
 // miss climb from stop to stop, so the way in is the easiest vault and the last
-// door the hardest.
+// door the hardest. The first two are set without the aim line, for whoever has
+// turned it off, and the last with it, as a job starts.
 export const tiers: Tier[] = [
   {
     id: 'apprentice',
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [600, 900, 1250, 1600, 1950],
+    targets: [600, 950, 1350, 1700, 2050],
   },
   {
     id: 'journeyman',
     name: 'Journeyman Scale',
     blurb: 'Honest targets for a steady hand.',
     stamp: 'Paid in full',
-    targets: [700, 1050, 1500, 2100, 2700],
+    targets: [800, 1200, 1700, 2300, 2950],
   },
   {
     id: 'master',
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1250, 1600, 2100, 2550, 3000],
+    targets: [1250, 1900, 2500, 3100, 3650],
   },
 ]
 
@@ -86,6 +87,19 @@ export const getaway = 50
  * the Underworld high, and a job must not be won or lost on where it ends. */
 export const pitch = [3, -9, -1, 2, 5]
 const plain = { id: 'no-contract', name: 'No Contract', blurb: 'The vault as it was built.' }
+/** What the Wrecking Crew's machines are, in venue order. */
+const machines = [
+  'Blast caps and boxes',
+  'Casino chips',
+  'Whirlpools and cannons',
+  'Portals',
+  'Eruptions and rocks',
+]
+/** The one rule of a vault's contract, in words that are enough to aim by. */
+export const rule = ({ venue, contract }: Stop) =>
+  contract?.id === 'demolition-night'
+    ? 'Three bolts open Dynamite, which pays 300%. No Reels, no Diamond Lock.'
+    : (contract?.blurb.replace('Machines pay five times over', machines[venue] + ' pay ×5') ?? '')
 
 /** The numbers 0 to n - 1 in an order drawn from the seed, every order as likely as the next. */
 function shuffled(seed: number, stream: string, turn: number, n: number) {
@@ -127,16 +141,22 @@ export function tour(seed: number, tier: number): Stop[] {
   return plan
 }
 
+/** The chute the watchman sits at, from the second vault on. He goes his round of
+ * the five in the job's own order: three places on for the next vault and one on
+ * after an alarm, so that however a job goes he never sits still. */
+export const watched = (seed: number, stop: number, attempt = 0) =>
+  stop ? shuffled(seed, 'watch', 0, 5)[(3 * stop + attempt) % 5] : undefined
+
 /** What some legal shot is sure to reach on a setup drop, whatever was played
  * before it, though every nudge may be spent by then. */
-export function reach(seed: number, step: number, contract?: Twist, shots: Shoot = shoot, physics?: Physics) {
+export function reach(seed: number, step: number, house?: Twist, shots: Shoot = shoot, physics?: Physics) {
   // The rules know how many nudges a vault has, and a vault always has marks.
-  const twist = { ...(contract ?? plain), marks: [] }
+  const twist = { ...(house ?? plain), marks: [] }
   const nudges = nudgesLeft({ twist, nudged: step, physics }) > 0 ? [0, 1, -1] : [0]
   const cups = new Set<number>(),
     symbols = new Set<number>()
   for (let lane = 0; lane < 5; lane++)
-    for (const rail of [-1, 1])
+    for (const rail of lane === house?.watch ? [] : [-1, 1])
       for (const nudge of nudges) {
         const ball = shots(seed, step, lane, rail, nudge, physics)
         cups.add(ball.cup)
@@ -171,8 +191,10 @@ export function deal(
   const schedule = shuffled(seed, 'schedule', stop, 6)[attempt % 6]
   // The one remainder of 30 that is this location and this schedule.
   const board = draw(seed, 'vault', stop, attempt, 143165576) * 30 + ((6 * at.venue + 25 * schedule) % 30)
-  const marks = Array.from({ length: setupDrops(at.contract ?? null) }, (_, step) => {
-    const { symbols, cups } = reach(board, step, at.contract, shots, physics)
+  const watch = watched(seed, stop, attempt)
+  const house: Twist = { ...(at.contract ?? plain), ...(watch !== undefined && { watch }) }
+  const marks = Array.from({ length: setupDrops(house) }, (_, step) => {
+    const { symbols, cups } = reach(board, step, house, shots, physics)
     if (!symbols.length || !cups.length) throw Error('Nothing to mark on drop ' + (step + 1))
     return [
       symbols[draw(board, 'mark', step, 0, symbols.length)],
@@ -183,7 +205,7 @@ export function deal(
     ...at,
     stop,
     seed: board,
-    twist: { ...(at.contract ?? plain), getaway, marks, ...(kit.length ? { kit } : {}) },
+    twist: { ...house, getaway, marks, ...(kit.length ? { kit } : {}) },
     ...(physics && { physics }),
   }
 }
@@ -320,7 +342,7 @@ export function quit(s: Sheet, shots: Shoot = shoot): Sheet {
 /** The cards on offer after a cracked vault. The box is shuffled once a job and
  * dealt off the top, so a card passed over does not come back. A gadget that
  * reads others waits in the pile until the kit has something for it to read,
- * and never more than two of those come up together. */
+ * and never more than two of those come up together. Nor do the two halves of a pair. */
 export function offer(s: Pick<Sheet, 'seed' | 'stop' | 'kit'>) {
   let pile = shuffled(s.seed, 'offer', 0, gadgets.length).map((i) => gadgets[i]),
     shown = pile.slice(0, 0)
@@ -329,6 +351,7 @@ export function offer(s: Pick<Sheet, 'seed' | 'stop' | 'kit'>) {
     for (const card of pile) {
       if (shown.length === offered) break
       if (card.reads && shown.filter((c) => c.reads).length === offered - 1) continue
+      if (shown.some((c) => twins.some((two) => two.includes(c.id) && two.includes(card.id)))) continue
       if (useful(card, s.kit.slice(0, stop))) shown.push(card)
     }
     pile = pile.filter((card) => !shown.includes(card))
@@ -366,18 +389,17 @@ export function replay(seed: number, tier: number, inputs: Input[], shots: Shoot
   )
 }
 
-/** The first drop that pays the most on a vault, for a tip that has to be true.
- * Of drops that pay the same, the first in chute order without a nudge. */
+/** The first drop that pays the most without a nudge, for a tip that has to be true
+ * and that somebody who has never seen a ball fall can follow. */
 export function tip(v: Vault) {
   const g = start(v.seed, undefined, v.twist, v.physics)
-  let best = { lane: 0, rail: -1, nudge: 0, points: -1 }
-  for (const nudge of [0, -1, 1])
-    for (let lane = 0; lane < 5; lane++)
-      for (const rail of [-1, 1]) {
-        if (!allows(g, lane, nudge)) continue
-        const points = advance(g, { type: 'drop', lane, rail, nudge }).setup
-        if (points > best.points) best = { lane, rail, nudge, points }
-      }
+  let best = { lane: 0, rail: -1, points: -1 }
+  for (let lane = 0; lane < 5; lane++)
+    for (const rail of [-1, 1]) {
+      if (!allows(g, lane, 0)) continue
+      const points = advance(g, { type: 'drop', lane, rail }).setup
+      if (points > best.points) best = { lane, rail, points }
+    }
   return best
 }
 

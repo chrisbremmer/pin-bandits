@@ -115,6 +115,9 @@ dialog .parked {
   .climb i {
     display: none;
   }
+  .climb i + em:before {
+    content: '· ';
+  }
 }
 @container (width < 185px) {
   .climb strong {
@@ -244,8 +247,54 @@ body:has(.jobplate) #toast {
   max-width: 24%;
 }
 
+/* On a job nobody plays with friends, so Party is an icon among the others. */
+#app:has(.jobplate) nav .crew {
+  flex: none;
+  width: 46px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+/* Its word is still there for whoever cannot see the icon. */
+#app:has(.jobplate) nav .crew span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Beside the board all six share one row, and the plate below has the height. */
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) {
+  #app:has(.jobplate) nav {
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 5px;
+  }
+  #app:has(.jobplate) nav :is(button, .crew) {
+    flex: 0 1 46px;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1;
+  }
+}
+/* Wide and Tight are two ends of one switch. The other two are games of their own. */
+#app:has(.jobplate) .variants [data-cmd='wide'] {
+  margin-right: -7px;
+  border-radius: 14px 4px 4px 14px;
+}
+#app:has(.jobplate) .variants [data-cmd='tight'] {
+  border-radius: 4px 14px 14px 4px;
+}
+#app:has(.jobplate) .variants :is([data-cmd='quiet'], [data-cmd='chase']) {
+  color: #95ffe0;
+  border-color: #4aa79b;
+  border-radius: 99px;
+}
+
 /* The plate over a job vault is a button: it opens the job sheet. */
 .jobplate {
+  position: relative;
   width: 100%;
   align-items: center;
   gap: 2px 8px;
@@ -263,11 +312,33 @@ body:has(.jobplate) #toast {
 .jobplate > b {
   order: -2;
 }
+/* A tab to pull it down by. It takes no room from what is printed. */
+.jobplate:after {
+  content: '▾';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 38px;
+  height: 10px;
+  translate: -50%;
+  color: #7a3a10;
+  background: #f0b75d;
+  border-radius: 0 0 9px 9px;
+  box-shadow:
+    0 1px 0 1px #7a3a10,
+    0 3px 5px #0008;
+  clip-path: inset(0 -4px -6px);
+  font: 700 13px/7px sans-serif;
+}
+.jobplate.last:after {
+  background: #eb8f4c;
+}
 .jobplate > i {
   order: -1;
 }
 /* The kit, as brass tokens in a dark slot: bright when it pays on the drop as it
- * is set, dull when it does not, struck through when it is asleep. */
+ * is set, dull when it does not, ringed red when this drop would be the end of it,
+ * struck through when it is asleep. */
 .token,
 .jobplate .token {
   position: relative;
@@ -309,6 +380,10 @@ body:has(.jobplate) #toast {
   background: radial-gradient(circle at 35% 28%, #74492a, #4a2912 60%, #371b0a);
   box-shadow: inset 0 0 0 1.5px #1c0c04;
 }
+.tokens .token.risk {
+  color: #ffd1bd;
+  box-shadow: 0 0 0 2px #e2573c;
+}
 .tokens .token.asleep {
   color: #8d6a41;
 }
@@ -332,7 +407,7 @@ body:has(.jobplate) #toast {
     scale: 1.18;
   }
 }
-/* Paper slips: what the kit pays, stuck where the thumb would go. */
+/* Brass slips: what the kit pays, stuck where the thumb would go. A mark's tag is white. */
 .slip {
   position: absolute;
   z-index: 2;
@@ -340,7 +415,7 @@ body:has(.jobplate) #toast {
   align-items: center;
   padding: 1px 5px;
   color: #1a0d08;
-  background: #fffbe8;
+  background: #ffd25e;
   border: 2px solid #1a0d08;
   border-radius: 6px;
   font: 400 15px/1.1 'Lilita One';
@@ -403,6 +478,20 @@ dialog .jobdoor p {
 }
 .jobdoor .red {
   margin: 4px 0 8px;
+}
+/* Letting go of a lost vault costs what losing it would, so it stands with the doors. */
+dialog .ring {
+  display: block;
+  width: 100%;
+  margin: 2px 0 12px;
+  color: #ffe9b4;
+  background: #5c1710;
+  border-color: #ffb45c;
+}
+.ring small {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
 }
 .jobdoor b {
   color: #ffdd99;
@@ -542,14 +631,15 @@ dialog .scale.on {
   color: inherit;
 }
 
-.docket .note {
+dialog .note {
   font-style: italic;
+  text-wrap: balance;
 }
-.docket .note i {
+.note i {
   font-weight: 700;
   white-space: nowrap;
 }
-.docket .note i:before {
+.note i:before {
   content: '— ';
 }
 .stops,
@@ -887,6 +977,10 @@ dialog .press .swag p {
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
+.swag p .due {
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
 .swag p b {
   display: block;
   font:
@@ -915,11 +1009,14 @@ dialog .press .facts {
   line-height: 1.3;
 }
 
-/* What comes next stays under the thumb while the page is read. */
+/* What comes next stays under the thumb while the page is read, on a strip of its
+ * own, so that no line of the page is cut through by a button. */
 dialog:has(.press) > .actions {
   position: sticky;
   bottom: 0;
   z-index: 1;
+  padding-top: 16px;
+  background: linear-gradient(#0000, #061f2d 14px);
 }
 
 /* Rubber stamps, one to a scale. */
@@ -981,10 +1078,62 @@ dialog:has(.press) > .actions {
   opacity: 0;
   scale: 1.6;
 }
+/* The way out and the small print share a row. Opened, the print has one to itself. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 18px;
+}
+.foot details[open] {
+  flex-basis: 100%;
+}
+/* All three gadgets are seen before one is picked, and a sheet or a front page is
+ * read whole: a card with paper on it may fill the screen. */
+dialog:has(.paper) {
+  max-height: calc(100dvh - 2 * max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
+}
+/* A card longer than the screen fades out at the foot, so it is seen to go on. */
+dialog:has(.gadgets, .docket):after {
+  content: '';
+  position: sticky;
+  bottom: -14px;
+  z-index: 1;
+  display: block;
+  height: 22px;
+  margin-top: -8px;
+  background: linear-gradient(#0000, #061f2d);
+  pointer-events: none;
+}
 /* Paper runs to the edge of its frame on a phone. */
 @media (max-width: 760px) {
   dialog:has(.paper) {
     padding: 14px;
+  }
+  .wages {
+    margin-bottom: 8px;
+    padding-block: 7px;
+  }
+  dialog .wages h2 {
+    margin: 0;
+    font-size: 29px;
+  }
+  dialog .wages .strip {
+    line-height: 1.25;
+  }
+  dialog .wages ~ .ahead {
+    padding-block: 5px;
+  }
+  .wages + .ahead + h3 {
+    margin: 8px 0 0;
+  }
+  .gadgets {
+    gap: 6px;
+    margin: 5px 0 7px;
+  }
+  dialog .gadget {
+    padding: 7px 11px 8px;
   }
   .press header b {
     font-size: min(27px, 6.9vw);
@@ -1268,12 +1417,47 @@ dialog:has(.press) > .actions {
     padding: 1px 3px;
   }
 }
+/* A low window on a laptop: everything over Drop gives up a little, so that Drop is
+ * still on the screen with four gadgets, a contract and a way out. */
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) and (max-height: 720px) {
+  #app:has(.jobplate) #panel {
+    padding-block: 3.5cqw;
+  }
+  #app:has(.jobplate) .balls {
+    margin: 3% auto 4%;
+  }
+  #app:has(.jobplate) .balls b {
+    width: 10cqw;
+  }
+  .jobplate {
+    gap: 1px 8px;
+    margin: 1% 0 4%;
+    padding-block: 4px;
+    font-size: 14px;
+    line-height: 1.1;
+  }
+  .jobplate .tokens {
+    --coin: 24px;
+    padding-block: 2px;
+  }
+  .takeit {
+    margin-bottom: 4%;
+    padding-block: 5px;
+    font-size: 17px;
+  }
+}
 /* Sideways phones: the kit, the contract and the line to reach. The open doors are
- * a tap away behind the key meters, so Drop stays in view. */
+ * a tap away behind the key meters, and all but two of the menu's buttons behind
+ * Park the job, so Drop stays in view. */
 @media (orientation: landscape) and (max-height: 500px) {
   #app:has(.jobplate) .openlist,
+  #app:has(.jobplate) nav > :not([data-cmd='guide'], [data-cmd='options']),
   #tracker .parked {
     display: none;
+  }
+  /* A slip over the rail hangs clear of the bar above it. */
+  #app:has(.jobplate) .tilt {
+    margin-top: 10px;
   }
   .jobplate {
     gap: 1px 5px;

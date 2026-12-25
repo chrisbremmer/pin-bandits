@@ -1283,6 +1283,7 @@ export function hardware(
     shut?: number[]
     /** A picture to light. Nothing else is lit then, and no cup has a price. */
     want?: number[]
+    watch?: number
   },
   omit: Set<number>,
 ) {
@@ -1299,6 +1300,7 @@ export function hardware(
   rail(c, o.rail)
   deflect(c, o.delta, o.preview)
   chutes(c, o.lanes, o.delta, l, o.queued, o.shut ?? [])
+  if (o.watch !== undefined) lantern(c, lanes[o.watch], 21)
   const paid = (n: number) => Math.floor((n * (o.percent ?? 100)) / 100)
   wells(c, l, o.gold, o.want ? undefined : (o.cups ?? cups).map(paid))
 }
@@ -1460,6 +1462,27 @@ function chutes(
       queued(x, 46)
     }
   }
+}
+/** The watchman's lantern, hung on the chute where he sits. */
+function lantern(c: Ctx, x: number, y: number) {
+  glow(c, x, y, 52, '#ffb52e')
+  for (const [color, w] of [
+    [ink, 5],
+    ['#ffcb68', 2],
+  ] as const) {
+    c.beginPath()
+    c.arc(x, y - 15, 8, Math.PI, 0)
+    c.lineWidth = w
+    c.strokeStyle = color
+    c.stroke()
+  }
+  box(c, x - 10, y - 11, 20, 23, 6, linear(c, x, y - 11, 0, 23, ['#fff6c0', '#ffc93d', '#ee8a1c']), ink, 2)
+  circle(c, x, y + 3, 4.5, '#fffdf0')
+  for (const [top, wide] of [
+    [y - 16, 18],
+    [y + 11, 24],
+  ])
+    box(c, x - wide / 2, top, wide, 6, 2, linear(c, x - wide / 2, 0, wide, 0, brass), ink, 1.5)
 }
 export const well = width / 7
 function plate(c: Ctx, i: number, hot: boolean, value?: number) {

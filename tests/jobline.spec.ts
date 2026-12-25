@@ -5,6 +5,7 @@ import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { asks } from '../src/games/hints'
 import { kitPays } from '../src/games/kit'
+import { allows } from '../src/games/twist'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
@@ -24,19 +25,28 @@ const ringed = (g: Game, lane: number) =>
 const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 /** The first job that offers these gadgets one after the other, at the vault after
- * them, once these drops have been made there. */
-function holding(kit: string[], drops: Action[] = []) {
+ * them, once this drop has been made there. The watchman sits at none of these chutes,
+ * and where a next drop is named, it does not crack the vault. */
+function holding(kit: string[], drop: Action, open: number[], next?: Action) {
   const offers = (seed: number) =>
     kit.every((id, stop) => job.offer({ seed, stop, kit: kit.slice(0, stop) }).includes(id))
-  let dealt = 1
-  while (!offers(dealt) || job.tour(dealt, 0)[kit.length].contract?.id === 'steady-hands') dealt++
-  let s = job.open(dealt, 0)
-  for (const id of kit) {
-    const v = job.vault(s, cased),
-      done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target } as Game
-    s = job.pick(job.settle(s, done, cased), id)
+  for (let dealt = 1; ; dealt++) {
+    if (
+      open.includes(job.watched(dealt, kit.length)!) ||
+      job.tour(dealt, 0)[kit.length].contract?.id === 'steady-hands' ||
+      !offers(dealt)
+    )
+      continue
+    let s = job.open(dealt, 0)
+    for (const id of kit) {
+      const v = job.vault(s, cased),
+        done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target } as Game
+      s = job.pick(job.settle(s, done, cased), id)
+    }
+    s = job.act(s, [drop], cased)
+    if (next && job.sure(advance(job.heist(s, cased), next)) >= job.vault(s, cased).target) continue
+    return s
   }
-  return drops.length ? job.act(s, drops, cased) : s
 }
 /** Opens the page on a job in hand, on one drop feel. */
 async function open(page: Page, sheet: job.Sheet, feel: string) {
@@ -130,8 +140,8 @@ for (const feel of ['line', 'save', 'today'])
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    const kit = ['left-glove', 'hand-mirror', 'spirit-level']
-    const sheet = holding(kit, [{ type: 'drop', lane: 4, rail: 1 }])
+    const kit = ['pair-of-gloves', 'hand-mirror', 'dance-card']
+    const sheet = holding(kit, { type: 'drop', lane: 4, rail: 1 }, [4])
     let g = job.heist(sheet, cased)
     await open(page, sheet, feel)
     // The job sheet says what a slip is, where there are lines to speak of.
@@ -141,8 +151,15 @@ for (const feel of ['line', 'save', 'today'])
     let both = 0
     while (g.phase === 'setup') {
       const [ring] = g.twist!.marks![g.step]
-      const said = (rail: number) =>
-        asks(g, { lane: 0, rail }).chutes.map((points, lane) => {
+      const open = [0, 1, 2, 3, 4].filter((lane) => allows(g, lane, 0))
+      const said = (rail: number, held: number) => {
+        const { chutes } = asks(g, { lane: held, rail })
+        // Where they all pay the same, the one that holds the ball says it for them.
+        const apart = open.some((lane) => chutes[lane] !== chutes[held])
+        return [0, 1, 2, 3, 4].map((lane) => {
+          // Nothing is said about the chute where the watchman sits.
+          if (!open.includes(lane)) return ''
+          const points = apart || lane === held ? chutes[lane] : 0
           // Without the lines there is nothing to say about a symbol.
           const reach = feel === 'today' ? [] : aim(shoot(g.seed, g.step, lane, rail, 0), aimY).pins
           const signs = reach.filter((p) => p.id === ring || !g.tags.includes(p.id))
@@ -152,20 +169,22 @@ for (const feel of ['line', 'save', 'today'])
             ? [lane + 1, points ? '+' + points : '', ...words].join(' ').replace('  ', ' ')
             : ''
         })
-      let best = 0
+      }
       for (const rail of [-1, 1]) {
         await page.keyboard.press(rail < 0 ? 'ArrowLeft' : 'ArrowRight')
-        const slips = said(rail)
-        for (const lane of [0, 4]) {
+        for (const lane of [open[0], open.at(-1)!]) {
           await page.keyboard.press(String(lane + 1))
-          // Whichever chute holds the ball, all five say the same.
-          await expect(canvas(page)).toHaveAttribute('data-slips', slips.filter(Boolean).join(', '))
+          const slips = said(rail, lane).filter(Boolean)
+          if (slips.length) await expect(canvas(page)).toHaveAttribute('data-slips', slips.join(', '))
+          else await expect(canvas(page)).not.toHaveAttribute('data-slips')
         }
-        best = slips.reduce((at, text, lane) => (text.length > slips[at].length ? lane : at), 0)
       }
       // The drop pays what its slip said, to the point, and lights what it named.
+      const best = open.reduce((at, lane) =>
+        said(1, lane)[lane].length > said(1, at)[at].length ? lane : at,
+      )
       await page.keyboard.press(String(best + 1))
-      const slip = said(1)[best].split(' ').slice(1)
+      const slip = said(1, best)[best].split(' ').slice(1)
       const next = advance(g, { type: 'drop', lane: best, rail: 1 })
       const paid = kitPays(g, { lane: best, rail: 1, nudge: 0 }).reduce((a, b) => a + b)
       expect(slip.find((s) => s.startsWith('+')) ?? '+0').toBe('+' + paid)
@@ -186,9 +205,12 @@ test.describe('while the kit is counted up', () => {
   test.use({ hasTouch: true })
   /** Drops a ball that all four gadgets pay for, and holds the clock on the first one. */
   async function counting(page: Page) {
-    const kit = ['left-shim', 'spirit-level', 'plumb-bob', 'doorstop']
+    const kit = ['side-step', 'right-boot', 'knee-pads', 'dance-card']
     await page.clock.install()
-    await open(page, holding(kit, [{ type: 'drop', lane: 2, rail: 1 }]), 'line')
+    const [first, second] = [0, 1].map((lane) => ({ type: 'drop', lane, rail: 1 }) as const)
+    // A cracked vault would hold the table for its own moment.
+    await open(page, holding(kit, first, [0, 1, 4], second), 'line')
+    await page.keyboard.press('2')
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
     await command(page, 'drop').click()
     const skip = (await command(page, 'skip').boundingBox())!
@@ -205,7 +227,7 @@ test.describe('while the kit is counted up', () => {
   ] as const)
     test(`the chute pressed with a ${how} is the next one`, async ({ page }) => {
       await counting(page)
-      await expect(aimed(page)).toHaveAttribute('aria-keyshortcuts', '3')
+      await expect(aimed(page)).toHaveAttribute('aria-keyshortcuts', '2')
       const chute = (await chutes(page).nth(4).boundingBox())!
       await press(page, chute.x + chute.width / 2, chute.y + 8)
       await expect(page.locator('#app')).not.toHaveClass(/flight/)
