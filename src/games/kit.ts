@@ -1,8 +1,11 @@
 // What a job adds to a setup drop: two marks to aim at and a kit of gadgets.
-// Everything here adds points and nothing multiplies, so a kit can grow to
-// four without running away. Any ball of a drop can earn a mark or a gadget,
-// and each pays once a drop.
-import { counts, unlocked } from './setup'
+// A mark pays for where the ball ends up. A gadget pays for what the thumb did:
+// which chute, after which other, how the rail stood and whether the ball was
+// nudged. So a gadget can promise its pay before the ball is let go, and a split
+// ball, a cannon or a whirlpool changes nothing about it.
+// Everything here adds points and nothing multiplies, so a kit can grow to four
+// without running away.
+import type { Action } from '../rules'
 import type { Table } from './twist'
 
 /** What a mark pays, printed beside it on the board. */
@@ -10,123 +13,142 @@ export const markPay = { symbol: 150, cup: 200 }
 /** Gadgets a heist can carry. */
 export const kitSize = 4
 
-/** One settled setup drop, as a gadget reads it. */
-export interface Drop {
-  /** Setup ends with this drop. */
-  last: boolean
+/** A setup drop as the thumb made it. */
+export interface Thumb {
+  /** 0 for chute 1. */
   lane: number
-  nudged: boolean
-  /** The cup each ball of the drop landed in, the launched one first. */
-  cups: number[]
-  /** Symbols tagged for the first time on this drop. */
-  fresh: number[]
-  /** Columns of three this drop finished. */
-  sets: number
-  /** Marks this drop took: the symbol, the cup. */
-  symbol: boolean
-  marked: boolean
-  /** Chutes used on the drops before. */
-  used: number[]
-  /** Doors open once it has landed, the Getaway among them. */
-  doors: number
-  /** Trick points it paid. */
-  tricks: number
+  rail: number
+  nudge: number
 }
+/** Chute, footwork, rail and nudge, or a gadget that reads the other three. */
+export type Family = 'chute' | 'foot' | 'hand' | 'kit'
 export interface Gadget {
   id: string
   name: string
-  /** The number on the card: what it pays each time. */
+  family: Family
+  /** The number on the card. */
   pay: number
   /** The card. Nothing a gadget does is left off it. */
   text: string
-  /** How many times over a drop earns the pay. */
-  times(d: Drop): number
+  /** Whether a drop earns the pay: the drop, the ones before it, and whether setup ends with it. */
+  earns?(now: Thumb, past: Thumb[], last: boolean): boolean
+  /** A kit gadget: the families it reads, and how often it pays when that many of them paid on the drop. */
+  reads?: Family[]
+  times?(paid: number): number
 }
-const make = (
-  id: string,
-  name: string,
-  pay: number,
-  text: string,
-  times: (d: Drop) => number | boolean,
-): Gadget => ({ id, name, pay, text: text.replace('#', String(pay)), times: (d) => Number(times(d)) })
+const make = (family: Family, name: string, pay: number, text: string, rest: Partial<Gadget>): Gadget => ({
+  id: name.toLowerCase().replaceAll(' ', '-'),
+  name,
+  family,
+  pay,
+  text: text.replace('#', String(pay)),
+  ...rest,
+})
+const reader = (name: string, pay: number, text: string, reads: Family[], times = (paid: number) => paid) =>
+  make('kit', name, pay, text, { reads, times })
+/** The chute of the drop before. Compared with nothing, on a first drop, no chute is right. */
+const was = (past: Thumb[]) => past.at(-1)?.lane ?? NaN
+const nudges = (all: Thumb[]) => all.filter((d) => d.nudge).length
+const thumbed: Family[] = ['chute', 'foot', 'hand']
 
-// Tuned with `npm run job`: a regular player earns about the same from each
-// over a vault, the ones that pay aim more for a sharp player and less for a
-// newcomer, and the ones that pay a habit the same for everybody who keeps it.
+// Tuned with `npm run job`. A gadget belongs here when less than half of what it
+// is worth to somebody who plays for it comes by accident to somebody who does
+// not. See the gate in that report.
 export const gadgets: Gadget[] = [
-  make('chalk', 'Chalk Line', 125, 'The marked cup pays # more.', (d) => d.marked),
-  make('loupe', 'Jeweller’s Loupe', 100, 'The marked symbol pays # more.', (d) => d.symbol),
-  make('birds', 'Two Birds', 450, 'Both marks on one drop pay # more.', (d) => d.symbol && d.marked),
-  make('plumb', 'Plumb Bob', 225, 'The middle cup pays # more.', (d) => d.cups.includes(3)),
-  make(
-    'crowbar',
-    'Crowbar',
-    90,
-    'A corner cup pays # more.',
-    (d) => d.cups.includes(0) || d.cups.includes(6),
+  make('chute', 'Left Glove', 210, 'A drop from chute 1 pays #.', { earns: (d) => d.lane === 0 }),
+  make('chute', 'Plumb Bob', 170, 'A drop from chute 3 pays #.', { earns: (d) => d.lane === 2 }),
+  make('chute', 'Right Glove', 210, 'A drop from chute 5 pays #.', { earns: (d) => d.lane === 4 }),
+  make('foot', 'Doorstop', 200, 'The same chute as your last drop pays #.', {
+    earns: (d, past) => d.lane === was(past),
+  }),
+  make('foot', 'Right Boot', 230, 'One chute right of your last drop pays #.', {
+    earns: (d, past) => d.lane === was(past) + 1,
+  }),
+  make('foot', 'Left Boot', 230, 'One chute left of your last drop pays #.', {
+    earns: (d, past) => d.lane === was(past) - 1,
+  }),
+  make('foot', 'Hand Mirror', 210, 'The chute opposite your last one pays #. Chute 3 has no opposite.', {
+    earns: (d, past) => d.lane === 4 - was(past) && d.lane !== 2,
+  }),
+  make('foot', 'Long Rope', 210, 'Moving three chutes or more pays #.', {
+    earns: (d, past) => Math.abs(d.lane - was(past)) >= 3,
+  }),
+  make('foot', 'Floor Plan', 530, 'A different chute on every drop pays # on the last.', {
+    earns: (d, past, last) => last && new Set([...past, d].map((e) => e.lane)).size > past.length,
+  }),
+  make('foot', 'Return Ticket', 420, 'Ending in the chute you began in pays #.', {
+    earns: (d, past, last) => last && d.lane === past[0]?.lane,
+  }),
+  make('hand', 'Left Shim', 140, 'Rail left and nudge left pays #.', {
+    earns: (d) => d.rail < 0 && d.nudge < 0,
+  }),
+  make('hand', 'Right Shim', 140, 'Rail right and nudge right pays #.', {
+    earns: (d) => d.rail > 0 && d.nudge > 0,
+  }),
+  make('hand', 'Kid Gloves', 120, 'Every drop before your first nudge pays #.', {
+    earns: (d, past) => !nudges([...past, d]),
+  }),
+  make('hand', 'Rubber Mallet', 440, 'Exactly one nudge in the vault pays # on the last drop.', {
+    earns: (d, past, last) => last && nudges([...past, d]) === 1,
+  }),
+  make('hand', 'Spirit Level', 160, 'The same rail and nudge as your last drop pays #.', {
+    earns: (d, past) => d.rail === past.at(-1)?.rail && d.nudge === past.at(-1)?.nudge,
+  }),
+  // These five read the fifteen above and never each other, so the order of a kit changes nothing.
+  reader('Ring of Keys', 60, 'Every gadget that pays on a drop adds #, kit gadgets aside.', thumbed),
+  reader(
+    'Matched Set',
+    160,
+    'Two or more gadgets paying on one drop add #, kit gadgets aside.',
+    thumbed,
+    (paid) => Number(paid > 1),
   ),
-  make('set', 'Matched Set', 140, 'Finishing three of a kind pays #.', (d) => d.sets),
-  make('keys', 'Ring of Keys', 50, 'After the last drop, each open door pays #, the Getaway too.', (d) =>
-    d.last ? d.doors : 0,
-  ),
-  make(
-    'owl',
-    'Night Owl',
-    75,
-    'Each new moon you tag pays # more.',
-    (d) => d.fresh.filter((id) => id < 3).length,
-  ),
-  make('gloves', 'Kid Gloves', 35, 'A drop you do not nudge pays #.', (d) => !d.nudged),
-  make(
-    'plan',
-    'Floor Plan',
-    35,
-    'A chute not yet used on this vault pays #.',
-    (d) => !d.used.includes(d.lane),
-  ),
-  make('oil', 'Oil Can', 45, 'A drop that scores a trick shot pays #.', (d) => d.tricks > 0),
-  make('swag', 'Swag Bag', 25, 'Each new symbol you tag pays # more.', (d) => d.fresh.length),
+  reader('Oil Can', 110, 'Your chute gadgets pay # more.', ['chute']),
+  reader('Dance Card', 130, 'Your footwork gadgets pay # more.', ['foot']),
+  reader('Strong Arm', 110, 'Your rail and nudge gadgets pay # more.', ['hand']),
 ]
 export const gadget = (id: string) => gadgets.find((g) => g.id === id)
 
-/** A setup drop as the rules hold it, before and after. */
-type Settled = Table & { paths: { cup: number; hits: number[]; branches: { cup: number }[] }[] }
-const sets = (tags: number[]) => counts(tags).filter((n) => n === 3).length
-/** The drop the rules have just settled, read the way a gadget needs it. */
-export function read(before: Table, after: Settled, tricks: number): Drop {
-  const twist = after.twist,
-    step = before.landed.length,
-    ball = after.paths[0],
-    // A ball that split off lands in full view, so its cup counts like any other.
-    cups = [ball.cup, ...ball.branches.map((b) => b.cup)]
-  const [symbol, cup] = twist?.marks?.[step] ?? [-1, -1]
-  return {
-    last: step === (twist?.drops ?? 4) - 1,
-    lane: after.chutes[step],
-    nudged: after.nudged > before.nudged,
-    cups,
-    fresh: after.tags.filter((id) => !before.tags.includes(id)),
-    sets: sets(after.tags) - sets(before.tags),
-    symbol: ball.hits.includes(symbol),
-    marked: cups.includes(cup),
-    used: before.chutes,
-    doors: unlocked(after.tags).filter((m) => !twist?.shut?.includes(m)).length,
-    tricks,
-  }
+/** What each gadget of a kit pays for one drop, in the kit's order. */
+export function pays(kit: string[], now: Thumb, past: Thumb[], last: boolean): number[] {
+  const cards = kit.map((id) => gadget(id)!)
+  const paid = cards.filter((g) => g.earns?.(now, past, last))
+  return cards.map((g) =>
+    g.reads
+      ? g.pay * g.times!(paid.filter((p) => g.reads!.includes(p.family)).length)
+      : paid.includes(g)
+        ? g.pay
+        : 0,
+  )
 }
+
+/** The heist on the table, as far as a gadget can see it. */
+export type Heist = Table & { actions: Action[] }
+type Drop = Extract<Action, { type: 'drop' }>
+const thumb = ({ lane, rail, nudge = 0 }: Drop): Thumb => ({ lane, rail, nudge })
+/** The setup drops made so far. Nothing else can come before them. */
+export const thumbs = (g: Heist) => (g.actions.slice(0, g.landed.length) as Drop[]).map(thumb)
+/** What each gadget in hand pays if the next setup drop is this one. */
+export const kitPays = (g: Heist, now: Thumb) =>
+  pays(g.twist?.kit ?? [], now, thumbs(g), g.landed.length === (g.twist?.drops ?? 4) - 1)
+
 /** Ledger lines a job adds to one setup drop: the marks, then the kit in the
  * order it was picked. The rules award each as its own event. */
-export function extras(before: Table, after: Settled, tricks: number): [label: string, points: number][] {
-  const twist = after.twist
-  if (!twist?.marks && !twist?.kit) return []
-  const d = read(before, after, tricks)
+export function extras(
+  before: Heist,
+  after: Heist & { paths: { cup: number; hits: number[]; branches: { cup: number }[] }[] },
+): [label: string, points: number][] {
+  const { marks, kit } = after.twist ?? {}
+  if (!marks && !kit) return []
+  const step = before.landed.length,
+    ball = after.paths[0],
+    [symbol, cup] = marks?.[step] ?? [-1, -1]
+  const paid = kitPays(before, thumb(after.actions[step] as Drop))
   return [
-    ['Marked symbol', d.symbol ? markPay.symbol : 0],
-    ['Marked cup', d.marked ? markPay.cup : 0],
-    ...(twist.kit ?? []).map((id): [string, number] => {
-      const g = gadget(id)!
-      return [g.name, g.pay * g.times(d)]
-    }),
+    ['Marked symbol', ball.hits.includes(symbol) ? markPay.symbol : 0],
+    // A ball that split off lands in full view, so its cup counts like any other.
+    ['Marked cup', [ball, ...ball.branches].some((b) => b.cup === cup) ? markPay.cup : 0],
+    ...paid.map((points, i): [string, number] => [gadget(kit![i])!.name, points]),
   ]
 }
 /** A drop paid on several lines of the ledger goes on a banner under its own

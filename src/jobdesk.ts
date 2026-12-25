@@ -6,11 +6,13 @@ import './job.css'
 import { button, icon } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
-import { gadget, markPay } from './games/kit'
+import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
+import { asks, awake, food, kitPaid } from './games/hints'
 import { jobMet, jobProgress, nudgesLeft, openDoors, rate, type Twist } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
+import { countUp, families, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
 import { chance, half, often, plays } from './games/odds'
@@ -53,8 +55,6 @@ interface Desk {
   best: (Best | null)[]
   /** Contracts played so far, by id. */
   met: string[]
-  /** What each gadget on offer would have paid on the vault just cracked. */
-  would: Record<string, number>
 }
 const store = 'pb-job'
 // Dealing a vault reads 120 shots. The table has all of them worked out.
@@ -159,9 +159,6 @@ export function jobDesk(host: Host) {
         return best ? { take: whole(best.take), alarms: whole(best.alarms) } : null
       }),
       met: job.contracts.filter((id) => Array.isArray(saved.met) && saved.met.includes(id)),
-      would: Object.fromEntries(
-        Object.entries(Object(saved.would)).filter(([id, pay]) => gadget(id) && Number.isInteger(pay)),
-      ) as Record<string, number>,
     }
   }
   function save() {
@@ -207,7 +204,7 @@ export function jobDesk(host: Host) {
     }
   }
   /** Where the job stands now. A vault just closed pays whom it can. */
-  function settle(after: job.Sheet, actions: Action[]) {
+  function settle(after: job.Sheet) {
     const d = desk!,
       before = d.sheet!
     d.sheet = after
@@ -219,11 +216,6 @@ export function jobDesk(host: Host) {
       d.books = paid.books
       d.also.push(paid.also)
       d.told = true
-      d.would = {}
-      if (after.state === 'offer') {
-        const v = job.vault(before, cased)
-        for (const id of job.offer(after)) d.would[id] = job.wouldPay(v, actions, id)
-      }
       if (after.state === 'done') {
         const best = d.best[after.tier],
           take = job.take(after)
@@ -315,6 +307,8 @@ export function jobDesk(host: Host) {
     fresh = false
     if (v.contract && !d.met.includes(v.contract.id)) d.met.push(v.contract.id)
     const need = (g: Game) => v.target - job.sure(g)
+    /** The drop as it is set, and with its nudge once that has landed. */
+    let set: Thumb = { lane: 2, rail: 1, nudge: 0 }
     let over = false
     return (current = {
       seed: v.seed,
@@ -340,12 +334,27 @@ export function jobDesk(host: Host) {
         if (stale() || !follows) return queueMicrotask(sync)
         if (actions.length > s.actions.length) fresh = false
         const g = actions.reduce(advance, start(v.seed, undefined, v.twist))
+        const last = actions.at(-1)
+        if (last?.type === 'drop' && last.nudge) relight(kitPaid(g))
         over = g.phase === 'done'
         line.settled = job.sure(g)
         line.setup = g.setup
-        settle(job.settle(s, g, cased), actions)
+        settle(job.settle(s, g, cased))
       },
-      taken: (points) => climbTo(line.shown + points),
+      aimed(g, at) {
+        set = { ...at, nudge: 0 }
+        return { kit: asks(g, at) }
+      },
+      tally: (g) =>
+        countUp(kitPaid(g), still(), (points) => {
+          // The ball's own tune goes on, a note a gadget.
+          chime('tag')
+          climbTo(line.shown + points)
+        }),
+      taken(points, what) {
+        if (what === 'gate') unstick()
+        climbTo(line.shown + points)
+      },
       moment() {
         // A room just chosen has not been seen yet. Its own count says what it opens with.
         if (desk!.sheet!.actions.at(-1)?.type !== 'choose') climbTo(line.settled)
@@ -358,7 +367,7 @@ export function jobDesk(host: Host) {
         return card()
       },
       on: { exit: () => go('home') },
-      plate: (g) => plate(v, g, rung, tip),
+      plate: (g) => plate(v, g, rung, set, tip),
       doors(g) {
         const to = need(g),
           best = Math.max(...openDoors(g.tags, g.twist).map((m) => chance(m, v.venue, g.twist, to)))
@@ -403,20 +412,23 @@ export function jobDesk(host: Host) {
     const { have, need } = jobProgress(c.job, g)
     return `${c.blurb} ${have} of ${need}.`
   }
+  /** A player's first gadget, all through its first vault: where its pay is said, and that a drop may pay it nothing. */
+  const hint = ({ chutes, rail, nudge }: ReturnType<typeof asks>) =>
+    [...chutes, rail[0].points, rail[1].points].some((points) => points > 0)
+      ? 'A white slip says what your kit pays on this drop.'
+      : nudge.some((points) => points > 0)
+        ? 'On this drop your kit pays for a nudge.'
+        : 'No white slip: your kit pays nothing on this drop.'
   /** The brass plate over a job vault: which stop, what counts here, the kit and
    * the line to reach. Tapping it opens the job sheet. */
-  function plate(v: job.Vault, g: Game, rung: number, tip?: ReturnType<typeof job.tip>) {
+  function plate(v: job.Vault, g: Game, rung: number, set: Thumb, tip?: ReturnType<typeof job.tip>) {
     const last = v.stop === job.stops - 1,
       setup = ['setup', 'doors'].includes(g.phase)
-    // The drop just settled: what the kit added, and which gadgets added it.
-    const drop = setup ? g.events.filter((e) => e.action === g.actions.length - 1) : []
-    const paid = (name: string) => drop.reduce((sum, e) => sum + (e.label === name ? e.points : 0), 0)
-    const held = v.twist.kit?.map((id) => gadget(id)!.name) ?? []
-    const added = held.reduce((sum, name) => sum + paid(name), 0)
-    const kit =
-      setup && held.length
-        ? `<span class="kitline">${added ? `<mark>+${added}</mark> ` : ''}${held.map((name) => (paid(name) ? `<em>${name}</em>` : name)).join(' · ')}</span>`
-        : ''
+    // The kit pays on the drops alone. In a room there is nothing for it to say.
+    const kit = g.phase === 'setup' ? (v.twist.kit ?? []) : [],
+      paid = kitPays(g, set),
+      up = awake(g),
+      told = asks(g, set)
     const pays = rate(v.twist, g.mode)
     const rule = !setup
       ? pays === 100
@@ -426,12 +438,17 @@ export function jobDesk(host: Host) {
         ? `<em>${v.contract.name}</em>. ${terms(v.contract, g)}`
         : tip && !g.actions.length
           ? `<em>Dot</em>: ${shot(tip)} pays ${tip.points}. Nothing pays more.`
-          : kit
-            ? ''
+          : kit.length
+            ? desk!.jobs === 1 && v.stop === 1
+              ? hint(told)
+              : ''
             : `Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.`
-    queueMicrotask(fit)
-    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. Open the job sheet">
-    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b><i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}${kit}
+    queueMicrotask(() => {
+      fit()
+      if (kit.length) slipButtons(told)
+    })
+    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. ${spoken(kit, paid, up)}Open the job sheet">
+    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b>${kit.length ? slot(kit, paid, up) : ''}<i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}
     ${climb()}</button>${down() && !['doors', 'done'].includes(g.phase) ? button('job:go', 'Take it and go', 'takeit') : ''}`
   }
   /** The cabinet makes the plate exactly the room it takes, whatever is printed
@@ -502,11 +519,24 @@ export function jobDesk(host: Host) {
     requestAnimationFrame(step)
   }
 
-  const kitList = (kit: string[]) =>
-    kit
+  /** The kit on the job sheet, card by card. One that is asleep on this vault says so. */
+  const kitList = (kit: string[], g: Game) => {
+    const up = awake(g)
+    return kit
       .map((id) => gadget(id)!)
-      .map((g) => `<p class="tool"><b>${g.name}</b>. ${g.text}</p>`)
+      .map(
+        (card) =>
+          `<p class="tool">${token(card, up.includes(card) ? '' : 'asleep')}<span><b>${card.name}</b>. ${card.text}${reads(card, kit)}${up.includes(card) ? '' : ' <em>It cannot pay again on this vault.</em>'}</span></p>`,
+      )
       .join('')
+  }
+  /** What a gadget that reads others has to read in this kit. */
+  const reads = (card: Gadget, kit: string[]) => {
+    const all = food(card, kit).map((g) => g.name)
+    return all.length
+      ? ` <em>Works with your ${all.slice(0, -1).join(', ')}${all.length > 1 ? ' and ' : ''}${all.at(-1)}.</em>`
+      : ''
+  }
   const ledger = (e: job.Entry) =>
     `<details><summary>Score breakdown</summary>${e.lines.map(([label, points]) => `<div class="line">${label}<strong>+${n(points)}</strong></div>`).join('')}</details>`
 
@@ -534,12 +564,19 @@ export function jobDesk(host: Host) {
       .map((g) =>
         button(
           'job:take:' + g.id,
-          `<b>${g.name}</b><span>${g.text}</span>${g.id in d.would ? `<small>On the vault you just cracked: +${n(d.would[g.id])}</small>` : ''}`,
+          `${token(g)}<b>${g.name}</b><small>${families[g.family]}</small><span>${g.text}${reads(g, s.kit)}</span>`,
           'gadget',
         ),
       )
       .join('')}</div>
-    ${s.kit.length ? `<p class="fine">In your kit: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.</p>` : '<p class="fine">It stays in your kit for the rest of the job. One passed over does not come back.</p>'}${out()}${ledger(e)}`
+    ${
+      s.kit.length
+        ? `<p class="fine inkit">In your kit: ${s.kit
+            .map((id) => gadget(id)!)
+            .map((g) => `<span>${token(g)}${g.name}</span>`)
+            .join(' ')}</p>`
+        : '<p class="fine">It stays in your kit for the rest of the job. One passed over does not come back.</p>'
+    }${out()}${ledger(e)}`
   }
 
   const lamps = (rung: number) =>
@@ -569,14 +606,14 @@ export function jobDesk(host: Host) {
         now = i === s.stop
       return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${d.crew[i]}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong><small>${place(to.venue)}${rang ? ` · <u>${plural(rang, 'alarm')}</u>` : ''}${to.contract && !done ? ` · <i>${to.contract.name}</i>. ${to.contract.blurb}` : ''}</small></li>`
     })
-    const mid = s.actions.length > 0,
-      lost = mid && job.sure(job.heist(s, cased)) < plan[s.stop].target,
+    const g = job.heist(s, cased),
+      lost = s.actions.length > 0 && job.sure(g) < plan[s.stop].target,
       third = s.alarms + 1 === job.alarms
     return `<div class="paper docket"><header><small>Pin Vault Works · night shift</small><h2>Job sheet</h2><small>${job.tiers[s.tier].name}</small></header>
     ${d.jobs === 1 ? `<p class="note">“${lines[plan[s.stop].venue]}” <i>Dot</i></p>` : ''}
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
-    ${kitList(s.kit) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
+    ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red')}${out()}
     ${
@@ -766,7 +803,6 @@ export function jobDesk(host: Host) {
         d.crew = tin.next(d.books, job.stops)
         d.books = tin.sign(d.books, d.crew)
         d.also = []
-        d.would = {}
         d.sheet = job.open(d.draft, chosen)
         d.tier = chosen
         d.draft = chosen = undefined
@@ -787,7 +823,7 @@ export function jobDesk(host: Host) {
         // Which of the two it can be is up to the target, never to an old button.
         const fallen = job.sure(job.heist(s, cased)) >= job.vault(s, cased).target
         if (fallen !== (verb === 'go')) return resume()
-        settle(fallen ? job.go(s, cased) : job.quit(s, cased), s.actions)
+        settle(fallen ? job.go(s, cased) : job.quit(s, cased))
         leave()
         if (d.sheet!.state !== 'vault') return show()
         enter()
