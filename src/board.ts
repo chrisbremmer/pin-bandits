@@ -199,12 +199,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   })
 
   // Tapping either half of the glass during the slow window nudges that way.
-  // A save is asked for by the cup: left of the ball's, right of it, or its own.
+  // A save is asked for by the cup: one next door, or the ball's own. A cup out
+  // of reach is no answer, and never stands for a nearer one.
   host.addEventListener('pointerdown', (e) => {
     if (paused || !flight?.offered || !e.isPrimary || e.button > 0) return
     const r = canvas.getBoundingClientRect()
     const x = (e.clientX - r.left) / r.width
-    const way = saving() ? Math.sign(cupAt(x * width) - mouth) : x < 0.5 ? -1 : 1
+    const way = saving() ? cupAt(x * width) - mouth : x < 0.5 ? -1 : 1
+    if (Math.abs(way) > 1) return
     if (way ? nudge(way < 0 ? -1 : 1) : keep()) e.preventDefault()
   })
   const saving = () => view.physics === 'save'

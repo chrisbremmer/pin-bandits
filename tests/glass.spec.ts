@@ -361,6 +361,35 @@ test('a save is asked for by the cup, and pays the price it names', async ({ pag
   expect(errors).toEqual([])
 })
 
+test('a tap on a cup out of reach spends no save, moves no ball and costs no time', async ({ page }) => {
+  test.setTimeout(240000)
+  const { fly, errors } = await glass(page)
+  // Over the left 50, over the middle, and against the right wall, where a tap
+  // on the right half of the glass once pushed the ball left. The wall cup pays
+  // least there, so that a push is on offer.
+  const drops: Setup[] = [
+    { seed: 0, step: 0, lane: 0, rail: -1 },
+    { seed: 2, step: 0, lane: 1, rail: -1 },
+    { seed: 0, step: 0, lane: 2, rail: -1, cups: [10, 20, 50, 150, 50, 20, 10] },
+  ]
+  let far = 0
+  for (const d of drops) {
+    const o: Setup = { ...d, reduced: true, physics: 'save' }
+    const { cup } = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
+    const { wait } = await fly(o)
+    for (const other of cups.keys()) {
+      if (Math.abs(other - cup) < 2) continue
+      far++
+      const tapped = await fly(o, { at: 160, tap: (other + 0.5) * well })
+      const name = `cup ${other} from cup ${cup}`
+      expect([name, tapped.pushed, tapped.paid]).toEqual([name, [], (d.cups ?? cups)[cup]])
+      expect(tapped.wait).toBe(wait)
+    }
+  }
+  expect(far).toBeGreaterThan(10)
+  expect(errors).toEqual([])
+})
+
 test('chalk is drawn as far as the fall is known and no further', async ({ page }) => {
   test.setTimeout(240000)
   const { chalk, rub, errors } = await glass(page)
