@@ -735,12 +735,31 @@ dialog p.story {
 }
 dialog .news p {
   margin: 3px 0 0 !important;
+  text-wrap: pretty;
 }
 dialog p.news {
   text-align: center;
 }
 .news button {
   margin-top: 8px;
+}
+/* What comes in while a card is open lies over its lower edge, and its last words when
+   somebody gets that far. */
+.news.just {
+  position: sticky;
+  bottom: -12px;
+  z-index: 1;
+  margin: 14px -8px 0;
+  box-shadow: 0 -5px 14px #0004;
+}
+#app:not(.still) .news.just:not(.dry) {
+  animation: just 0.3s ease-out;
+}
+@keyframes just {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
 }
 .how {
   margin: 8px 0 12px;
@@ -856,7 +875,8 @@ time {
   font: 400 32px 'Lilita One';
   text-anchor: middle;
 }
-.still .slate .line {
+.still .slate .line,
+.slate.dry .line {
   animation: none;
   stroke-dashoffset: 0;
 }
@@ -890,7 +910,7 @@ dialog p.verdict {
   rotate: -4deg;
   mix-blend-mode: multiply;
 }
-#app:not(.still) p.verdict:not(.held) {
+#app:not(.still) p.verdict:not(.held, .dry) {
   animation: verdict 0.34s 0.12s cubic-bezier(0.3, 0, 0.6, 1.2) backwards;
 }
 @keyframes verdict {
@@ -980,6 +1000,7 @@ dialog p.credit {
 }
 dialog .paste p {
   margin: 0 0 9px !important;
+  text-wrap: balance;
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
@@ -990,6 +1011,7 @@ dialog .paste p {
   font-size: 15px;
   line-height: 1.15;
   color: #5a3a1e;
+  text-wrap: balance;
 }
 dialog table.crew {
   width: 100%;
@@ -1021,6 +1043,10 @@ dialog table.crew {
 }
 .crew .you {
   background: #ffd98a88;
+}
+.crew .due th {
+  font-weight: 600;
+  color: #6f5a45;
 }
 .si {
   font-size: 13px;

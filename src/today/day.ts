@@ -1,6 +1,6 @@
 // The parts of a night that need no page: what to do next, what changed while
 // you were out, whose wages are inside and what goes in the group chat.
-import type { Daily, Face, Glass, Kind, Odds, Result, Table, Week } from '../league'
+import type { Chalk, Daily, Face, Glass, Kind, Odds, Openings, Result, Table, Week } from '../league'
 import { nightly, owed } from '../payroll'
 import { wanted } from './glass'
 
@@ -63,7 +63,7 @@ export const list = (names: string[], and = 'and') =>
 /** The half of a vault that starts at this ball. */
 // The last number never starts a line by itself.
 export const half = (from: number) => (from ? 'balls 3 and\u00a04' : 'balls 1 and\u00a02')
-const nobody = (ids: number[], want: number[]) =>
+const nobody = (ids: number[], want: number[], yet = ' yet') =>
   `Nobody has found ${
     ids.length === want.length
       ? 'any of it'
@@ -71,20 +71,15 @@ const nobody = (ids: number[], want: number[]) =>
           ids.map((id) => the(id, want)),
           'or',
         )
-  } yet.`
-/** What a look could still do for a crew that has been, for the front page. It goes
+  }${yet}.`
+/** What a look could still do for the friends who have been, for the front page. It goes
  * by symbol, never by ball: where to look is not the paper's to say. Somebody `fresh`
  * has never seen a way to light anything, and is not asked for a shorter one. */
-export function errand(
-  { seen, job, rules }: Pick<Daily, 'seen' | 'job' | 'rules'>,
-  crew: string,
-  fresh = false,
-) {
-  const n = seen[0] + seen[1]
-  if (!n) return 'Nobody has looked yet. You would be the first.'
+export function errand({ looks, job, rules }: Pick<Daily, 'looks' | 'job' | 'rules'>, fresh = false) {
+  if (!looks.length) return 'Nobody has looked yet. You would be the first.'
+  const been = `${everybody(looks)} ${have(looks)} looked.`
   if (job?.way && !fresh)
-    return `Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
-  const been = `${count(n)} of ${crew} ${n === 1 ? 'has' : 'have'} looked.`
+    return `${been} Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
   return job?.missing ? `${been} ${nobody(job.missing, wanted({ twist: rules }))}` : been
 }
 /** What is left of that for whoever is looking now. */
@@ -97,14 +92,27 @@ export function unfound({ job, rules }: Pick<Daily, 'job' | 'rules'>, lit: numbe
 export const named = (who: { name: string; standin?: boolean }) =>
   who.name + (who.standin ? ' (stand-in)' : '')
 /** Several at once, with one label for them all where they are all stand-ins. Of a
- * crowd only two are named. */
+ * crowd only three are named. */
 export function everybody(who: { name: string; standin?: boolean }[]) {
   const all = who.length > 1 && who.every((p) => p.standin)
   const names = who.map((p) => (all ? p.name : named(p)))
-  if (names.length > 4) names.splice(2, names.length, low(names.length - 2) + ' others')
+  if (names.length > 3) names.splice(3, names.length, low(names.length - 3) + ' more')
   return list(names) + (all ? ' (stand-ins)' : '')
 }
+const have = (who: unknown[]) => (who.length > 1 ? 'have' : 'has')
+export const sealed = 'How it went stays sealed until you have had your go.'
+/** Friends who have been in before the player has, leaving out whoever is known already.
+ * That they have been is no secret. How it went is one until the player has been too. */
+export function ahead(table?: Table, known: number[] = []) {
+  const who = table?.sealed ? table.rows.filter((r) => r.cracked && !r.you && !known.includes(r.id)) : []
+  return who.length ? `${everybody(who)} ${have(who)} been in. ${sealed}` : ''
+}
 const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
+
+const theirs = (id: number, crew: (Face & { you?: boolean })[]) => {
+  const friend = id ? (crew.find((r) => r.id === id) ?? { name: 'a friend' }) : { name: 'Mabel' }
+  return named({ ...friend, name: friend.name + '’s chalk' })
+}
 
 /** What came of a run, in a headline's words. */
 export const outcome = (ball: number) => (ball ? 'Cracked on ball ' + ball : 'The vault held')
@@ -115,14 +123,22 @@ export function credit(by: Result['by'], me: number, crew: (Face & { you?: boole
   for (const id of by) sum.set(id, (sum.get(id) ?? 0) + 1)
   const who = (id: number | null) => {
     if (id === null) return 'where nobody had been'
-    if (id === me) return 'on your own'
-    const friend = id ? (crew.find((r) => r.id === id) ?? { name: 'a friend' }) : { name: 'Mabel' }
-    return 'on ' + named({ ...friend, name: friend.name + '’s chalk' })
+    return id === me ? 'on your own' : 'on ' + theirs(id, crew)
   }
   const parts = [...sum]
     .sort(([a, n], [b, m]) => Number(a === null) - Number(b === null) || m - n)
     .map(([id, n], i) => (i ? low(n) : count(n) + (n === 1 ? ' ball' : ' balls')) + ' ' + who(id))
   return list(parts) + '.'
+}
+/** The same for whoever reads it in the group chat: "with two balls on Dot's chalk and one
+ * of my own". A shot that I had thrown before is my own as well. */
+export function thanks(by: Result['by'], me: number, crew: (Face & { you?: boolean })[]) {
+  const sum = new Map<number, number>()
+  for (const id of by) if (id !== null && id !== me) sum.set(id, (sum.get(id) ?? 0) + 1)
+  const parts = [...sum].sort(([, n], [, m]) => m - n).map(([id, n]) => ({ n, on: 'on ' + theirs(id, crew) }))
+  const own = by.length - parts.reduce((all, { n }) => all + n, 0)
+  if (own) parts.push({ n: own, on: 'of my own' })
+  return 'with ' + list(parts.map(({ n, on }, i) => (i ? low(n) : balls(n)) + ' ' + on))
 }
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {
@@ -152,6 +168,8 @@ export interface Seen {
   looks: number[]
   mabel: boolean
   cracks: number[]
+  /** They were told who had been in, and not how it went. */
+  sealed?: true
   /** What the chalk was good for then. */
   odds?: Pick<Odds, 'now' | 'sure'>
 }
@@ -159,16 +177,27 @@ export interface Now {
   daily: Daily
   table?: Table
   glass?: Glass
+  openings?: Openings
 }
+/** Friends who have been in, whether or not the player may know how it went. */
 const went = (table?: Table) =>
-  table && !table.sealed ? table.rows.filter((r) => !r.you && r.ball !== null).map((r) => r.id) : []
+  (table?.rows ?? []).filter((r) => !r.you && ('cracked' in r ? r.cracked : r.ball !== null)).map((r) => r.id)
 export const look = ({ daily, table, glass }: Now): Seen => ({
   day: daily.day,
   looks: daily.looks.map((l) => l.id),
   mabel: !!daily.mabel,
   cracks: went(table),
+  ...(table?.sealed ? { sealed: true } : {}),
   ...(glass ? { odds: { now: glass.odds.now, sure: glass.odds.sure } } : {}),
 })
+/** Friends whose results have come in since `seen`, first come first where that is known. */
+export function arrivals(seen: Seen | undefined, { daily, table, openings }: Now) {
+  if (seen?.day !== daily.day || daily.stage !== 'done' || !table || table.sealed) return []
+  const order = openings?.runs.map((r) => r.id) ?? []
+  return table.rows
+    .flatMap((r) => (r.you || r.ball === null || seen.cracks.includes(r.id) ? [] : [r]))
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+}
 /** What Mabel brought, ball by ball: "two shots for ball 3 and one for ball 4". */
 export const shotsFor = (lines: number[]) =>
   list(
@@ -207,16 +236,65 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       out.push(
         `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. ${daily.mabel.works ? 'She looked them up: one on each ball works.' : 'She picks them at random.'}`,
       )
-  } else if (table && !table.sealed)
-    for (const r of table.rows) {
-      if (r.you || r.ball === null || seen.cracks.includes(r.id)) continue
-      const mine = r.by.filter((id) => id === me).length
-      const line = mine === 1 ? ', down your line' : mine ? ', with ' + balls(mine) + ' on your chalk' : ''
+    const been = ahead(table, seen.cracks)
+    if (been) out.push(been)
+  } else
+    for (const r of arrivals(seen, now))
+      // That a vault held is for the table to say. It is nobody's headline.
       out.push(
-        `${named(r)} ${r.ball ? 'cracked it on ball ' + r.ball : 'went in, and the vault held'}${line}.`,
+        r.ball
+          ? `${named(r)} cracked it on ball ${r.ball}${yours(r, me)}.`
+          : `${named(r)} has been in. ${now.openings ? 'Their four balls are on the glass.' : 'How it went is in the table.'}`,
       )
-    }
   return out
+}
+/** Whether it was this player's chalk that opened a friend's vault, or how much of it was
+ * in the run. */
+function yours({ ball, by }: Pick<Result, 'ball' | 'by'>, me: number) {
+  const n = by.filter((id) => id === me).length
+  return n === 1 && by[ball - 1] === me ? ', down your line' : n ? `, with ${balls(n)} on your chalk` : ''
+}
+
+/** What became of the last night a player was here for once they had left, for the first
+ * paper of a new day: who opened it, whoever went down the player's line first, and that
+ * the player's own can still be opened. Of a friend's vault that held it says only that
+ * they have been, and only to somebody who may see what they threw. `mine` is how the
+ * player left that night, and `who` the friend whose run the glass would open on. */
+export function overnight(
+  seen: Seen,
+  table: Table | undefined,
+  me: number,
+  mine?: Pick<Week['back'][number], 'stage' | 'ball' | 'paid'>,
+) {
+  const opened = !!(mine?.ball || mine?.paid)
+  const known = seen.sealed ? [] : seen.cracks
+  const lent = ({ ball, by }: Result) => (by[ball - 1] === me ? 2 : Number(by.includes(me)))
+  const all = (table && !table.sealed ? table.rows : [])
+    .flatMap((r) => (r.you || r.ball === null || known.includes(r.id) || !(r.ball || opened) ? [] : [r]))
+    .sort((a, b) => Number(!a.ball) - Number(!b.ball) || lent(b) - lent(a) || a.ball - b.ball)
+  // Two lines at most, however many have been.
+  const more = all.length > 2 ? all.slice(1) : []
+  const lines = (more.length ? all.slice(0, 1) : all).map((r) =>
+    r.ball
+      ? `${named(r)} opened it on ball ${r.ball}${yours(r, me)}.`
+      : `${named(r)} has been in too. Their four balls are on the glass.`,
+  )
+  if (more.length) lines.push(`${everybody(more)} have been in too.`)
+  if (mine?.stage === 'done' && !opened)
+    lines.push(`${all.length ? 'Yours' : 'The vault'} is still shut, and you can go back for it.`)
+  return { lines, friends: all.length, who: opened ? (all[0]?.id ?? 0) : 0 }
+}
+
+/** A player's shot on a ball. It may be written under whoever threw it before them. */
+export const shotOf = (lines: Chalk[], ball: number, id: number) =>
+  lines.find((l) => l.ball === ball && [l, ...(l.also ?? [])].some((p) => p.id === id))
+/** The same line with this player's name on it, and the others who threw it behind them. */
+export function led(l: Chalk, id: number): Chalk {
+  const p = l.also?.find((p) => p.id === id)
+  if (!p) return l
+  const { name, you, standin, gone, ...shot } = l
+  const first = { id: l.id, name, ...(you && { you }), ...(standin && { standin }), ...(gone && { gone }) }
+  return { ...shot, ...p, also: [first, ...l.also!.filter((o) => o !== p)] }
 }
 
 /** Seven squares, Monday to Sunday: the ball that did it, held, or nothing. One
@@ -233,16 +311,21 @@ export function stamps(week: Week, me: number) {
 export const ranked = (members: Week['members']) =>
   members.filter((m) => m.played).sort((a, b) => b.opened - a.opened || a.balls - b.balls || a.id - b.id)
 
-/** What a player pastes into the group chat. It says how it went and nothing
- * about how it is done: no symbol, no door, no chute. */
+/** What a player pastes into the group chat after a run. It says how it went and whose
+ * chalk it was, and nothing about how it is done: no symbol, no door, no chute. */
 export const line = (
-  o: { day: string; late?: boolean; crew?: string; url: string } & Pick<Result, 'ball' | 'sure'>,
+  o: { day: string; late?: boolean; thanks?: string; crew?: string; url: string } & Pick<
+    Result,
+    'ball' | 'sure'
+  >,
 ) => {
   const n = better(o)
   const how = [
     outcome(o.ball).toLowerCase().replace('the vault ', ''),
     n === 'any' ? 'where the glass had no way in' : n ? low(n) + ' better than the glass' : '',
     o.late ? 'late' : '',
+    // Nobody's chalk is to blame for a vault that held.
+    (o.ball && o.thanks) || '',
   ]
   return [
     `Pin Bandits, ${dateline(o.day, 'short')}: ${how.filter(Boolean).join(', ')}.`,
@@ -252,6 +335,57 @@ export const line = (
     .filter(Boolean)
     .join(' ')
 }
+
+/** And after a look: it asks for what the night still wants, so that somebody comes and
+ * does it. It names who has which symbol, and never the ball or the chute that lights it.
+ * `fresh` is a look that is just over. What it found goes to whoever had been missing it. */
+export function plea(
+  { daily, glass, table }: Now,
+  o: { me: { id: number; name: string }; crew: string; fresh?: boolean; url: string },
+) {
+  const want = wanted({ twist: daily.rules })
+  const names = (ids: number[]) => ids.map((id) => the(id, want))
+  let left = want
+  // Whoever had it first has it. What Mabel rang in is on this player's glass and nobody
+  // else's, so whoever reads this has yet to find it. In a big crew not every line hangs,
+  // and the league still says what each of them found.
+  const all = [...daily.looks, { ...o.me, at: daily.at ?? 0, found: daily.found }]
+  all.sort((a, b) => a.at - b.at)
+  const has = all.flatMap((who) => {
+    const lit = (glass?.lines ?? []).flatMap((l) =>
+      [l, ...(l.also ?? [])].some((p) => p.id === who.id) ? l.lit : [],
+    )
+    const ids = left.filter((id) => lit.includes(id) || who.found?.includes(id))
+    left = left.filter((id) => !ids.includes(id))
+    return ids.length ? [{ who: named(who), what: list(names(ids)) }] : []
+  })
+  const dark = left.length ? nobody(left, want, '') : ''
+  const found = (o.fresh && daily.found) || []
+  const say = () => {
+    if (found.length) {
+      const what = list(names(found).map((name) => name.replace('the ', '')))
+      const who = daily.looks.length > 2 ? o.crew : everybody(daily.looks)
+      return [`Found your ${what}, ${who}.`, dark, o.me.name + '.']
+    }
+    if (dark) {
+      const says = has.map(({ who, what }, i) => `${who} ${i ? '' : 'has '}${what}`)
+      const last = says.length > 1 ? ', and ' + says.pop() : ''
+      return [says.length ? says.join(', ') + last + '.' : o.me.name + ' has looked.', dark]
+    }
+    // Whether somebody who has been in opened it is still sealed.
+    const been = went(table).length
+    return ['The whole picture is on the glass.', been ? 'Who is next?' : 'Who opens it first?']
+  }
+  return [...say(), o.url].filter(Boolean).join(' ')
+}
+
+/** What goes with the link into a crew. Whoever has looked tonight has something there
+ * for a friend. `theirs` is the half that the league would give whoever opens it now, and
+ * it is named where it is not the one that has been looked at. */
+export const bid = (crew: string, { stage, from }: Pick<Daily, 'stage' | 'from'>, theirs = from) =>
+  stage === 'look'
+    ? `There is a seat for you in ${crew}. One vault a night, and we read each other’s chalk.`
+    : `I left chalk on tonight’s vault. ${theirs === from ? 'Two balls' : half(theirs).replace('b', 'B')} are yours.`
 
 /** The next local midnight, when the next vault opens. The calendar works it
  * out, so a night the clocks change is as long as it is. */

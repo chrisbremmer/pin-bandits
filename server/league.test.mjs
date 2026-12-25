@@ -1241,8 +1241,12 @@ test('a player hears once what their own look was the first to light', () => {
   ada.look(throwing(...pair(0, one)))
   // The first to look found nothing that anybody was looking for.
   assert.deepEqual(found(ada), [])
+  l.wind(60000)
   bo.look(throwing(...pair(2, one, two)))
   assert.deepEqual(found(bo), [two])
+  // Each of them can tell who was there before whom.
+  const at = (who) => who.ask('daily', { day }).at
+  assert.deepEqual([at(ada), at(bo), at(cy)], [l.now() - 60000, l.now(), undefined])
   cy.look(throwing(...pair(cy.look([]).from, two)))
   assert.deepEqual(found(cy), [], 'Bo was there before')
   // And it stays so, whoever looks after them.
@@ -1275,11 +1279,12 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
     { id: ada.id, name: ADA, you: true, ball: 3 },
     { id: bo.id, name: BO, ball: 2 },
     { id: cy.id, name: CY, ball: 2 },
+    { id: di.id, name: DI, ball: 0 },
   ])
   const on = (ball) => lines.filter((x) => x.ball === ball)
   const chalk = ada.ask('glass', { day }).lines
   for (const ball of [0, 1, 2, 3]) {
-    const thrown = [mine[ball], theirs[ball]].filter(Boolean).map(shotAt)
+    const thrown = [mine[ball], theirs[ball], held[ball]].filter(Boolean).map(shotAt)
     assert.deepEqual(on(ball).map(shotAt), [...new Set(thrown)], 'ball ' + (ball + 1))
     for (const x of on(ball)) {
       assert.deepEqual(
@@ -1290,8 +1295,12 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
       if (x.id === bo.id) assert.deepEqual(x.also, [{ id: cy.id, name: CY }])
     }
   }
-  // Nobody hears of a run that held, and a shot nobody had chalked is marked as its owner's.
-  assert.ok(![...runs, ...lines].some((x) => x.id === di.id))
+  // Four balls that did not open it are on it as well, under the name of whoever threw them.
+  for (const [ball, a] of held.entries()) {
+    const x = on(ball).find((x) => shotAt(x) === shotAt(a))
+    assert.ok([x, ...(x.also ?? [])].some((p) => p.id === di.id))
+  }
+  // A shot nobody had chalked is marked as its owner's.
   const known = (x) => chalk.some((c) => c.ball === x.ball && shotAt(c) === shotAt(x))
   assert.ok(lines.some((x) => x.own) && lines.every((x) => !(x.own && known(x))))
   assert.ok(lines.filter((x) => !known(x)).every((x) => x.own))
@@ -1321,7 +1330,28 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
     ],
   )
   // A late opening is nobody's but the player's, and so are the shots that did it.
-  assert.equal(ada.ask('openings', { day }).runs.length, 3)
+  const after = ada.ask('openings', { day })
+  assert.deepEqual(
+    after.runs.map((x) => x.ball),
+    [3, 2, 2, 0],
+  )
+  assert.equal(after.lines.length, lines.length)
+})
+
+test('however many have been at a vault, whoever opened it sees the shots of each of them', () => {
+  const l = league()
+  const names = 'Magpie Fingers Otter Hatpin Walnut Moth Fox Pigeon Button Weasel'.split(' ')
+  const all = l.old(...names.map((name) => 'Velvet ' + name))
+  l.crew(OWLS, ...all.slice(0, 5))
+  l.crew(HATS, all[0], ...all.slice(5))
+  for (const [i, who] of all.entries()) {
+    who.look(looking(today, i, who.look([]).from))
+    who.crack(run(today, i % 3 ? 3 : i ? 0 : 2, i).actions)
+  }
+  const { runs, lines } = all[0].ask('openings', { day })
+  assert.equal(runs.length, all.length)
+  for (const { id, ball } of runs)
+    assert.equal(lines.filter((x) => [x, ...(x.also ?? [])].some((p) => p.id === id)).length, ball || 4)
 })
 
 test('a vault that held can be gone back for from the next day on, until it opens', () => {
@@ -1791,7 +1821,7 @@ test('the week counts the first four nights each of them played: locks opened, t
   ])
 })
 
-test('the front page is for everybody, and an invitation says how many have looked', () => {
+test('the front page is for everybody, and an invitation says who has looked', () => {
   const l = league()
   const [ada, bo] = l.old(ADA, BO)
   const crew = l.crew(OWLS, ada, bo)
@@ -1801,8 +1831,14 @@ test('the front page is for everybody, and an invitation says how many have look
   ada.look(looking(today))
   bo.look(looking(today, 1, 2))
   assert.deepEqual(l.call('daily', { day }), front, 'nothing of anybody to somebody without a name')
-  const { job, ...invited } = l.call('daily', { day, crew })
-  assert.deepEqual(invited, { ...front, seen: [1, 1], crew: { code: crew, name: OWLS } })
+  const { job, looks, ...invited } = l.call('daily', { day, crew })
+  const { looks: _, ...rest } = front
+  assert.deepEqual(invited, { ...rest, seen: [1, 1], crew: { code: crew, name: OWLS } })
+  // Whoever holds one could sit down and read as much. What they lit stays on the glass.
+  assert.deepEqual(looks, [
+    { id: ada.id, name: ADA, from: 0, at: l.now() },
+    { id: bo.id, name: BO, from: 2, at: l.now() },
+  ])
   assert.ok(job, 'and what is still to be found, as the crew itself reads it')
   assert.throws(() => l.call('daily', { day, crew: 'AAAAAAAAAA' }), code('crew', 404))
   for (const op of onADay.slice(1))

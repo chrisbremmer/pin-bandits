@@ -79,7 +79,8 @@ export interface Daily extends Board {
   from: From
   /** Friends who have looked, at balls 1 and 2 and at balls 3 and 4. */
   seen: [number, number]
-  /** The same friends by name, first come first. Empty for somebody without a name.
+  /** The same friends by name, first come first. Without a name of one's own it takes an
+   * invitation to hear them.
    * `found` is what each was the first to light, once I may read the chalk. */
   looks: (Face & { from: From; at: number; found?: number[] })[]
   /** What my look could still do for them, before I have looked: light a symbol that
@@ -90,6 +91,8 @@ export interface Daily extends Board {
   look?: Action[]
   /** The wanted symbols I lit and nobody who had been before me did. */
   found?: number[]
+  /** When I looked. */
+  at?: number
   /** Missing where Mabel has not rung. She does it right after my look, or not at all. */
   mabel?: Rung
   /** My run, once the lock has opened or held. */
@@ -160,7 +163,8 @@ export interface Glass {
 /** How a vault was opened, for whoever has opened it themselves. */
 export interface Openings {
   day: string
-  /** Me first, then my friends in the order they came, with the ball it opened on. */
+  /** Me first, then my friends in the order they came, with the ball it opened on, or 0
+   * where it held. */
   runs: (Face & { you?: true; ball: number })[]
   /** What those runs threw, each shot once. */
   lines: Chalk[]
