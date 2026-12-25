@@ -14,19 +14,23 @@ const sum = (all: number[]) => all.reduce((n, points) => n + points, 0)
 export function asks(g: Heist, { lane, rail }: Pick<Thumb, 'lane' | 'rail'>) {
   const pay = (lane: number, rail: number, nudge = 0) =>
     g.phase === 'setup' && allows(g, lane, nudge) ? sum(kitPays(g, { lane, rail, nudge })) : 0
-  const gain = (way: number) => (allows(g, lane, way) ? pay(lane, rail, way) - pay(lane, rail) : 0)
+  const flat = pay(lane, rail)
+  const gain = (way: number) => (allows(g, lane, way) ? pay(lane, rail, way) - flat : 0)
   // The rail is set before anybody can nudge, so each side counts with the nudge
-  // that suits it best, against what the kit pays whichever way the rail stands.
-  const ways = [0, -1, 1].filter((way) => allows(g, lane, way))
-  const anyhow = Math.max(0, ...ways.map((way) => Math.min(pay(lane, -1, way), pay(lane, 1, way))))
-  const side = (rail: number) =>
-    ways
-      .map((nudge) => ({ points: pay(lane, rail, nudge) - anyhow, nudge }))
-      .reduce((a, b) => (b.points > a.points ? b : a), { points: 0, nudge: 0 })
+  // that suits it best, against the drop as it is set: who does what the slip says
+  // gets that much more. Where the other side would do as well, the rail is not the point.
+  const side = (to: number) => {
+    const { points, nudge } = [0, -1, 1]
+      .map((nudge) => ({ points: pay(lane, to, nudge), nudge }))
+      .reduce((a, b) => (b.points > a.points ? b : a))
+    return points > Math.max(flat, pay(lane, -to, nudge))
+      ? { points: points - flat, nudge }
+      : { points: 0, nudge: 0 }
+  }
   return {
     /** From each chute, with the rail as it stands and no nudge. */
     chutes: lanes.map((lane) => pay(lane, rail)),
-    /** The most the rail can add to the left and to the right, and the nudge it takes. */
+    /** What the rail to the left and to the right would add, and the nudge it takes. */
     rail: [side(-1), side(1)],
     /** What a nudge to the left and one to the right would add, or take away. */
     nudge: [gain(-1), gain(1)],

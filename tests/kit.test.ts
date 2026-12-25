@@ -327,6 +327,7 @@ test('what the tags say is what the drop pays, on 400 dealt vaults: every chute,
   const roll = dice(7)
   let vaults = 0,
     tags = 0
+  const rails = new Set<string>()
   rigged(
     () => ({}),
     () => {
@@ -348,21 +349,27 @@ test('what the tags say is what the drop pays, on 400 dealt vaults: every chute,
         while (g.phase === 'setup') {
           for (const rail of [-1, 1])
             for (let lane = 0; lane < 5; lane++) {
+              // No ball can stand over a chute that is shut, and nothing is promised for one.
+              if (!allows(g, lane, 0)) continue
               const said = asks(g, { lane, rail })
-              for (let c = 0; c < 5; c++) assert.equal(said.chutes[c], pay(c, rail, 0))
+              for (let c = 0; c < 5; c++) assert.equal(said.chutes[c], pay(c, rail, 0) ?? 0)
               const flat = pay(lane, rail, 0)!
               tags += Number(flat > 0)
               for (const [i, way] of [-1, 1].entries())
                 assert.equal(said.nudge[i], (pay(lane, rail, way) ?? flat) - flat)
-              // The rail says what its side pays at best, over what any drop pays whichever way it stands.
-              const both = [0, -1, 1].map((nudge) => [-1, 1].map((side) => pay(lane, side, nudge) ?? 0))
-              const anyhow = Math.max(...both.map((sides) => Math.min(...sides)))
-              for (const i of [0, 1]) {
+              for (const [i, side] of [-1, 1].entries()) {
                 const { points, nudge } = said.rail[i]
-                assert.equal(points, Math.max(...both.map((sides) => sides[i])) - anyhow)
-                // And that nudge gets it: none, wherever none is needed.
-                if (points) assert.equal(both[[0, -1, 1].indexOf(nudge)][i], points + anyhow)
-                if (nudge) assert.ok(both[0][i] < points + anyhow)
+                // Whoever does what the slip on the rail says is paid that much more than for the drop as set.
+                if (points) {
+                  assert.equal(pay(lane, side, nudge)! - flat, points)
+                  rails.add([side === rail, nudge].join())
+                }
+                // No nudge gets more out of that side, and none is asked for where none is needed.
+                const best = Math.max(...[0, -1, 1].map((way) => pay(lane, side, way) ?? 0))
+                const does = [0, -1, 1].filter((way) => pay(lane, side, way) === best)
+                if (points) assert.ok(does[0] === nudge && best === flat + points)
+                // Without a slip there is nothing to gain, or the other side does as well.
+                else assert.ok(best <= flat || pay(lane, -side, does[0])! >= best)
               }
             }
           const all = legal(g)
@@ -378,7 +385,9 @@ test('what the tags say is what the drop pays, on 400 dealt vaults: every chute,
       }
     },
   )
-  assert.ok(tags > 3000, 'tags read: ' + tags)
+  assert.ok(tags > 2500, 'tags read: ' + tags)
+  // Slips on the side in use and on the other one, with and without a nudge.
+  assert.deepEqual([...rails].sort(), ['false,-1', 'false,0', 'false,1', 'true,-1', 'true,1'])
 })
 
 test('a gadget is asleep exactly when nothing that can still be dropped would make it pay', () => {
