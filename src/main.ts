@@ -359,7 +359,7 @@ function HUD(g: Game) {
   $('#controls').innerHTML =
     brief +
     (busy
-      ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${btn('skip', skipLabel, 'skip')}</div>`
+      ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${(setup && frame?.wait?.(g)) || ''}${btn('skip', skipLabel, 'skip')}</div>`
       : !moving
         ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
         : (own ??
@@ -617,6 +617,7 @@ const today = createToday(
       if (modal === 'results') present(game)
       else if (physical(game)) display(game)
     },
+    calm: () => (lastInput = performance.now() + 350),
     freeze: () => board.pause(),
     thaw() {
       board.resume()
@@ -1049,7 +1050,8 @@ function go(id: string) {
     if (live) board.nudge(id.endsWith('-1') ? -1 : 1)
     return
   }
-  if (busy) return
+  // A plan that plays itself can be held while a ball falls.
+  if (busy && id !== 'today:hold') return
   // A press that came just too late for a save was not meant for the rail of the next drop.
   if ((id === 'left' || id === 'right') && performance.now() - gone < 700) return
   if (id !== 'drop') sound.play('click')

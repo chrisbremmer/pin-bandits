@@ -59,6 +59,8 @@ import {
   open as mayFollow,
   pencil,
   plate,
+  pressed,
+  spoilt,
   wanted,
   word,
   type Aim,
@@ -85,6 +87,9 @@ export interface House extends Cabinet {
   drop(): void
   /** Print whatever shows of the heist on the table again. */
   redraw(): void
+  /** Drop and the rail have come up where another button was. The second half of a double
+   * tap on that is not for them. */
+  calm(): void
   /** Stop the ball in the air, and have done with it. */
   freeze(): void
   thaw(): void
@@ -138,8 +143,12 @@ interface Seat {
   on?: Chalk
   /** A ball whose line the player rubbed out in the run, to throw it their own way. */
   own?: number
-  /** The next ball of the plan, about to go by itself. */
-  beat?: ReturnType<typeof setTimeout>
+  /** The next ball of the plan, about to go by itself: in so many milliseconds, since when. */
+  beat?: { timer: ReturnType<typeof setTimeout>; ms: number; from: number }
+  /** Hold was pressed while a ball fell, so the next one waits for the button. */
+  held?: boolean
+  /** Where the run stands, as the plate over the board says it. */
+  says?(): string
   state: page.End['state']
 }
 const store = 'pb-vault'
@@ -478,8 +487,13 @@ export function createToday(house: House, ticket: HTMLElement) {
   })
   /** The plan stops playing itself. */
   function still(s = seat) {
-    clearTimeout(s?.beat)
+    clearTimeout(s?.beat?.timer)
     if (s) s.beat = undefined
+  }
+  /** The next ball of the plan goes by itself in a moment, and until then it can be held. */
+  function burn(s: Seat, ms: number) {
+    still(s)
+    s.beat = { timer: setTimeout(() => fall(s), ms), ms, from: performance.now() }
   }
   /** Sets Drop for the ball that is next. Where no chalk helps, the shot is drawn by lot,
    * and is the same one for as long as that ball waits. */
@@ -516,6 +530,20 @@ export function createToday(house: House, ticket: HTMLElement) {
     /** The plan as far as it can be followed, and the line for the ball about to go. */
     const plan = (g: Game) => live(g, looking ? [] : planOf(on))
     const next = (g: Game) => plan(g)[g.step]
+    /** Whether another ball of the plan comes after the one that is falling. */
+    const goesOn = (g: Game) =>
+      !!plan(g)[g.step + 1] && !want.every((id) => g.tags.includes(id) || s.on?.lit.includes(id))
+    /** Where the run that counts stands, and what is about to happen by itself. */
+    function going(g: Game) {
+      const ball = `Ball ${g.step + 1} of 4`
+      const goes = ball + '. Your plan plays itself. Hold stops it.'
+      if (s.beat) return goes
+      if (s.run!.air) return !goesOn(g) ? ball + '.' : s.held ? ball + '. The next one waits for you.' : goes
+      const why = spoilt(g, planOf(on))
+      return why
+        ? `${ball} waits: ${why}.`
+        : ball + (g.step ? '.' : '. Once it drops, no new chalk comes in.')
+    }
     const frame: Frame = {
       ...bare(on, rules),
       label: looking ? 'Looking round' : 'Today’s Vault',
@@ -570,7 +598,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           : looking
             ? 'Looking round. Nothing counts.'
             : s.going
-              ? `Ball ${g.step + 1} of 4.${g.step ? '' : ' After it, the chalk stays as it is.'}`
+              ? going(g)
               : 'Numbers: the balls that have lit it. ?: nobody yet.'
         return page.lockPlate(rules, plate(g, read ? lines(on) : [], read ? planOf(on) : []), read, say)
       },
@@ -597,7 +625,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           game: g,
           rail,
           follow: s.on,
-          beat: !!s.beat,
+          beat: s.beat && { ms: s.beat.ms, gone: performance.now() - s.beat.from },
           needed: later?.ball,
           ...(!looking && {
             own: s.hand || s.own === g.step ? 'hand' : 'lot',
@@ -605,6 +633,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           }),
         })
       },
+      wait: (g) => (goesOn(g) ? page.hold(s.held, 'skip hold') : ''),
       struck(tags) {
         for (const id of tags)
           document.querySelector(`.lockplate .want[data-id="${id}"]`)?.classList.add('lit', 'now')
@@ -620,21 +649,16 @@ export function createToday(house: House, ticket: HTMLElement) {
         }).finally(house.thaw)
       },
       async landed(g) {
-        const { tags, step } = s.game!
-        const thrown = g.actions.at(-1)!
-        const line = plan(s.game!)[step]
-        const followed =
-          line &&
-          thrown.type === 'drop' &&
-          word({ ...thrown, ball: step, nudge: thrown.nudge ?? 0 }) === word(line)
+        const { tags } = s.game!
         s.game = g
         book(g.actions, g)
         const handed = hand(s)
         house.react(g.tags.slice(tags.length).some((id) => want.includes(id)) ? 'tag' : 'idle')
         if (g.phase !== 'done') {
-          // The end of a line is known, so watching it is all there is to do. A ball of
-          // the player's own may have changed the plan, and then the next one waits.
-          if (followed && next(g)) s.beat = setTimeout(() => fall(s), 900)
+          // The end of a line is known, so watching it is all there is to do. Only where the
+          // last ball has changed what the next line is good for, that one waits.
+          if (next(g) && !s.held && !spoilt(g, planOf(on))) burn(s, 900)
+          s.held = false
           return
         }
         // The card that comes next is printed once, with the league's word on it if that is
@@ -659,6 +683,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       going: looking || run.actions.length > 0,
       // The player knows their own lines. It opens on the first one they have not seen.
       at: lines(on).find((l) => !l.you)?.ball ?? 0,
+      says: () => going(s.game!),
       state: 'sending',
       ...(away && { away }),
     }
@@ -1034,8 +1059,17 @@ export function createToday(house: House, ticket: HTMLElement) {
         return reprint()
       }
       case 'hold':
+        if (!s) return
+        // While a ball falls it is about the next one, and can be taken back.
+        if (s.run?.air) {
+          s.held = !s.held
+          document.querySelector('.wait .hold')?.setAttribute('aria-pressed', String(s.held))
+          document.querySelector('.lockplate p > span')!.textContent = s.says!()
+          return
+        }
         still()
-        return reprint()
+        reprint()
+        return house.calm()
       case 'reroll':
         draft = alias(R)
         document.querySelector('.signed b')!.textContent = draft
@@ -1092,7 +1126,12 @@ export function createToday(house: House, ticket: HTMLElement) {
           s.going = true
           s.at = 0
           sound('lock')
+          // Long enough to read that it goes by itself, and to stop it.
+          if (live(s.game!, planOf(s.day))[0]) burn(s, 2000)
           reprint()
+          house.calm()
+          // Whatever came in while the chalk was being read is on the glass for ball 1.
+          void poll(day)
           break
         }
         case 'later': {
@@ -1266,7 +1305,7 @@ export function createToday(house: House, ticket: HTMLElement) {
   const reading = () =>
     seat?.day === today() &&
     seat.run?.kind !== 'look' &&
-    !seat.going &&
+    !seat.run?.actions.length &&
     seat.game?.phase === 'setup' &&
     !house.modal() &&
     !house.shut()

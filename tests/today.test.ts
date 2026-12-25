@@ -435,7 +435,7 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
   const g = begin()
   const l = chalk(2, 0, lights(0, [0]))
   const says = (more: Partial<Parameters<typeof controls>[0]>) =>
-    text(controls({ game: g, rail: 1, beat: false, ...more }))
+    text(controls({ game: g, rail: 1, ...more }))
   assert.equal(says({ follow: l }), 'Tilt Drop on Dot’s chalk')
   assert.equal(says({ follow: { ...l, you: true } }), 'Tilt Drop on your own chalk')
   assert.equal(says({ own: 'hand', helps: true }), 'Tilt Drop a shot of your own')
@@ -451,8 +451,11 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
     says({ game: past, follow: chalk(2, 1, lights(1, [0])) }),
     'Tilt Drop on Dot’s chalk, nothing new',
   )
-  // While the plan plays itself there is a way to stop it.
-  assert.match(controls({ game: g, rail: 1, beat: true, follow: l }), /today:hold/)
+  // While the plan plays itself there is a way to stop it, and printing it again starts nothing anew.
+  const fuse = controls({ game: g, rail: 1, beat: { ms: 2000, gone: 640.4 }, follow: l })
+  assert.match(fuse, /today:hold/)
+  assert.match(fuse, /--fuse:2000ms;--gone:-640ms/)
+  assert.match(page.hold(true), /aria-pressed="true"/)
 })
 
 test('both buttons say what the glass can do, and nothing that was not measured', () => {

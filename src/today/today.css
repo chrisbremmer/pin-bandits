@@ -450,7 +450,7 @@ p.chips.none,
   inset: 0;
   background: linear-gradient(90deg, #ffb52e88 94%, #fff3b8);
   transform-origin: left;
-  animation: fuse 0.9s linear both;
+  animation: fuse var(--fuse) var(--gone) linear both;
 }
 @keyframes fuse {
   to {
@@ -459,6 +459,12 @@ p.chips.none,
 }
 .still .launch.fuse:after {
   animation: none;
+}
+
+/* While a ball falls it is beside Skip, and stays down once it is pressed. */
+.wait .hold[aria-pressed='true'] {
+  color: #311802;
+  background: linear-gradient(#fff1b8, #ffc066 78%, #a35513);
 }
 
 /* The picture completes. */
@@ -1256,6 +1262,10 @@ dialog .demo p {
   #app:has(.lockplate) #controls .launch:has(small) {
     width: 46%;
     font-size: 25px;
+  }
+  /* Two pushes, Skip and Hold are a row. The word between the pushes makes way. */
+  .wait:has(.hold) .nudges span {
+    display: none;
   }
   /* Under a line or two of text it comes down to the menu, and its rim needs room. */
   #controls .tell + .launch.turn {

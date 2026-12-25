@@ -249,8 +249,8 @@ export function controls(o: {
   rail: number
   /** The chalk that Drop goes down as it is set. */
   follow?: Chalk
-  /** The next ball goes by itself in a moment. */
-  beat: boolean
+  /** The next ball goes by itself, in so many milliseconds, of which some have gone. */
+  beat?: { ms: number; gone: number }
   /** Without chalk: the player has set it by hand, or it was drawn by lot because none
    * helps. A look round has no chalk to speak of. */
   own?: 'hand' | 'lot'
@@ -276,9 +276,15 @@ export function controls(o: {
       : o.own
         ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
         : ''
-  return `<div class="tilt">${o.beat ? button('today:hold', 'Hold', 'hold') : `${side(-1)}<span>Tilt</span>${side(1)}`}</div>
-  ${button('drop', `Drop${says ? `<small>${says}</small>` : ''}`, 'launch' + (o.follow ? ' follow' : '') + (o.beat ? ' fuse' : ''))}`
+  // A fuse goes on burning where it was when the glass is printed again.
+  const fuse = o.beat ? `style="--fuse:${o.beat.ms}ms;--gone:${-Math.round(o.beat.gone)}ms"` : ''
+  return `<div class="tilt">${o.beat ? hold() : `${side(-1)}<span>Tilt</span>${side(1)}`}</div>
+  ${button('drop', `Drop${says ? `<small>${says}</small>` : ''}`, 'launch' + (o.follow ? ' follow' : '') + (o.beat ? ' fuse' : ''), fuse)}`
 }
+/** The plan plays itself until somebody presses this. While a ball falls it is about the
+ * next one, and stays down. */
+export const hold = (pressed = false, cls = 'hold') =>
+  button('today:hold', 'Hold', cls, `aria-label="Hold the next ball" aria-pressed="${pressed}"`)
 /** Another ball is in view. The next one is one tap away. */
 export const back = (ball: number) => button('today:ball:' + ball, `Back to ball ${ball + 1}`, 'launch turn')
 export const note = (text: string) => `<p class="tell">${text}</p>`
