@@ -103,27 +103,34 @@ test('the odds a door prints are the odds of its room, played again on other boa
   }
 })
 
-test('odds are said as the nearest plain fraction, never as more than they are by much', () => {
+test('odds are said as a plain fraction, and never as better than they are', () => {
   for (const [p, words] of [
     [1, 'nearly every time'],
     [0.96, 'nearly every time'],
     [0.9, 'about 9 times in 10'],
+    [0.89, 'about 4 times in 5'],
     [0.75, 'about 3 times in 4'],
+    [2 / 3, 'about 2 times in 3'],
     [0.52, 'about 1 time in 2'],
+    [0.499, 'about 2 times in 5'],
+    [0.1 + 0.2 + 0.1, 'about 2 times in 5'],
+    [1 / 3 - 1e-12, 'about 1 time in 3'],
     [0.26, 'about 1 time in 4'],
     [0.104, 'about 1 time in 10'],
     [0.02, 'about 1 time in 50'],
+    [0.018, 'about 1 time in 60'],
     [0.01, 'less than 1 time in 60'],
     [0, 'less than 1 time in 60'],
   ] as const)
     assert.equal(often(p), words, p + '')
-  for (let p = 0.015; p <= 0.95; p += 0.001) {
-    const [, top, bottom] = /(\d+) times? in (\d+)/.exec(often(p))!
+  let last = 0
+  for (let p = 0.017; p <= 0.95; p += 0.001) {
+    const [, top, bottom] = /^about (\d+) times? in (\d+)$/.exec(often(p))!
     const said = Number(top) / Number(bottom)
-    // Within a tenth in odds that matter, and within a third of itself when it is rare.
-    assert.ok(
-      Math.abs(said - p) <= Math.max(0.055, p * 0.3),
-      `${p.toFixed(3)} is said as ${top} in ${bottom}`,
-    )
+    // Never above, never far below, and a better chance is never said to be a worse one.
+    const words = `${p.toFixed(3)} is said as ${top} in ${bottom}`
+    assert.ok(said <= p + 1e-9 && p - said <= Math.max(0.055, p * 0.41), words)
+    assert.ok(said >= last, words)
+    last = said
   }
 })

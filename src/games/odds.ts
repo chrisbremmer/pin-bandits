@@ -69,16 +69,16 @@ const times: [number, string][] = [
   [0.9, '9 times in 10'],
   [0.8, '4 times in 5'],
   [0.75, '3 times in 4'],
-  [0.67, '2 times in 3'],
+  [2 / 3, '2 times in 3'],
   [0.6, '3 times in 5'],
   [0.5, '1 time in 2'],
   [0.4, '2 times in 5'],
-  ...[3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 30, 50].map((n): [number, string] => [1 / n, `1 time in ${n}`]),
+  ...[3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 30, 50, 60].map((n): [number, string] => [1 / n, `1 time in ${n}`]),
 ]
-/** A chance the way a player would say it: the nearest plain fraction. */
+/** A chance the way a player would say it: a plain fraction, and never a better one than it is. */
 export function often(p: number) {
   if (p > 0.95) return 'nearly every time'
-  if (p < 0.015) return 'less than 1 time in 60'
-  const off = (q: number) => Math.abs(p - q) / Math.sqrt(q * (1 - q))
-  return 'about ' + times.reduce((a, b) => (off(b[0]) < off(a[0]) ? b : a))[1]
+  // Shares that were added up may be a hair under the fraction they make.
+  const says = times.find(([q]) => q <= p + 1e-9)
+  return says ? 'about ' + says[1] : 'less than 1 time in 60'
 }

@@ -89,7 +89,7 @@ const chime = (cue: string) => document.dispatchEvent(new CustomEvent('pb-sound'
 const wires = [
   'Vanderhoard shut the works and kept our wages stop We built his vaults stop Tonight some of us get paid stop',
   'More names stop Same walrus stop',
-  'Vanderhoard changed the locks stop He did not change the locksmiths stop',
+  'Vanderhoard has hung his portrait in the hall stop It covers the damp stop',
   'He says the books balance stop They lean stop',
   'Wipe your feet stop We laid those floors stop',
   'New sign on the gate says keep out stop We made the sign stop',
@@ -697,7 +697,7 @@ export function jobDesk(host: Host) {
     <h3>On this board</h3>${about(place(v.venue), venues[v.venue].blurb)}
     ${v.contract ? about(v.contract.name, job.rule(v)) : ''}
     ${about('The pins', 'The bar of pins under the chutes moves after every drop. Dotted rings show where it goes next.')}
-    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once the sum is made, and what they pay is extra.${half === 100 ? '' : ` On this vault the Getaway pays ${half}% of what stands here.`}</p>${rooms()}
+    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once the sum is made, and what they pay is extra.${half === 100 ? '' : ` The Getaway pays ${share(half)} tonight, and its prices here are the ones you get.`}</p>${rooms(half)}
     <h3>The night</h3>${about('The watchman', 'He sits at one chute from the second vault on, and that chute is shut. An alarm moves him.')}
     ${about('Contracts', line.of > 3 ? 'The third and the fifth vault each have a rule of their own.' : 'The last vault has a rule of its own.')}
     ${about('The tin', `What you take over a target goes in. ${n(tin.full)} fills it, and a full tin pays one more name.`)}
@@ -949,7 +949,7 @@ export function jobDesk(host: Host) {
       s,
       d.cleared.reduce((a, b) => a + b, 0),
     )}</h2>
-    <div class="lede"><figure><img src="/lookout.webp" alt=""><figcaption>The Tin Can Kid, listening at a door.</figcaption></figure>
+    <div class="lede"><figure><img src="/lookout.webp" alt=""><figcaption>Somebody, listening at a door.</figcaption></figure>
     <p class="deck">${deck}</p></div>
     ${strip(wire, 'last')}
     <div class="swag"><p><small>The take</small><b data-take="${sum}">${n(counting ? 0 : sum)}</b><small class="due">${n(wins.reduce((all, e) => all + e.target, 0))} of it was owed</small></p>${won ? stamp('s' + s.tier, job.scales[s.tier].stamp, job.scales[s.tier].name) : stamp('early', 'Carried over', plural(owed.length, 'name') + ' still owed')}</div>

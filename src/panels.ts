@@ -37,6 +37,7 @@ import {
 } from 'lucide'
 import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
+import { getaways } from './games/help'
 import { headed } from './moment'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate, setupDrops, waiting } from './games/twist'
 import { venues } from './tricks'
@@ -204,10 +205,12 @@ export function keys(g: Game) {
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
-/** Every room behind a door: what opens it, how it plays and what it pays. */
-export function rooms() {
+/** Every room behind a door: what opens it, how it plays and what it pays. `getaway` is the
+ * share of its prices that the Getaway pays tonight. */
+export function rooms(getaway = 100) {
+  const all = { ...helpText, ...getaways(getaway) }
   const rules = (m: keyof typeof helpText, name: string, pic: Icon) =>
-    `<details class="rules"><summary>${icon(pic)}<b>${name}</b><small>${helpText[m].key}</small></summary><p>${helpText[m].text}</p>${helpText[
+    `<details class="rules"><summary>${icon(pic)}<b>${name}</b><small>${all[m].key}</small></summary><p>${all[m].text}</p>${all[
       m
     ].lines
       .map(([k, v]) => `<div class="line">${k}<strong>${v}</strong></div>`)

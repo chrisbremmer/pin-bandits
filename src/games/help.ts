@@ -23,41 +23,49 @@ const chances = (risk: number) => (risk ? `1 in ${riskOf / risk} crash` : 'no ri
 const ring = (i: number) =>
   rings[i].map((w) => (w.child ? w.label : w.label + (w.key ? ' + key' : ''))).join(', ')
 
+/** The three ways through the Getaway, at the share of its prices that it pays tonight. */
+export function getaways(percent = 100): Record<'getaway' | 'quiet' | 'chase', Help> {
+  const pay = (points: number) => String(Math.floor((points * percent) / 100))
+  return {
+    getaway: {
+      key: 'Always open',
+      text: 'Launch three balls at once, wide or tight. Each new symbol pays once per volley.',
+      lines: [
+        ['Symbol you already tagged', pay(50)],
+        ['Any other symbol', pay(20)],
+        ['Moon, star and bolt all hit', '+' + pay(100)],
+      ],
+    },
+    quiet: {
+      key: 'Always open, inside Getaway',
+      text: 'Three single drops instead of a volley. Lock all three of one symbol.',
+      lines: [
+        ['Symbol you already tagged', pay(50)],
+        ['Any other symbol', pay(20)],
+        ['Three of one kind', '+' + pay(100)],
+      ],
+    },
+    chase: {
+      key: 'Always open, inside Getaway',
+      text: `Outrun the police through three forks. A crash scores nothing and costs one car length, and at zero the chase ends. You keep all your loot.`,
+      lines: [
+        ['Easy road', `${pay(styles.cruise.points)}, ${chances(styles.cruise.risk)}, fills your turbo`],
+        ['Tight road', `${pay(styles.squeeze.points)}, ${chances(styles.squeeze.risk)}`],
+        ['Stunt road', `${pay(styles.stunt.points)}, ${chances(styles.stunt.risk)}`],
+        ['Turbo', 'Next road cannot crash, +1 length'],
+        ...districts.map((d): [string, string] => [
+          d.name,
+          `${{ cruise: 'Easy', squeeze: 'Tight', stunt: 'Stunt' }[d.likes]} roads +${pay(d.extra)}`,
+        ]),
+        ['Escape', `${pay(escapePay)} per car length left, from ${startGap}`],
+      ],
+    },
+  }
+}
+
 /** Built from the live rule tables, so the guide cannot drift from the game. */
 export const helpText: Record<Mode | 'quiet' | 'chase', Help> = {
-  getaway: {
-    key: 'Always open',
-    text: 'Launch three balls at once, wide or tight. Each new symbol pays once per volley.',
-    lines: [
-      ['Symbol you already tagged', '50'],
-      ['Any other symbol', '20'],
-      ['Moon, star and bolt all hit', '+100'],
-    ],
-  },
-  quiet: {
-    key: 'Always open, inside Getaway',
-    text: 'Three single drops instead of a volley. Lock all three of one symbol.',
-    lines: [
-      ['Symbol you already tagged', '50'],
-      ['Any other symbol', '20'],
-      ['Three of one kind', '+100'],
-    ],
-  },
-  chase: {
-    key: 'Always open, inside Getaway',
-    text: `Outrun the police through three forks. A crash scores nothing and costs one car length, and at zero the chase ends. You keep all your loot.`,
-    lines: [
-      ['Easy road', `${styles.cruise.points}, ${chances(styles.cruise.risk)}, fills your turbo`],
-      ['Tight road', `${styles.squeeze.points}, ${chances(styles.squeeze.risk)}`],
-      ['Stunt road', `${styles.stunt.points}, ${chances(styles.stunt.risk)}`],
-      ['Turbo', 'Next road cannot crash, +1 length'],
-      ...districts.map((d): [string, string] => [
-        d.name,
-        `${{ cruise: 'Easy', squeeze: 'Tight', stunt: 'Stunt' }[d.likes]} roads +${d.extra}`,
-      ]),
-      ['Escape', `${escapePay} per car length left, from ${startGap}`],
-    ],
-  },
+  ...getaways(),
   reels: {
     key: '3 moons',
     text: `${freeSpins} free spins. Winning symbols clear and new ones fall for a bigger multiplier. After the first spin you may hold one reel exactly as it stands.`,
