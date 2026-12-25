@@ -113,6 +113,23 @@ export function awake(g: Heist): Gadget[] {
   })
 }
 
+/** Every way to let go of the next ball. */
+const ways = (g: Heist): Thumb[] =>
+  lanes.flatMap((lane) =>
+    [0, -1, 1]
+      .filter((nudge) => allows(g, lane, nudge))
+      .flatMap((nudge) => [-1, 1].map((rail) => ({ lane, rail, nudge }))),
+  )
+/** The gadgets that go by the ball before, while there is none: whatever the thumb does they
+ * sleep on the first ball of a vault, and may wake on the second. */
+export function later(g: Heist): Gadget[] {
+  if (g.phase !== 'setup' || g.landed.length) return []
+  const kit = g.twist?.kit ?? [],
+    first = ways(g),
+    pays = (g: Heist, i: number) => ways(g).some((d) => kitPays(g, d)[i])
+  return kit.flatMap((id, i) => (!pays(g, i) && first.some((d) => pays(after(g, d), i)) ? [gadget(id)!] : []))
+}
+
 /** A vault with nothing on it but a kit. */
 const bench = (kit: string[]): Heist => ({
   phase: 'setup',

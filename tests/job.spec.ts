@@ -416,7 +416,7 @@ test('one card before the first ball, one between two vaults, and a front page a
         paid.also.length ? [`Also paid: ${paid.also.map((name) => full(name) + '.').join(' ')}`] : [],
       )
       await expect(dialog(page).locator('.figures')).toHaveText(
-        `${n(e.score)} taken, ${n(e.target)} owed. ${n(e.score - e.target)} went in the tin. The tin holds ${n(books.tin)} of ${n(tin.full)}.`,
+        `${n(e.score)} taken, ${n(e.target)} owed. ${n(e.score - e.target)} went in the tin. The tin holds ${n(books.tin)} of ${n(tin.full)}${stop ? '' : ', and a full one pays one more name'}.`,
       )
     }
     await card()
@@ -941,7 +941,7 @@ test('from the moment the target falls the player may take it and go, and a full
   expect(paid.also).toHaveLength(1)
   await expect(dialog(page).locator('.also')).toHaveText(`Also paid: ${full(paid.also[0])}.`)
   await expect(dialog(page).locator('.figures')).toContainText(
-    `${n(now.setup)} taken, ${n(v.target)} owed. ${n(over)} went in the tin. The tin holds ${n(paid.books.tin)} of ${n(tin.full)}.`,
+    `${n(now.setup)} taken, ${n(v.target)} owed. ${n(over)} went in the tin. The tin holds ${n(paid.books.tin)} of ${n(tin.full)}, and a full one pays one more name.`,
   )
   const s = await sheet(page)
   expect(s.inputs.at(-1)).toEqual({ type: 'go' })
@@ -1111,7 +1111,7 @@ test('a short vault names its ways out, how often each makes the sum, and the ma
     const after = tin.pay(books, crew, crew[0], over).books
     const left = tin.full - after.tin
     await expect(dialog(page).locator('.jobdoor')).toContainText(
-      `Paid already. The room is extra, and all of it goes in the tin. ${n(left)} more fills it, and that pays ${tin.next(after, 1, crew)[0]}.`,
+      `Paid already. The room is extra, and what is over goes in the tin. A full tin pays one more name: ${n(left)} more, and that is ${tin.next(after, 1, crew)[0]}.`,
     )
     await expect(heading(page)).toHaveText('Pick a door')
     await expect(waits).toHaveCount(0)
@@ -1681,7 +1681,10 @@ test('a first gadget is explained all through its first vault, and a slip is onl
     const said = asks(job.heist(now, cased), { lane: 2, rail: 1 }),
       hangs = [...said.chutes, ...said.rail.map((side) => side.lift), ...said.nudge].some((lift) => lift > 0)
     await expect(plate(page).locator('> span:not(.tokens, .climb)')).toHaveText(
-      hangs ? slip : `${gadget(id)!.name}. ${gadget(id)!.text}`,
+      // One that needs a ball before it says so while there is none.
+      hangs
+        ? slip
+        : `${gadget(id)!.name}${id === 'right-boot' && !made ? ', from ball 2 on' : ''}. ${gadget(id)!.text}`,
     )
     expect(hangs, `${id} after ${made}`).toBe([1, 0, 3].includes(made) && !(made === 0 && id !== 'door-shim'))
   }

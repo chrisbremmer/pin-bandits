@@ -13,7 +13,7 @@ import {
   type Gadget,
   type Thumb,
 } from '../src/games/kit'
-import { asks, awake, fights, food, lost, slipped, useful } from '../src/games/hints'
+import { asks, awake, fights, food, later, lost, slipped, useful } from '../src/games/hints'
 import { chuteSlips, nudgeSlips } from '../src/slips'
 import { allows, setupDrops, twistById, type Twist } from '../src/games/twist'
 import * as job from '../src/job'
@@ -758,5 +758,27 @@ test('the most a kit can pay on a drop is the sum of its cards, and no order of 
     const one = pays(kit, now, past, past.length === 3),
       other = pays([...kit].reverse(), now, past, past.length === 3)
     assert.deepEqual(other.reverse(), one)
+  }
+})
+
+test('a gadget is said to start with the second ball exactly when no first ball can wake it and a second one can', () => {
+  const says = (kit: string[], ...made: Action[]) =>
+    later(made.reduce(advance, start(3, undefined, twist({ kit })))).map((c) => c.name)
+  for (const id of ['plumb-bob', 'right-boot', 'side-step', 'long-rope', 'hand-mirror', 'metronome'])
+    assert.deepEqual(says([id]), names([id]))
+  // One wakes on the first ball, one takes two balls before it and the last two are for the last ball.
+  assert.deepEqual(says(['door-shim', 'return-ticket', 'floor-plan', 'rubber-mallet']), [])
+  // One that reads another sleeps as long as that does, and wakes as early.
+  assert.deepEqual(says(['plumb-bob', 'oil-can']), names(['plumb-bob', 'oil-can']))
+  assert.deepEqual(says(['door-shim', 'strong-arm']), [])
+  // Nobody is told so once a ball is down.
+  assert.deepEqual(says(['plumb-bob'], drop(0)), [])
+  // What it says holds for every first drop there is.
+  for (const { id } of gadgets) {
+    const g = start(3, undefined, twist({ kit: [id] })),
+      wakes = [0, 1, 2, 3, 4].some((lane) =>
+        [-1, 1].some((rail) => [-1, 0, 1].some((nudge) => kitPays(g, { lane, rail, nudge })[0])),
+      )
+    if (later(g).length) assert.ok(!wakes, id)
   }
 })

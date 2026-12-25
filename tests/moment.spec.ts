@@ -159,3 +159,58 @@ test('a last ball that falls short waits no longer than it did, throws no gold a
 /** What the first three balls of a vault made. */
 const four3 = (g: Game) =>
   g.actions.slice(0, 3).reduce(advance, start(g.seed, undefined, g.twist ?? undefined)).setup
+
+test('an alarm says where the watchman has gone, on its page and where a vault is called off', async ({
+  page,
+}) => {
+  /** The second vault of a job, its first one cracked to the point. */
+  const second = (dealt: number) => {
+    const s = job.open(dealt, 0),
+      v = job.vault(s, cased),
+      done = { ...start(v.seed, undefined, v.twist), phase: 'done' as const, setup: v.target },
+      paid = job.settle(s, done, cased)
+    return job.pick(paid, job.offer(paid)[0])
+  }
+  const four = [0, 1, 2, 3].map(() => drop(2)),
+    way: Action[] = [...four, { type: 'choose', mode: 'getaway' }, { type: 'volley', wide: true, rail: 1 }]
+  let dealt = 0,
+    rang: job.Sheet | undefined
+  while (!rang && ++dealt < 300) {
+    if (job.watched(dealt, 1) === 2) continue
+    const after = job.act(second(dealt), way, cased)
+    if (after.alarms === 1) rang = after
+  }
+  const [was, is] = [0, 1].map((attempt) => job.watched(dealt, 1, attempt)!),
+    moved = `The watchman has moved to chute ${is + 1}.`
+  expect(is).not.toBe(was)
+  const hand = (sheet: job.Sheet, told = false) =>
+    JSON.stringify({
+      sheet,
+      told,
+      crew,
+      also: sheet.log.map(() => []),
+      jobs: 2,
+      books: tin.sign(tin.blank(), crew),
+    })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const put = async (raw: string) => {
+    await page.evaluate((raw) => localStorage.setItem('pb-job', raw), raw)
+    await page.goto('about:blank')
+    await page.goto('/#job')
+  }
+  await put(hand(rang!, true))
+  await expect(heading(page)).toHaveText('Alarm 1 of 3', { timeout: 30000 })
+  await expect(dialog(page)).toContainText(moved)
+
+  // Three balls in, and nobody wants the fourth.
+  await put(hand(job.act(second(dealt), four.slice(0, 3), cased)))
+  await expect(page.locator('#app[data-phase]:not(.flight) .jobplate').first()).toBeVisible({
+    timeout: 30000,
+  })
+  await command(page, 'job:sheet').first().click()
+  await dialog(page).locator('details.quit summary').first().click()
+  await command(page, 'job:quit').click()
+  await expect(page.locator('#toast')).toHaveText(`Alarm 1 of 3 · Dealt again. ${moved}`)
+})
