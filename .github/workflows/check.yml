@@ -2,8 +2,14 @@ name: Cabinet checks
 on: [push, pull_request]
 permissions:
   contents: read
+# A newer push replaces the run before it, except on main, where every run finishes.
+concurrency:
+  group: checks-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 jobs:
-  verify:
+  units:
+    # The push already checked a pull request from this repository. Forks only get here this way.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,6 +20,31 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:party
+  browser:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The party and cloud tests play the built game.
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run smoke
+      # The runner image already has the libraries Chromium needs.
+      - run: npx playwright install --only-shell chromium
+      - name: Browser tests, part ${{ matrix.part }} of 5
+        shell: bash
+        env:
+          # Each part's share of the tests. Journeys and parties are the slowest and run last,
+          # so parts 4 and 5 get fewer. Every test lands in exactly one part regardless.
+          PWTEST_SHARD_WEIGHTS: '15:15:13:8:8'
+        run: |
+          npm run smoke -- --fully-parallel --shard=${{ matrix.part }}/5 --reporter=list | tee smoke.log
+          # A skipped test is a missing test.
+          ! grep -E '^ +[0-9]+ skipped' smoke.log
