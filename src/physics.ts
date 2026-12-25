@@ -1,6 +1,6 @@
 // Coordinates in cabinet pixels. The display scales this immutable 600×720 world.
 import RAPIER from '@dimforge/rapier2d-compat'
-import { supply } from './shot'
+import { supply, type Physics } from './shot'
 import { fit, multiplier, parts, sensor, site, venues, type Branch, type Impact, type Part } from './tricks'
 
 export type Point = { x: number; y: number }
@@ -39,8 +39,20 @@ export const railHalf = 90
 export const cupY = 658
 /** Dome of cooled lava that closes a crater. */
 export const plugR = 31
+/** The cup below a point. */
+export const cupAt = (x: number) => Math.max(0, Math.min(6, Math.floor((x * 7) / 600)))
 /** Nudges shove the ball this fast, in cabinet pixels per second. */
 export const shove = 370
+/** Where the one nudge of a setup drop acts. With a shove it kicks the ball that
+ * hard. Without one it carries the ball over the divider into the next cup. */
+export type Gate = { y: number; shove?: number }
+/** The save: a nudge taken with the ball in the mouth of a cup. Left alone from
+ * there it touches no more symbols and lands in the cup it hangs over. No kick
+ * that was tried does what its arrow says even nine times in ten, so this one
+ * carries. See `npm run feel`. */
+export const saveGate: Gate = { y: 628 }
+/** The arc of a carried ball: ticks in the air, and its rise above a straight line. */
+export const hop = { ticks: 42, rise: 40 }
 
 let ready: Promise<void> | undefined
 export function initPhysics(): Promise<void> {
@@ -80,7 +92,15 @@ type Ball = {
 
 /** One shot in a fresh world: the ball, whatever it splits into, and the
  * scenery they share. Balls never collide with each other. */
-export function simulate(delta: number, lane: number, railSide: number, seed = 0, step = 0, nudge = 0): Path {
+export function simulate(
+  delta: number,
+  lane: number,
+  railSide: number,
+  seed = 0,
+  step = 0,
+  nudge = 0,
+  kick: Gate = { y: gateY, shove },
+): Path {
   const venue = site(seed)
   const all = parts(venue)
   const present = fit(venue, step)
@@ -153,6 +173,8 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
     const breaking = new Set<number>()
     let gate = 0
     let frame = 0
+    // The cup a save is about to carry the launched ball to.
+    let lift = -1
 
     // A spent volcano cools over: its cone is solid until the next drop.
     const cooling: Part[] = []
@@ -167,6 +189,22 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
         anchor(C.ball(plugR).setTranslation(x, y + 8), { x, y: y + 8, r: plugR, id: -1 })
         cooling.splice(k--, 1)
       }
+    }
+    /** A ball is down. */
+    function land(ball: Ball, cup: number, tick: number) {
+      ball.cup = cup
+      ball.value = cups[cup] * (venue === 1 && multiplier(step, tick) === cup ? 2 : 1)
+      ball.body.setEnabled(false)
+    }
+    /** Set a ball down in the middle of a cup. It meets nothing on the way. */
+    function carry(ball: Ball, cup: number) {
+      const { x, y } = ball.frames.at(-1)!
+      const to = ((cup + 0.5) * 600) / 7
+      for (let k = 1; k <= hop.ticks; k++) {
+        const s = k / hop.ticks
+        ball.frames.push({ x: x + (to - x) * s, y: y + (cupY - y) * s - 4 * hop.rise * s * (1 - s) })
+      }
+      land(ball, cup, frame + hop.ticks)
     }
     function remove(n: number) {
       const collider = solids.get(n)
@@ -282,11 +320,16 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
         const at = ball.body.translation()
         if (!Number.isFinite(at.x + at.y)) throw Error('Lost ball ' + [delta, lane, railSide].join('/'))
         ball.frames.push({ x: at.x, y: at.y })
-        if (i === 0 && step < 4 && !gate && at.y >= gateY) {
+        if (i === 0 && step < 4 && !gate && at.y >= kick.y) {
           gate = frame
-          if (nudge) {
-            const v = ball.body.linvel()
-            ball.body.setLinvel({ x: nudge * shove + v.x * 0.35, y: Math.max(40, v.y * 0.62) }, true)
+          const next = cupAt(at.x) + nudge
+          // Past the first and last cup is only wall, so nothing carries a ball that way.
+          if (nudge && (kick.shove !== undefined || cups[next] !== undefined)) {
+            if (kick.shove === undefined) lift = next
+            else {
+              const v = ball.body.linvel()
+              ball.body.setLinvel({ x: nudge * kick.shove + v.x * 0.35, y: Math.max(40, v.y * 0.62) }, true)
+            }
             triggers.push({
               frame,
               kind: 'nudge',
@@ -392,10 +435,11 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
       for (const ball of balls) {
         const at = ball.frames.at(-1)!
         if (ball.cup >= 0 || ball.held || at.y < cupY) continue
-        ball.cup = Math.max(0, Math.min(6, Math.floor((at.x * 7) / 600)))
-        ball.value = cups[ball.cup] * (venue === 1 && multiplier(step, frame) === ball.cup ? 2 : 1)
-        ball.body.setEnabled(false)
+        land(ball, cupAt(at.x), frame)
       }
+      // Last, so the gate's own tick is the same tick whichever way the ball goes.
+      if (lift >= 0) carry(balls[0], lift)
+      lift = -1
       if (balls.every((b) => b.cup >= 0) && !fuses.length) {
         const [main, ...children] = balls
         const branches = children.map(({ start, frames, cup, value, parent }) => ({
@@ -432,8 +476,16 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
 // The same physical shot recurs across different boards and rematches.
 // No rendering data, tags or timing can change a collider.
 const paths = new Map<string, Path>()
-export function shoot(seed: number, step: number, lane: number, rail: number, nudge = 0): Path {
+export function shoot(
+  seed: number,
+  step: number,
+  lane: number,
+  rail: number,
+  nudge = 0,
+  physics?: Physics,
+): Path {
   if (
+    (physics !== undefined && physics !== 'save') ||
     ![-1, 0, 1].includes(nudge) ||
     (step >= 4 && nudge !== 0) ||
     !Number.isInteger(step) ||
@@ -446,10 +498,12 @@ export function shoot(seed: number, step: number, lane: number, rail: number, nu
   )
     throw RangeError('Invalid shot')
   const delta = shift(seed, step)
-  const key = [site(seed), step, delta, lane, rail, nudge].join('/')
+  // Only a setup drop has a gate, so every other shot is the printed one.
+  const saved = physics === 'save' && step < 4
+  const key = [site(seed), step, delta, lane, rail, nudge].join('/') + (saved ? '/save' : '')
   let path = paths.get(key)
   if (!path) {
-    path = simulate(delta, lane, rail, seed, step, nudge)
+    path = simulate(delta, lane, rail, seed, step, nudge, saved ? saveGate : undefined)
     paths.set(key, path)
   }
   return path

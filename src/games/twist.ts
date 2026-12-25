@@ -3,6 +3,7 @@
 // house allows, so a regular has to aim somewhere new on a board they know.
 import { counts, cups as faces, titles, unlocked, type Mode } from './setup'
 import type { settle } from './getaway'
+import type { Physics } from '../shot'
 
 /** One contract, paid once, on the setup drop that meets it. */
 export type Job =
@@ -53,10 +54,17 @@ export type Table = {
   nudged: number
   chutes: number[]
   landed: number[]
+  physics?: Physics
 }
 
 export const setupDrops = (twist: Twist | null) => twist?.drops ?? 4
-export const nudgesLeft = (g: Table) => (g.twist?.nudges ?? setupDrops(g.twist)) - g.nudged
+/** Saves in a heist. A push that always works is a choice only while there are
+ * fewer of them than drops, and where one cup is worth more than the next. */
+export const saves = 2
+const level = (t: Twist | null) => !!t?.cups?.every((n) => n === t.cups![0]) && t.job?.kind !== 'cups'
+export const nudgesLeft = (g: Table) =>
+  Math.min(g.twist?.nudges ?? setupDrops(g.twist), g.physics ? (level(g.twist) ? 0 : saves) : Infinity) -
+  g.nudged
 export const chuteShut = (g: Table, lane: number) =>
   g.phase === 'setup' && !!g.twist?.once && g.chutes.includes(lane)
 /** Whether the house lets this setup drop through. */

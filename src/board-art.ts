@@ -513,9 +513,10 @@ const motifs = [
 ]
 
 const fields = new Map<string, HTMLCanvasElement>()
-/** Everything behind the pegs. Expensive, so it is kept per venue and phase. */
-export function field(venue: number, theme: string, scale: number): HTMLCanvasElement {
-  const key = [venue, theme, scale].join()
+/** Everything behind the pegs. Expensive, so it is kept per venue and phase.
+ * `gate` is the height of the wall marks where a setup drop may be nudged. */
+export function field(venue: number, theme: string, scale: number, gate = gateY): HTMLCanvasElement {
+  const key = [venue, theme, scale, gate].join()
   const old = fields.get(key)
   if (old) return old
   if (fields.size > 2) fields.clear()
@@ -561,7 +562,7 @@ export function field(venue: number, theme: string, scale: number): HTMLCanvasEl
     }
     c.restore()
   }
-  prints(c, venue, theme, l)
+  prints(c, venue, theme, l, gate)
   fields.set(key, c.canvas)
   return c.canvas
 }
@@ -591,7 +592,7 @@ export function arc(p: Part, venue: number, limit = 150): Point[] {
   return path
 }
 /** Flat markings that explain the machines before a ball is launched. */
-function prints(c: Ctx, venue: number, theme: string, l: Look) {
+function prints(c: Ctx, venue: number, theme: string, l: Look, gate: number) {
   const step = { setup: 0, quiet: 4, getaway: 7, gold: 8 }[theme] ?? 0
   const here = fit(venue, step)
   for (const p of here) {
@@ -681,7 +682,7 @@ function prints(c: Ctx, venue: number, theme: string, l: Look) {
   if (venue === 4) volcanoes(c)
   if (theme === 'setup')
     for (const m of [-1, 1])
-      at(c, 300 + m * 291, gateY, m > 0 ? 0 : Math.PI, () => {
+      at(c, 300 + m * 291, gate, m > 0 ? 0 : Math.PI, () => {
         box(c, -7, -15, 18, 30, 4, linear(c, 0, -15, 0, 30, brass), ink, 1.5)
         poly(
           c,
@@ -854,13 +855,14 @@ export function nail(venue: number, i = 0): Stamp {
   })
 }
 
-function emblem(c: Ctx, index: number, l: Look) {
+/** A moon, a star or a bolt, as printed on the symbols or, with `edge`, on its own. */
+export function emblem(c: Ctx, index: number, fill: string, edge?: string) {
   c.save()
   c.shadowColor = '#0009'
   c.shadowOffsetY = 3
-  c.fillStyle = l.emblem
-  c.strokeStyle = '#ffffffb0'
-  c.lineWidth = 1.1
+  c.fillStyle = fill
+  c.strokeStyle = edge ?? '#ffffffb0'
+  c.lineWidth = edge ? 5 : 1.1
   c.beginPath()
   if (index === 0) {
     c.moveTo(6, -12)
@@ -882,8 +884,15 @@ function emblem(c: Ctx, index: number, l: Look) {
       c.lineTo(x, y)
   }
   c.closePath()
-  c.fill()
-  c.stroke()
+  if (edge) {
+    c.lineJoin = 'round'
+    c.stroke()
+    c.shadowColor = '#0000'
+    c.fill()
+  } else {
+    c.fill()
+    c.stroke()
+  }
   c.restore()
 }
 export function target(id: number, tag: boolean, spent: boolean, venue: number): Stamp {
@@ -906,7 +915,7 @@ export function target(id: number, tag: boolean, spent: boolean, venue: number):
         j % 2 ? '#ffffff38' : '#00001a4d',
       )
     }
-    emblem(c, Math.floor(id / 3), l)
+    emblem(c, Math.floor(id / 3), l.emblem)
     if (spent) {
       box(c, -13, 8, 26, 12, 3, '#39191a', '#ffe4a0', 2)
       poly(

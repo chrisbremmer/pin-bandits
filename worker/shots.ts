@@ -4,6 +4,7 @@
 // with the physics, so the two cannot drift apart.
 import { cups } from '../src/games/setup'
 import type { Path } from '../src/physics'
+import type { Shoot } from '../src/shot'
 
 export const boards = 30
 type Ball = Pick<Path, 'cup' | 'value'>
@@ -55,9 +56,13 @@ export function unpack(text: string) {
 }
 /** Shots for the rules alone. There is nothing here to draw, so machines and
  * split balls say what they paid and not where or when. */
-export function reader(table: string) {
+export function reader(table: string): Shoot {
   const shots = table.split(' ')
   if (shots.length !== boards * 170) throw Error('The shot table is incomplete')
-  return (...shot: Parameters<typeof place>) =>
-    ({ ...unpack(shots[place(...shot)]), gate: 0, frames: [], contacts: [] }) as unknown as Path
+  return (seed, step, lane, rail, nudge, physics) => {
+    // The table holds the printed game. It cannot stand in for any other physics.
+    if (physics) throw Error('The ' + physics + ' needs real physics. This server only looks shots up.')
+    const shot = unpack(shots[place(seed, step, lane, rail, nudge)])
+    return { ...shot, gate: 0, frames: [], contacts: [] } as unknown as Path
+  }
 }
