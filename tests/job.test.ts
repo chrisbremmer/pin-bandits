@@ -1044,7 +1044,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
     ['a score that is not a number', (x) => (x.log[0].score = '9999')],
     ['a target that is missing', (x) => delete x.log[0].target],
     ['a log longer than any job', (x) => (x.log = Array(9).fill(x.log[0]))],
-    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job6', 'job5'))],
+    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job7', 'job6'))],
     ['no word of which rules it was opened under', (x) => delete x.edition],
     ['a log that says the first vault held', (x) => (x.log[0].score = 0)],
     ['a target that is not the vault’s', (x) => (x.log[0].target += 50)],
