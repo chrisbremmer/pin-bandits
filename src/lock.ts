@@ -42,7 +42,7 @@ export const pictures: { name: string; want: number[] }[] = [
 export const houses = {
   none: { line: '', rules: {} },
   once: { line: 'Each chute works once.', rules: { once: true } },
-  nudge: { line: 'One nudge for the whole vault.', rules: { nudges: 1 } },
+  nudge: { line: 'One nudge in all.', rules: { nudges: 1 } },
   left: { line: 'The tilt is stuck left.', rules: { rail: -1 } },
   right: { line: 'The tilt is stuck right.', rules: { rail: 1 } },
 } satisfies Record<string, { line: string; rules: Partial<Twist> }>

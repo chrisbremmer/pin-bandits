@@ -63,6 +63,11 @@ export const named = (who: { name: string; standin?: boolean }) =>
   who.name + (who.standin ? ' (stand-in)' : '')
 const list = (names: string[]) =>
   names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
+/** Several at once, with one label for them all where they are all stand-ins. */
+const everybody = (who: { name: string; standin?: boolean }[]) =>
+  who.length > 1 && who.every((p) => p.standin)
+    ? list(who.map((p) => p.name)) + ' (stand-ins)'
+    : list(who.map(named))
 const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 
 /** What came of a run, in a headline's words. */
@@ -118,14 +123,15 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
   const out: string[] = []
   // Chalk matters until a player has gone in, and results from then on.
   if (daily.stage !== 'done') {
-    for (const from of [0, 2]) {
-      const late = daily.looks.filter((l) => l.from === from && !seen.looks.includes(l.id))
-      if (!late.length) continue
+    const halves = [0, 2]
+      .map((from) => daily.looks.filter((l) => l.from === from && !seen.looks.includes(l.id)))
+      .filter((late) => late.length)
+      .sort((a, b) => a.at(-1)!.at - b.at(-1)!.at)
+    for (const late of halves) {
+      const { from, at } = late.at(-1)!
       const first =
         !daily.looks.some((l) => l.from === from && seen.looks.includes(l.id)) && daily.from !== from
-      out.push(
-        `${list(late.map(named))} looked at ${half(from)}${first ? ', the first to' : ''}. ${time(late.at(-1)!.at)}.`,
-      )
+      out.push(`${everybody(late)} looked at ${half(from)}${first ? ', the first to' : ''}. ${time(at)}.`)
     }
     if (fresh.mabel && !seen.mabel)
       out.push('Mabel has rung, with two shots for each ball you have not seen.')

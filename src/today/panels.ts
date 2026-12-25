@@ -402,7 +402,7 @@ export function clipping(o: Paper, end?: { state: 'sending' | 'in' | 'failed' | 
   ${
     o.old || crack.take === undefined
       ? ''
-      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}${next.hard ? ' A hard one.' : ''}</p>` : ''}<p>It opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
+      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}${next.hard ? ' A hard one.' : ''}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
   }
   ${
     crack.take === undefined
@@ -462,8 +462,9 @@ function people(o: Paper) {
     : `<h3>A crew</h3><p class="fine">Friends see the half of the vault you do not. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
 }
 function rest(o: Paper) {
-  const today = o.old ? button('today:front', 'Back to today’s paper', 'ink wide') : ''
-  return `${o.demo && o.me ? turning : ''}<div class="rest">${today}${weekly(o)}${drawer(o)}${people(o)}</div>`
+  if (o.old && o.step !== 'done')
+    return `<div class="rest">${button('today:front', 'Back to today’s paper', 'ink wide')}${drawer(o)}</div>`
+  return `${o.demo && o.me && !o.old ? turning : ''}<div class="rest">${weekly(o)}${drawer(o)}${people(o)}</div>`
 }
 export const wirePanel = (day: string, text: string, again: string) =>
   `${mast(day)}<h2>The wire is down</h2><p>${text}</p>${again ? button(again, 'Try again', 'red main', 'autofocus') : ''}`

@@ -137,7 +137,10 @@ export function createToday(house: House, ticket: HTMLElement) {
   const now = () => Date.now() + ahead
   const today = () => dayOf(new Date(now()))
   const hour = (at: number) =>
-    new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
+    new Date(at)
+      .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+      .toLowerCase()
+      .replace(/\s/, '\u00a0')
 
   /** The league turned this browser's key down. The key stays where it is: it
    * may be the league that is wrong, and nobody could ever get it back. */
@@ -849,8 +852,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (run && !nights.has(run.day)) await refresh(run.day)
     paint()
     // A run waits as it was. One of another night is offered in the paper instead.
-    // So is a look that only wants a name, unless that is what they came for.
-    const mine = run?.day === today() && (linked || stepOf(run.day) !== 'sign') ? run : undefined
+    // So is a look that only wants a name, unless they were in the middle of it.
+    const there = linked || run?.air || (run && stepOf(run.day) !== 'sign')
+    const mine = there && run?.day === today() ? run : undefined
     if (mine && nights.has(mine.day) && !house.shut() && !house.modal()) sit(mine)
     else if (linked && !house.shut()) await visit()
     clearInterval(ticker)
