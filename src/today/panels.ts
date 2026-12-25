@@ -376,6 +376,8 @@ export function leavePanel(o: {
   /** Who has signed, or the name on offer. */
   name: string
   signed: boolean
+  /** The name is theirs already: friends know them by it from tonight's job. */
+  settled?: boolean
   crew?: Crew
   house?: boolean
   state: 'sending' | 'in' | 'failed'
@@ -397,7 +399,7 @@ export function leavePanel(o: {
   const problem = `<p class="problem" role="status">${o.problem}</p>`
   return `${mast(o.day)}<h2>${o.signed ? 'Your chalk is on the glass' : 'Sign your chalk'}</h2>
   ${slate(o.daily.seed, o.daily.rules, o.thrown)}
-  <p class="signed">Signed, <b>${o.name}</b>${o.signed ? '' : button('today:reroll', icon('Shuffle'), 'ink', 'aria-label="Another name"')}</p>
+  <p class="signed">Signed, <b>${o.name}</b>${o.signed || o.settled ? '' : button('today:reroll', icon('Shuffle'), 'ink', 'aria-label="Another name"')}</p>
   <p class="fine">${o.found.length ? `<b>You found ${names(o.found)}.</b> Nobody else had. ` : ''}${got}</p>
   ${
     o.signed

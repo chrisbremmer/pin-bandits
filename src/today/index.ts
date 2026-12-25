@@ -33,6 +33,7 @@ import {
 } from '../league'
 import { alias, gang } from '../names'
 import { icon } from '../panels'
+import { another, penName, settled } from '../pen'
 import { advance, start, type Action, type Game, type Twist } from '../rules'
 import { shoot } from '../shot'
 import {
@@ -730,8 +731,9 @@ export function createToday(house: House, ticket: HTMLElement) {
       daily,
       thrown,
       found: daily.found ?? missing.filter((id) => thrown.some((l) => l.lit.includes(id))),
-      name: signed() ? identity()!.name : draft,
+      name: signed() ? identity()!.name : (penName() ?? draft),
       signed: signed(),
+      settled: settled(),
       crew: signed() ? crew : daily.crew,
       house: !!demo && code === demo.crew.code,
       state: s.state === 'other' ? 'in' : s.state,
@@ -935,7 +937,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       if (!signed()) {
         const old = identity()
         if (old) localStorage.setItem('pb-league-' + old.id, JSON.stringify(old))
-        await enroll(draft)
+        await enroll(penName() ?? draft)
         stranger = false
         crew = undefined
         // What was thrown without a name is theirs from now on.
@@ -994,7 +996,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         still()
         return reprint()
       case 'reroll':
-        draft = alias(R)
+        draft = another(R)
         document.querySelector('.signed b')!.textContent = draft
         return
     }
