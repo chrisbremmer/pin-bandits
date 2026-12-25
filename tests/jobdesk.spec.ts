@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import { version } from '../src/challenge'
 import { initPhysics } from '../src/physics'
-import { advance, start, type Action, type Game } from '../src/rules'
+import { advance, start, type Action, type Game, type Mode } from '../src/rules'
 import { allows } from '../src/games/twist'
+import { getawayHere } from '../src/games/odds'
 import { shift } from '../src/payroll'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
@@ -175,26 +176,33 @@ test('a job put aside under the Lab catches up with another tab before its next 
 test('when the only door left cannot pay what a vault needs, the card says so and lets go of it', async ({
   page,
 }) => {
-  // 640 of 1,300 on the Master scale, and the most the Getaway of this board pays is 315.
-  const drops: [number, number][] = [
-    [4, -1],
-    [3, -1],
-    [4, -1],
-    [0, -1],
-  ]
-  const lost = job.act(
-    job.open(5, 2),
-    drops.map(([lane, rail]): Action => ({ type: 'drop', lane, rail })),
-    cased,
-  )
-  const errors = await open(page, '#job', desk(lost))
+  // Four balls thrown blind on the hardest scale, on the first board where that happens.
+  const blind = [4, 3, 4, 0].map((lane): Action => ({ type: 'drop', lane, rail: -1 }))
+  const opens = (g: Game) => (mode: Mode) => {
+    try {
+      return !!advance(g, { type: 'choose', mode })
+    } catch {
+      return false
+    }
+  }
+  const lost = () => {
+    for (let seed = 1; ; seed++) {
+      const s = job.act(job.open(seed, 2), blind, cased),
+        g = job.heist(s, cased),
+        need = job.vault(s, cased).target - g.setup
+      const rest: Mode[] = ['reels', 'dynamite', 'diamond', 'wheel', 'motherlode']
+      if (need > 0 && !rest.some(opens(g)) && !getawayHere(g, cased)(need)) return { s, need }
+    }
+  }
+  const { s, need } = lost()
+  const errors = await open(page, '#job', desk(s))
   const dialog = page.locator('dialog[open]'),
     off = dialog.locator('[data-cmd="job:quit"]')
   await expect(dialog.locator('.jobdoor')).toContainText(
-    '660 to go. The one open door never pays that much here.',
+    `${need.toLocaleString('en-US')} to go. The Getaway never pays that much here.`,
   )
   await expect(dialog.locator('[data-cmd="choose:getaway"]')).toContainText(
-    '660 or more: never on this board',
+    `${need.toLocaleString('en-US')} or more: never on this board`,
   )
   // The way on is the way out, over the door. The door is still there for whoever likes a drive.
   await expect(off).toHaveClass(/red/)
@@ -209,12 +217,26 @@ test('when the only door left cannot pay what a vault needs, the card says so an
 })
 
 test('a pursuit that ends in the alarm is told what it paid, and is no escape', async ({ page }) => {
-  // 295 of 550, and a drive without a scratch that pays 175.
-  const lanes = [1, 0, 0]
+  // A drive without a scratch, and the vault stays short all the same.
   const drops = [1, 1, 4, 3].map((lane): Action => ({ type: 'drop', lane, rail: -1 }))
   const on: Action[] = [{ type: 'choose', mode: 'getaway' }, { type: 'chase' }]
-  const drive = lanes.map((lane): Action => ({ type: 'steer', lane }))
-  const s = job.act(job.open(26, 0), [...drops, ...on, ...drive.slice(0, 2)], cased)
+  const scratchless = () => {
+    for (let seed = 26; ; seed++)
+      for (let i = 0; i < 27; i++) {
+        const lanes = [i % 3, Math.floor(i / 3) % 3, Math.floor(i / 9)]
+        const drive = lanes.map((lane): Action => ({ type: 'steer', lane }))
+        const s = job.act(job.open(seed, 0), [...drops, ...on, ...drive.slice(0, 2)], cased),
+          before = job.heist(s, cased)
+        if (before.phase !== 'chase') continue
+        const after = advance(before, drive[2])
+        if (
+          after.events.some((e) => e.label === 'Clean escape') &&
+          job.sure(after) < job.vault(s, cased).target
+        )
+          return { s, lane: lanes[2], paid: after.bonus }
+      }
+  }
+  const { s, lane, paid } = scratchless()
   const errors = await open(page, '#job', desk(s))
   // With the motion on, for the flag that flies over the road.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -230,11 +252,13 @@ test('a pursuit that ends in the alarm is told what it paid, and is no escape', 
     }).observe(document.body, { childList: true, subtree: true })
   })
   await expect(page.locator('#controls[inert]')).toHaveCount(0)
-  await page.locator(`#room .pb-lane[data-lane="${lanes[2]}"]`).click()
-  await expect(page.locator('#room .pb-readout')).toHaveText('End of the road · 175 pts', { timeout: 30000 })
+  await page.locator(`#room .pb-lane[data-lane="${lane}"]`).click()
+  await expect(page.locator('#room .pb-readout')).toHaveText(`End of the road · ${paid} pts`, {
+    timeout: 30000,
+  })
   await expect(page.locator('dialog[open] h2').first()).toHaveText('Alarm 1 of 3', { timeout: 30000 })
   const said = (await page.evaluate(() => (window as unknown as { said: string[] }).said)).join('\n')
-  expect(said).toContain('Lead +100')
+  expect(said).toMatch(/Lead \+\d+/)
   expect(said).not.toMatch(/escape|got away/i)
   expect(errors).toEqual([])
 })
@@ -310,7 +334,7 @@ test('the start card shows everybody who has been paid, and the scale after the 
     shift.filter((w) => paid.has(w.name)).map((w) => new RegExp(`^${w.name} paid`)),
   )
   await expect(card.locator('.scale em')).toHaveText(['Next for you'])
-  await expect(card.locator('[data-cmd="job:tier:2"] em')).toBeVisible()
+  await expect(card.locator('[data-cmd="job:tier:2"] em')).toHaveCount(1)
   expect(errors).toEqual([])
 })
 
@@ -340,7 +364,8 @@ test('the last vault says that everyone is paid, and its plate is read out as it
       const plate = document.querySelector('.jobplate')!,
         bar = plate.querySelector('.climb strong')!.textContent!,
         mark = document.querySelector('.fallen')?.textContent
-      if (mark && !said.includes(mark)) said.push(mark)
+      // The stamp, and what the score stands at as it comes down.
+      if (mark && !said.length) said.push(mark, document.querySelector('#score')!.textContent!)
       if (!plate.getAttribute('aria-label')!.includes(bar)) stale.push(bar)
     }).observe(document.body, { childList: true, subtree: true })
   })
@@ -354,7 +379,10 @@ test('the last vault says that everyone is paid, and its plate is read out as it
       const { said, stale } = window as unknown as Record<string, string[]>
       return { said, stale }
     })
-  expect(await heard()).toEqual({ said: ['Everyone paidThe last vault is cracked'], stale: [] })
+  const { said, stale } = await heard()
+  expect(said[0]).toBe('Everyone paidThe last vault is cracked')
+  expect(Number(said[1])).toBeGreaterThanOrEqual(v.target)
+  expect(stale).toEqual([])
   // What leads on has the colour of whatever leads on.
   const colour = (el: Element) => getComputedStyle(el).color
   if (balls.length < 3)

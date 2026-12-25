@@ -564,6 +564,7 @@ const desk = jobDesk({
   close: () => go('close'),
   toast,
   framed: () => frame,
+  score: roll,
   // The preview runs on an address of its own, where a regular has no record.
   regular: () => vault.heists >= 20 || preview.visited(),
 })

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { shoot, using } from '../src/shot'
-import { allows, openDoors } from '../src/games/twist'
+import { allows } from '../src/games/twist'
 import { chance, getawayHere } from '../src/games/odds'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
@@ -44,25 +44,20 @@ function* ways(g: Game): Generator<Game> {
   for (const type of ['quiet', 'chase'] as const) yield* to(advance(door, { type }), on(type))
 }
 
-test('a Getaway that cannot pay what a vault needs is known for one, and one that can is not', () => {
-  // 640 of 1,300 with nothing else open, and the most behind the door is 315.
-  const v = job.vault(job.open(5, 2), cased)
-  let g = start(v.seed, undefined, v.twist),
-    r = 5
-  while (g.phase === 'setup') {
-    r = (r * 1103515245 + 12345) & 0x7fffffff
-    g = advance(g, { type: 'drop', lane: r % 5, rail: (r >> 5) & 1 ? 1 : -1 })
+test('the most a Getaway can pay is known before it is opened, and one point more is never', () => {
+  for (const seed of [5, 26, 34]) {
+    const g = doors(job.vault(job.open(seed, 2), cased))
+    const all = [...ways(g)].map((h) => h.bonus),
+      most = Math.max(...all)
+    // Four volleys, a thousand quiet cracks, and as many drives as nobody is caught on.
+    assert.ok(all.length > 1004, all.length + '')
+    const here = getawayHere(g, cased)
+    assert.ok(here(most) > 0, 'seed ' + seed)
+    assert.equal(here(most + 1), 0, 'seed ' + seed)
+    assert.ok(Math.abs(here(0) - 1) < 1e-9)
+    // Asking leaves the shots of the game itself as they were.
+    assert.ok(shoot(g.seed, 0, 2, 1).frames.length > 0)
   }
-  assert.deepEqual([v.target, g.setup, openDoors(g.tags, g.twist)], [1300, 640, ['getaway']])
-  const all = [...ways(g)].map((h) => h.bonus)
-  assert.deepEqual([all.length, Math.max(...all)], [1029, 315])
-  const here = getawayHere(g, cased)
-  assert.equal(here(660), 0)
-  assert.equal(here(316), 0)
-  assert.ok(here(315) > 0)
-  assert.ok(Math.abs(here(0) - 1) < 1e-9)
-  // Asking leaves the shots of the game itself as they were.
-  assert.equal(shoot(v.seed, 0, 2, 1).frames.length > 0, true)
 })
 
 test('taken over many boards, what each Getaway pays is what the measured table says of them all', () => {

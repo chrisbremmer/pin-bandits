@@ -1020,7 +1020,12 @@ dialog .press .deck {
 .press {
   overflow-x: clip;
 }
-/* The take, and the stamp slapped down beside it. */
+/* The take, and the stamp slapped down beside it. That keeps to the room which the take
+ * leaves it, on two lines if it must. */
+.swag .stamp {
+  white-space: normal;
+  text-wrap: balance;
+}
 .swag {
   display: flex;
   justify-content: space-between;
@@ -1114,24 +1119,20 @@ dialog:has(.press) > .actions {
   border: 4px double;
   border-radius: 7px;
 }
+/* Three words on one line would make the oval wider than a phone. */
+.stamp.s2 b {
+  max-width: 6.4em;
+  margin: auto;
+}
 .stamp.s2 {
   padding: 7px 14px 6px;
   color: #5b2a86;
   border: 4px double;
   border-radius: 50%;
 }
-/* Three words on one line would make the oval wider than a phone. */
-.stamp.s2 b {
-  max-width: 6.4em;
-  margin: auto;
-  white-space: normal;
-}
-/* On the front page the stamp is the last thing to land. It keeps to the room that the
- * take leaves it, on two lines if it must. */
+/* On the front page the stamp is the last thing to land. */
 .press .stamp {
   margin: 6px 6px 7px 0;
-  white-space: normal;
-  text-wrap: balance;
   padding: 6px 12px 4px;
   scroll-margin-bottom: 80px;
   opacity: 0.92;
