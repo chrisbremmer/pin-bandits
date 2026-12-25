@@ -41,7 +41,7 @@ Try them in this order: look round today’s vault, crack a vault or two in the 
 
 **Drop feel**, the switch on the card, sets the drop for the Job and the Lab: today’s drop, the aim line, or the line and the save. It starts on the aim line and is remembered. The save is for the Lab only: in the Job that setting shows the line. Today’s Vault always has today’s drop, because its odds and its chalk go by it.
 
-**Two people on one computer** can share a vault. Sign without a crew, or open the Night Shift at the bottom of the paper and leave it. Press **Start a crew**, then **Copy the invitation**, and open that link in a private window: that is a second player, with a name of their own. Once both have looked round, each reads the other’s chalk.
+**Two people on one computer** can share a vault. Look round and sign without a crew, or leave the Night Shift at the bottom of the paper. The paper then ends with **Start a crew** (**Paper** on the table opens it), and after that with **Copy the invitation**. Open that link in a private window, which is a second player with a name of their own. Once both have looked round, each reads the other’s chalk.
 
 Stop it with Ctrl+C. The same command picks everything up again, crews and nights included, from `data.nosync/pb3.json`. `npm run pb3 -- --fresh` starts those over. For another port: `npm run pb3 -- --port 4191`. For phones on your own Wi-Fi: `HOST=0.0.0.0 npm run pb3`, which prints the address to open there. Your progress is kept by the browser, so a private window is a new player.
 
