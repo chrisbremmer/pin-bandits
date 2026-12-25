@@ -1941,7 +1941,7 @@ test('an address goes on the page as text, whatever is in it', () => {
 test('an invitation says what is there, and leaving a crew is asked once and told', () => {
   assert.equal(
     bid('Quiet Owls', { stage: 'glass', from: 0 }, 2),
-    'I left chalk on tonight’s vault. Balls 3 and\u00a04 are yours.',
+    'I left chalk on tonight’s vault. Whoever comes next gets balls 3 and\u00a04.',
   )
   // Nobody is sent to the balls that have been looked at, and nothing is promised unseen.
   for (const theirs of [2, undefined] as const)

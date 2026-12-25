@@ -467,11 +467,12 @@ export function plea(
 
 /** What goes with the link into a crew. Whoever has looked tonight has something there
  * for a friend. `theirs` is the half that the league would give whoever opens it now, and
- * it is named where it is not the one that has been looked at. */
+ * it is named where it is not the one that has been looked at. The same words go to several
+ * friends, and only the first of them gets that half. */
 export const bid = (crew: string, { stage, from }: Pick<Daily, 'stage' | 'from'>, theirs = from) =>
   stage === 'look'
     ? `There is a seat for you in ${crew}. One vault a night, and we read each other’s chalk.`
-    : `I left chalk on tonight’s vault. ${theirs === from ? 'Two balls' : halves(theirs)} are yours.`
+    : `I left chalk on tonight’s vault. ${theirs === from ? 'Two balls are yours' : 'Whoever comes next gets ' + half(theirs)}.`
 
 /** The next local midnight, when the next vault opens. The calendar works it
  * out, so a night the clocks change is as long as it is. */

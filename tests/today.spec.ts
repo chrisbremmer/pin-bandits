@@ -420,9 +420,10 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.crew .you').first()).toContainText('Ball ' + plan.length)
     if (chalk.length < plan.length)
       await expect(dialog(page).locator('.credit')).toContainText('where nobody had been')
+    // Most of the crew are still to come, so it gives nobody's chalk away.
     const line = await dialog(page).locator('#line').innerText()
     expect(line).toMatch(
-      /^Pin Bandits, \w{3} \d+ \w{3,4}: cracked on ball [34](, .*glass)?, with (one|two|three|four) balls? .*\. Night Shift\. http\S+#today$/,
+      /^Pin Bandits, \w{3} \d+ \w{3,4}: cracked on ball [34](, [^,]*glass[^,]*)?\. Night Shift\. http\S+#today$/,
     )
 
     // The glass is still there, with the shots that did it.
@@ -1044,9 +1045,7 @@ test.describe('with a league', () => {
     await command(page, 'today:invite').click()
     await expect(command(page, 'today:invite')).toContainText('Copied')
     const pasted = () => page.evaluate(() => navigator.clipboard.readText())
-    const [, link] = /^I left chalk on tonight’s vault\. .+ are yours\. (\S+#today\/\w{10})$/.exec(
-      await pasted(),
-    )!
+    const [, link] = /^I left chalk on tonight’s vault\. .+\. (\S+#today\/\w{10})$/.exec(await pasted())!
     const { crews } = await ask<{ crews: Crew[] }>(page, 'me')
     const crew = crews[0].name
     await command(page, 'frame:glass').click()

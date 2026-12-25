@@ -726,7 +726,11 @@ export function createToday(house: House, ticket: HTMLElement) {
       plate(g) {
         const done = g.phase === 'done'
         const read = !looking && !done
-        const both = read && works(on) && lines(on).filter((l) => l.ball === s.at && !l.id).length > 1
+        // Whoever goes back for a vault may have thrown one of hers since. That one hangs under
+        // their name, and what she said was said of all of them.
+        const hers = read && works(on) ? lines(on).filter((l) => !l.id) : []
+        const brought = nights.get(on)?.glass?.mabel?.lines.reduce((sum, n) => sum + n, 0)
+        const all = hers.length === brought && hers.some((l) => l.ball === s.at)
         const say = done
           ? looking
             ? 'You have looked round.'
@@ -735,7 +739,7 @@ export function createToday(house: House, ticket: HTMLElement) {
             ? 'Looking round. Nothing counts.'
             : s.going
               ? going(g)
-              : both
+              : all
                 ? page.lookedUp
                 : 'Numbers: the balls that have lit it. ?: no chalk yet.'
         const cells = plate(g, read ? lines(on) : [], read ? planOf(on) : [])
