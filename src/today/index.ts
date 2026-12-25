@@ -1399,7 +1399,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (!reading() || !unread.length) return
     const latest = unread.at(-1)!
     sound(unread.some((x) => x.startsWith('Mabel')) ? 'phone' : 'chalk')
-    house.toast(latest.split(/(?<=\.) (?=\D)/)[0])
+    // Its first sentence. The hour that may follow it begins with a digit.
+    house.toast(latest.replace(/\. \D.*$/, '.'))
     caught()
     reprint()
   }

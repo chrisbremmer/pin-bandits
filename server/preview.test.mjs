@@ -11,6 +11,12 @@ import { version } from '../src/challenge.ts'
 import { leaguePath } from './store.mjs'
 
 const server = fileURLToPath(new URL('./party.mjs', import.meta.url))
+/** Where each command says which address to open. A party has no flag, and the server knows none. */
+const lines = {
+  '--preview': /^Open (\S+)\n/m,
+  '--demo': /^Today's Vault: (\S+)\n/m,
+  '--party': /^Pin Bandits party at (\S+)\n/m,
+}
 /** The command as somebody types it, with no HOST, and everything it prints. `open` is the
  * address it says to open. */
 function command(t, port, env, flag = '--preview') {
@@ -23,9 +29,7 @@ function command(t, port, env, flag = '--preview') {
   const open = new Promise((resolve) => {
     for (const pipe of [child.stdout, child.stderr])
       pipe.on('data', (chunk) => {
-        const at = (flag === '--demo' ? /^Today's Vault: (\S+)\n/m : /^Open (\S+)\n/m).exec(
-          (said.text += chunk),
-        )
+        const at = lines[flag].exec((said.text += chunk))
         if (at) resolve(at[1])
       })
     void ended.then(() => resolve(undefined))
@@ -79,6 +83,19 @@ test('npm run today still gives the vault alone, by the same name of this comput
   // For phones it names this command, not the one for a party.
   assert.match(one.said.text, /HOST=0\.0\.0\.0 npm run today\n/)
   assert.equal((await hello(open)).demo.crew.name, 'Night Shift')
+  assert.equal(await one.stop(), 0)
+})
+
+test('npm run party names this computer as it always has, so nobody opens it to empty pockets', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pb3-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(join(dir, 'index.html'), '<title>Pin Bandits</title>')
+  const one = command(t, 0, { LEAGUE_DATA: join(dir, 'league.json'), PARTY_DIST: dir }, '--party')
+  // Whoever has played at the printed address has their chips there, and nowhere else.
+  assert.match(
+    (await one.open) ?? one.said.text,
+    /^http:\/\/127\.0\.0\.1:\d+$/,
+  )
   assert.equal(await one.stop(), 0)
 })
 

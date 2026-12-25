@@ -61,8 +61,8 @@ const mast = (day: string, over = '') =>
   `<header class="mast"><small>${over}${dateline(day)}</small><b>The Evening Racket</b></header>`
 /** The blurb is the picture, then tonight's second rule if there is one. */
 const words = (rules: Twist) => {
-  const [picture, house = ''] = rules.blurb.split(/(?<=\.) /)
-  return { picture: picture.replace(/\.$/, ''), house }
+  const [, picture = '', house = ''] = /^(.*?)\.(?: (.*))?$/.exec(rules.blurb) ?? []
+  return { picture, house }
 }
 
 // ---- The lock ----------------------------------------------------------------

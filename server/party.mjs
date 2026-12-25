@@ -211,14 +211,15 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const flag = process.argv.indexOf('--port')
   const port = Number(flag < 0 ? process.env.PORT || 4173 : process.argv[flag + 1])
   const host = process.env.HOST || '127.0.0.1'
-  // One name for this computer wherever it is printed: a browser keeps what somebody
-  // has played apart for localhost and for 127.0.0.1. Whoever asks for a name gets that.
-  const name = loopback(process.env.HOST) ? host : 'localhost'
+  const demoing = preview || process.argv.includes('--demo')
+  // A browser keeps what somebody has played apart for localhost and for 127.0.0.1. So every
+  // command goes by one name: the party by the one it has always printed, where people have
+  // chips, and the demos by the README's. Whoever asks for a name gets that.
+  const name = loopback(process.env.HOST) ? host : demoing ? 'localhost' : '127.0.0.1'
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     console.error('Use a port between 1 and 65535, for example: npm run party -- --port 4174')
     process.exit(1)
   }
-  const demoing = preview || process.argv.includes('--demo')
   // A file each, so that both demos and a real crew can be open at the same time.
   const path = leaguePath(process.env, preview ? 'pb3' : demoing ? 'demo' : 'league')
   let wait

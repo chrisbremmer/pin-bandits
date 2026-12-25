@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { initPhysics } from '../src/physics'
@@ -89,6 +90,22 @@ const text = (html: string) =>
     .trim()
 
 // ---- The glass -----------------------------------------------------------------
+test('the script everybody loads holds no pattern that Safari before 16.4 cannot read', () => {
+  // One lookbehind, in any corner of the game, and the page never starts there.
+  const folder = new URL('../src/', import.meta.url)
+  const files = readdirSync(folder, { recursive: true }).map(String)
+  const code = files.filter((name) => name.endsWith('.ts'))
+  assert.ok(code.length > 40)
+  const found = code.filter((name) => /\(\?<[=!]/.test(readFileSync(new URL(name, folder), 'utf8')))
+  assert.deepEqual(found, [])
+})
+
+test('a night’s blurb is its picture, and its second rule where it has one', () => {
+  const plate = (house: House) => text(page.lockPlate(rules(house), page.bare(rules(house)), false, ''))
+  assert.match(plate('none'), /Light the top row$/)
+  assert.match(plate('nudge'), /Light the top row One nudge in all\.$/)
+})
+
 test('under each symbol the plate says on which of the balls left somebody has lit it', () => {
   const nothing = lights(0, [])
   const moon = lights(1, [0])
