@@ -497,7 +497,7 @@ test('where ball 1 is your own its tab, its glass, the plate and the help say so
   assert.equal(strip(own, { lines: [first] })[0][0], 'Ball 1, next, chalk on it: 1')
   const plateSays = (house: House, shown?: boolean) =>
     text(page.lockPlate(rules(house), page.bare(rules(house)), false, '', shown))
-  assert.equal(plateSays('own'), 'Light the top row Ball 1 is your own: no chalk on it.')
+  assert.equal(plateSays('own'), 'Light the top row Ball 1 is your own.', 'on the one line there is for it')
   assert.equal(plateSays('own', true), 'Light the top row Ball 1 was everybody’s own.')
   assert.equal(plateSays('left', true), plateSays('left'))
   // Every night's help has a sentence on it, and that night's says which balls a look is at.
@@ -689,8 +689,7 @@ test('the riddle says how far the chalk goes and never which line to take', () =
   const more = chalk(2, 2, lights(2, [0]))
   assert.equal(
     theirs([star, more, bolt], 4),
-    'The chalk can open this lock in four if ball 1 keeps out of its way. It does not say with which lines.' +
-      tap,
+    'The chalk can open this lock in four if ball 1 keeps out of its way.' + tap,
   )
   assert.equal(theirs([star, nothing, bolt]), not + 'lights the moon.' + tap)
   assert.equal(theirs([star, more]), not + 'lights the bolt, and none is on ball 4.' + tap)

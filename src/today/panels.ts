@@ -119,7 +119,9 @@ export const bare = (rules: Twist, state: 'blank' | 'lit' = 'blank'): Cell[] =>
 /** The plate over the board: the lock, and one line of what is going on. */
 export function lockPlate(rules: Twist, cells: Cell[], read: boolean, note: string, shown?: boolean) {
   const { picture, house } = words(rules, shown)
-  return `<section class="lockplate">${lock(cells, read)}<p><b>${picture}</b>${house ? `<em>${house}</em>` : ''}<span>${note}</span></p></section>`
+  // There is one line for the rule. What it means for ball 1 is said under the board.
+  const rule = house.replace(/:.*/, '.')
+  return `<section class="lockplate">${lock(cells, read)}<p><b>${picture}</b>${rule ? `<em>${rule}</em>` : ''}<span>${note}</span></p></section>`
 }
 
 // ---- Under the board -----------------------------------------------------------
@@ -267,7 +269,7 @@ export function riddle(o: { game: Game; lines: Chalk[]; sure: number; plan: Plan
     : ''
   return say(
     (o.sure
-      ? `The chalk can open this lock in ${low(o.sure)}${own ? ' if ball 1 keeps out of its way' : ''}. It does not say with which lines.`
+      ? `The chalk can open this lock in ${low(o.sure)}${own ? ' if ball 1 keeps out of its way.' : '. It does not say with which lines.'}`
       : `No sure way yet: ${dim + none || 'every symbol has been lit, but not all in one go'}.`) +
       ' Tap a name to use that shot.',
   )

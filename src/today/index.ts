@@ -550,16 +550,15 @@ export function createToday(house: House, ticket: HTMLElement) {
     }
     /** Where the run that counts stands, and what is about to happen by itself. */
     function going(g: Game) {
-      const own = !g.step && yours(g, lines(on))
       const ball = `Ball ${g.step + 1} of 4`
       const goes = ball + '. Your plan plays itself. Hold stops it.'
       if (s.beat) return goes
       if (s.run!.air) return !goesOn(g) ? ball + '.' : s.held ? ball + '. The next one waits for you.' : goes
       const why = spoilt(g, planOf(on))
       if (why) return `${ball} waits: ${why}.`
-      // There is no line for it, so a plan that starts right after it says that it waits.
-      if (own && plan(g)[1]) return ball + ' is your own. Then your plan plays itself.'
-      return ball + (own ? ' is your own.' : '.') + (g.step ? '' : ' Once it drops, no new chalk comes in.')
+      // A ball without a line is the player's to throw, and the plan waits for that.
+      if (!next(g) && plan(g)[g.step + 1]) return ball + '. After it your plan plays itself.'
+      return ball + (g.step ? '.' : '. Once it drops, no new chalk comes in.')
     }
     const frame: Frame = {
       ...bare(on, rules),

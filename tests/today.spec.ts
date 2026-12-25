@@ -159,14 +159,16 @@ async function pencil(page: Page, plan: Line[]) {
     }
 }
 /** Throws a plan from one ball to another. What is pencilled in goes by itself, but for a
- * ball that somebody has come back to. */
+ * ball that somebody has come back to, and one that the last ball has left nothing to do. */
 async function through(page: Page, plan: Line[], from = 0, to = plan.length) {
   for (let ball = from; ball < to; ball++) {
     const s = plan[ball]
-    if (!chalked(s)) await throwing(page, s)
-    else if (ball === from && !(await command(page, 'today:hold').isVisible()))
-      await perform(page, command(page, 'drop'))
     const after = ball + 1 < plan.length ? next(page, ball + 2) : dialog(page)
+    const waits = page.locator('.lockplate', { hasText: `Ball ${ball + 1} of 4 waits` })
+    if (chalked(s) && ball > from) await expect(after.or(waits).first()).toBeVisible({ timeout: 30000 })
+    if (!chalked(s)) await throwing(page, s)
+    else if (ball > from ? await waits.isVisible() : !(await command(page, 'today:hold').isVisible()))
+      await perform(page, command(page, 'drop'))
     await expect(after).toBeVisible({ timeout: 30000 })
   }
 }
@@ -446,7 +448,8 @@ test.describe('with a league', () => {
     // The look starts at ball 2 or at ball 3, and a refresh leaves it there.
     await command(page, 'today:look').click()
     await expect(page.locator('.tell')).toHaveText(/^You have balls (2 and.3|3 and.4)\./)
-    await expect(page.locator('.lockplate')).toContainText(rule)
+    const plate = page.locator('.lockplate')
+    await expect(plate).toContainText('Ball 1 is your own.')
     const first = page.locator('.tabs button').first()
     await expect(first).toHaveAccessibleName('Ball 1, your own')
     await expect(first).toBeDisabled()
@@ -469,28 +472,64 @@ test.describe('with a league', () => {
     await expect(page.locator('.chips')).toHaveText(
       'This one is your own. Leave the other balls their chutes.',
     )
+    // The slip misses no chalk on it, and the rule leaves the last row where a thumb can reach it.
+    await expect(page.locator('.riddle')).not.toContainText(/on balls? 1\b/)
+    await expect(command(page, 'guide')).toBeInViewport({ ratio: 1 })
 
     // A plan for the balls after it, and one that nobody can have for ball 1.
     const plan = planned(daily, lines, [2, 3, 4])
+    const line = plan.slice(1).find(chalked)!
     await pencil(page, plan)
     await command(page, 'today:crack').click()
-    await expect(command(page, 'drop')).toBeVisible()
-    const needed = plan.slice(1).find(chalked)
-    if (needed) {
-      await point(page, needed)
-      await expect(page.locator('#controls')).toContainText(`ball ${needed.ball + 1} needs this chute`)
-    }
+    // It is set on nobody's line and in no chute that the plan needs, and it waits for its player.
+    await expect(command(page, 'drop')).toContainText('this ball is your own: aim it')
+    const aimed = page.locator('#board button[aria-pressed="true"]')
+    expect(plan.filter(chalked).map((l) => String(l.lane + 1))).not.toContain(await aimed.textContent())
+    if (chalked(plan[1])) await expect(plate).toContainText('After it your plan plays itself.')
+    await page.waitForTimeout(2500)
+    await expect(flying(page)).toHaveCount(0)
+    await point(page, line)
+    await expect(command(page, 'drop')).toContainText(`ball ${line.ball + 1} needs this chute`)
     await through(page, plan)
     await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball ' + plan.length)
-    await expect(dialog(page).locator('.credit')).toContainText('where there was no chalk')
+    await expect(dialog(page).locator('.credit')).toContainText('Ball 1 was your own. ')
 
     // Their run is over, so they can see how everybody else began.
     await command(page, 'frame:glass').click()
-    await expect(page.locator('.lockplate')).toContainText('Ball 1 was everybody’s own.')
+    await expect(plate).toContainText('Ball 1 was everybody’s own.')
     await first.click()
     await expect(page.locator('.chips')).toContainText('Your own')
     const { lines: all } = await ask<{ lines: Chalk[] }>(page, 'openings', { day })
     await expect(page.locator('.chip')).toHaveCount(all.filter((l) => !l.ball).length)
+
+    // Somebody else throws ball 1 down a chute that their plan needs later on. The plan stops
+    // there and then, and not only at the ball that has lost its line.
+    const other = await visit(browser, base + '/#today')
+    await look(other)
+    const { lines: theirs } = await night(other)
+    const lock = lockOf(seed, rules)
+    const spoils = ([own, second, later]: [Shot, Chalk, Chalk]) => {
+      const at = lock.after(0, 0, shotAt(own))
+      const after = lock.after(at, 1, shotAt(second))
+      if (own.lane !== later.lane || second.lane === later.lane) return false
+      return lock.gain(at, 1, shotAt(second)) && lock.gain(after, later.ball, shotAt(later))
+    }
+    const pairs = theirs.flatMap((l) =>
+      l.ball === 1 ? theirs.flatMap((k): [Chalk, Chalk][] => (k.ball > 1 ? [[l, k]] : [])) : [],
+    )
+    const [own, second, later] = plain
+      .flatMap((s) => pairs.map((pair): [Shot, Chalk, Chalk] => [s, ...pair]))
+      .find(spoils)!
+    await pencil(other, [second, later])
+    await command(other, 'today:crack').click()
+    await expect(command(other, 'drop')).toBeVisible()
+    await throwing(other, own)
+    await expect(other.locator('.lockplate')).toContainText(
+      `Ball 2 of 4 waits: ball ${later.ball + 1} has lost its chute.`,
+    )
+    await other.waitForTimeout(2500)
+    await expect(flying(other)).toHaveCount(0)
+    await expect(next(other, 2)).toBeVisible()
   })
 
   test('a vault that held is told quietly, and can be opened after all from the next day on', async ({
