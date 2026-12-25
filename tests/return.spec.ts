@@ -302,6 +302,14 @@ test('the next morning begins with what came of last night, once', async ({ brow
   await expect(dialog(page)).not.toContainText('Last night')
   await again(page)
   await expect(dialog(page)).not.toContainText('Last night')
+
+  // This paper lies open until the morning, and knows the night only as it was in the evening.
+  await look(bob)
+  await crack(bob, await planned(3, [], 1))
+  await wait(24 * hour)
+  await expect(last.locator('p')).toHaveText(['Dapper Magpie opened it on ball 3.'], { timeout: 30000 })
+  await last.getByRole('button').click()
+  await expect(page.locator('.lockplate')).toContainText('How Dapper Magpie opened it')
 })
 
 test('a card left open hears of a friend, and nothing on it moves', async ({ browser }) => {

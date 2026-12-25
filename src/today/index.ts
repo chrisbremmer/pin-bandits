@@ -1051,7 +1051,9 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** The glass of a night: before its first ball, or once it is over. `who` is the friend
    * whose run is what somebody wants to see on it. */
   async function toGlass(on: string, who = 0) {
-    if (!nights.get(on)?.glass) await refresh(on)
+    const had = nights.get(on)
+    // A page that has been open since an earlier night knows it only as it was then.
+    if (!had?.glass || (who && !had.openings?.runs.some((r) => r.id === who))) await refresh(on)
     const n = known(on)
     if (!n?.glass) return void visit(on)
     if (on === today()) caught()
