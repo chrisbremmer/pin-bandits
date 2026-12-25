@@ -1475,6 +1475,56 @@ test('nobody reads a crew\u2019s glass and is gone without a trace', () => {
   assert.equal(row(ada.ask('table', { day, crew }), bo).gone, undefined)
 })
 
+test('nor by saying that tonight\u2019s paper is an old one', () => {
+  const l = league()
+  const [ada, bo, spy] = l.old(ADA, BO, CY)
+  const crew = l.crew(OWLS, ada, bo)
+  ada.look(looking(today))
+  bo.look(looking(today, 1, 2))
+  bo.crack(run(today, 3).actions)
+  // By noon it is tomorrow somewhere, so a page with its clock put forward gets this far.
+  spy.look(looking(today, 2), day, true)
+  spy.ask('join', { code: crew })
+  assert.equal(spy.ask('glass', { day }).friends, 2)
+  assert.equal(spy.crack(run(today, 0).actions, day, true).ball, 0)
+  // Now they can read what Ada cannot: how it went for Bo, and with which shots.
+  assert.equal(row(spy.ask('table', { day, crew }), bo).ball, 3)
+  assert.ok(spy.ask('glass', { day, late: true }).lines.some((x) => x.id === bo.id && x.ball === 0))
+  // And Ada can read who has been, while they sit there and once they have left.
+  const seen = () => {
+    const { looked, cracked, gone } = row(ada.ask('table', { day, crew }), spy)
+    const { looks, seen } = ada.ask('daily', { day })
+    const chalk = ada.ask('glass', { day }).lines.filter((x) => x.id === spy.id).length
+    return [looked, cracked, gone, looks.some((x) => x.id === spy.id), seen, chalk]
+  }
+  assert.deepEqual(seen(), [true, true, undefined, true, [1, 1], 2])
+  spy.ask('leave', { crew })
+  assert.deepEqual(seen(), [true, true, true, true, [1, 1], 2])
+
+  // What a late go came to stays between them and the paper, and it counts in no week.
+  ada.crack(run(today, 4).actions)
+  const { ball, late } = row(ada.ask('table', { day, crew }), spy)
+  assert.deepEqual([ball, late], [null, true])
+  const week = ada.ask('week', { day, crew })
+  assert.deepEqual(
+    week.days[0].rows.map((r) => [r.id, r.ball, r.late]),
+    [
+      [ada.id, 4, undefined],
+      [bo.id, 3, undefined],
+      [spy.id, null, true],
+    ],
+  )
+  assert.deepEqual(
+    week.members.map((m) => [m.name, m.played, m.gone]),
+    [
+      [ADA, 1, undefined],
+      [BO, 1, undefined],
+      [CY, 0, true],
+    ],
+  )
+  assert.ok(ada.ask('openings', { day }).runs.every((r) => r.id !== spy.id))
+})
+
 test('a crew sees what a new member brings on a day that can still be played', () => {
   const l = league()
   const [ada, bo] = l.old(ADA, BO)
@@ -1569,7 +1619,10 @@ test('a day that is over can be played for a week, and touches nobody\u2019s tab
   cy.look(looking(today - 1, 3), yesterday, true)
   cy.crack(run(today - 1, 0).actions, yesterday, true)
   assert.equal(cy.ask('daily', { day: yesterday }).crack.late, true)
-  assert.equal(bo.ask('table', { day: yesterday, crew }).rows.filter((r) => r.looked).length, 0)
+  // It is not over for everybody, so the rest see that Cy has been, and read the chalk.
+  const before = row(bo.ask('table', { day: yesterday, crew }), cy)
+  assert.deepEqual([before.looked, before.cracked], [true, true])
+  assert.deepEqual(bo.ask('daily', { day: yesterday }).seen, [1, 0])
   // And a run begun in time is in time, however late its last ball lands.
   bo.look(looking(today - 1, 4, bo.look([], yesterday).from), yesterday)
   const slow = run(today - 1, 4).actions

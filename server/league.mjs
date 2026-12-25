@@ -428,23 +428,25 @@ export function createLeague({
     return lock
   }
 
-  /** The runs of one kind that a crew may look at: every one of its members', and
-   * from whoever left the ones they played or brought while they sat there. Else
-   * a second enrolment could join, read the glass and be gone without a trace.
-   * One played after its day was over is nobody's but the player's. */
+  /** Whether a run is for a crew to see: every one of its members', and from whoever
+   * left the ones they played or brought while they sat there. Else a second enrolment
+   * could join, read the glass and be gone without a trace. A page may call its paper an
+   * old one while others still have that night before them, and that hides nothing from
+   * them. Only a run on a night that is over everywhere is nobody's but the player's. */
+  const seenBy = (c, id, run) => run.crews.includes(c.code) || (!run.late && c.members.includes(id))
   const runsOf = (c, d, kind) =>
     Object.entries(d?.runs ?? {}).flatMap(([id, theirs]) => {
       const run = theirs[kind]
-      if (!run || run.late || !(run.crews.includes(c.code) || c.members.includes(Number(id)))) return []
-      return [{ id: Number(id), from: theirs.from, ...run }]
+      return run && seenBy(c, Number(id), run) ? [{ id: Number(id), from: theirs.from, ...run }] : []
     })
   /** Who else has been at a day's vault, to look or to crack it, in any crew of this
-   * player's, first come first. */
+   * player's, first come first. What came of a late go is between them and the paper. */
   function friends(id, d, kind = 'look') {
     const seen = new Map()
     for (const c of crewsOf(id))
       for (const run of runsOf(c, d, kind))
-        if (run.id !== id) seen.set(run.id, { ...run, face: face(run.id, c) })
+        if (run.id !== id && !(kind === 'crack' && run.late))
+          seen.set(run.id, { ...run, face: face(run.id, c) })
     return [...seen.values()].sort((a, b) => a.n - b.n)
   }
   /** A glass for one player, ball by ball, and what writes a run on it from some ball
@@ -672,8 +674,13 @@ export function createLeague({
     /** Results are sealed to whoever has yet to play. Once a day is over there is
      * nothing left to spoil, and the whole crew reads the same table. */
     const sealedOn = (at, on) => at >= first && !own(on?.runs, me.id)?.crack
-    /** A counted run as others see it. */
-    const shown = (run, sealed) => (sealed ? { cracked: !!run } : run ? resultOf(run) : { ball: null })
+    /** A counted run as others see it. Of a late one they hear that there was one. */
+    const shown = (run, sealed) =>
+      sealed
+        ? { cracked: !!run }
+        : run && !run.late
+          ? resultOf(run)
+          : { ball: null, ...(run ? { late: true } : {}) }
     const row = (id) => ({ ...face(id, c), you: id === me.id })
     const seat = c ?? { code: '', members: [me.id] }
 
@@ -713,7 +720,8 @@ export function createLeague({
         const members = ids.map((id) => {
           const balls = days
             .filter(({ sealed }) => !sealed)
-            .flatMap(({ runs }) => find(runs, id)?.ball ?? [])
+            .flatMap(({ runs }) => find(runs, id) ?? [])
+            .flatMap((run) => (run.late ? [] : run.ball))
             .slice(0, 4)
           const opened = balls.filter((ball) => ball > 0)
           return {
@@ -1013,8 +1021,8 @@ export function createLeague({
     if (log && (actions.length < kept.length || (actions.length === kept.length && !log.air)))
       return answer(theirs)
     const run = (d.runs[me.id] ??= { from })
-    // Whether a run counts for the crew is settled with its first ball. A page
-    // may say its paper is an old one: that only ever costs the player.
+    // Whether a run counts is settled with its first ball. A page may say its paper is an
+    // old one: that only ever costs the player, and the crew sees that they have been.
     run.log ??= { kind, ...(over || data.late ? { late: true } : {}), ...(again ? { again } : {}) }
     if (kind === 'crack' && !run.log.glass) {
       // What there was to go by when they went, for the table, and for whose chalk it was.
@@ -1032,7 +1040,7 @@ export function createLeague({
       const taken = {
         at: now,
         n: ++d.count,
-        crews: late ? [] : crewsOf(me.id).map((c) => c.code),
+        crews: late && over ? [] : crewsOf(me.id).map((c) => c.code),
         ...(late ? { late } : {}),
         actions,
       }
