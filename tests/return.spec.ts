@@ -78,16 +78,17 @@ async function wire(name: string, crew?: Crew): Promise<Friend> {
   return { ...who, ask: as }
 }
 const drop = ({ lane, rail, nudge }: Shot) => ({ type: 'drop', lane, rail, nudge })
+/** The shots that a hand can throw here. */
+const plain = shots.filter((s) => !s.nudge)
 /** Four balls or fewer that open tonight's vault on ball `on`, or leave it shut for 0. They
  * go down `like` where that has a shot for them, and differ for every `k`. */
-async function planned(on: number, like: Shot[] = [], k = 0) {
+async function planned(on: number, like: Shot[] = [], k = 0, all: Shot[] = shots) {
   const { seed, rules } = await ask<Daily>('daily', { day: day() })
   const lock = lockOf(seed, rules)
   const go = (at: number, ball: number): Shot[] | undefined => {
     const opened = (at & lock.whole) === lock.whole
     if (opened || ball === 4) return (opened ? ball : 0) === on ? [] : undefined
-    // None of these takes a nudge, so a hand can throw them as well.
-    const turned = shots.map((_, i) => shots[(i + 7 * k) % shots.length]).filter((s) => !s.nudge)
+    const turned = all.map((_, i) => all[(i + 7 * k) % all.length])
     for (const s of like[ball] ? [like[ball]] : turned) {
       if (!lock.free(at)[shotAt(s)]) continue
       const rest = go(lock.after(at, ball, shotAt(s)), ball + 1)
@@ -314,7 +315,7 @@ test('a card left open hears of a friend, and nothing on it moves', async ({ bro
   let asked = 0
   page.on('request', (r) => (asked += Number(r.url().endsWith('/api/league'))))
   await command(page, 'today:glass').click()
-  await play(page, await planned(4))
+  await play(page, await planned(4, [], 0, plain))
   await expect(dialog(page).locator('.crew .due')).toHaveCount(2)
   const strip = dialog(page).locator('.just')
   await expect(strip).toHaveCount(0)
@@ -379,14 +380,14 @@ test('a look and a run each leave something to send', async ({ browser }) => {
   const bob = await wire('Dapper Magpie')
   const crew = await bob.ask<Crew>('crew', { name: 'Copper Boots' })
   const ann = await wire('Copper Fox', crew)
-  const theirs = await planned(3)
+  const theirs = await planned(3, [], 0, plain)
   await look(bob, theirs)
   // Two balls, of which the first lights something that these two did not.
   const { seed, rules, from } = await ann.ask<Daily>('daily', { day: day() })
   const lock = lockOf(seed, rules)
   const lit = (ball: number, s: Shot) => lock.lights[ball][shotAt(s)]
   const had = lit(0, theirs[0]) | lit(1, theirs[1])
-  const may = (at: number) => shots.filter((s) => !s.nudge && lock.free(at)[shotAt(s)])
+  const may = (at: number) => plain.filter((s) => lock.free(at)[shotAt(s)])
   const one = may(0).find((s) => lit(from, s) & lock.whole & ~had)!
   const two = [one, may(lock.after(0, from, shotAt(one)))[0]]
 
@@ -394,11 +395,11 @@ test('a look and a run each leave something to send', async ({ browser }) => {
   await command(page, 'today:look').click({ timeout: 30000 })
   await toss(page, two, from)
   const line = dialog(page).locator('#line')
-  const plain = base + '/#today'
+  const link = ' ' + base + '/#today'
   await expect(line).toContainText('Found your ', { timeout: 30000 })
   const asks = (await line.textContent())!
   expect(asks).toMatch(/^Found your [\w ]+, Dapper Magpie\. (Nobody has found .+\. )?Copper Fox\. \S+$/)
-  expect(asks.endsWith(' ' + plain)).toBe(true)
+  expect(asks.endsWith(link)).toBe(true)
   await command(page, 'today:copy').click()
   await expect(command(page, 'today:copy')).toContainText('Copied')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(asks)
@@ -411,9 +412,9 @@ test('a look and a run each leave something to send', async ({ browser }) => {
 
   // Down a friend's first line, and the rest of the way alone.
   await command(page, 'today:glass').click()
-  await play(page, await planned(3, [theirs[0]], 5))
+  await play(page, await planned(3, [theirs[0]], 5, plain))
   await expect(line).toHaveText(
     /: cracked on ball 3, (.+, )?with (one ball|two balls) on Dapper Magpie’s chalk and (one|two) of my own\. Copper Boots\. \S+$/,
   )
-  expect((await line.textContent())!.endsWith(' ' + plain)).toBe(true)
+  expect((await line.textContent())!.endsWith(link)).toBe(true)
 })
