@@ -192,7 +192,7 @@ function toast(text: string) {
   clearTimeout(to)
   $('#toast').textContent = text
   $('#toast').classList.add('up')
-  to = window.setTimeout(() => $('#toast').classList.remove('up'), 1700)
+  to = window.setTimeout(() => $('#toast').classList.remove('up'), Math.max(1700, 50 * text.length))
 }
 const side = (g: Game) => ['getaway', 'gold'].includes(g.phase)
 const ledger = (g: Game) => read(key(g))?.split('/')

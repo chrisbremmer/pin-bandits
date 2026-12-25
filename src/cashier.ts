@@ -24,8 +24,7 @@ export function stakeStrip(b: Bank, seed: number) {
 }
 
 /** One card for somebody who has never played. Everything else is in the guide. */
-/** The four things a first heist needs explained. */
-export function introSteps() {
+export function intro(b: Bank) {
   const steps = [
     [icon('Target'), 'Drop', 'Pick a chute and let the ball go. You get four drops.'],
     [
@@ -36,12 +35,9 @@ export function introSteps() {
     [icon('Moon') + icon('Star') + icon('Zap'), 'Tag', 'Hit symbols to score and open better bonuses.'],
     [icon('Vault'), 'Cash in', 'Finish with a bonus. The ones you unlock beat Getaway.'],
   ]
-  return `<ol class="intro">${steps.map(([art, name, text]) => `<li><i>${art}</i><span><b>${name}</b>${text}</span></li>`).join('')}</ol>`
-}
-export function intro(b: Bank) {
   const table = bank.tableFor(bank.nextStake(b) || bank.bust)
   return `<h2>Crack the vault</h2>
-  ${introSteps()}
+  <ol class="intro">${steps.map(([art, name, text]) => `<li><i>${art}</i><span><b>${name}</b>${text}</span></li>`).join('')}</ol>
   <p class="target">Score over <b>${n(bank.breakEven(table))}</b> to win chips. Hit <b>${n(bank.doubles(table))}</b> to double your buy-in.</p>
   ${button('close', 'Let’s crack it', 'red')}
   <p class="aside">Play chips only. The full guide is under ${icon('CircleHelp')}</p>`
