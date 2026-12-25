@@ -71,7 +71,7 @@ export function nightly(saved: unknown, kept: boolean): Nights & { books?: tin.B
   const { night: day, practice, nights } = Object(saved),
     { down, gone, mail, books, name } = Object(nights),
     on = night.isDay(day),
-    trying = on && practice === true
+    trying = on && practice === true && !!books
   const by = <T>(all: unknown, keep: (x: any) => boolean) =>
     Object.fromEntries(
       Object.entries(Object(all)).filter(([to, x]) => (to === own || night.isDay(to)) && keep(x)),
@@ -141,12 +141,12 @@ export function nightDesk(bench: Bench) {
     if (isAlias(name)) return name!
     return (desk().nights.name ??= alias((size) => Math.floor(Math.random() * size)))
   }
-  /** Writes down the go that counts, the moment it is over. */
+  /** Writes down the go that counts, the moment it is over. The first one stands, whatever comes after it. */
   function file() {
     const { night: day, practice, sheet, also, nights } = desk()
     hot = !!day && over(sheet)
     if (day && !practice && sheet && over(sheet))
-      nights.gone[day] = { link: night.pack({ day, name: signed(), sheet }), also: also.flat() }
+      nights.gone[day] ??= { link: night.pack({ day, name: signed(), sheet }), also: also.flat() }
   }
 
   // ─────────────── which job is in hand
@@ -227,7 +227,8 @@ export function nightDesk(bench: Bench) {
   /** A friend's link in the address. It is played through before a word of it is believed, kept with
    * its night, and taken out of the address, where the job itself stands from then on. */
   function mail() {
-    const link = location.hash
+    // Some mail programs spell these two out, and a browser leaves them so.
+    const link = location.hash.replace(/%21/g, '!').replace(/%7e/gi, '~')
     if (!night.sent(link)) return
     refused = ''
     try {
