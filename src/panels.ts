@@ -203,7 +203,7 @@ export function twistPlate(g: Game) {
     job && (jobMet(t.job!, g) ? 'Job done' : job.have + ' / ' + job.need),
     rate(t, g.mode) !== 100 && 'Pays ' + rate(t, g.mode) + '%',
   ]
-  return `<p class="twist"><b>${t.name}</b><span>${t.blurb}</span>${notes.map((n) => (n ? `<i>${n}</i>` : '')).join('')}</p>`
+  return `<p class="twist"><b>${t.name}</b>${notes.map((n) => (n ? `<i>${n}</i>` : '')).join('')}<span>${t.blurb}</span></p>`
 }
 /** Points by ledger line, in the order each line first paid. */
 export function lines(g: Game) {

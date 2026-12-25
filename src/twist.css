@@ -22,6 +22,10 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+/* The rule keeps a line to itself, under the name and its chips. */
+.twist span {
+  flex-basis: 100%;
+}
 .twist i {
   padding: 0 7px;
   border-radius: 9px;
