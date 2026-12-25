@@ -271,7 +271,12 @@ test('a link that is not whole says so in a sentence, and one of another night o
   await expect(dialog(page).locator('.letter')).toContainText('Smoky Pigeon has done this job')
   await expect(dialog(page).locator('.refused')).toHaveCount(0)
   await expect(command(page, 'job:start')).toHaveText('The job of 23 December')
-  await expect(dialog(page).locator(`[data-cmd="job:turn:${today}"]`)).toBeVisible()
+  // On to tonight's. A card that is still up at midnight turns with the day.
+  await tap(page, 'job:turn:' + today)
+  await expect(dialog(page).locator('.wire header')).toContainText('Tonight, 25 December')
+  await page.clock.setFixedTime(new Date(tomorrow + 'T00:00:05'))
+  await expect(dialog(page).locator('.wire header')).toContainText('Tonight, 26 December')
+  await expect(dialog(page).locator('.owed b')).toHaveText(night.crew(tomorrow))
   expect(errors).toEqual([])
   await context.close()
 })
