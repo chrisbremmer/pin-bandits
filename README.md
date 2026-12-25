@@ -84,12 +84,15 @@ npm run dev
 | `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
+| `npm run feel` | How one drop handles: today’s nudge against the save, on all 30 boards |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
 Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
 
 A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
+
+A heist may also name its physics: `start(seed, practice, twist, physics)`. The one there is, `'save'`, takes a setup drop’s nudge just above the cups (`saveGate` in `src/physics.ts`) instead of at the gate, and slows the ball there in a short window of its own (`hover` in `src/flight.ts`). The name is part of the game state, so a seed, its physics and its inputs replay exactly wherever the real physics runs. The hosted shot table holds only the printed game and turns such a heist away, and it has no challenge code. With none named, nothing changes. A frame can also ask for the aim line (`src/aim.ts`): chalk that shows each chute’s real flight down to the printed gate and rings the symbols the chosen chute will tag. It only draws. In the Lab, “The readable drop” plays both, a switch sets the feel of every twist, and the results offer the same vault on today’s drop.
 
 ## Host it
 
