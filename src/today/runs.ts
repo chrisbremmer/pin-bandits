@@ -12,7 +12,7 @@ export interface Run {
   seed: number
   kind: Kind
   from: From
-  /** Thrown before the league knew the player, who would have had the other half. */
+  /** Thrown before its player had a name, so the league has to be told which half it was. */
   thrown?: true
   /** Begun after its night was over, so it is nobody's but the player's. */
   late?: true

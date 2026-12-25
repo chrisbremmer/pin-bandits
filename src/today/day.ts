@@ -232,11 +232,13 @@ export function stamps(week: Week, me: number) {
     return { day, ball: ball ?? late?.ball ?? null, late: ball === null && !!late }
   })
 }
-/** How many others had looked when somebody went in, a night on average. */
+/** How many others had looked when somebody went in, on average over the nights that count. */
 export function before(days: Week['days'], id: number) {
-  const on = days.flatMap((d) =>
-    d.sealed ? [] : d.rows.flatMap((r) => (r.id === id && r.ball !== null ? [r.on.friends] : [])),
-  )
+  const on = days
+    .flatMap((d) =>
+      d.sealed ? [] : d.rows.flatMap((r) => (r.id === id && r.ball !== null ? [r.on.friends] : [])),
+    )
+    .slice(0, 4)
   return on.length ? on.reduce((sum, n) => sum + n, 0) / on.length : 0
 }
 /** The crew's week: locks opened in the first four nights each of them played. Whoever goes in

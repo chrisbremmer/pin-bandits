@@ -401,13 +401,14 @@ const went = (ball: number, by: Result['by'] = [null], more: Partial<Result> = {
   on: { friends: 1, mabel: true },
   ...more,
 })
-const table = (rows: [typeof dot | typeof moth, Result | undefined][], mine = went(3)): Table => ({
+type Been = Result | { ball: null; late?: true }
+const table = (rows: [typeof dot | typeof moth, Been | undefined][], mine: Been = went(3)): Table => ({
   day,
   crew,
   sealed: false,
   rows: [
     { id: 1, name: 'Me', you: true, looked: true, ...mine },
-    ...rows.map(([who, r]) => ({ ...who, you: false, looked: true, ...(r ?? { ball: null as null }) })),
+    ...rows.map(([who, r]) => ({ ...who, you: false, looked: true, ...(r ?? { ball: null }) })),
   ],
 })
 const hour = () => '2:10 pm'
@@ -637,6 +638,9 @@ test('in the crew’s week whoever goes in late does not win on chalk alone', ()
   // A night that is still sealed says nothing of anybody.
   w.days[2] = { day: '2026-12-23', sealed: true, rows: [{ id: 2, cracked: true }] }
   assert.deepEqual([before(w.days, 1), before(w.days, 2), before(w.days, 3)], [0, 1.5, 0])
+  // The fifth night that somebody plays counts for nothing here either.
+  const all = [1, 1, 2, 2, 9].map((n) => ({ day, sealed: false as const, rows: [{ id: 2, ...on(n) }] }))
+  assert.equal(before(all, 2), 1.5)
   assert.deepEqual(
     ranked(w.members, w.days).map((x) => x.id),
     [1, 2],
@@ -869,6 +873,9 @@ test('whoever is done sees who else is, in order, and nobody is named who is not
     [...level.matchAll(/<th scope="row">(\w+)/g)].map((m) => m[1]),
     ['You', 'Lefty'],
   )
+  // Somebody whose night was over has read this glass as well. That is told, and no result.
+  const late = done(went(3), { table: table([[moth, { ball: null, late: true }]]) })
+  assert.match(text(late), /You Ball 3 one other in Velvet Moth Late does not count/)
 })
 
 test('a run the league has not heard of is kept in sight, and every way back is there once', () => {

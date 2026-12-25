@@ -385,7 +385,7 @@ export function leavePanel(o: {
   signed: boolean
   crew?: Crew
   house?: boolean
-  /** The night was over before the first ball, so nobody else gets to read these. */
+  /** The night is over everywhere, so nobody else gets to read these. */
   late?: boolean
   state: 'sending' | 'in' | 'failed'
   problem: string
@@ -582,12 +582,17 @@ function column(table: Table, me: number) {
         Number(b.you) - Number(a.you) ||
         a.id - b.id,
     )
+  const row = (r: Face & { you: boolean }, vault: string, chalk: string) =>
+    `<tr class="${r.you ? 'you' : ''}"><th scope="row">${r.you ? 'You' : r.name} ${label(r)}</th><td>${vault}</td><td>${chalk}</td></tr>`
   return `<table class="crew"><caption>${table.crew.name}</caption><thead><tr><th scope="col">Name</th><th scope="col">Vault</th><th scope="col">Chalk to go by</th></tr></thead><tbody>${been
     .map((r) => {
       const mine = r.id === me ? 0 : r.by.filter((id) => id === me).length
       const more = [beat(r), mine ? `${mine === 1 ? 'one ball' : low(mine) + ' balls'} on yours` : '']
-      return `<tr class="${r.you ? 'you' : ''}"><th scope="row">${r.you ? 'You' : r.name} ${label(r)}</th><td>${r.ball ? 'Ball ' + r.ball : 'Held'}</td><td>${chalkOn(r.on)}${more.map((x) => (x ? `<small>${x}</small>` : '')).join('')}</td></tr>`
+      const chalk = chalkOn(r.on) + more.map((x) => (x ? `<small>${x}</small>` : '')).join('')
+      return row(r, r.ball ? 'Ball ' + r.ball : 'Held', chalk)
     })
+    // They have read this glass too, and the crew should know.
+    .concat(table.rows.flatMap((r) => (r.ball === null && r.late ? [row(r, 'Late', 'does not count')] : [])))
     .join('')}</tbody></table>`
 }
 /** How the card a run ends on got to the league. */

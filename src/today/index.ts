@@ -812,7 +812,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       signed: signed(),
       crew: signed() ? crew : daily.crew,
       house: !!demo && code === demo.crew.code,
-      late: !!run.late,
+      late: run.late && daily.over,
       state: s.state === 'other' ? 'in' : s.state,
       problem,
     })
@@ -1052,9 +1052,9 @@ export function createToday(house: House, ticket: HTMLElement) {
       const run = seat?.run
       if (run?.kind === 'look') {
         const d = await mine('daily', { day: run.day })
-        // The paper gave this half to somebody it did not know. By now the league may have
-        // the other one for them, but these balls are thrown.
-        const thrown = d.from !== run.from && { thrown: true as const }
+        // The league did not see these balls thrown. It is told which they were, unless it could
+        // only be balls 1 and 2.
+        const thrown = !!(run.from || d.from) && { thrown: true as const }
         seat!.run = { ...run, ...thrown, ...(d.over && { late: true }) }
         keep({ runs: put(saved().runs ?? [], seat!.run) })
       }
