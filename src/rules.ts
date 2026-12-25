@@ -10,6 +10,7 @@ import { rings, wheel } from './games/wheel'
 import { goldPaid } from './games/gild'
 import { helpText, type Help } from './games/help'
 import { allows, checkTwist, jobMet, openDoors, reprice, scaled, setupDrops, type Twist } from './games/twist'
+import { extras } from './games/kit'
 
 export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help, type Twist }
 
@@ -241,6 +242,8 @@ export function advance(before: Game, a: Action): Game {
       if (phase === 'setup') {
         g.tags = s.hits
         g.landed = [...g.landed, g.paths[0].cup]
+        // Marks and gadgets, each on its own line of the ledger.
+        for (const [label, points] of extras(before, g, s.tricks)) award(label, points)
         const job = g.twist?.job
         if (job && jobMet(job, g) && !jobMet(job, before)) award('Job done', job.pay)
         g.step++

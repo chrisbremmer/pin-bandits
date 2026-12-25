@@ -1,0 +1,789 @@
+import test, { before } from 'node:test'
+import assert from 'node:assert/strict'
+import { initPhysics, shoot, type Path } from '../src/physics'
+import { supply } from '../src/shot'
+import { advance, start, type Action, type Game } from '../src/rules'
+import { cups as faces } from '../src/games/setup'
+import { dropName, gadget, gadgets, kitSize, marked, markPay } from '../src/games/kit'
+import { allows, checkTwist, openDoors, twistById, twists, type Twist } from '../src/games/twist'
+import * as job from '../src/job'
+import { reader } from '../worker/shots'
+import table from '../worker/shots.json'
+
+before(initPhysics)
+
+/** Every shot of every board, worked out ahead: dealing reads 120 of them. */
+const cased = reader(table.shots)
+const twist = (extra: Partial<Twist> = {}): Twist => ({
+  id: 'test',
+  name: 'Test Twist',
+  blurb: 'A rule for the tests.',
+  ...extra,
+})
+const drop = (lane: number, rail = 1, nudge = 0): Action => ({ type: 'drop', lane, rail, nudge })
+const play = (g: Game, ...actions: Action[]) => actions.reduce(advance, g)
+const total = (g: Game) => g.setup + g.bonus
+/** What one input paid, line by line. The latest input unless another is named. */
+const paid = (g: Game, action = g.actions.length - 1) =>
+  Object.fromEntries(g.events.filter((e) => e.action === action).map((e) => [e.label, e.points]))
+/** Everything one line of the ledger paid over a heist. */
+const line = (g: Game, label: string) =>
+  g.events.filter((e) => e.label === label).reduce((n, e) => n + e.points, 0)
+const extra = ['Marked symbol', 'Marked cup', ...gadgets.map((g) => g.name)]
+
+type Fake = { cup?: number; double?: boolean; hits?: number[]; branches?: number[]; machines?: number[] }
+/** A ball with exactly the detail the physics reports for one. */
+function ball(f: Fake): Path {
+  const cup = f.cup ?? 3
+  const value = faces[cup] * (f.double ? 2 : 1)
+  const branches = (f.branches ?? []).map((at) => ({ start: 0, frames: [], cup: at, value: faces[at], parent: 0 }))
+  const triggers = (f.machines ?? []).map((points) => ({
+    x: 0,
+    y: 0,
+    frame: 0,
+    kind: 'chip' as const,
+    points,
+    ball: 0,
+  }))
+  const tricks =
+    value - faces[cup] + triggers.reduce((n, t) => n + t.points, 0) + branches.reduce((n, b) => n + b.value, 0)
+  return { cup, value, tricks, hits: f.hits ?? [], gate: 0, frames: [], contacts: [], branches, triggers }
+}
+/** Play with shots made to order, by setup drop, then hand the physics its job back. */
+function rigged<T>(shot: (step: number, lane: number) => Fake, run: () => T): T {
+  supply((_seed, step, lane) => ball(shot(step, lane)))
+  try {
+    return run()
+  } finally {
+    supply(shoot)
+  }
+}
+
+// ─────────────── marks and gadgets, inside the rules
+
+test('marks and a kit are checked like every other house rule, and no catalogue twist carries them', () => {
+  const marks = [
+    [0, 0],
+    [8, 6],
+    [4, 3],
+    [2, 5],
+  ]
+  const clean = checkTwist(twist({ marks, kit: ['chalk', 'pail'] }))
+  assert.deepEqual(clean, twist({ marks, kit: ['chalk', 'pail'] }))
+  assert.notEqual(clean.marks, marks)
+  // Fields keep their fixed order after the catalogue's own.
+  assert.deepEqual(Object.keys(checkTwist({ kit: ['owl'], marks, blurb: 'c', name: 'A B', id: 'a', drops: 4 })), [
+    'id',
+    'name',
+    'blurb',
+    'drops',
+    'marks',
+    'kit',
+  ])
+  // A pair for every setup drop: three when the twist plays three.
+  assert.deepEqual(checkTwist(twist({ drops: 3, marks: marks.slice(1) })).marks, marks.slice(1))
+  assert.deepEqual(checkTwist(twist({ kit: gadgets.slice(0, kitSize).map((g) => g.id) })).kit?.length, kitSize)
+  const bad: [string, Partial<Twist> | Record<string, unknown>][] = [
+    ['three pairs for four drops', { marks: marks.slice(1) }],
+    ['four pairs for three drops', { drops: 3, marks }],
+    ['five pairs', { marks: [...marks, [0, 0]] }],
+    ['no pairs', { marks: [] }],
+    ['a pair of three', { marks: [[0, 0, 0], ...marks.slice(1)] }],
+    ['a pair of one', { marks: [[0], ...marks.slice(1)] }],
+    ['a tenth symbol', { marks: [[9, 0], ...marks.slice(1)] }],
+    ['an eighth cup', { marks: [[0, 7], ...marks.slice(1)] }],
+    ['a negative symbol', { marks: [[-1, 0], ...marks.slice(1)] }],
+    ['half a cup', { marks: [[0, 1.5], ...marks.slice(1)] }],
+    ['a symbol by name', { marks: [['moon', 0], ...marks.slice(1)] }],
+    ['marks that are not a list', { marks: { 0: [0, 0] } }],
+    ['an empty kit', { kit: [] }],
+    ['a kit of five', { kit: gadgets.slice(0, kitSize + 1).map((g) => g.id) }],
+    ['a gadget nobody made', { kit: ['skeleton-key'] }],
+    ['the same gadget twice', { kit: ['pail', 'pail'] }],
+    ['a gadget by number', { kit: [0] }],
+    ['a kit that is not a list', { kit: 'pail' }],
+    ['an inherited name', { kit: ['constructor'] }],
+  ]
+  for (const [what, fields] of bad) assert.throws(() => checkTwist(twist(fields as Partial<Twist>)), what)
+  for (const t of twists) assert.ok(!('marks' in t) && !('kit' in t), t.id)
+  // The rules run a job's twist through the same check as any other.
+  assert.throws(() => start(0, undefined, twist({ kit: ['skeleton-key'] })))
+})
+
+test('a mark pays its printed bonus on the drop it stands on, each on a line of its own', () => {
+  assert.deepEqual(markPay, { symbol: 150, cup: 200 })
+  const marks = [
+    [4, 2],
+    [4, 2],
+    [0, 6],
+    [8, 0],
+  ]
+  const shots: Fake[] = [
+    { cup: 2, hits: [4] },
+    { cup: 5, hits: [4, 1] },
+    { cup: 6, hits: [3] },
+    { cup: 1, hits: [7] },
+  ]
+  rigged(
+    (step) => shots[step],
+    () => {
+      let plain = start(1, undefined, twist()),
+        g = start(1, undefined, twist({ marks }))
+      const added: Record<string, number>[] = [
+        { 'Marked symbol': 150, 'Marked cup': 200 },
+        // Struck again on a later drop, a marked symbol pays again. The cup was missed.
+        { 'Marked symbol': 150 },
+        { 'Marked cup': 200 },
+        {},
+      ]
+      for (const [step, more] of added.entries()) {
+        assert.deepEqual(marked(g), { mark: marks[step] })
+        plain = advance(plain, drop(step))
+        g = advance(g, drop(step))
+        // The printed game's own lines first, untouched, then the marks.
+        assert.deepEqual(paid(g), { ...paid(plain), ...more })
+        assert.deepEqual(Object.keys(paid(g)).slice(-Object.keys(more).length || 99), Object.keys(more))
+      }
+      assert.equal(total(g) - total(plain), 700)
+      assert.equal(g.phase, 'doors')
+      assert.deepEqual(marked(g), { mark: undefined })
+      assert.equal(total(g), g.events.reduce((n, e) => n + e.points, 0))
+    },
+  )
+  assert.deepEqual(marked(start(1)), { mark: undefined })
+})
+
+/** Four drops for each gadget, and how many times over its card is earned on them. */
+const cases: Record<string, { marks?: number[][]; shots?: Fake[]; drops?: Action[]; times: number }> = {
+  chalk: {
+    marks: [
+      [8, 1],
+      [8, 2],
+      [8, 1],
+      [8, 4],
+    ],
+    shots: [{ cup: 1 }, { cup: 1 }, { cup: 1 }, { cup: 0 }],
+    times: 2,
+  },
+  loupe: {
+    marks: [
+      [0, 6],
+      [1, 6],
+      [2, 6],
+      [3, 6],
+    ],
+    shots: [{ hits: [5] }, { hits: [1] }, { hits: [2, 7] }, { hits: [3] }],
+    times: 3,
+  },
+  birds: {
+    marks: [
+      [0, 1],
+      [1, 1],
+      [2, 1],
+      [3, 1],
+    ],
+    // Both, the symbol alone, the cup alone, both.
+    shots: [{ cup: 1, hits: [0] }, { cup: 3, hits: [1] }, { cup: 1 }, { cup: 1, hits: [3, 4] }],
+    times: 2,
+  },
+  plumb: { shots: [{ cup: 3 }, { cup: 2 }, { cup: 3 }, { cup: 4 }], times: 2 },
+  crowbar: { shots: [{ cup: 0 }, { cup: 6 }, { cup: 5 }, { cup: 1 }], times: 2 },
+  // The second drop finishes the moons and the stars together, the last one the bolts.
+  set: { shots: [{ hits: [0, 1] }, { hits: [2, 3, 4, 5] }, { hits: [6] }, { hits: [0, 7, 8] }], times: 3 },
+  // All nine tagged: six doors stand open after the last drop.
+  keys: { shots: [{ hits: [0, 1] }, { hits: [2, 3, 4, 5] }, { hits: [6] }, { hits: [0, 7, 8] }], times: 6 },
+  // A moon pays when it is first tagged, not when it is struck again.
+  owl: { shots: [{ hits: [0, 4] }, { hits: [0, 1] }, { hits: [2, 8] }, { hits: [1, 2] }], times: 3 },
+  gloves: { drops: [drop(0), drop(1, 1, 1), drop(2), drop(3, -1, -1)], times: 2 },
+  plan: { drops: [drop(2), drop(2), drop(3), drop(2, -1)], times: 2 },
+  // A machine, nothing, the neon marker, a split ball: three of them pay trick points.
+  oil: { shots: [{ machines: [30] }, {}, { cup: 0, double: true }, { branches: [2] }], times: 3 },
+  pail: { times: 4 },
+}
+
+test('each gadget pays exactly what its card says', () => {
+  assert.equal(gadgets.length, 12)
+  assert.equal(kitSize, 4)
+  // The cards as printed. A change here is a change to the balance report.
+  assert.deepEqual(
+    gadgets.map((g) => [g.name, g.pay]),
+    [
+      ['Chalk Line', 125],
+      ['Jeweller’s Loupe', 100],
+      ['Two Birds', 450],
+      ['Plumb Bob', 225],
+      ['Crowbar', 90],
+      ['Matched Set', 140],
+      ['Ring of Keys', 50],
+      ['Night Owl', 75],
+      ['Kid Gloves', 35],
+      ['Floor Plan', 35],
+      ['Oil Can', 45],
+      ['Lunch Pail', 30],
+    ],
+  )
+  assert.deepEqual(Object.keys(cases), gadgets.map((g) => g.id))
+  assert.equal(new Set(gadgets.map((g) => g.name)).size, 12)
+  for (const card of gadgets) {
+    const { marks, shots = [], drops = [0, 1, 2, 3].map((lane) => drop(lane)), times } = cases[card.id]
+    assert.equal(gadget(card.id), card)
+    // The number on the card is the number paid, and the card hides no other.
+    assert.deepEqual(card.text.match(/\d+/g), [String(card.pay)], card.name)
+    assert.ok(card.pay > 0 && card.pay % 5 === 0)
+    rigged(
+      (step) => shots[step] ?? {},
+      () => {
+        const bare = play(start(1, undefined, twist(marks && { marks })), ...drops)
+        const g = play(start(1, undefined, twist({ ...(marks && { marks }), kit: [card.id] })), ...drops)
+        assert.equal(line(g, card.name), card.pay * times, card.name)
+        // It only ever adds: every other line of the ledger is as it was.
+        assert.equal(total(g) - total(bare), card.pay * times, card.name)
+        assert.deepEqual(
+          g.events.filter((e) => e.label !== card.name).map((e) => [e.action, e.label, e.points]),
+          bare.events.map((e) => [e.action, e.label, e.points]),
+        )
+        for (const e of g.events.filter((e) => e.label === card.name)) assert.equal(e.points % card.pay, 0)
+        if (card.id === 'keys') {
+          assert.deepEqual(paid(g)['Ring of Keys'], card.pay * openDoors(g.tags, g.twist).length)
+          assert.equal(g.events.filter((e) => e.label === card.name).length, 1)
+        }
+        if (card.id === 'oil')
+          for (let a = 0; a < 4; a++) assert.equal(card.name in paid(g, a), 'Trick shots' in paid(g, a))
+      },
+    )
+  }
+  // No gadget is named like a line the printed game already writes.
+  rigged(
+    () => ({ cup: 0, double: true, hits: [0, 1, 2, 3, 4, 5, 6, 7, 8], machines: [10] }),
+    () => {
+      const labels = play(start(1), drop(0)).events.map((e) => e.label)
+      assert.deepEqual(labels, ['Tags', 'Cup', 'Trick shots'])
+      assert.ok(!labels.some((l) => extra.includes(l)))
+    },
+  )
+})
+
+test('a full kit pays each card side by side, a bricked-up door is no open door, and nothing multiplies', () => {
+  const shots: Fake[] = [{ cup: 0, hits: [0, 1, 2] }, { cup: 3, hits: [3, 4, 5] }, { cup: 6 }, { cup: 6, hits: [6] }]
+  const drops = [drop(1), drop(1, 1, 1), drop(4), drop(0)]
+  const kit = ['crowbar', 'gloves', 'plan', 'keys']
+  rigged(
+    (step) => shots[step],
+    () => {
+      const alone = Object.fromEntries(
+        kit.map((id) => [gadget(id)!.name, line(play(start(2, undefined, twist({ kit: [id] })), ...drops), gadget(id)!.name)]),
+      )
+      // Seven tags: the Getaway, Reels, the Diamond Lock, the Wheel and the Motherlode stand open.
+      assert.deepEqual(alone, { Crowbar: 270, 'Kid Gloves': 105, 'Floor Plan': 105, 'Ring of Keys': 250 })
+      const g = play(start(2, undefined, twist({ kit })), ...drops)
+      for (const [name, points] of Object.entries(alone)) assert.equal(line(g, name), points)
+      assert.equal(total(g) - total(play(start(2, undefined, twist()), ...drops)), 270 + 105 + 105 + 250)
+      // The kit's lines follow the order it was picked in.
+      assert.deepEqual(Object.keys(paid(g)).slice(-4), ['Crowbar', 'Kid Gloves', 'Floor Plan', 'Ring of Keys'])
+      // Demolition Night bricks up Reels and the Diamond Lock: two doors fewer to count.
+      const shut = twistById('demolition-night')!
+      const night = play(start(2, undefined, { ...shut, kit: ['keys'] }), ...drops)
+      assert.deepEqual(openDoors(night.tags, night.twist), ['getaway', 'wheel', 'motherlode'])
+      assert.equal(line(night, 'Ring of Keys'), 150)
+    },
+  )
+  // A banner for a drop paid on several lines names the drop, not its last line.
+  const g = start(3, undefined, twist({ kit: ['pail'] }))
+  assert.equal(dropName(g), 'Drop 1')
+  assert.equal(dropName({ ...g, step: 3 }), 'Drop 4')
+  assert.equal(dropName({ ...g, phase: 'doors' }), undefined)
+  assert.equal(dropName(start(3)), undefined)
+  assert.equal(dropName(start(3, undefined, twistById('dead-centre')!)), undefined)
+})
+
+// ─────────────── the deal
+
+test('a job is dealt from its seed and its tier, the same every time', () => {
+  assert.equal(job.tiers.length, 3)
+  assert.equal(new Set(job.tiers.map((t) => t.stamp)).size, 3)
+  for (const t of job.tiers) {
+    assert.equal(t.targets.length, job.stops)
+    assert.deepEqual(
+      [...t.targets].sort((a, b) => a - b),
+      t.targets,
+    )
+  }
+  for (const id of job.contracts) assert.ok(twistById(id) && id in job.lean, id)
+  const last = new Set<number>(),
+    first = new Set<number>(),
+    drawn = new Set<string>()
+  for (let seed = 0; seed < 400; seed++)
+    for (const tier of [0, 1, 2]) {
+      const plan = job.tour(seed * 7919 + 1, tier)
+      assert.deepEqual(job.tour(seed * 7919 + 1, tier), plan)
+      // Each location once, and the Underworld never last.
+      assert.deepEqual(plan.map((s) => s.venue).sort(), [0, 1, 2, 3, 4])
+      assert.notEqual(plan[4].venue, 4)
+      first.add(plan[0].venue)
+      last.add(plan[4].venue)
+      // A contract on the third and the fifth vault, two different ones, and nowhere else.
+      assert.deepEqual(
+        plan.map((s) => !!s.contract),
+        [false, false, true, false, true],
+      )
+      assert.notEqual(plan[2].contract!.id, plan[4].contract!.id)
+      for (const [i, s] of plan.entries()) {
+        if (s.contract) {
+          assert.ok(job.contracts.includes(s.contract.id))
+          assert.deepEqual(s.contract, twistById(s.contract.id))
+          drawn.add(s.contract.id)
+        }
+        // The tier's figure, moved by the location and the contract, to the nearest 50.
+        const exact = (job.tiers[tier].targets[i] * (100 + job.pitch[s.venue])) / 100 + (job.lean[s.contract?.id ?? ''] ?? 0)
+        assert.ok(s.target % 50 === 0 && Math.abs(s.target - exact) <= 25, [seed, tier, i] + '')
+      }
+    }
+  assert.deepEqual([first.size, last.size, drawn.size], [5, 4, job.contracts.length])
+
+  const seed = 20261224
+  for (const [stop, kit] of [[], ['pail'], ['pail', 'owl'], ['pail', 'owl', 'set'], ['pail', 'owl', 'set', 'keys']].entries()) {
+    const boards = new Set<number>()
+    for (let attempt = 0; attempt < job.alarms; attempt++) {
+      const v = job.deal(seed, 1, stop, attempt, kit, cased)
+      assert.deepEqual(job.deal(seed, 1, stop, attempt, kit, cased), v)
+      const at = job.tour(seed, 1)[stop]
+      assert.deepEqual([v.stop, v.venue, v.target, v.contract], [stop, at.venue, at.target, at.contract])
+      // The board is at the stop's location, and one not yet seen there on this job.
+      assert.equal(v.seed % 5, v.venue)
+      boards.add(v.seed % 30)
+      // The heist's house rules: the contract or none, a pair of marks a drop, and the kit.
+      assert.deepEqual(checkTwist(v.twist), v.twist)
+      assert.equal(v.twist.marks!.length, 4)
+      assert.deepEqual(v.twist.kit, kit.length ? kit : undefined)
+      if (v.contract) assert.deepEqual({ ...v.twist, marks: undefined, kit: undefined }, { ...v.contract, marks: undefined, kit: undefined })
+      else assert.deepEqual(Object.keys(v.twist).slice(0, 3 + 1), ['id', 'name', 'blurb', 'marks'])
+      // The kit changes nothing about the deal but the kit.
+      assert.deepEqual(job.deal(seed, 1, stop, attempt, [], cased).twist.marks, v.twist.marks)
+    }
+    assert.equal(boards.size, job.alarms)
+  }
+  // Another seed is another job, and a tier moves the targets and nothing else.
+  assert.notDeepEqual(job.deal(seed + 1, 1, 0, 0, [], cased), job.deal(seed, 1, 0, 0, [], cased))
+  const [low, high] = [0, 2].map((tier) => job.deal(seed, tier, 0, 0, [], cased))
+  assert.deepEqual({ ...low, target: 0 }, { ...high, target: 0 })
+  assert.ok(high.target > low.target)
+})
+
+test('dealing from the shot table is dealing from the physics', () => {
+  for (const [seed, stop] of [
+    [5, 0],
+    [77, 2],
+  ])
+    assert.deepEqual(job.deal(seed, 0, stop, 1, []), job.deal(seed, 0, stop, 1, [], cased))
+})
+
+test('over a thousand dealt vaults, every mark can be hit by a legal shot whatever was played before', () => {
+  let vaults = 0,
+    walked = 0
+  const seen = new Set<string>()
+  for (let n = 0; n < 70; n++)
+    for (let stop = 0; stop < job.stops; stop++)
+      for (let attempt = 0; attempt < job.alarms; attempt++) {
+        const v = job.deal(n * 104729 + 3, n % 3, stop, attempt, [], cased)
+        const { marks, nudges, once } = v.twist
+        vaults++
+        seen.add(v.contract?.id ?? '')
+        assert.equal(marks!.length, 4)
+        const reached = (step: number, legal: (lane: number, nudge: number) => boolean) => {
+          let symbol = false,
+            cup = false
+          for (let lane = 0; lane < 5; lane++)
+            for (const rail of [-1, 1])
+              for (const nudge of [0, -1, 1]) {
+                if (!legal(lane, nudge)) continue
+                const shot = cased(v.seed, step, lane, rail, nudge)
+                symbol ||= shot.hits.includes(marks![step][0])
+                cup ||= shot.cup === marks![step][1]
+              }
+          assert.ok(symbol, `symbol ${marks![step][0]} on drop ${step + 1} of ${v.seed} under ${v.twist.id}`)
+          assert.ok(cup, `cup ${marks![step][1]} on drop ${step + 1} of ${v.seed} under ${v.twist.id}`)
+        }
+        if (nudges === undefined && !once) {
+          // Nothing played earlier can take a shot away.
+          for (let step = 0; step < 4; step++) reached(step, () => true)
+          continue
+        }
+        // A contract that rations nudges or chutes: walk every way the earlier
+        // drops could have spent them, and ask the rules what is still legal.
+        walked++
+        supply(cased)
+        try {
+          const walk = (g: Game) => {
+            if (g.phase !== 'setup') return
+            reached(g.step, (lane, nudge) => allows(g, lane, nudge))
+            for (let lane = 0; lane < 5; lane++)
+              for (const nudge of [0, 1]) if (allows(g, lane, nudge)) walk(advance(g, drop(lane, 1, nudge)))
+          }
+          walk(start(v.seed, undefined, v.twist))
+        } finally {
+          supply(shoot)
+        }
+      }
+  assert.equal(vaults, 1050)
+  assert.ok(walked >= 20, 'vaults under a rationing contract: ' + walked)
+  assert.deepEqual([...seen].sort(), ['', ...job.contracts].sort())
+  // What a rationing contract leaves sure is never more than the open board offers.
+  const tight = twistById('steady-hands')!
+  for (let seed = 0; seed < 30; seed++)
+    for (let step = 1; step < 4; step++) {
+      const open = job.reach(seed, step, undefined, cased),
+        sure = job.reach(seed, step, tight, cased)
+      assert.ok(sure.cups.every((cup) => open.cups.includes(cup)) && sure.cups.length >= 1)
+      assert.ok(sure.symbols.every((id) => open.symbols.includes(id)) && sure.symbols.length >= 1)
+    }
+})
+
+test('the three cards on offer are drawn evenly from the gadgets not held', () => {
+  const shown = new Map<string, number>()
+  const jobs = 6000
+  for (let seed = 0; seed < jobs; seed++) {
+    const cards = job.offer(job.open(seed, 0))
+    assert.equal(new Set(cards).size, job.offered)
+    for (const id of cards) shown.set(id, (shown.get(id) ?? 0) + 1)
+  }
+  // Three of twelve: each card in a quarter of first offers, give or take the luck of 6,000 deals.
+  assert.equal(shown.size, 12)
+  for (const [id, count] of shown) assert.ok(Math.abs(count / jobs - 0.25) < 0.02, id + ' ' + count)
+  // Later offers leave out what is held, and are the same every time they are asked for.
+  const held = { ...job.open(42, 1), stop: 3, kit: ['pail', 'owl', 'set'] }
+  const later = new Set<string>()
+  for (let seed = 0; seed < 300; seed++) for (const id of job.offer({ ...held, seed })) later.add(id)
+  assert.equal(later.size, 9)
+  assert.ok(!['pail', 'owl', 'set'].some((id) => later.has(id)))
+  assert.deepEqual(job.offer(held), job.offer(held))
+})
+
+// ─────────────── a job, played
+
+/** A heist made to order on the vault on the table: one that takes every mark
+ * and sets off a rich machine on each drop, or one that takes nothing: a
+ * fifty-point cup that is not the marked one, where no gadget pays for the cup. */
+function made(s: job.Sheet, good: boolean) {
+  const v = job.vault(s, cased)
+  const marks = v.twist.marks!
+  const actions: Action[] = [0, 1, 2, 3].map((lane) => drop(lane))
+  return rigged(
+    (step) =>
+      step < 4 && good
+        ? { cup: marks[step][1], hits: [marks[step][0]], machines: [400] }
+        : { cup: step < 4 && marks[step][1] === 1 ? 5 : 1 },
+    () => job.act(s, [...actions, { type: 'choose', mode: 'getaway' }, { type: 'volley', wide: false, rail: 1 }], cased),
+  )
+}
+
+test('a cracked vault earns a gadget, a miss trips an alarm, and the third alarm ends the job', () => {
+  let s = job.open(31337, 0)
+  const plan = job.tour(31337, 0)
+  assert.deepEqual(
+    { state: s.state, stop: s.stop, attempt: s.attempt, alarms: s.alarms, kit: s.kit, log: s.log, take: job.take(s) },
+    { state: 'vault', stop: 0, attempt: 0, alarms: 0, kit: [], log: [], take: 0 },
+  )
+  // A heist in progress changes nothing but the record of its inputs.
+  const mid = rigged(
+    () => ({}),
+    () => job.act(s, [drop(0), drop(1)], cased),
+  )
+  assert.deepEqual({ ...mid, inputs: [], actions: [] }, s)
+  assert.deepEqual(mid.actions, [drop(0), drop(1)])
+  assert.deepEqual(mid.inputs, mid.actions)
+  assert.throws(() => job.pick(mid, job.offer(mid)[0]), /Not on offer/)
+
+  // Vault one, cracked.
+  s = made(s, true)
+  assert.equal(s.state, 'offer')
+  assert.equal(s.log.length, 1)
+  assert.ok(job.cracked(s.log[0]) && s.log[0].score >= 3000)
+  assert.deepEqual([s.log[0].stop, s.log[0].target], [0, plan[0].target])
+  assert.equal(s.log[0].lines.reduce((n, [, points]) => n + points, 0), s.log[0].score)
+  assert.deepEqual(Object.fromEntries(s.log[0].lines)['Marked symbol'], 600)
+  assert.deepEqual(Object.fromEntries(s.log[0].lines)['Marked cup'], 800)
+  assert.equal(job.take(s), s.log[0].score)
+  assert.throws(() => job.act(s, [drop(0)], cased), /No vault is open/)
+  // One of the three cards, and no other.
+  const cards = job.offer(s)
+  assert.equal(cards.length, 3)
+  const stranger = gadgets.find((g) => !cards.includes(g.id))!.id
+  assert.throws(() => job.pick(s, stranger), /Not on offer/)
+  s = job.pick(s, cards[1])
+  assert.deepEqual([s.state, s.stop, s.attempt, s.alarms, s.kit], ['vault', 1, 0, 0, [cards[1]]])
+  assert.deepEqual(job.vault(s, cased).twist.kit, [cards[1]])
+  assert.deepEqual(s.inputs.at(-1), { type: 'gadget', id: cards[1] })
+
+  // Vault two, missed: an alarm, and the same stop dealt again on a new board with the kit kept.
+  const first = job.vault(s, cased)
+  s = made(s, false)
+  const again = job.vault(s, cased)
+  assert.deepEqual([s.state, s.stop, s.attempt, s.alarms, s.kit], ['vault', 1, 1, 1, [cards[1]]])
+  assert.ok(!job.cracked(s.log[1]) && s.log[1].score < s.log[1].target)
+  assert.deepEqual([again.venue, again.target, again.twist.kit], [first.venue, first.target, first.twist.kit])
+  assert.notEqual(again.seed, first.seed)
+  // A miss adds nothing to the take.
+  assert.equal(job.take(s), s.log[0].score)
+  s = made(s, true)
+  assert.equal(s.state, 'offer')
+  s = job.pick(s, job.offer(s)[0])
+  // Alarms are counted over the job, not the vault: the next deal starts at zero, the count does not.
+  assert.deepEqual([s.stop, s.attempt, s.alarms, s.kit.length], [2, 0, 1, 2])
+  assert.equal(job.vault(s, cased).contract?.id, plan[2].contract!.id)
+
+  s = made(s, false)
+  assert.deepEqual([s.state, s.stop, s.attempt, s.alarms], ['vault', 2, 1, 2])
+  const before = s
+  s = made(s, false)
+  // The third alarm: the job is off, and says how far it got.
+  assert.deepEqual([s.state, s.stop, s.alarms, s.kit.length], ['off', 2, 3, 2])
+  assert.equal(s.log.length, 5)
+  assert.equal(s.log.filter(job.cracked).length, 2)
+  assert.equal(job.take(s), s.log[0].score + s.log[2].score)
+  assert.throws(() => job.act(s, [drop(0)], cased), /No vault is open/)
+  assert.throws(() => job.pick(s, job.offer(s)[0]), /Not on offer/)
+  // Nothing it was given is changed.
+  assert.deepEqual([before.state, before.alarms, before.log.length], ['vault', 2, 4])
+
+  // Two drops in, replayed from the seed, the tier and those two inputs.
+  assert.deepEqual(
+    rigged(
+      () => ({}),
+      () => job.replay(31337, 0, [drop(0), drop(1)], cased),
+    ),
+    mid,
+  )
+})
+
+test('five cracked vaults finish the job with a kit of four, and it cannot be played on', () => {
+  for (const tier of [0, 2]) {
+    let s = job.open(4242 + tier, tier)
+    const kits: number[] = []
+    while (s.state !== 'done') {
+      assert.equal(s.state, 'vault')
+      kits.push(job.vault(s, cased).twist.kit?.length ?? 0)
+      s = made(s, true)
+      if (s.state === 'offer') s = job.pick(s, job.offer(s)[2])
+    }
+    assert.deepEqual(kits, [0, 1, 2, 3, 4])
+    assert.deepEqual([s.stop, s.alarms, s.kit.length, s.log.length], [4, 0, 4, 5])
+    assert.ok(s.log.every(job.cracked))
+    assert.equal(job.take(s), s.log.reduce((n, e) => n + e.score, 0))
+    assert.deepEqual(
+      s.log.map((e) => e.target),
+      job.tour(4242 + tier, tier).map((stop) => stop.target),
+    )
+    assert.throws(() => job.act(s, [drop(0)], cased), /No vault is open/)
+    assert.throws(() => job.pick(s, gadgets.find((g) => !s.kit.includes(g.id))!.id), /Not on offer/)
+  }
+  assert.throws(() => job.open(-1, 0), /Invalid job/)
+  assert.throws(() => job.open(1.5, 0), /Invalid job/)
+  assert.throws(() => job.open(2 ** 32, 0), /Invalid job/)
+  assert.throws(() => job.open(1, 3), /Invalid job/)
+})
+
+/** An honest player on the real physics: the best drop in sight each time,
+ * with no nudge, then the Getaway. `skill` chutes are looked at. The heist is
+ * handed over as the cabinet hands it: one input at a time, and told again
+ * while the vault is still open. */
+function honest(s: job.Sheet, skill = 5): job.Sheet {
+  const v = job.vault(s, cased)
+  let g = start(v.seed, undefined, v.twist)
+  while (g.phase === 'setup') {
+    let best: Game | undefined
+    for (let lane = 0; lane < skill; lane++) {
+      if (!allows(g, lane, 0)) continue
+      const h = advance(g, drop(lane, lane % 2 ? 1 : -1))
+      if (!best || h.setup > best.setup) best = h
+    }
+    g = best!
+  }
+  g = play(g, { type: 'choose', mode: 'getaway' }, { type: 'volley', wide: true, rail: 1 })
+  assert.equal(g.phase, 'done')
+  let told = start(v.seed, undefined, v.twist)
+  for (const a of g.actions) {
+    told = advance(told, a)
+    s = job.settle(s, told, cased)
+    if (told.phase === 'done') break
+    s = job.settle(s, told, cased)
+    assert.deepEqual(s.actions, told.actions)
+  }
+  return s
+}
+
+test('a whole job replayed from its seed, its tier and its inputs gives the same totals', () => {
+  // A careless hand on the top scale and a careful one on the first: one job
+  // that ends on its alarms and one that may clear, both replayed exactly.
+  for (const [seed, tier, skill] of [
+    [9001, 2, 1],
+    [9002, 0, 5],
+  ]) {
+    let s = job.open(seed, tier)
+    while (s.state === 'vault' || s.state === 'offer')
+      s = s.state === 'offer' ? job.pick(s, job.offer(s)[seed % 3]) : honest(s, skill)
+    assert.ok(s.log.length >= job.alarms)
+    const again = job.replay(seed, tier, JSON.parse(JSON.stringify(s.inputs)), cased)
+    assert.deepEqual(again, s)
+    assert.equal(job.take(again), job.take(s))
+    // Every heist is in the record: its score is the sum of its own lines.
+    for (const e of s.log) assert.equal(e.lines.reduce((n, [, points]) => n + points, 0), e.score)
+    // A job is its inputs: the first heist alone gives the first line of the log,
+    // one drop changed gives another, and an input made up is refused.
+    const heist = s.inputs.slice(0, 6) as Action[]
+    assert.deepEqual(job.replay(seed, tier, heist, cased).log, [s.log[0]])
+    const moved = heist.map((a, i) => (i === 0 && a.type === 'drop' ? { ...a, lane: (a.lane + 2) % 5 } : a))
+    assert.notDeepEqual(job.replay(seed, tier, moved, cased).log, [s.log[0]])
+    assert.throws(() => job.replay(seed, tier, [{ type: 'drop', lane: 9, rail: 1 }], cased))
+    assert.throws(() => job.replay(seed, tier, [{ type: 'gadget', id: 'pail' }], cased), /Not on offer/)
+    if (tier === 2) assert.equal(s.state, 'off')
+  }
+})
+
+test('contracts and the kit together: the contract prices the board, and the marks and gadgets add to it', () => {
+  let seed = 0
+  while (job.tour(seed, 0)[2].contract!.id !== 'dead-centre' || job.tour(seed, 0)[4].contract!.id !== 'steady-hands') seed++
+  for (const [stop, kit] of [
+    [2, ['plumb', 'pail']],
+    [4, ['gloves', 'chalk', 'plan', 'loupe']],
+  ] as const) {
+    const v = job.deal(seed, 0, stop, 0, [...kit], cased)
+    const contract = v.contract!
+    const lines = (twist: Twist) => {
+      let g = start(v.seed, undefined, twist)
+      // A nudge on the second drop, where the contract allows one.
+      for (const [step, lane] of [1, 3, 0, 2].entries()) g = advance(g, drop(lane, 1, step === 1 ? 1 : 0))
+      return play(g, { type: 'choose', mode: 'getaway' }, { type: 'volley', wide: true, rail: -1 })
+    }
+    const bare = lines(contract),
+      g = lines(v.twist)
+    // Take the job's lines out and the heist is the contract's own, event for event.
+    assert.deepEqual(
+      g.events.filter((e) => !extra.includes(e.label)).map((e) => [e.action, e.label, e.points]),
+      bare.events.map((e) => [e.action, e.label, e.points]),
+    )
+    const added = g.events.filter((e) => extra.includes(e.label))
+    assert.equal(total(g) - total(bare), added.reduce((n, e) => n + e.points, 0))
+    assert.ok(added.every((e) => e.action < 4))
+    // Each mark and each card, read back off the heist itself.
+    const marks = v.twist.marks!
+    const want: Record<string, number> = {
+      'Marked symbol': 150 * marks.filter(([symbol], step) => g.actions[step] && hit(v, g, step).includes(symbol)).length,
+      'Marked cup': 200 * marks.filter(([, cup], step) => g.landed[step] === cup).length,
+      'Plumb Bob': 225 * g.landed.filter((cup) => cup === 3).length,
+      'Lunch Pail': 30 * 4,
+      'Kid Gloves': 35 * 3,
+      'Chalk Line': 125 * marks.filter(([, cup], step) => g.landed[step] === cup).length,
+      'Floor Plan': 35 * 4,
+      'Jeweller’s Loupe': 100 * marks.filter(([symbol], step) => hit(v, g, step).includes(symbol)).length,
+    }
+    for (const label of ['Marked symbol', 'Marked cup', ...kit.map((id) => gadget(id)!.name)])
+      assert.equal(line(g, label), want[label], label + ' at stop ' + (stop + 1))
+    if (stop === 2) {
+      // Dead Centre still prices every cup its own way under the marks.
+      assert.deepEqual(v.twist.cups, [10, 20, 50, 150, 50, 20, 10])
+      assert.deepEqual(v.twist.cups, contract.cups)
+    } else {
+      // Steady Hands still allows one nudge and no more, kit or no kit.
+      assert.equal(g.nudged, 1)
+      assert.throws(() => play(start(v.seed, undefined, v.twist), drop(0, 1, 1), drop(1, 1, 1)))
+    }
+  }
+})
+/** The symbols the launched ball struck on one setup drop of a finished heist. */
+function hit(v: job.Vault, g: Game, step: number) {
+  const a = g.actions[step] as Extract<Action, { type: 'drop' }>
+  return shoot(v.seed, step, a.lane, a.rail, a.nudge ?? 0).hits
+}
+
+test('what a card would have paid is what it pays when it is carried', () => {
+  const s = honest(job.open(808, 0))
+  const v = job.deal(808, 0, 0, 0, [], cased)
+  const actions = s.inputs as Action[]
+  let some = 0
+  for (const card of gadgets) {
+    const carried = actions.reduce(advance, start(v.seed, undefined, { ...v.twist, kit: [card.id] }))
+    assert.equal(job.wouldPay(v, actions, card.id), line(carried, card.name), card.name)
+    some += line(carried, card.name)
+  }
+  assert.ok(some > 0)
+})
+
+test('the telegram’s tip is a first drop that nothing on the board beats', () => {
+  for (const seed of [11, 12]) {
+    const v = job.deal(seed, 0, 0, 0, [], cased)
+    const best = job.tip(v)
+    const g = start(v.seed, undefined, v.twist)
+    assert.equal(advance(g, { type: 'drop', lane: best.lane, rail: best.rail, nudge: best.nudge }).setup, best.points)
+    let plain = 0
+    for (let lane = 0; lane < 5; lane++)
+      for (const rail of [-1, 1])
+        for (const nudge of [0, -1, 1]) {
+          const points = advance(g, drop(lane, rail, nudge)).setup
+          assert.ok(points <= best.points)
+          if (!nudge) plain = Math.max(plain, points)
+        }
+    // A nudge is only named when no drop without one pays as much.
+    assert.equal(best.nudge !== 0, plain < best.points)
+    assert.ok(best.points > 0)
+  }
+})
+
+test('a saved job comes back exactly where it was left, in the middle of a vault, and a bad save does not', () => {
+  // Vault one cracked, a gadget taken, two drops into vault two.
+  const cracked = made(job.open(606, 1), true)
+  let s = job.pick(cracked, job.offer(cracked)[0])
+  const v = job.vault(s, cased)
+  const g = play(start(v.seed, undefined, v.twist), drop(2, -1), drop(4, 1, 1))
+  const opened = s
+  s = job.act(s, g.actions, cased)
+  assert.deepEqual([s.state, s.stop, s.actions.length, s.kit.length], ['vault', 1, 2, 1])
+  // A host that has just played the heist hands over the game it holds: the
+  // same record, and a game of some other vault is refused.
+  assert.deepEqual(job.settle(opened, g, cased), s)
+  assert.throws(() => job.settle(opened, start(v.seed + 30, undefined, v.twist), cased), /Not the vault on the table/)
+  assert.throws(() => job.settle(cracked, g, cased), /No vault is open/)
+
+  const saved = JSON.stringify(s)
+  const back = job.restore(JSON.parse(saved), cased)!
+  assert.deepEqual(back, s)
+  const table = job.heist(back, cased)
+  assert.deepEqual([table.phase, table.step, table.setup, table.nudged, table.tags], [g.phase, 2, g.setup, 1, g.tags])
+  assert.deepEqual(table.events, g.events)
+  // Carrying on from the save is carrying on from where it was.
+  const next = [...g.actions, drop(0)]
+  assert.deepEqual(job.act(back, next, cased), job.act(s, next, cased))
+  // Extra fields are dropped, not kept.
+  assert.deepEqual(job.restore({ ...JSON.parse(saved), chips: 1e9 }, cased), s)
+  // Between vaults too.
+  for (const state of [made(job.open(606, 1), true), made(made(made(job.open(606, 2), false), false), false)])
+    assert.deepEqual(job.restore(JSON.parse(JSON.stringify(state)), cased), state)
+
+  const broken = (change: (save: Record<string, any>) => void) => {
+    const save = JSON.parse(saved)
+    change(save)
+    return job.restore(save, cased)
+  }
+  const bad: [string, (save: Record<string, any>) => void][] = [
+    ['a seed out of range', (x) => (x.seed = -1)],
+    ['a tier nobody offers', (x) => (x.tier = 3)],
+    ['a state nobody knows', (x) => (x.state = 'won')],
+    ['a sixth stop', (x) => (x.stop = 5)],
+    ['a fourth alarm', (x) => (x.alarms = 4)],
+    ['more deals than alarms', (x) => (x.attempt = 1)],
+    ['a gadget nobody made', (x) => (x.kit = ['skeleton-key'])],
+    ['a gadget more than the vaults behind', (x) => (x.kit = ['pail', 'owl'])],
+    ['no kit at all', (x) => delete x.kit],
+    ['a drop down a sixth chute', (x) => (x.actions[1].lane = 5)],
+    ['an input the rules refuse', (x) => x.actions.push({ type: 'spin' })],
+    ['a heist that is already over', (x) => (x.actions = [0, 1, 2, 3].map((lane) => drop(lane)).concat([{ type: 'choose', mode: 'getaway' }, { type: 'volley', wide: true, rail: 1 }] as never))],
+    ['inputs behind an offer', (x) => (x.state = 'offer')],
+    ['an offer after the last vault', (x) => Object.assign(x, { state: 'offer', stop: 4, kit: ['pail', 'owl', 'set', 'keys'], actions: [] })],
+    ['a job off without its third alarm', (x) => Object.assign(x, { state: 'off', actions: [] })],
+    ['a ledger line that is markup', (x) => (x.log[0].lines[0][0] = '<img src=x onerror=alert(1)>')],
+    ['a score that is not a number', (x) => (x.log[0].score = '9999')],
+    ['a target that is missing', (x) => delete x.log[0].target],
+    ['a log longer than any job', (x) => (x.log = Array(9).fill(x.log[0]))],
+  ]
+  for (const [what, change] of bad) assert.equal(broken(change), undefined, what)
+  for (const junk of [null, undefined, 7, 'job', [], {}, { seed: 1 }]) assert.equal(job.restore(junk, cased), undefined)
+})

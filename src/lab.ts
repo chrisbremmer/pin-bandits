@@ -13,6 +13,7 @@ const closed = {
 export function labPanel(why: keyof typeof closed | '') {
   if (why) return `<h2>The Lab</h2><p>${closed[why]}</p>${button('close', 'Back to the heist', 'red')}`
   return `<h2>The Lab</h2><p>One rule bent per heist. No chips in, no chips out, nothing on the record.</p>
+  ${button('job', `<span><b>The Job</b><small>Five vaults in a row, marks to aim at and a kit that grows.</small></span>${icon('Play')}`, 'jobcard')}
   <div class="lab">${twists
     .map((t) =>
       button(

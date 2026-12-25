@@ -45,8 +45,10 @@ import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops, twistById } from './games/twist'
+import { dropName, marked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labHeist, labPanel } from './lab'
+import { jobDesk } from './jobdesk'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -310,7 +312,7 @@ function HUD(g: Game) {
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
-  <p class="goal">${goal}</p>${twistPlate(g)}`
+  <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
   $('#controls').innerHTML = busy
     ? `<div class="wait">${live ? `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>` : ''}${btn('skip', icon('SkipForward') + ' Skip', 'skip')}</div>`
     : !moving
@@ -367,6 +369,7 @@ function showBoard(g: Game) {
     trail: trailColors(wardrobe),
     ball: vault.ball,
     ...onBoard(g),
+    ...marked(g),
   })
 }
 function display(g: Game) {
@@ -412,7 +415,7 @@ function begin() {
   rival = undefined
   suspended = undefined
   // A friend's challenge replaces the board. It cannot replace a live round.
-  if (location.hash && !party.active) {
+  if (location.hash && location.hash !== '#job' && !party.active) {
     try {
       rival = decode(location.hash)
     } catch {
@@ -452,13 +455,16 @@ const cabinet: Cabinet = {
   play(f) {
     // Whatever was in progress waits, exactly as it does for practice.
     if (!frame && !game.practice && game.phase !== 'done') suspended = game
-    fresh(start(f.seed, undefined, f.twist), f)
+    fresh((f.actions ?? []).reduce(advance, start(f.seed, undefined, f.twist)), f)
   },
   home: resumePractice,
 }
+const desk = jobDesk({ ...cabinet, show: (html) => pop(html, 'job', false), close, framed: () => frame })
 function resumePractice() {
   const saved = suspended
   suspended = undefined
+  // The address named the job on the table, and it has just left.
+  if (location.hash === '#job') clearHash()
   if (saved) fresh(saved)
   else begin()
 }
@@ -528,6 +534,8 @@ const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0
 // The staked ball in the air. A nudge is written down the moment it lands.
 let pending: { seed: number; actions: Action[]; drop: Extract<Action, { type: 'drop' }> } | undefined
+// A frame that keeps its own record hears of a nudge the moment it lands too.
+let swayed: ((nudge: -1 | 1) => void) | undefined
 async function act(a: Action) {
   if (busy || watching || (party.isOpen() && !dialog.open) || performance.now() - lastInput < 160) return
   const before = game,
@@ -543,10 +551,13 @@ async function act(a: Action) {
   let after = advance(before, a)
   const staked = riding()
   if (staked) log(after.seed, after.actions)
+  frame?.moved?.(after)
   busy = true
   live = before.phase === 'setup' && a.type === 'drop' && nudgesLeft(before) > 0
   pending =
     live && staked && a.type === 'drop' ? { seed: before.seed, actions: before.actions, drop: a } : undefined
+  swayed =
+    live && a.type === 'drop' && frame?.moved ? (nudge) => frame?.moved?.(advance(before, { ...a, nudge })) : undefined
   close()
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
@@ -557,12 +568,14 @@ async function act(a: Action) {
   } finally {
     live = false
     pending = undefined
+    swayed = undefined
     if (run === epoch) busy = false
     lastInput = performance.now()
   }
   if (run !== epoch) return
   game = after
   if (staked) log(after.seed, after.actions)
+  frame?.moved?.(after)
   const added = total(after) - total(before)
   if (after.phase === 'done' && !after.practice && !frame) keep(after)
   if (!after.practice && !frame) party.publish(after)
@@ -574,7 +587,8 @@ async function act(a: Action) {
     sound.play(tier(added) > 1 ? 'fanfare' : 'win')
     await celebrate({
       points: added,
-      label: after.phase === 'done' ? titles[after.mode!] : (after.events.at(-1)?.label ?? 'Big haul'),
+      label:
+        after.phase === 'done' ? titles[after.mode!] : (dropName(before) ?? after.events.at(-1)?.label ?? 'Big haul'),
       tier: tier(added) as 1 | 2 | 3,
       reduced,
     })
@@ -801,6 +815,7 @@ async function crate() {
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
   if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
+  swayed?.(direction)
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   app.classList.add('nudged')
   navigator.vibrate?.(18)
@@ -1026,6 +1041,10 @@ function go(id: string) {
     case 'frame':
       if (frame && Object.hasOwn(frame.on, arg)) frame.on[arg]()
       break
+    case 'job':
+      // Like the Lab, the Job waits for a buy-in on the table or a party round.
+      desk(arg, num, vault.ride ? 'stake' : party.active ? 'party' : '')
+      break
     case 'leave':
       if (game.practice || frame) resumePractice()
       else if (riding() && game.phase !== 'done') leaving('fresh')
@@ -1156,6 +1175,7 @@ async function boot() {
   skin()
   const invite = party.takeInvite()
   begin()
+  if (location.hash === '#job') go('job:resume')
   party.init({
     launch(seed, actions) {
       suspended = undefined
@@ -1207,6 +1227,7 @@ async function boot() {
   window.onhashchange = () => {
     const code = party.takeInvite()
     if (code) party.open(code)
+    else if (location.hash === '#job') go('job:resume')
     else if (location.hash && !party.active) begin()
   }
 }

@@ -2,7 +2,7 @@
 // written to the bank, the wardrobe or the board's own ledger. Whoever supplies
 // one owns its results screen. The Lab is the first; a daily heist or a job of
 // several heists can hand the cabinet a frame in the same way.
-import type { Game } from './rules'
+import type { Action, Game } from './rules'
 import type { Twist } from './games/twist'
 
 export interface Frame {
@@ -15,6 +15,13 @@ export interface Frame {
   results(g: Game): string
   /** What each of those buttons does, by name. */
   on: Record<string, () => void>
+  /** Inputs already made in this heist. The cabinet plays them back first. */
+  actions?: Action[]
+  /** Told of the heist as each input is made, as a nudge is made and once
+   * the input has settled, so a frame can keep a record of its own. */
+  moved?(g: Game): void
+  /** The plate over the heist, in place of the twist's own. */
+  plate?(g: Game): string
 }
 
 /** What the cabinet offers whoever supplies frames. */

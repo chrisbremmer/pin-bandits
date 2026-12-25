@@ -3,6 +3,7 @@ import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } 
 import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
 import { Flight, lead, type Cue, type FX, type Run } from './flight'
+import { markPay } from './games/kit'
 import {
   arc,
   box,
@@ -55,6 +56,8 @@ export interface BoardView {
   shut?: number[]
   /** Setup ends with this drop, so no next deflector is previewed. */
   last?: boolean
+  /** A job's marks for this drop: the symbol and the cup that pay extra. */
+  mark?: number[]
 }
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
@@ -79,6 +82,7 @@ type Mote = {
   life: number
 }
 type Note = { text: string; x: number; y: number; size: number; color: string; age: number; life: number }
+const chalk = '#fffbe8'
 const calm = { x: 300, y: 360, zoom: 1 }
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
 
@@ -123,6 +127,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let jolt = { x: 0, y: 0 }
   let camera = { ...calm }
   let offer = 0
+  // The marked symbol pays once a drop, however often the ball comes back to it.
+  let struck = false
 
   // Match the five physical chutes with native focusable buttons. Their
   // hit regions extend below the brass to support one-handed phone play.
@@ -199,6 +205,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     flash.clear()
     lit.clear()
     offer = 0
+    struck = false
     camera = { ...calm }
     jolt = { x: 0, y: 0 }
   }
@@ -321,6 +328,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
     const alone = solo(view.step)
     if (pin && pin !== railPin && !(pin as Part).bar) flash.set(pin, clock)
+    // A job's marks float what they pay the moment they are taken.
+    if (view.mark && pin?.id === view.mark[0] && !struck) {
+      struck = true
+      if (!cue.skipped) note('+' + markPay.symbol, pin.x, pin.y - 80, 36, chalk)
+      if (busy) halo(pin.x, pin.y, 84, chalk, 0.6)
+    }
+    if (view.mark && kind === 'cup' && !cue.ball && cue.cup === view.mark[1] && !cue.skipped)
+      note('+' + markPay.cup, (cue.cup + 0.5) * well, 588, 38, chalk)
     if (kind === 'tag') {
       lit.set(pin!.id, pin!)
       if (busy) {
@@ -636,6 +651,60 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     )
   }
 
+  /** A job's marks, chalked on the glass: a ring round the symbol and a frame
+   * round the cup, each tagged with what it pays. Dashes and white set them
+   * apart from the neon marker by shape as well as colour. */
+  function marks() {
+    if (!view.mark) return
+    const [id, cup] = view.mark
+    const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
+    const dashed = (trace: () => void, solid = false) => {
+      for (const [w, color] of [
+        [9, '#1a0d08'],
+        [4.5, chalk],
+      ] as const) {
+        c.beginPath()
+        trace()
+        c.setLineDash(solid || w > 5 ? [] : [15, 9])
+        c.lineDashOffset = view.reduced ? 0 : -clock * 22
+        c.lineWidth = w
+        c.strokeStyle = color
+        c.stroke()
+      }
+      c.setLineDash([])
+    }
+    const tag = (text: string, x: number, y: number, down: boolean) => {
+      const tip = down ? 17 : -17
+      poly(
+        c,
+        [
+          [x - 9, y + tip * 0.8],
+          [x + 9, y + tip * 0.8],
+          [x, y + tip * 1.55],
+        ],
+        chalk,
+        '#1a0d08',
+        2.5,
+      )
+      box(c, x - 39, y - 16, 78, 32, 9, chalk, '#1a0d08', 3)
+      label(c, text, x, y + 1, 26, '#1a0d08')
+    }
+    const pin = fit(venue, view.step).find((p) => p.id === id)
+    if (pin) {
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = 0.3 + 0.25 * beat
+      put(c, light('#ffffff'), pin.x, pin.y, 0.85)
+      c.globalAlpha = 1
+      c.globalCompositeOperation = 'source-over'
+      dashed(() => c.arc(pin.x, pin.y, 31 + 2.5 * beat, 0, round), struck)
+      tag('+' + markPay.symbol, clamp(pin.x, 42, width - 42), pin.y - 60, true)
+    }
+    const x = cup * well
+    dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
+    // Clear of the neon marker, which may stand on the same cup.
+    tag('+' + markPay.cup, clamp(x + well / 2, 42, width - 42), venue === 1 ? 600 : 634, true)
+  }
+
   function trailOf(r: Run, t: number, tint: string[], count: number) {
     const n = Math.floor(t - r.start)
     if (n < 1) return
@@ -920,6 +989,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       )
     }
     marker(t)
+    marks()
     if (view.gold >= 0) {
       // Step above the neon marker while it stands on the same cup.
       const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647
@@ -953,7 +1023,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (flight) return
       const dt = now - last
       const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y)
-      const animated = !view.reduced && fit(venue, view.step).some((p) => sensor(p))
+      const animated = !view.reduced && (!!view.mark || fit(venue, view.step).some((p) => sensor(p)))
       if (!lively && !animated) return
       if (dt >= (lively ? 0 : 46)) {
         last = now

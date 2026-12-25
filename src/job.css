@@ -1,0 +1,578 @@
+/* The Job: its entry in the Lab, the plate over a vault and its paper cards. */
+dialog .jobcard,
+dialog .tier {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 9px 14px;
+  text-align: left;
+}
+dialog .jobcard {
+  margin: 4px 0 2px;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-color: #7a3a10;
+}
+.jobcard span,
+.tier > span:first-child {
+  flex: 1;
+}
+.jobcard b,
+.tier b,
+.gadget b {
+  display: block;
+  font: 400 20px/1.15 'Lilita One';
+}
+.jobcard small,
+.tier small {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.tier small {
+  color: #fff0cf;
+}
+.tier .nums {
+  color: #8ae8dc;
+}
+.tiers,
+.gadgets {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+}
+
+/* The line a score climbs towards: the bar runs a quarter past its target. */
+.climb {
+  position: relative;
+  display: block;
+  flex-basis: 100%;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #24100a;
+  box-shadow: inset 0 0 0 1px #7a3a10;
+}
+.climb u {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#49c6b2, #1c7f78);
+  transition: width 0.5s;
+}
+.climb.over u {
+  background: linear-gradient(#ffe69a, #e2a233);
+}
+.climb:after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 80%;
+  width: 2px;
+  background: #fff6dc;
+}
+.climb strong {
+  position: relative;
+  display: block;
+  color: #fff6dc;
+  font: 700 14px/18px 'Barlow Condensed';
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
+}
+.climb.over strong {
+  color: #2b1309;
+  text-shadow: 0 1px #fff6;
+}
+dialog .climb {
+  height: 22px;
+  margin: 0 0 10px;
+  border-radius: 11px;
+}
+dialog .climb strong {
+  font-size: 16px;
+  line-height: 22px;
+}
+
+/* The plate over a job vault is a button: it opens the job sheet. */
+.jobplate {
+  width: 100%;
+  gap: 2px 8px;
+  border: 0;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.jobplate em {
+  font-style: normal;
+  font-weight: 700;
+}
+.jobplate .kitline {
+  color: #5b2c0a;
+  font-size: 14px;
+}
+/* What the kit paid on the last drop, and the gadgets that paid it. */
+.kitline em {
+  color: #0d5a30;
+}
+.kitline mark {
+  padding: 0 6px;
+  border-radius: 9px;
+  color: #eaffe9;
+  background: #17693a;
+  font-weight: 700;
+}
+.jobplate .climb {
+  margin-top: 2px;
+}
+
+/* Period paper: the telegram, the job sheet and the front page. */
+.paper {
+  margin: 0 0 14px;
+  padding: 12px 13px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#f7ebca, #e9d6a6);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 5px 12px #000a;
+  font-size: 16px;
+  line-height: 1.2;
+  text-align: left;
+}
+.paper header {
+  padding-bottom: 6px;
+  border-bottom: 3px double #2a1a10;
+  text-align: center;
+}
+.paper header small {
+  display: block;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+dialog .paper h2 {
+  margin: 2px 0;
+  padding: 0;
+  color: inherit;
+  text-shadow: none;
+}
+dialog .paper h3 {
+  margin: 10px 0 2px;
+  color: inherit;
+  font-size: 14px;
+}
+dialog .paper p {
+  margin: 6px 0;
+  color: inherit;
+}
+
+.wire {
+  background: var(--grain), linear-gradient(#f4dc8e, #e7c66b);
+}
+.wire .to {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+dialog .wire .strip {
+  width: fit-content;
+  padding: 4px 7px;
+  background: #fdf8ea;
+  box-shadow: 0 1px 2px #0005;
+  font: 700 14px/1.4 'Courier New', Courier, monospace;
+  letter-spacing: 0.02em;
+}
+dialog .wire .tip {
+  box-shadow:
+    inset 4px 0 #b3261a,
+    0 1px 2px #0005;
+  padding-left: 11px;
+}
+
+.docket .note {
+  font-style: italic;
+}
+.docket .note i {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.docket .note i:before {
+  content: '— ';
+}
+.stops,
+.haul {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.stops li,
+.haul li {
+  display: grid;
+  grid-template-columns: 20px 1fr 52px 52px;
+  gap: 0 6px;
+  align-items: baseline;
+  padding: 4px 3px;
+  border-bottom: 1px dotted #2a1a1088;
+}
+.haul li {
+  grid-template-columns: 1fr 58px 62px;
+}
+.stops .head,
+.haul .head {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.stops em,
+.stops strong,
+.haul em,
+.haul strong {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.stops li > b {
+  font: 400 15px 'Lilita One';
+}
+.stops li > small {
+  grid-column: 2 / -1;
+  font-size: 14px;
+  line-height: 1.15;
+}
+.stops small i {
+  font-style: normal;
+  font-weight: 700;
+}
+.stops .rang {
+  color: #9c1f14;
+}
+.stops .now {
+  background: #ffe36e99;
+}
+.stops .done strong {
+  color: #1f6b2c;
+}
+.stops .done strong:after {
+  content: ' ✓';
+}
+.bells i {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin: 0 1px -1px;
+  border: 2px solid #2a1a10;
+  border-radius: 50%;
+}
+.bells i.on {
+  background: #b3261a;
+}
+.bells span {
+  margin-left: 4px;
+}
+dialog .paper .tool {
+  margin: 3px 0;
+  font-size: 15px;
+}
+dialog .paper .none {
+  font-size: 15px;
+  font-style: italic;
+}
+dialog .paper .sum {
+  margin-top: 10px;
+  padding-top: 5px;
+  border-top: 3px double #2a1a10;
+  font-size: 17px;
+  text-align: right;
+}
+.sum strong {
+  margin-left: 8px;
+  font: 400 24px/1 'Lilita One';
+}
+/* The next step stays in reach however long the sheet grows. */
+dialog .docket + .red {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  width: 100%;
+  padding: 12px 16px;
+}
+.quit {
+  margin: 10px 0 4px;
+}
+.quit summary {
+  padding: 6px;
+  color: #cfe0e6;
+  font-size: 15px;
+}
+dialog .quit p {
+  margin: 4px auto 8px;
+  font-size: 15px;
+}
+
+/* Gadget cards and the offer. */
+dialog .gadget {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  padding: 9px 14px;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-color: #7a3a10;
+  text-align: left;
+}
+.gadget span {
+  font-size: 17px;
+  line-height: 1.15;
+}
+.gadget small {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px dotted #311802;
+  font-size: 14px;
+}
+dialog .ahead {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #0003;
+  font-size: 16px;
+}
+.ahead em {
+  color: #ffdd99;
+  font-style: normal;
+}
+dialog .tool {
+  margin: 4px 0;
+  font-size: 16px;
+  text-align: left;
+}
+
+/* A finished heist of the job: plain figures. */
+dialog .where {
+  margin: 0 auto 4px;
+  color: #ffdd99;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+dialog .split {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.split span {
+  flex: 1;
+  padding: 4px 2px;
+  border-radius: 8px;
+  background: #0003;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.split b {
+  display: block;
+  color: #8ae8dc;
+  font: 400 20px/1.1 'Lilita One';
+}
+
+/* The front page. */
+.press {
+  position: relative;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.press header b {
+  display: block;
+  font: 900 29px/1.1 Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.01em;
+}
+.press header small {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid #2a1a10;
+  font:
+    600 12px 'Barlow Condensed',
+    sans-serif;
+}
+dialog .press h2 {
+  margin: 9px 0 5px;
+  font: 900 25px/1.02 Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-transform: uppercase;
+}
+dialog .press .deck {
+  margin: 0;
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.25;
+}
+.lede {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 9px;
+  align-items: start;
+  margin: 6px 0;
+}
+.lede figure {
+  margin: 0;
+}
+.lede img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  object-position: 70% 30%;
+  border: 1px solid #2a1a10;
+  background: #d9c89b;
+  filter: grayscale(1) contrast(1.25);
+  mix-blend-mode: multiply;
+}
+.lede figcaption {
+  margin-top: 2px;
+  font-size: 10.5px;
+  font-style: italic;
+  line-height: 1.15;
+}
+.swag {
+  margin: 8px 0 2px;
+  padding: 5px 0 3px;
+  border-block: 1px solid #2a1a10;
+  text-align: center;
+}
+.swag small {
+  display: block;
+  font:
+    700 12px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.swag b {
+  display: block;
+  font: 900 52px/1 Georgia, 'Times New Roman', serif;
+  font-variant-numeric: tabular-nums;
+}
+.haul li {
+  font-size: 15px;
+}
+.haul li small {
+  display: block;
+  font-size: 12px;
+  font-style: italic;
+}
+.press.counting .haul li[data-sum]:not(.in) {
+  opacity: 0;
+}
+.haul li[data-sum] {
+  transition: opacity 0.25s;
+}
+dialog .press .facts {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* Rubber stamps, one to a scale. */
+.stamp {
+  display: inline-block;
+  padding: 3px 9px 2px;
+  rotate: -7deg;
+  color: #1d4e89;
+  border: 2px solid;
+  border-radius: 4px;
+  font-family: 'Barlow Condensed', sans-serif;
+  line-height: 1;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.stamp b {
+  display: block;
+  font: 400 17px/1 'Lilita One';
+  letter-spacing: 0.06em;
+}
+.stamp small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.stamp.s1 {
+  color: #a3231a;
+  border: 4px double;
+  border-radius: 7px;
+}
+.stamp.s2 {
+  padding: 7px 14px 6px;
+  color: #5b2a86;
+  border: 4px double;
+  border-radius: 50%;
+}
+/* On the front page the stamp is the last thing to land. */
+.press .stamp {
+  display: block;
+  width: fit-content;
+  margin: 12px auto 6px;
+  padding: 6px 16px 4px;
+  opacity: 0.92;
+  transition:
+    opacity 0.15s,
+    scale 0.25s cubic-bezier(0.2, 2.4, 0.4, 1);
+}
+.press .stamp b {
+  font-size: 27px;
+}
+.press .stamp small {
+  font-size: 13px;
+}
+.press .stamp.s2 {
+  padding: 13px 26px 11px;
+}
+.press.counting .stamp {
+  opacity: 0;
+  scale: 1.6;
+}
+.tier .stamp {
+  flex: none;
+  padding: 3px 7px 2px;
+  background: #f3e3bb;
+  rotate: -4deg;
+}
+.tier .stamp b {
+  font-size: 14px;
+}
+.tier .stamp small {
+  color: inherit;
+  font-size: 12px;
+}
+.tier .stamp.s2 {
+  padding: 6px 10px 5px;
+}
+
+/* Phones: the plate carries a target bar, so the cabinet gives it more room. */
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  #app.twisted:has(.jobplate) {
+    --plate: 62px;
+  }
+  #app.twisted:has(.jobplate.tall) {
+    --plate: 78px;
+  }
+  .jobplate {
+    width: min(92%, 440px);
+    font-size: 14px;
+  }
+  .jobplate .kitline {
+    font-size: 13px;
+  }
+  .jobplate .climb {
+    height: 16px;
+  }
+  .jobplate .climb strong {
+    line-height: 16px;
+  }
+}
