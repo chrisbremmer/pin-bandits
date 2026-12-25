@@ -132,20 +132,30 @@ async function throwing(page: Page, shot: Pick<Shot, 'lane' | 'rail'>) {
 
 type Line = Shot | Chalk
 const plain = shots.filter((s) => !s.nudge)
-/** Balls that open the lock on one of the balls in `on`, or that leave it shut for 0: down
- * chalk where there is some that will do, and shots of the player's own where there is none. */
-function planned({ seed, rules }: Pick<Daily, 'seed' | 'rules'>, lines: Chalk[], on: number[], balls = 4) {
+/** Balls that open the lock on one of the balls in `on`, or that leave it shut for 0, out of
+ * what there is to `pick` from for each. */
+function plans(
+  { seed, rules }: Pick<Daily, 'seed' | 'rules'>,
+  pick: (ball: number) => Line[],
+  on: number[],
+  balls = 4,
+) {
   const lock = lockOf(seed, rules)
   const go = (at: number, ball: number): Line[] | undefined => {
     const open = (at & lock.whole) === lock.whole
     if (open || ball === balls) return on.includes(open ? ball : 0) ? [] : undefined
-    for (const s of [...lines.filter((l) => l.ball === ball), ...plain]) {
+    for (const s of pick(ball)) {
       if (!lock.free(at)[shotAt(s)]) continue
       const rest = go(lock.after(at, ball, shotAt(s)), ball + 1)
       if (rest) return [s, ...rest]
     }
   }
-  const plan = go(0, 0)
+  return go(0, 0)
+}
+/** The same down chalk where there is some that will do, and down shots of the player's own
+ * where there is none. */
+function planned(daily: Pick<Daily, 'seed' | 'rules'>, lines: Chalk[], on: number[], balls = 4) {
+  const plan = plans(daily, (ball) => [...lines.filter((l) => l.ball === ball), ...plain], on, balls)
   if (!plan) throw Error('No four balls come to that')
   return plan
 }
@@ -640,17 +650,24 @@ test.describe('with a league', () => {
     const { base } = await serve()
     const page = await visit(browser, base + '/#today')
     await look(page)
-    const { daily, lines } = await night(page)
-    // Two of the player's own lines, a ball without one, and somebody's line on the last.
-    const own = lines.filter((l) => l.you)
-    const lock = lockOf(daily.seed, daily.rules)
-    const at = own.reduce((at, l) => lock.after(at, l.ball, shotAt(l)), 0)
-    const wide = plain.find((s) => lock.free(at)[shotAt(s)] && !(lock.lights[2][shotAt(s)] & ~at))!
-    const after = lock.after(at, 2, shotAt(wide))
-    const last = lines.find((l) => l.ball === 3 && lock.free(after)[shotAt(l)])!
-    await pencil(page, [...own, last])
+    // Two lines, a ball without one, and a line on the last.
+    const gapped = async () => {
+      const { daily, lines } = await night(page)
+      return plans(daily, (ball) => (ball === 2 ? plain : lines.filter((l) => l.ball === ball)), [0, 4])
+    }
+    let plan = await gapped()
+    // Now and then the lines of a night all want the same chute.
+    while (!plan) {
+      await command(page, 'today:later').click()
+      await skipTo(page, 'tomorrow')
+      await look(page)
+      plan = await gapped()
+    }
+    const [first, second, wide, last] = plan as [Chalk, Chalk, Shot, Chalk]
+    const on = (l: Chalk) => (l.you ? 'on your own chalk' : `on ${l.name}’s chalk`)
+    await pencil(page, plan)
     await command(page, 'today:crack').click()
-    await expect(command(page, 'drop')).toContainText('on your own chalk')
+    await expect(command(page, 'drop')).toContainText(on(first))
     await perform(page, command(page, 'drop'))
     // Ball 2 is about to go. Somebody would like to think first.
     await command(page, 'today:hold').click()
@@ -664,14 +681,12 @@ test.describe('with a league', () => {
     await expect(next(page, 3)).toBeVisible()
     // The player's own ball goes nowhere near the chute that the plan still needs.
     const lane = Number(await page.locator('#board button[aria-pressed="true"]').textContent()) - 1
-    expect([...own, last].map((l) => l.lane)).not.toContain(lane)
+    expect([first, second, last].map((l) => l.lane)).not.toContain(lane)
     await throwing(page, wide)
     await expect(next(page, 4)).toBeVisible()
     await page.waitForTimeout(1500)
     await expect(next(page, 4)).toBeVisible()
-    await expect(command(page, 'drop')).toContainText(
-      last.you ? 'on your own chalk' : `on ${last.name}’s chalk`,
-    )
+    await expect(command(page, 'drop')).toContainText(on(last))
   })
 
   test('nothing on the glass has a price, and only the picture lights up', async ({ browser }) => {
