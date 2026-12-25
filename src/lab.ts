@@ -54,6 +54,7 @@ function labHeist(
     twist: o.twist,
     aimLine: o.feel !== 'today',
     physics: physics[o.feel],
+    returns: 'practice',
     hint: feels[o.feel].hint,
     label: feels[o.feel].label,
     results: (g) => {

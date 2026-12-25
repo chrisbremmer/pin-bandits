@@ -305,6 +305,162 @@ test('a vault of the Job and a run of Today’s Vault each come back as they wer
   expect(errors).toEqual([])
 })
 
+/** Out of a run of Today's Vault, past its paper and back to whatever had the table before. */
+async function leave(page: Page) {
+  await page.locator('nav [data-cmd="frame:exit"]').click()
+  await settled(page)
+  await dialog(page).locator('[data-cmd="today:home"]').click()
+  await expect(page.locator('.lockplate')).toHaveCount(0)
+  await settled(page)
+}
+const chuteOf = (page: Page) =>
+  chutes(page).evaluateAll((all) => all.findIndex((b) => b.ariaPressed === 'true'))
+
+test('a heist with a buy-in keeps its table through a refresh, a visit and another tab', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120000)
+  const { errors } = await open(page, '/#preview')
+  // Half a look round, which waits from here on.
+  await act(page, 'today:open').click()
+  await lookRound(page)
+  await ball(page, { lane: 0, rail: 1 })
+  await leave(page)
+  if (await dialog(page).isVisible()) await dialog(page).locator('[data-cmd="close"]').first().click()
+  await ball(page, { lane: 2, rail: 1 })
+  await ball(page, { lane: 1, rail: 1 })
+  const paid = await table(page)
+  expect(paid.plate[0]).toContain('Drops left')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-bank')!).ride)).toBeTruthy()
+
+  // The run that waits says so on its ticket. It does not sit down in front of the chips.
+  await page.reload()
+  await expect(ticket(page)).toBeVisible({ timeout: 30000 })
+  await page.waitForTimeout(1500)
+  expect(await table(page)).toMatchObject({ address: '', name: paid.name, score: paid.score })
+  await expect(page.locator('.lockplate')).toHaveCount(0)
+
+  // Half aimed, and still aimed that way after a visit.
+  await settled(page)
+  await point(page, { lane: 3, rail: -1 })
+  const visit = async () => {
+    await ticket(page).click()
+    await command(page, 'today:resume').click({ timeout: 30000 })
+    await expect(page.locator('.lockplate')).toBeVisible()
+    await settled(page)
+  }
+  await visit()
+  await leave(page)
+  expect(await table(page)).toMatchObject({ name: paid.name, score: paid.score })
+  expect(await chuteOf(page)).toBe(3)
+  await expect(command(page, 'left')).toHaveAttribute('aria-pressed', 'true')
+
+  // A ball thrown in another tab is thrown. Coming back does not give it again.
+  await visit()
+  const other = await context.newPage()
+  const second = await open(other, '/')
+  await ball(other, { lane: 4, rail: 1 })
+  const on = await table(other)
+  expect(on.score).not.toEqual(paid.score)
+  await page.bringToFront()
+  await leave(page)
+  expect(await table(page)).toMatchObject({ name: on.name, plate: on.plate, score: on.score })
+  await expect(page.locator('#toast')).toContainText('went on in another tab')
+  expect([...errors, ...second.errors]).toEqual([])
+})
+
+test('a new location parks what waited, and is what Today’s Vault gives the table back to', async ({
+  page,
+}) => {
+  test.setTimeout(120000)
+  const { errors } = await open(page, '/#preview')
+  await act(page, 'job').click()
+  await settled(page)
+  await command(page, 'job:start').click()
+  await ball(page, { lane: 1, rail: 1 })
+  await page.waitForTimeout(800)
+  await pass(page).click()
+  await settled(page)
+  await act(page, 'lab').click()
+  await settled(page)
+  await command(page, 'lab:plain').click()
+  await settled(page)
+  await command(page, 'places').click()
+  await settled(page)
+  await dialog(page).locator('[data-cmd="venue:3"]').click()
+  await ball(page, { lane: 3, rail: -1 })
+  const paid = await table(page)
+  await pass(page).click()
+  await settled(page)
+  await act(page, 'today:open').click()
+  await lookRound(page)
+  await leave(page)
+  expect(await table(page)).toMatchObject({ address: '', name: paid.name, score: paid.score })
+  // The job asks for the chips to be played first, like any other.
+  await pass(page).click()
+  await settled(page)
+  await act(page, 'job').click()
+  await expect(dialog(page)).toContainText('Your buy-in is on the table.')
+  expect(errors).toEqual([])
+})
+
+test('a line pencilled in in another tab does not nudge a ball that is aimed by hand', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120000)
+  const { errors } = await open(page, '/#today')
+  await lookRound(page)
+  const from = (await next(page, 3).isVisible()) ? 2 : 0
+  // A nudged ball, so that there is a line with a nudge to pencil in.
+  await settled(page)
+  await point(page, { lane: 1, rail: 1 })
+  await command(page, 'drop').click()
+  await expect(canvas(page)).toHaveAttribute('data-nudge', /./, { timeout: 15000 })
+  await page.keyboard.press('ArrowLeft')
+  await expect(next(page, from + 2)).toBeVisible({ timeout: 30000 })
+  await ball(page, { lane: 3, rail: 1 })
+  await command(page, 'today:sign:crew').click()
+  await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
+  await settled(page)
+  await command(page, 'today:crack').click()
+  await settled(page)
+  await point(page, { lane: 4, rail: 1 })
+
+  const other = await context.newPage()
+  const second = await open(other, '/#today')
+  await command(other, 'today:glass').click({ timeout: 30000 })
+  await settled(other)
+  await command(other, 'today:crack').click()
+  await settled(other)
+  await other.locator('.tabs button').first().click()
+  const nudged = other.locator('.chip[data-cmd^="today:chalk"]:enabled', { hasText: 'You' }).first()
+  await nudged.click()
+  // Ball, chute, tilt and nudge, as they are written down.
+  const plan = await other.evaluate(() => JSON.parse(localStorage.getItem('pb-vault')!).plan)
+  expect(plan.words).toEqual(['0/1/1/-1'])
+
+  // This tab still shows chute 5, tilted right, and that is the ball that falls.
+  await page.bringToFront()
+  await page.waitForTimeout(500)
+  expect(await chuteOf(page)).toBe(4)
+  await command(page, 'drop').click()
+  await page.waitForTimeout(450)
+  await page
+    .locator('.skip:visible')
+    .click({ timeout: 1000 })
+    .catch(() => {})
+  await settled(page)
+  const thrown = await page.evaluate(() => {
+    const { runs } = JSON.parse(localStorage.getItem('pb-vault')!)
+    return runs.flatMap((r: { actions: object[] }) => r.actions).at(-1)
+  })
+  expect(thrown).toMatchObject({ lane: 4, rail: 1 })
+  expect(thrown.nudge ?? 0).toBe(0)
+  expect([...errors, ...second.errors]).toEqual([])
+})
+
 for (const feel of ['save', 'line'])
   test(`Today’s Vault has today’s drop while the drop feel is on “${feel}”`, async ({ page }) => {
     test.setTimeout(120000)

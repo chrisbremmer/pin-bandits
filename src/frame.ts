@@ -22,8 +22,9 @@ export interface Frame {
    * heist to survive a refresh keeps them and hands them to `play` again. */
   log?(actions: Action[]): void
   /** The heist gets its table back after practice, the Lab, a party round or another
-   * frame's heist. Left out, its supplier has a way of its own back to it. */
-  returns?: boolean
+   * frame's heist, or after 'practice' and nothing else. Left out, its supplier has a way
+   * of its own back to it. */
+  returns?: true | 'practice'
   /** The word on the way out, wherever the cabinet shows one. It runs `on.exit`,
    * and the heist waits as its supplier kept it. */
   park?: string

@@ -53,6 +53,16 @@ import { calls, previewDesk } from './preview'
 import { choice } from './choice'
 import { addressed, createToday } from './today'
 
+/** Where the next drop points. A heist that waits keeps it. */
+interface Aim {
+  lane: number
+  rail: number
+}
+interface Aside extends Aim {
+  game: Game
+  frame: Frame
+  under?: Aside
+}
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
 app.innerHTML = `
@@ -81,13 +91,17 @@ app.innerHTML = `
  <dialog aria-labelledby="headline"></dialog>`
 
 let board: Awaited<ReturnType<typeof createBoard>>
-let game: Game, rival: Game | undefined, suspended: Game | undefined
+let game: Game, rival: Game | undefined
+// An ordinary heist that waits for practice or for a frame's, and whether a buy-in is on it.
+let suspended: ({ game: Game; staked: boolean } & Aim) | undefined
 // Set while the heist on the table is played outside the bank.
 let frame: Frame | undefined
-// A frame's heist that is kept, while practice, the Lab or a party has its table.
-let aside: { game: Game; frame: Frame } | undefined
-// The frame a refresh came back to, until today's vault has been heard from. A run of that waits then.
-let arrived: Frame | undefined
+// A frame's heist that is kept, while practice, the Lab or a party has its table, and
+// one that had already made way for that.
+let aside: Aside | undefined
+// The board of the heist that a refresh came back to, until today's vault has been heard
+// from. A run of that waits then.
+let arrived: number | undefined
 let busy = false,
   watching = false,
   lane = 2,
@@ -472,7 +486,7 @@ function sight(g: Game) {
   const to = g.phase === 'setup' ? frame?.aim?.(g, lane, rail) : undefined
   if (to) ({ lane, rail } = to)
 }
-function fresh(g: Game, outside?: Frame) {
+function fresh(g: Game, outside?: Frame, aim?: Aim) {
   epoch++
   if (busy) {
     board.skip()
@@ -487,10 +501,11 @@ function fresh(g: Game, outside?: Frame) {
   receipt = undefined
   earned = []
   party.screen(g.practice || frame ? -1 : g.seed)
+  // A heist of the player's own is no visit. What had made way for one is parked now.
+  if (!frame && !g.practice && !party.active) aside = undefined
   // A frame's heist picked up again is aimed the way its last drop was.
   const last = outside && g.phase === 'setup' ? g.actions.at(-1) : undefined
-  lane = last?.type === 'drop' ? last.lane : 2
-  rail = last?.type === 'drop' ? last.rail : 1
+  ;({ lane, rail } = aim ?? (last?.type === 'drop' ? last : { lane: 2, rail: 1 }))
   picked = false
   wide = true
   watching = false
@@ -551,9 +566,11 @@ const cabinet: Cabinet = {
   seed: randomSeed,
   play(f, actions = []) {
     const g = actions.reduce(advance, start(f.seed, undefined, f.twist, f.physics))
-    if (!stepAside() && f.returns) aside = undefined
+    if (!stepAside() && f.returns === true) aside = undefined
+    // One heist of the Lab takes the place of another.
+    else if (f.returns && aside?.frame.returns === f.returns) aside = aside.under
     // Whatever was in progress waits, exactly as it does for practice.
-    if (!frame && !game.practice && game.phase !== 'done') suspended = game
+    suspend()
     fresh(g, f)
   },
   home: resumePractice,
@@ -573,11 +590,16 @@ const preview = previewDesk({
   show: (html) => pop(html, 'preview'),
   redraw: () => frame && physical(game) && display(game),
 })
-/** A heist that comes back to its table makes way for another. */
-function stepAside() {
+/** An ordinary heist waits for whatever takes the table. */
+function suspend() {
+  if (!frame && !game.practice && game.phase !== 'done') suspended = { game, staked: riding(), lane, rail }
+}
+/** A frame's heist that comes back to its table makes way for another, or for practice. */
+function stepAside(practice = false) {
+  if (!frame?.returns || game.phase === 'done') return false
   // Its frame stops keeping it once it is settled, and then there is nothing to come back to.
-  if (!frame?.returns || !frame.log || game.phase === 'done') return false
-  aside = { game, frame }
+  if (frame.returns === 'practice' ? !practice : !frame.log) return false
+  aside = { game, frame, lane, rail, under: frame.returns === 'practice' ? aside : undefined }
   return true
 }
 /** Why today's vault cannot have the table just now, or nothing. */
@@ -586,7 +608,7 @@ const shut = () =>
     ? 'Finish the party round first.'
     : busy
       ? 'Let the ball land first.'
-      : frame && frame === arrived
+      : arrived === game.seed && (frame || riding())
         ? 'This heist has the table.'
         : ''
 /** The vault of the day, where a league answers. It has no part in this page otherwise. */
@@ -629,15 +651,21 @@ const today = createToday(
 function resumePractice() {
   if (aside) {
     const back = aside
-    aside = undefined
-    // Today's vault may have had the address as well as the table.
-    desk.address(true)
-    return fresh(back.game, back.frame)
+    aside = back.under
+    // Today's vault may have had the job's address as well as its table.
+    if (back.frame.park) desk.address(true)
+    return fresh(back.game, back.frame, back)
   }
   const saved = suspended
   suspended = undefined
-  if (saved) fresh(saved)
-  else begin()
+  if (!saved) return begin()
+  // A buy-in goes by what is written down. Another tab may have played it on, or out.
+  const word = (g?: Game) => JSON.stringify([g?.seed, g?.actions])
+  if (saved.staked && word(restore()) !== word(saved.game)) {
+    begin()
+    return toast(riding() ? 'That heist went on in another tab' : 'That heist ended in another tab')
+  }
+  fresh(saved.game, undefined, saved)
 }
 let earned: ReturnType<typeof recordRun> = []
 function result() {
@@ -1085,7 +1113,9 @@ function go(id: string) {
       // The space bar does what the button does, so it needs one on the table, and not one
       // that came up this very moment.
       if (!aiming() || $('#controls').classList.contains('fresh')) break
-      const nudge = game.phase === 'setup' ? frame?.aim?.(game, lane, rail)?.nudge : undefined
+      // What falls is what this table shows. A line pencilled in in another tab is not on it.
+      const to = game.phase === 'setup' ? frame?.aim?.(game, lane, rail) : undefined,
+        nudge = to?.lane === lane && to.rail === rail ? to.nudge : undefined
       void act(
         side(game)
           ? { type: 'volley', rail, wide }
@@ -1237,8 +1267,8 @@ function go(id: string) {
       if (game.phase === 'done') dialog.insertAdjacentHTML('beforeend', btn('back', 'Back to results'))
       break
     case 'try':
-      stepAside()
-      if (!game.practice && !frame && game.phase !== 'done') suspended = game
+      stepAside(true)
+      suspend()
       fresh(start(randomSeed(), arg as Mode))
       break
     case 'guide':
@@ -1501,7 +1531,7 @@ async function boot() {
       partyBoard = -1
       // A frame's heist hides the round just as practice does.
       if (game.practice || frame) {
-        if (suspended?.seed === old) suspended = undefined
+        if (suspended?.game.seed === old) suspended = undefined
         return
       }
       if (game.seed !== old) return
@@ -1535,7 +1565,7 @@ async function boot() {
   // Whoever has only ever been here for today's vault is not met by another game.
   const came = linked || (!frame && !dialog.open && !met() && today.known())
   if (came || today.waiting()) {
-    arrived = frame
+    arrived = !linked && (frame || riding()) ? game.seed : undefined
     void today.boot(linked, came).then((there) => {
       arrived = undefined
       if (!there && !linked) welcome()

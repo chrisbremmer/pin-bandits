@@ -171,6 +171,37 @@ test('bricked-up doors read as shut, and Again and Another twist stay in the Lab
   expect(errors).toEqual([])
 })
 
+test('practice gives a Lab heist its table back, as it was left', async ({ page }) => {
+  const errors = await open(page)
+  await command(page, 'options').click()
+  await command(page, 'lab').click()
+  await pick(page, 'moonshine-run')
+  await page.keyboard.press('4')
+  await page.keyboard.press('ArrowLeft')
+  await perform(page, command(page, 'drop'))
+  await page.keyboard.press('2')
+  const score = (await page.locator('#score').textContent())!
+  expect(Number(score)).toBeGreaterThan(0)
+  await command(page, 'practice').click()
+  await command(page, 'try:wheel').click()
+  await expect(page.locator('#best')).not.toHaveText('Lab heist')
+  await page.waitForTimeout(1000)
+  await command(page, 'leave').first().click()
+  await expect(page.locator('#best')).toHaveText('Lab heist')
+  await expect(page.locator('#tracker .twist b')).toHaveText('Moonshine Run')
+  await expect(page.locator('#score')).toHaveText(score)
+  await expect(page.locator('#board button[aria-keyshortcuts]').nth(1)).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  // And the way out of the Lab is still the way out, not back into the practice before it.
+  await command(page, 'options').click()
+  await dialog(page).locator('[data-cmd="leave"]').first().click()
+  await expect(page.locator('#best')).not.toHaveText('Lab heist')
+  await expect(page.locator('.stake')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('the Lab waits while chips are on the table', async ({ page }) => {
   const errors = await open(page)
   await perform(page, command(page, 'drop'))
