@@ -100,6 +100,7 @@ export const onBoard = (g: Table & { step: number; mode: Mode | null }) => ({
   shut: [0, 1, 2, 3, 4].filter((lane) => chuteShut(g, lane)),
   last: g.phase === 'setup' && g.step === setupDrops(g.twist) - 1,
   ...(rate(g.twist, g.mode) !== 100 && { percent: rate(g.twist, g.mode) }),
+  ...(g.twist?.job?.kind === 'cups' && !jobMet(g.twist.job, g) && { wanted: g.twist.job.cups }),
 })
 
 /** A ball as the physics left it: all a twist needs to price it again. */

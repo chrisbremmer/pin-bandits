@@ -15,7 +15,7 @@ import type { Physics } from './shot'
 import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } from './tricks'
 import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
-import { cues, Flight, hover, type Cue, type FX, type Run } from './flight'
+import { breath, cues, Flight, hover, type Cue, type FX, type Run } from './flight'
 import { aim, aimY, saveAimY, type Aim } from './aim'
 import { circled, lean, saves, stroke, tally } from './chalk'
 import { markPay } from './games/kit'
@@ -81,6 +81,8 @@ export interface BoardView {
   saves?: number
   /** A job's marks for this drop: the symbol and the cup that pay extra. */
   mark?: number[]
+  /** Cups that a twist's side job still counts, whatever they pay. */
+  wanted?: number[]
 }
 /** What the launched ball will pay in the cup to its left, in its own and in the
  * one to its right. At a wall there is no cup on that side. */
@@ -1244,17 +1246,6 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     fitScreen()
     reset()
     delete canvas.dataset.cup
-    flight = new Flight(
-      paths,
-      { ...view, tags: [...view.tags], hits: [...view.hits] },
-      {
-        live,
-        slow: opts.slow,
-        reduced: view.reduced,
-        variant,
-        window: saving() ? hover : undefined,
-      },
-    )
     if (paths[0].gate) mouth = cupAt(paths[0].frames[paths[0].gate].x)
     // The marker waits for a ball that may be saved, and in a replay for one that was.
     const saved = live || paths[0].triggers.some((e) => e.kind === 'nudge')
@@ -1266,6 +1257,20 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const pays = (p: Path) => cues([p], view).find((q) => q.kind === 'cup' && !q.ball)!.points
     const side = (way: -1 | 1) => (cups[mouth + way] === undefined ? null : pays(variant(way)))
     const stakes: Offer | undefined = live && saving() ? [side(-1), pays(paths[0]), side(1)] : undefined
+    // Worth asking only where a cup next door pays more or counts for the side job.
+    const wanted = (i: number) => !!view.wanted?.includes(mouth + i - 1)
+    const ask = stakes?.some((n, i) => n !== null && (n > stakes[1] || (wanted(i) && !wanted(1))))
+    flight = new Flight(
+      paths,
+      { ...view, tags: [...view.tags], hits: [...view.hits] },
+      {
+        live,
+        slow: opts.slow,
+        reduced: view.reduced,
+        variant,
+        window: saving() ? (ask ? hover : breath) : undefined,
+      },
+    )
     // Pegs that any outcome of this drop might break leave the static layer.
     const doomed = new Set<number>()
     for (const p of live ? [...paths, variant(-1), variant(1)] : paths)

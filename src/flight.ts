@@ -151,6 +151,8 @@ export type Slow = {
   locked?: boolean
   /** How fast a carried ball makes its hop, in ticks a second. */
   hop?: number
+  /** The ball slows down, but nothing is on offer. */
+  quiet?: boolean
 }
 const printed: Slow = { lead, crawl, ease: 12 }
 /** The save's window: a second and a half, with the ball all but still in the
@@ -158,6 +160,9 @@ const printed: Slow = { lead, crawl, ease: 12 }
  * all 1,200 setup drops. The hop is as slow in reduced motion, where it is the
  * only sign of what a push did. */
 export const hover: Slow = { lead: 3, crawl: 2, ease: 0, locked: true, hop: 120 }
+/** Where no push could gain anything there is nothing to ask. The ball draws
+ * breath for a third of a second and drops, and no arrow comes up. */
+export const breath: Slow = { ...hover, crawl: 9, quiet: true }
 const normal = fps * 1.35
 const swift = fps * 2.1
 export type Pace = {
@@ -261,7 +266,7 @@ export class Flight {
     }
   }
   get offered() {
-    return offered(this.clock)
+    return !this.window.quiet && offered(this.clock)
   }
   /** Move the clock and return what happened, in order. Long gaps are cut into
    * short slices so the slow window lasts as long at any frame rate. */

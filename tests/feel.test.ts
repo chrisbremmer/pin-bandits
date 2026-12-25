@@ -19,7 +19,7 @@ import { decode, encode, replay, version } from '../src/challenge'
 import { draw } from '../src/games/setup'
 import { allows, nudgesLeft, onBoard, saves, twistById, twists } from '../src/games/twist'
 import { aim, aimY, saveAimY } from '../src/aim'
-import { cues, Flight, hover } from '../src/flight'
+import { breath, cues, Flight, hover } from '../src/flight'
 import { dice, stroll } from '../src/moves'
 import { multiplier } from '../src/tricks'
 import { reader } from '../worker/shots'
@@ -385,6 +385,45 @@ test('the save hangs as long on every drop and takes only a press it can answer'
       assert.equal(spent, today)
     }
   assert.ok(Math.min(...waits) > 1450 && Math.max(...waits) < 1550, waits.join())
+})
+
+test('where there is nothing to choose a ball draws breath, and no press is taken or spent', () => {
+  const frame = 1000 / 60
+  for (const { seed, step, lane, rail } of sample.filter((_, i) => i % 9 === 0))
+    for (const reduced of [false, true]) {
+      const name = [seed, step, lane, rail, reduced].join('/')
+      const scene = { seed, step, theme: 'setup', tags: [], hits: [], gold: -1 }
+      const free = shoot(seed, step, lane, rail, 0, 'save')
+      const variant = (way: -1 | 1) => shoot(seed, step, lane, rail, way, 'save')
+      const flight = (window: typeof hover) =>
+        new Flight([free], scene, { live: true, reduced, variant, window })
+      const fall = (f: Flight, press?: () => void) => {
+        let ms = 0
+        for (; f.t < free.frames.length - 1; ms += frame) {
+          f.tick(frame)
+          press?.()
+        }
+        return ms
+      }
+      const quiet = flight(breath)
+      const ms = fall(quiet, () =>
+        assert.deepEqual(
+          [quiet.offered, quiet.nudge(-1), quiet.nudge(1), quiet.keep()],
+          [false, false, false, false],
+        ),
+      )
+      assert.equal(quiet.chosen, 0)
+      // A third of a second over its cup, where a choice gets a second and a half.
+      const saved = fall(flight(hover)) - ms
+      assert.ok(saved > 1130 && saved < 1200, name + ' saved ' + saved)
+    }
+  // A side job makes a cup worth asking about at any price, until it is met.
+  const corners = twistById('paint-the-corners')!
+  const g = start(5, undefined, corners, 'save')
+  assert.deepEqual(onBoard(g).wanted, [0, 6])
+  assert.deepEqual(onBoard({ ...g, landed: [6, 0] }).wanted, [0, 6])
+  assert.ok(!('wanted' in onBoard({ ...g, landed: [6, 0, 6] })))
+  assert.ok(!('wanted' in onBoard(start(5, undefined, twistById('clean-sweep')!, 'save'))))
 })
 
 test('a heist on the save has no challenge code and is turned away by the shot table', () => {

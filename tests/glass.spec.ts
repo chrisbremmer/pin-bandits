@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { aim, aimY, saveAimY } from '../src/aim'
-import { hover } from '../src/flight'
+import { breath, hover } from '../src/flight'
 import { cups, fps, hop, initPhysics, shoot } from '../src/physics'
 import { multiplier } from '../src/tricks'
 
@@ -16,6 +16,7 @@ type Setup = Drop & {
   reduced?: boolean
   cups?: number[]
   shut?: number[]
+  wanted?: number[]
   /** A replay of a drop that was pushed this way, or not at all. */
   past?: number
 }
@@ -44,6 +45,20 @@ const spread = (n: number, from = 0): Drop[] =>
     const i = from + k * 7
     return { seed: i % 30, step: i % 4, lane: (i * 3) % 5, rail: i % 2 ? 1 : -1 }
   })
+
+/** Prices of a house where the middle pays best and the walls worst. */
+const odd = [10, 20, 50, 150, 50, 20, 10]
+/** What a hanging ball gets in the cup to its left, in its own and to its right.
+ * The neon marker waits for it, so one cup is doubled whichever way it goes. */
+function prices(d: Setup) {
+  const { cup, frames } = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
+  const lit = d.seed % 5 === 1 ? multiplier(d.step, frames.length - 1) : -1
+  return [cup - 1, cup, cup + 1].map((c) =>
+    cups[c] === undefined ? null : (d.cups ?? cups)[c] * (c === lit ? 2 : 1),
+  )
+}
+/** Whether a push could gain anything. */
+const choice = ([left, stay, right]: (number | null)[]) => Math.max(left ?? 0, right ?? 0) > stay!
 
 async function glass(page: Page) {
   const errors: string[] = []
@@ -247,43 +262,55 @@ const near = (ms: number, wanted: number, why: string) =>
 
 test.beforeAll(() => initPhysics())
 
-test('a drop is as long as its path, and hangs as long over every cup', async ({ page }) => {
+test('a drop is as long as its path, and hangs only where a push could gain something', async ({ page }) => {
   test.setTimeout(240000)
   const { fly, errors } = await glass(page)
   const seen = new Set<string>()
   const said = new Set<string>()
+  const hangs = (1000 * hover.lead) / hover.crawl,
+    breathes = (1000 * breath.lead) / breath.crawl
   for (const [i, d] of spread(14).entries()) {
     const reduced = i % 4 === 3
     const free = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
-    const sides = [-1, 1].filter((way) => cups[free.cup + way] !== undefined)
-    const best = Math.max(...sides.map((way) => cups[free.cup + way]))
+    const pays = prices(d)
     const name = Object.values(d).join('/') + ' over ' + cups[free.cup]
     // Every length below comes from ticks alone. A camera, a pause or a
-    // flourish that knew the result would show up as time.
+    // flourish that knew the result would show up as time. All the clock may
+    // know is whether there is anything to ask.
     const speed = (reduced ? fps * 2.1 : fps * 1.35) / 1000
     const left = await fly({ ...d, reduced, physics: 'save' })
-    near(left.before, (free.gate - hover.lead) / speed, name + ' reaches its cup')
-    near(left.wait, (1000 * hover.lead) / hover.crawl, name + ' hangs')
-    near(left.fall, (free.frames.length - 1 - free.gate) / speed, name + ' drops')
+    for (const word of left.words) said.add(word)
     if (!free.branches.length) near(left.after, 42 / speed, name + ' is over')
-    seen.add(best > cups[free.cup] ? 'richer cup next door' : 'nothing better next door')
+    if (!choice(pays)) {
+      const fall = (free.frames.length - 1 - breath.lead) / speed
+      near(left.before, fall + breathes, name + ' only draws breath')
+      expect([left.wait, left.offers, left.frames.flatMap((f) => f.arrows)], name).toEqual([0, [], []])
+      seen.add('nothing better next door')
+      continue
+    }
+    near(left.before, (free.gate - hover.lead) / speed, name + ' reaches its cup')
+    near(left.wait, hangs, name + ' hangs')
+    near(left.fall, (free.frames.length - 1 - free.gate) / speed, name + ' drops')
     // Pushed, for better or worse, it lands a hop later. Nothing else is added.
+    const sides = [-1, 1].filter((way) => cups[free.cup + way] !== undefined)
     const way = sides[i % sides.length]
     const pushed = await fly({ ...d, reduced, physics: 'save' }, { at: 320, push: way })
     near(pushed.fall, (1000 * hop.ticks) / hover.hop!, name + ' hops')
     if (!free.branches.length) near(pushed.after, 42 / speed, name + ' is over once pushed')
-    seen.add(cups[free.cup + way] > cups[free.cup] ? 'pushed for more' : 'pushed for less')
-    for (const word of [...left.words, ...pushed.words]) said.add(word)
+    seen.add(pays[way + 1]! > pays[1]! ? 'pushed for more' : 'pushed for less')
+    for (const word of pushed.words) said.add(word)
   }
   // The drops above include all of these, or the test would prove little.
-  expect([...seen].sort()).toEqual([
-    'nothing better next door',
-    'pushed for less',
-    'pushed for more',
-    'richer cup next door',
-  ])
+  expect([...seen].sort()).toEqual(['nothing better next door', 'pushed for less', 'pushed for more'])
   // Numbers are all the glass ever says about a ball in the air or in its cup.
   expect([...said].filter((word) => !/^[+×]?\d+$/.test(word))).toEqual([])
+
+  // Over a doubled 50 the corner pays no more, unless the side job counts it.
+  const tie: Setup = { seed: 21, step: 1, lane: 3, rail: 1, reduced: true, physics: 'save' }
+  expect(prices(tie)).toEqual([100, 100, 20])
+  expect((await fly(tie)).wait).toBe(0)
+  near((await fly({ ...tie, wanted: [0, 6] })).wait, hangs, 'a corner the job asks for')
+  expect((await fly({ ...tie, wanted: [0, 1] })).wait).toBe(0)
   expect(errors).toEqual([])
 })
 
@@ -300,7 +327,7 @@ test('the save’s arrows stand in the cups they lead to, and nowhere else', asy
   for (const { why, ...d } of drops)
     for (const reduced of [true, false]) {
       const free = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
-      const { frames } = await fly({ ...d, reduced, physics: 'save' })
+      const { frames } = await fly({ ...d, reduced, physics: 'save', cups: odd })
       const cupsBeside = [free.cup - 1, free.cup + 1].filter((cup) => cups[cup] !== undefined)
       if (cupsBeside.length < 2) walls++
       const up = frames.filter((f) => f.up)
@@ -338,22 +365,18 @@ test('a save is asked for by the cup, and pays the price it names', async ({ pag
   const { fly, errors } = await glass(page)
   let doubled = 0
   // Vegas has a moving marker that doubles a cup, and a twist has prices of its own.
-  const prices = [10, 20, 50, 150, 50, 20, 10]
-  const vegas = spread(8).map((d) => ({ ...d, seed: d.seed - (d.seed % 5) + 1 }))
-  for (const [i, d] of [...vegas, ...spread(3)].entries()) {
-    const o: Setup = { ...d, reduced: true, physics: 'save', cups: i % 4 === 2 ? prices : undefined }
-    const free = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
+  const vegas = spread(16).map((d) => ({ ...d, seed: d.seed - (d.seed % 5) + 1 }))
+  const asked = [...vegas, ...spread(6)]
+    .map((d, i): Setup => ({ ...d, reduced: true, physics: 'save', cups: i % 4 === 2 ? odd : undefined }))
+    .filter((o) => choice(prices(o)))
+  expect(asked.length).toBeGreaterThan(12)
+  for (const [i, o] of asked.entries()) {
+    const free = shoot(o.seed, o.step, o.lane, o.rail, 0, 'save')
     // Tap the cup to the left, the one to the right or the ball's own.
     const way = [-1, 1, 0].filter((way) => cups[free.cup + way] !== undefined)[i % 2]
     const { offers, paid, pushed, wait } = await fly(o, { at: 160, tap: (free.cup + way + 0.5) * well })
-    const ends = [-1, 0, 1].map((way) => {
-      if (cups[free.cup + way] === undefined) return null
-      const p = shoot(d.seed, d.step, d.lane, d.rail, way, 'save')
-      // The marker waits for the ball, so one cup is doubled whichever way it goes.
-      const times = d.seed % 5 === 1 && multiplier(d.step, free.frames.length - 1) === p.cup ? 2 : 1
-      if (times > 1) doubled++
-      return (o.cups ?? cups)[p.cup] * times
-    })
+    const ends = prices(o)
+    if (ends.some((n, k) => n && n !== (o.cups ?? cups)[free.cup + k - 1])) doubled++
     expect(offers).toEqual([ends, undefined])
     expect(paid).toBe(ends[way + 1])
     expect(pushed).toEqual(way ? [way] : [])
@@ -361,14 +384,14 @@ test('a save is asked for by the cup, and pays the price it names', async ({ pag
   }
   expect(doubled).toBeGreaterThan(0)
   // Its own cup lets it drop. A tap past the wall is a tap on nothing.
-  const wall = { seed: 0, step: 0, lane: 2, rail: -1, reduced: true, physics: 'save' } as const
+  const wall: Setup = { seed: 0, step: 0, lane: 2, rail: -1, reduced: true, physics: 'save', cups: odd }
   const { cup } = shoot(0, 0, 2, -1, 0, 'save')
   expect(cup).toBe(6)
   const kept = await fly(wall, { at: 160, tap: (cup + 0.5) * well })
-  expect([kept.pushed, kept.paid]).toEqual([[], 100])
+  expect([kept.pushed, kept.paid]).toEqual([[], odd[6]])
   expect(kept.wait).toBeLessThan(260)
   const refused = await fly(wall, { at: 160, push: 1 })
-  expect([refused.pushed, refused.paid]).toEqual([[], 100])
+  expect([refused.pushed, refused.paid]).toEqual([[], odd[6]])
   near(refused.wait, (1000 * hover.lead) / hover.crawl, 'a push at the wall costs no time either')
   expect(errors).toEqual([])
 })
@@ -386,18 +409,12 @@ test('the neon marker stands over the cup the buttons price double until the bal
     { seed: 11, step: 0, lane: 0, rail: -1 },
   ]
   for (const d of drops) {
-    const { cup, frames } = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
-    const lit = multiplier(d.step, frames.length - 1)
-    const price = (c: number) => (cups[c] === undefined ? null : cups[c] * (c === lit ? 2 : 1))
+    const lit = multiplier(d.step, shoot(d.seed, d.step, d.lane, d.rail, 0, 'save').frames.length - 1)
     for (const way of [0, -1, 1]) {
       const o: Setup = { ...d, reduced: way > 0, physics: 'save' }
       const name = [...Object.values(d), way].join('/')
       const live = await fly(o, way ? { at: 160, push: way } : undefined)
-      expect([name, live.offers[0], live.paid]).toEqual([
-        name,
-        [price(cup - 1), price(cup), price(cup + 1)],
-        price(cup + way),
-      ])
+      expect([name, live.offers[0], live.paid]).toEqual([name, prices(d), prices(d)[way + 1]])
       // The replay has no arrows to wait for, but shows the same ball paid by the same lamp.
       const again = await fly({ ...o, past: way })
       expect([name, again.paid]).toEqual([name, live.paid])
@@ -420,7 +437,7 @@ test('a tap on a cup out of reach spends no save, moves no ball and costs no tim
   const drops: Setup[] = [
     { seed: 0, step: 0, lane: 0, rail: -1 },
     { seed: 2, step: 0, lane: 1, rail: -1 },
-    { seed: 0, step: 0, lane: 2, rail: -1, cups: [10, 20, 50, 150, 50, 20, 10] },
+    { seed: 0, step: 0, lane: 2, rail: -1, cups: odd },
   ]
   let far = 0
   for (const d of drops) {

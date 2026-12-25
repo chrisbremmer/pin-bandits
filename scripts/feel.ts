@@ -23,7 +23,7 @@ import {
   type Path,
 } from '../src/physics'
 import { aim, aimY, saveAimY } from '../src/aim'
-import { Flight, crawl, hover, lead, type Slow } from '../src/flight'
+import { Flight, breath, crawl, hover, lead, type Slow } from '../src/flight'
 import { titles, unlocked, type Mode } from '../src/rules'
 import { saves } from '../src/games/twist'
 await initPhysics()
@@ -259,7 +259,10 @@ function screen(g: Pushed, live: boolean, press = Infinity) {
     const path = (p: Path) => ({ ...p, gate: crossing(shot.free, g.gate) })
     const scene = { seed: shot.seed, step: shot.step, theme: 'setup', tags: [], hits: [], gold: -1 }
     const variant = (way: -1 | 1) => path(way < 0 ? g.left[i] : g.right[i])
-    const flight = new Flight([path(shot.free)], scene, { live, variant, window: g.window })
+    // As on the glass: where no cup next door pays more, the ball only draws breath.
+    const ask = [g.left[i], g.right[i]].some((p) => p.value > shot.free.value)
+    const window = g.window === hover && !ask ? breath : g.window
+    const flight = new Flight([path(shot.free)], scene, { live, variant, window })
     for (let offered = 0; !flight.done; ms += 1000 / 60) {
       if (flight.offered) {
         offered += 1000 / 60
