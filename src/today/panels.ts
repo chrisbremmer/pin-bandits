@@ -282,6 +282,8 @@ export function lookBack(o: {
   runs?: Openings['runs']
   /** The shot held up to the light. */
   shot?: Chalk
+  /** A friend threw it down this player's line. */
+  yours?: boolean
   /** Whether this player opened it. */
   opened: boolean
 }) {
@@ -295,10 +297,11 @@ export function lookBack(o: {
     const all = (o.runs ?? []).filter((r) => r.ball === ball)
     return all.length ? [`on ball ${ball} ${by(all)}`] : []
   })
+  const others = (o.runs ?? []).filter((r) => !r.ball)
   const says = o.shot
-    ? `Thrown ${by([o.shot, ...(o.shot.also ?? [])])}.${o.shot.own ? ' Nobody had chalked it.' : ''}`
+    ? `Thrown ${by([o.shot, ...(o.shot.also ?? [])])}${o.yours ? ', down your line' : ''}.${o.shot.own ? ' Nobody had chalked it.' : ''}`
     : balls.length
-      ? `Opened ${balls.join(', ')}.`
+      ? `Opened ${balls.join(', ')}.${others.length ? ` ${everybody(others)} ${others.length > 1 ? 'were' : 'was'} here too.` : ''}`
       : o.opened
         ? 'The wire is down, so this is the chalk alone.'
         : 'How it was opened is shown after your second go.'
@@ -436,6 +439,8 @@ export interface Paper {
   me: number
   /** What changed since the paper was last open. */
   news: string[]
+  /** The friend that the last of it is about. */
+  about?: number
   /** What the chalk was good for when the player last read it. */
   was?: Seen['odds']
   /** Ball that is next in a run under way. */
@@ -466,11 +471,13 @@ export const copied = 'Copied. Paste it to your friends.'
 /** The latest of the news. A big crew's would push everything else off the page. */
 const latest = (all: string[]) =>
   all.length > 5 ? [`${count(all.length - 4)} more of you have been.`, ...all.slice(-4)] : all
-const wire = (o: Pick<Paper, 'news' | 'openings'>) =>
+const wire = (o: Pick<Paper, 'news' | 'about' | 'openings'>) =>
   o.news.length
     ? `<div class="news" role="status"><b>Since you left</b>${latest(o.news)
         .map((x) => `<p>${whole(x)}</p>`)
-        .join('')}${o.openings ? button('today:glass', 'See it on the glass', 'ink') : ''}</div>`
+        .join(
+          '',
+        )}${o.openings ? button('today:glass' + (o.about ? ':' + o.about : ''), 'See it on the glass', 'ink') : ''}</div>`
     : ''
 function scene(o: Paper) {
   const { house } = words(o.daily.rules)

@@ -1,6 +1,6 @@
 // The parts of a night that need no page: what to do next, what changed while
 // you were out, whose wages are inside and what goes in the group chat.
-import type { Daily, Face, Glass, Kind, Odds, Result, Table, Week } from '../league'
+import type { Chalk, Daily, Face, Glass, Kind, Odds, Openings, Result, Table, Week } from '../league'
 import { nightly, owed } from '../payroll'
 import { wanted } from './glass'
 
@@ -159,6 +159,7 @@ export interface Now {
   daily: Daily
   table?: Table
   glass?: Glass
+  openings?: Openings
 }
 const went = (table?: Table) =>
   table && !table.sealed ? table.rows.filter((r) => !r.you && r.ball !== null).map((r) => r.id) : []
@@ -169,6 +170,14 @@ export const look = ({ daily, table, glass }: Now): Seen => ({
   cracks: went(table),
   ...(glass ? { odds: { now: glass.odds.now, sure: glass.odds.sure } } : {}),
 })
+/** Friends whose results have come in since `seen`, first come first where that is known. */
+export function arrivals(seen: Seen | undefined, { daily, table, openings }: Now) {
+  if (seen?.day !== daily.day || daily.stage !== 'done' || !table || table.sealed) return []
+  const order = openings?.runs.map((r) => r.id) ?? []
+  return table.rows
+    .flatMap((r) => (r.you || r.ball === null || seen.cracks.includes(r.id) ? [] : [r]))
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+}
 /** What Mabel brought, ball by ball: "two shots for ball 3 and one for ball 4". */
 export const shotsFor = (lines: number[]) =>
   list(
@@ -179,7 +188,7 @@ export const shotsFor = (lines: number[]) =>
 /** One line for each thing that changed since `seen`. Nothing seen of this night
  * is nothing to compare with, so nothing is news. */
 export function news(seen: Seen | undefined, now: Now, me: number, time: (at: number) => string): string[] {
-  const { daily, table } = now
+  const { daily } = now
   if (seen?.day !== daily.day) return []
   const want = wanted({ twist: daily.rules })
   const out: string[] = []
@@ -207,16 +216,33 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       out.push(
         `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. She picks them at random.`,
       )
-  } else if (table && !table.sealed)
-    for (const r of table.rows) {
-      if (r.you || r.ball === null || seen.cracks.includes(r.id)) continue
-      const mine = r.by.filter((id) => id === me).length
-      const line = mine === 1 ? ', down your line' : mine ? ', with ' + balls(mine) + ' on your chalk' : ''
+  } else
+    for (const r of arrivals(seen, now))
+      // That a vault held is for the table to say. It is nobody's headline.
       out.push(
-        `${named(r)} ${r.ball ? 'cracked it on ball ' + r.ball : 'went in, and the vault held'}${line}.`,
+        r.ball
+          ? `${named(r)} cracked it on ball ${r.ball}${yours(r, me)}.`
+          : `${named(r)} has been in. ${now.openings ? 'Their four balls are on the glass.' : 'How it went is in the table.'}`,
       )
-    }
   return out
+}
+/** Whether it was this player's chalk that opened a friend's vault, or how much of it was
+ * in the run. */
+function yours({ ball, by }: Pick<Result, 'ball' | 'by'>, me: number) {
+  const n = by.filter((id) => id === me).length
+  return n === 1 && by[ball - 1] === me ? ', down your line' : n ? `, with ${balls(n)} on your chalk` : ''
+}
+
+/** A player's shot on a ball. It may be written under whoever threw it before them. */
+export const shotOf = (lines: Chalk[], ball: number, id: number) =>
+  lines.find((l) => l.ball === ball && [l, ...(l.also ?? [])].some((p) => p.id === id))
+/** The same line with this player's name on it, and the others who threw it behind them. */
+export function led(l: Chalk, id: number): Chalk {
+  const p = l.also?.find((p) => p.id === id)
+  if (!p) return l
+  const { name, you, standin, gone, ...shot } = l
+  const first = { id: l.id, name, ...(you && { you }), ...(standin && { standin }), ...(gone && { gone }) }
+  return { ...shot, ...p, also: [first, ...l.also!.filter((o) => o !== p)] }
 }
 
 /** Seven squares, Monday to Sunday: the ball that did it, held, or nothing. One

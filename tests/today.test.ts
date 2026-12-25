@@ -16,6 +16,7 @@ import {
   errand,
   everybody,
   inside,
+  led,
   line,
   look,
   midnight,
@@ -23,6 +24,7 @@ import {
   orders,
   owing,
   ranked,
+  shotOf,
   stamps,
   step,
   tally,
@@ -430,16 +432,27 @@ test('the paper tells what changed since it was read, chalk before the run and r
     daily: done,
     table: table([
       [dot, went(2, [1, 1])],
-      [moth, went(0)],
-      [{ id: 5, name: 'Lefty', standin: true }, went(2, [1, 2])],
+      [moth, went(0, [1, null, null, null])],
+      [{ id: 5, name: 'Lefty', standin: true }, went(2, [2, 1])],
+      [{ id: 6, name: 'Nell' }, went(2, [1, 2])],
     ]),
   }
+  // The table says that a vault held. The news says that somebody has been, and where to see it.
   assert.deepEqual(news(seen, now, 1, hour), [
     'Dot (stand-in) cracked it on ball 2, with two balls on your chalk.',
-    'Velvet Moth went in, and the vault held.',
+    'Velvet Moth has been in. How it went is in the table.',
     'Lefty (stand-in) cracked it on ball 2, down your line.',
+    'Nell cracked it on ball 2, with one ball on your chalk.',
   ])
   assert.deepEqual(news(look(now), now, 1, hour), [], 'and tells it once')
+  // The last line is about whoever came last, which is who the glass opens on.
+  const order = [1, 6, 5, moth.id, 2].map((id) => ({ id, name: '', ball: 0 }))
+  const openings = { day, runs: order, lines: [] }
+  assert.deepEqual(
+    news(seen, { ...now, openings }, 1, hour).map((x) => x.split(' ')[0]),
+    ['Nell', 'Lefty', 'Velvet', 'Dot'],
+  )
+  assert.match(news(seen, { ...now, openings }, 1, hour)[2], /been in\. Their four balls are on the glass\.$/)
 })
 
 test('Mabel is news once, before the run, and with what she really brought', () => {
@@ -822,6 +835,7 @@ test('what the others did is news with a way to see it, for whoever may', () => 
   const news = ['Dot (stand-in) opened it on ball 2, down your line.']
   const openings = { day, runs: [], lines: [] }
   assert.match(done(went(3), { news, openings }), /data-cmd="today:glass"[^>]*>See it on the glass</)
+  assert.match(done(went(3), { news, openings, about: 2 }), /data-cmd="today:glass:2"[^>]*>See it/)
   assert.doesNotMatch(done(went(0), { news }), /See it on the glass/)
   assert.match(done(went(3), { openings }), />See how it was opened</)
   assert.match(done(went(0)), />See the glass again</)
@@ -872,6 +886,33 @@ test('the glass of a night that is done says by whom it was opened, and to whom 
   assert.match(text(chips({ ...back, lines: [{ ...shot, also: undefined }], at: 1 })), /Dot’s own stand-in/)
   assert.match(text(chips({ ...back, lines: [{ ...shot, ...me, also: undefined }], at: 1 })), /Your own/)
   assert.match(text(chips({ ...back, lines: [], at: 0 })), /Nobody needed this ball/)
+})
+
+test('a friend is picked out on the glass by name, whoever else threw that shot', () => {
+  const me = { id: 1, name: 'Me', you: true as const }
+  const both = { ...chalk(1, 1, lights(1, [0])), ...me, also: [moth, dot] }
+  const lines = [both, chalk(3, 2, lights(2, [0]), 'Velvet Moth')]
+  assert.equal(shotOf(lines, 1, dot.id), both)
+  assert.equal(shotOf(lines, 2, dot.id), undefined)
+  const theirs = led(both, dot.id)
+  assert.deepEqual([theirs.id, theirs.name, theirs.standin, theirs.you], [dot.id, 'Dot', true, undefined])
+  assert.deepEqual(theirs.also, [me, moth])
+  assert.equal(word(theirs), word(both))
+  assert.equal(led(both, 1), both)
+  const g = begin()
+  const chip = chips({ game: g, crew: [2, 3], plan: [], lines: [theirs], at: 1, back: { pick: word(both) } })
+  assert.match(text(chip), /^Dot \+2 stand-in/)
+  assert.match(chip, /aria-pressed="true"/)
+
+  // Where it went down the player's own line, the glass says so, as the news did.
+  const runs = [
+    { ...me, ball: 3 },
+    { ...moth, ball: 0 },
+  ]
+  const says = (o: Partial<Parameters<typeof lookBack>[0]>) => text(lookBack({ runs, opened: true, ...o }))
+  assert.match(says({ shot: lines[1], yours: true }), /^Thrown by Velvet Moth, down your line\. Back/)
+  // Whoever did not get it open is on the glass all the same, and nobody says more of it.
+  assert.match(says({}), /^Opened on ball 3 by you\. Velvet Moth was here too\. Back/)
 })
 
 test('two free balls are chalk with a name, and what they found is said once', () => {

@@ -1,0 +1,178 @@
+// Coming back to Today's Vault: what friends did meanwhile, and what there is to send them.
+// The league is the real local server without stand-ins, on a clock that a test can push on.
+// Run `npm run build` first.
+import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { version } from '../src/challenge'
+import type { Crew, Daily, From, Identity } from '../src/league'
+import { lockOf, shotAt, shots, type Shot } from '../src/odds'
+import { initPhysics } from '../src/physics'
+
+const command = (page: Page, id: string) => page.locator(`[data-cmd="${id}"]:visible`).first()
+const dialog = (page: Page) => page.locator('dialog[open]')
+const canvas = (page: Page) => page.locator('#board canvas')
+const hour = 3600000
+
+const errors: string[] = []
+let server: ChildProcess | undefined
+let base = ''
+/** How far the league's clock and every page's are ahead of the real one. */
+let ahead = 0
+const open: Page[] = []
+test.setTimeout(120000)
+test.beforeAll(async () => {
+  test.skip(!existsSync('dist/index.html'), 'Run npm run build first')
+  await initPhysics()
+})
+test.beforeEach(async () => {
+  errors.length = open.length = 0
+  // Noon on a Monday, so there is a morning after to go to, and days before it.
+  ahead = Date.UTC(2026, 11, 28, 12) - Date.now()
+  const code = `
+    import { partyServer } from './server/party.mjs'
+    let ahead = ${ahead}
+    process.stdin.on('data', (text) => (ahead = Number(String(text).trim().split(' ').pop())))
+    const server = await partyServer({ clock: () => Date.now() + ahead, league: { secret: 'coming back', wait: 0 } })
+    server.listen(0, '127.0.0.1', () => console.log('port ' + server.address().port))`
+  server = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code])
+  base = await new Promise<string>((resolve, reject) => {
+    let said = ''
+    server!.stdout!.on('data', (chunk) => {
+      const port = /^port (\d+)$/m.exec((said += chunk))?.[1]
+      if (port) resolve('http://127.0.0.1:' + port)
+    })
+    server!.on('exit', () => reject(Error('The server stopped')))
+  })
+})
+test.afterEach(() => {
+  server?.removeAllListeners('exit')
+  server?.kill()
+  expect(errors).toEqual([])
+})
+
+/** Turns every clock on. */
+async function wait(ms: number) {
+  ahead += ms
+  server!.stdin!.write(ahead + ' ')
+  for (const page of open) await page.clock.fastForward(ms)
+}
+const day = () => new Date(Date.now() + ahead).toISOString().slice(0, 10)
+async function ask<T>(op: string, body: object = {}): Promise<T> {
+  const headers = { 'Content-Type': 'application/json' }
+  const sent = { method: 'POST', headers, body: JSON.stringify({ version, op, ...body }) }
+  const said = await (await fetch(base + '/api/league', sent)).json()
+  if (said.error) throw Error(said.error)
+  return said
+}
+type Friend = Identity & { ask: <T>(op: string, body?: object) => Promise<T> }
+/** Somebody who plays without a page. */
+async function wire(name: string, crew?: Crew): Promise<Friend> {
+  const who = await ask<Identity>('enroll', { name })
+  const as = <T>(op: string, body: object = {}) => ask<T>(op, { token: who.token, ...body })
+  if (crew) await as('join', { code: crew.code })
+  return { ...who, ask: as }
+}
+const drop = ({ lane, rail, nudge }: Shot) => ({ type: 'drop', lane, rail, nudge })
+/** Four balls or fewer that open tonight's vault on ball `on`, or leave it shut for 0. They
+ * go down `like` where that has a shot for them, and differ for every `k`. */
+async function planned(on: number, like: (Shot | undefined)[] = [], k = 0) {
+  const { seed, rules } = await ask<Daily>('daily', { day: day() })
+  const lock = lockOf(seed, rules)
+  const go = (at: number, ball: number): Shot[] | undefined => {
+    const opened = (at & lock.whole) === lock.whole
+    if (opened || ball === 4) return (opened ? ball : 0) === on ? [] : undefined
+    const turned = shots.map((_, i) => shots[(i + 7 * k) % shots.length])
+    for (const s of like[ball] ? [like[ball]] : turned) {
+      if (!lock.free(at)[shotAt(s)]) continue
+      const rest = go(lock.after(at, ball, shotAt(s)), ball + 1)
+      if (rest) return [s, ...rest]
+    }
+  }
+  const plan = go(0, 0)
+  if (!plan) throw Error('No four balls come to that')
+  return plan
+}
+/** Looks round with the shots of a plan, on the half the league hands out. */
+async function look(who: Friend, plan: Shot[] = []) {
+  const { from } = await who.ask<{ from: From }>('play', { day: day(), kind: 'look', actions: [] })
+  const spare = await planned(0)
+  const two = [from, from + 1].map((ball) => plan[ball] ?? spare[ball])
+  await who.ask('play', { day: day(), kind: 'look', actions: two.map(drop) })
+  return from
+}
+const crack = (who: Friend, plan: Shot[]) =>
+  who.ask('play', { day: day(), kind: 'crack', actions: plan.map(drop) })
+/** A browser on the clock of the league, as this player if there is one. */
+async function visit(browser: Browser, who?: Friend, options: BrowserContextOptions = {}, hash = '#today') {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    timezoneId: 'Europe/London',
+    permissions: ['clipboard-read', 'clipboard-write'],
+    reducedMotion: 'reduce',
+    ...options,
+  })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.clock.install({ time: Date.now() + ahead })
+  await page.addInitScript(
+    (who) => {
+      if (who && !localStorage.getItem('pb-league')) localStorage.setItem('pb-league', who)
+    },
+    who && JSON.stringify({ id: who.id, token: who.token, name: who.name }),
+  )
+  await page.goto(base + '/' + hash)
+  open.push(page)
+  return page
+}
+/** Shuts the paper and opens it again, as somebody does who comes back. */
+async function again(page: Page) {
+  await page.reload()
+  await expect(dialog(page)).toBeVisible({ timeout: 30000 })
+}
+const under = (page: Page) => page.locator('.tell').last()
+
+test('the news leads to the friend’s own ball, and it falls once more', async ({ browser }) => {
+  const ann = await wire('Copper Fox')
+  const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
+  const [bob, cat] = [await wire('Dapper Magpie', crew), await wire('Nimble Moth', crew)]
+  const mine = await planned(3)
+  await look(ann, mine)
+  await crack(ann, mine)
+  const page = await visit(browser, ann, { reducedMotion: 'no-preference' })
+  await expect(command(page, 'today:copy')).toBeVisible({ timeout: 30000 })
+
+  // One comes later and takes a ball more. The glass opens on that ball, with their name on it.
+  await look(bob)
+  await crack(bob, await planned(4, [mine[0]], 1))
+  await again(page)
+  await expect(dialog(page).locator('.news')).toContainText('Dapper Magpie cracked it on ball 4')
+  await page.getByRole('button', { name: 'See it on the glass' }).click()
+  await expect(page.locator('.tabs button[aria-pressed="true"]')).toContainText('4')
+  await expect(page.locator('.chip[aria-pressed="true"]')).toContainText('Dapper Magpie')
+  await expect(under(page)).toHaveText(/^Thrown by Dapper Magpie/)
+  await expect(page.locator('.lockplate')).toContainText('How Dapper Magpie opened it')
+  // The same throw. Nothing is pressed for it, and nothing keeps the player from going on.
+  await expect(canvas(page)).toHaveAttribute('data-cup', /\d/, { timeout: 15000 })
+  await command(page, 'today:ball:0').click()
+  await expect(page.locator('.chip[aria-pressed="true"]')).toContainText('Dapper Magpie')
+  await expect(under(page)).toHaveText(/^Thrown by you, and by Dapper Magpie\./)
+
+  // Another one's vault holds. All four balls are there, and the news says no more than that.
+  await look(cat)
+  await crack(cat, await planned(0, [], 2))
+  await again(page)
+  await expect(dialog(page).locator('.news p')).toHaveText([
+    'Nimble Moth has been in. Their four balls are on the glass.',
+  ])
+  await page.getByRole('button', { name: 'See it on the glass' }).click()
+  for (const ball of [0, 1, 2, 3]) {
+    // A tap ends the ball that is still falling.
+    await command(page, 'today:ball:' + ball).click()
+    await expect(page.locator('.chip[aria-pressed="true"]')).toContainText('Nimble Moth')
+    await expect(under(page)).toContainText('Nimble Moth')
+  }
+  await page.locator('#controls [data-cmd="frame:exit"]').click()
+  await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball 3')
+})

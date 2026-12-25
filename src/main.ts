@@ -474,10 +474,9 @@ function sight(g: Game) {
 }
 function fresh(g: Game, outside?: Frame) {
   epoch++
-  if (busy) {
-    board.skip()
-    skipRoom($('#room'))
-  }
+  // Whatever is in the air belongs to the heist that goes.
+  board.skip()
+  if (busy) skipRoom($('#room'))
   close()
   board.resume()
   if (!document.hidden) sound.resume()
@@ -616,6 +615,7 @@ const today = createToday(
       if (modal === 'results') present(game)
       else if (physical(game)) display(game)
     },
+    rerun: (path) => animate(game, { ...game, paths: [path] }).then(() => {}),
     freeze: () => board.pause(),
     thaw() {
       board.resume()
@@ -1049,6 +1049,8 @@ function go(id: string) {
     return
   }
   if (busy) return
+  // A ball that only runs again to be looked at keeps nobody waiting.
+  board?.skip()
   // A press that came just too late for a save was not meant for the rail of the next drop.
   if ((id === 'left' || id === 'right') && performance.now() - gone < 700) return
   if (id !== 'drop') sound.play('click')
