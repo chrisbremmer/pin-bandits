@@ -732,8 +732,9 @@ export function jobDesk(host: Host) {
     const rows = plan.map((to, i) => {
       const done = s.log.find((e) => e.stop === i && job.cracked(e)),
         rang = s.log.filter((e) => e.stop === i && !job.cracked(e)).length,
-        now = i === s.stop
-      return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${d.crew[i]}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong><small>${place(to.venue)}${rang ? ` · <u>${plural(rang, 'alarm')}</u>` : ''}${to.contract && !done ? ` · <i>${to.contract.name}</i>. ${job.rule(to)}` : ''}${now && s.state === 'vault' ? ` ${sits(s.seed, i, s.attempt)}` : ''}</small></li>`
+        now = i === s.stop,
+        guard = now && s.state === 'vault' ? sits(s.seed, i, s.attempt) : ''
+      return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${d.crew[i]}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong><small>${place(to.venue)}${rang ? ` · <u>${plural(rang, 'alarm')}</u>` : ''}${to.contract && !done ? ` · <i>${to.contract.name}</i>. ${job.rule(to)}` : ''}${guard && (to.contract ? ' ' : ' · ') + guard}</small></li>`
     })
     const g = job.heist(s, cased),
       lost = s.actions.length > 0 && job.sure(g) < plan[s.stop].target,

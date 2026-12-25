@@ -436,6 +436,8 @@ test('one card before the first ball, one between two vaults, and a front page a
     await expect(stops.locator('span')).toHaveText(crew)
     await expect(stops.locator('em')).toHaveText(plan.map((to) => n(to.target)))
     await expect(stops.locator('strong')).toHaveText([n(e.score), '☞', '', '', ''])
+    // The vault it stands at says where the watchman sits, set apart from the name of the place.
+    await expect(stops.nth(1).locator('small')).toHaveText(`${venues[v.venue].name} · ${sits(seed, 1)}`)
     await expect(dialog(page).locator('.sum')).toContainText(
       `The tin holds ${n(books.tin)} of ${n(tin.full)}.`,
     )

@@ -1086,13 +1086,13 @@ dialog:has(.press) > .actions {
 .foot details[open] {
   flex-basis: 100%;
 }
-/* All three gadgets are seen before one is picked, and a front page is read whole:
- * these two may fill the screen. */
-dialog:has(.gadgets, .press) {
+/* All three gadgets are seen before one is picked, and a sheet or a front page is
+ * read whole: a card with paper on it may fill the screen. */
+dialog:has(.paper) {
   max-height: calc(100dvh - 2 * max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
 }
 /* A card longer than the screen fades out at the foot, so it is seen to go on. */
-dialog:has(.gadgets):after {
+dialog:has(.gadgets, .docket):after {
   content: '';
   position: sticky;
   bottom: -14px;
