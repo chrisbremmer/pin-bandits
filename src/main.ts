@@ -630,7 +630,9 @@ async function act(a: Action) {
   if (!after.practice && !frame) party.publish(after)
   stats(after)
   if (added) gain(added)
-  bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
+  // Where something else than points counts, the frame has its own word for a ball.
+  if (added || !frame?.points)
+    bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
   if (tier(added)) {
     busy = true
     sound.play(tier(added) > 1 ? 'fanfare' : 'win')

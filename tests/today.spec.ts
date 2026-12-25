@@ -140,6 +140,13 @@ test.describe('with a league', () => {
     page.on('pageerror', (e) => errors.push(e.message))
     // Somebody who has played before, so the bank has something in it to protect.
     await page.addInitScript(() => localStorage.setItem('pb-intro', '1'))
+    await page.addInitScript(() =>
+      new MutationObserver((all) => {
+        for (const node of all.flatMap((m) => [...m.addedNodes]))
+          if (node instanceof Element && node.matches('.bandit-say'))
+            sessionStorage.setItem('said', (sessionStorage.getItem('said') ?? '') + node.textContent)
+      }).observe(document, { childList: true, subtree: true }),
+    )
     await page.goto(base)
     await expect(command(page, 'today:open')).toContainText('Look round', { timeout: 30000 })
     await expect(command(page, 'today:open')).toBeInViewport({ ratio: 1 })
@@ -226,6 +233,8 @@ test.describe('with a league', () => {
       timeout: 30000,
     })
     await expect(dialog(page).locator('.telegram')).toContainText('weeks, paid')
+    // Points count for nothing here, so the raccoon has not winced at a single ball.
+    expect(await page.evaluate(() => sessionStorage.getItem('said') ?? '')).not.toMatch(/Rats|Yikes/)
 
     // Its room, and then the clipping, with everybody who has been.
     await perform(page, dialog(page).locator('.main'))
