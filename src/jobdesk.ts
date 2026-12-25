@@ -318,6 +318,7 @@ export function jobDesk(host: Host) {
     return (current = {
       seed: v.seed,
       twist: v.twist,
+      aim: true,
       label: 'Target ' + n(v.target),
       exit: 'Park the job',
       log(actions) {
