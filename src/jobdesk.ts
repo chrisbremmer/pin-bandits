@@ -4,7 +4,8 @@
 // at a time on the table. Nothing here stakes, pays or records a chip.
 import './job.css'
 import { button, icon, rooms, share } from './panels'
-import { burst } from './flair'
+import { burst, interval } from './flair'
+import { covered, headed, stands } from './moment'
 import { shift } from './payroll'
 import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
@@ -306,7 +307,7 @@ export function jobDesk(host: Host) {
   /** The bar over the vault: whose wages they are, how much of them the table has
    * shown for certain, and how much of what is certain the rules already know. And of
    * how many vaults it is one. */
-  const line = { target: 0, name: '', shown: 0, settled: 0, setup: 0, held: false, of: 0 }
+  const line = { target: 0, name: '', shown: 0, settled: 0, setup: 0, held: false, of: 0, phase: 'setup' }
   /** When the target fell in front of the player. 0 while it stands. */
   let fell = 0
   /** The stamp is up, and nothing has waited for it yet. */
@@ -318,7 +319,6 @@ export function jobDesk(host: Host) {
   /** What the plate on the board is read out as, now that its bar has moved. */
   let label = () => ''
   const down = () => line.shown >= line.target
-  const stay = () => (still() ? 1000 : 1500)
   /** What the bar says. A narrow one leaves out what stands in <i>, and the narrowest <em> too.
    * Over a vault that held it says who still waits, and no longer how much was there. */
   const words = () =>
@@ -372,14 +372,26 @@ export function jobDesk(host: Host) {
     mark.className = 'fallen'
     mark.setAttribute('role', 'status')
     mark.innerHTML = last
-      ? '<b>Everyone paid</b><small>The last vault is cracked</small>'
+      ? `<b>Everyone paid</b><small>${line.name} was the last</small>`
       : `<b>Vault cracked</b><small>${line.name} is paid</small>`
     cabinet.append(mark)
-    setTimeout(() => mark.remove(), stay())
+    // With a card on its way it stays up until that comes, for as long as its vault has the table.
+    const stays = covered(line.phase)
+    mark.classList.toggle('stays', stays)
+    const lift = () => (stays && mine() ? setTimeout(lift, 1000) : mark.remove())
+    setTimeout(lift, stands('setup', still()))
     chime('fanfare')
     burst(cabinet, 0.5, 0.24, 'coins', { count: 30, power: 1.2 })
     // It is what the whole job was for, whichever ball or room it falls in.
     if (last) for (const x of [0.1, 0.9]) burst(cabinet, x, 0.3, 'tickets', { count: 24, power: 1.4 })
+  }
+  /** The table is left in sight, with the stamp on it, before a card comes. A tap or a key goes on
+   * at once, but for the second half of a double tap on Skip, which was meant for the ball. */
+  async function look(ms: number) {
+    const deaf = Math.min(ms, 350)
+    await new Promise((done) => setTimeout(done, deaf))
+    await interval(ms - deaf, true).over
+    document.querySelector('.fallen')?.remove()
   }
   // Every room keeps its running bonus in .pb-tally. The bar follows it, so it
   // says no more than the room has shown.
@@ -409,6 +421,7 @@ export function jobDesk(host: Host) {
       setup: g.setup,
       held: false,
       of: job.stopsOn(sheet.tier),
+      phase: g.phase,
     })
     fell = 0
     fresh = false
@@ -422,6 +435,8 @@ export function jobDesk(host: Host) {
     const here = (g: Game) => (asked === g ? there : (there = getawayHere((asked = g), cased)))
     const likely = (g: Game, m: NonNullable<Game['mode']>, points: number) =>
       m === 'getaway' ? here(g).chance(points) : Math.max(chance(m, v.venue, g.twist, points), 0.005)
+    /** The doors that can pay what is missing. One that never does on this board is no way out. */
+    const out = (g: Game) => openDoors(g).filter((m) => likely(g, m, need(g)))
     /** What the tin still takes once this vault has paid into it, and whom it pays then. */
     const tinAfter = (g: Game) => {
       const { crew, books } = desk!,
@@ -435,8 +450,8 @@ export function jobDesk(host: Host) {
     let found = '',
       touched = false
     let over = false,
-      /** The last input was the last ball. */
-      closing = false
+      /** The last input was made on the pegs, and not in a room. */
+      thrown = false
     return (current = {
       seed: v.seed,
       twist: v.twist,
@@ -469,7 +484,8 @@ export function jobDesk(host: Host) {
         // A nudge may have woken a gadget. That is told, and never whether the ball will strike.
         if (last?.type === 'drop' && last.nudge) relight(woken(g))
         over = g.phase === 'done'
-        closing = g.phase === 'doors'
+        thrown = last?.type === 'drop' || last?.type === 'volley'
+        line.phase = g.phase
         line.settled = job.sure(g)
         line.setup = g.setup
         scored = g.setup + g.bonus
@@ -492,12 +508,17 @@ export function jobDesk(host: Host) {
         // A room just chosen has not been seen yet. Its own count says what it opens with.
         if (desk!.sheet!.actions.at(-1)?.type !== 'choose') climbTo(line.settled)
         if (!fresh) return
-        // The stamp may have been up since the last ball was in the air. What that ball made is
-        // still counted up and read before the doors come over it.
-        const read = closing ? 1200 : 0
-        return new Promise((done) => setTimeout(done, Math.max(read, fell + stay() - performance.now())))
+        const { phase } = line,
+          time = stands(phase, still()),
+          left = Math.max(0, fell + time - performance.now())
+        if (!covered(phase)) return new Promise((done) => setTimeout(done, left))
+        // A room has counted its sum up and held it. The stamp may have been up since the last ball
+        // was in the air, though, and what that made is looked at once it is at rest.
+        if (thrown) document.querySelector('.fallen')?.classList.add('low')
+        return look(thrown ? time : left)
       },
       short: (g) => need(g) > 0,
+      headed: (g) => headed(need(g), out(g).length),
       results() {
         if (!down()) stand(v.stop)
         queueMicrotask(ready)
@@ -514,8 +535,7 @@ export function jobDesk(host: Host) {
       guide: () => guide(v),
       doors(g) {
         const to = need(g),
-          // What never pays that much on this board is no way out.
-          ways = openDoors(g).filter((m) => likely(g, m, to)),
+          ways = out(g),
           best = Math.max(0, ...ways.map((m) => likely(g, m, to))),
           // Nobody has to play a room that will not do.
           off = (cls: string) =>
@@ -527,7 +547,7 @@ export function jobDesk(host: Host) {
         queueMicrotask(() => {
           const dialog = document.querySelector('dialog')!
           if (to > 0 && ways.length < openDoors(g).length)
-            dialog.querySelector('h2')!.textContent = best ? 'One way out' : 'Out of reach'
+            dialog.querySelector('h2')!.textContent = headed(to, ways.length)
           if (to > 0 && best && best < 0.15)
             dialog.querySelector('.doorlist')!.insertAdjacentHTML('afterend', off('ring'))
           dialog.insertAdjacentHTML('beforeend', button('job:sheet', 'Job sheet', 'minor'))

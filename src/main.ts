@@ -57,6 +57,7 @@ import './finishes.css'
 import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
+import { golden } from './moment'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, scaled, setupDrops } from './games/twist'
@@ -360,7 +361,7 @@ function HUD(g: Game) {
         ? 'Quiet Crack'
         : g.phase === 'gold'
           ? 'Golden multiball'
-          : titles[g.mode!] || 'Vault open'
+          : titles[g.mode!] || frame?.headed?.(g) || 'Vault open'
   const count = setup ? setupDrops(g.twist) - g.step : q ? 7 - g.step : 0
   const brief = setup ? (frame?.brief?.(g) ?? '') : ''
   const own = setup ? frame?.panel?.(g, lane, rail) : undefined
@@ -853,9 +854,8 @@ async function act(a: Action) {
     })
     if (run !== epoch) return
     busy = false
-    // A throw that leaves a vault short throws no gold, whatever it paid.
-  } else if (added && physical(before) && !(short && after.phase === 'done'))
-    burst($('.face'), 0.5, 0.92, 'coins')
+    // A ball or a throw that leaves a vault short throws no gold, whatever it paid.
+  } else if (added && physical(before) && golden(short, after.phase)) burst($('.face'), 0.5, 0.92, 'coins')
   const show = frame?.landed?.(after)
   if (show) {
     busy = true

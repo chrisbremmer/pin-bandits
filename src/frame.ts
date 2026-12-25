@@ -71,6 +71,8 @@ export interface Frame {
    * awards plain: no win sound, no banner and no cheer. A frame that prints a goal
    * has to say this, or a big ball is cheered on the way to a miss. */
   short?(g: Game): boolean
+  /** What stands over the plate once the drops are over, where that is not always "Vault open". */
+  headed?(g: Game): string
   /** Told where the next ball is aimed, whenever that changes. What a kit pays
    * on such a drop is drawn on the board. */
   aimed?(g: Game, at: { lane: number; rail: number }): { kit?: Asks }

@@ -37,6 +37,7 @@ import {
 } from 'lucide'
 import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
+import { headed } from './moment'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate, setupDrops, waiting } from './games/twist'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
@@ -165,7 +166,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
   const head = practice
     ? '<h2>Practice</h2><p>Try any bonus. Your scores stay off the record.</p>'
     : held
-      ? `<h2>${missing(g) ? (opened.length > 1 ? 'Two ways out' : 'One way out') : 'Pick a door'}</h2>`
+      ? `<h2>${missing(g) ? headed(missing(g), opened.length) : 'Pick a door'}</h2>`
       : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
   return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later)}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
 }
