@@ -1,8 +1,9 @@
-import { lanes, radius, railPin, shift, shoot, type Path, type Pin, type Point } from './physics'
+import { lanes, radius, railPin, saveGate, shift, shoot, type Path, type Pin, type Point } from './physics'
+import type { Physics } from './shot'
 import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } from './tricks'
 import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
-import { Flight, lead, type Cue, type FX, type Run } from './flight'
+import { Flight, hover, type Cue, type FX, type Run } from './flight'
 import {
   arc,
   box,
@@ -55,6 +56,8 @@ export interface BoardView {
   shut?: number[]
   /** Setup ends with this drop, so no next deflector is previewed. */
   last?: boolean
+  /** The heist's physics, for the shots the board works out itself. */
+  physics?: Physics
 }
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
@@ -153,10 +156,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   })
 
   // Tapping either half of the glass during the slow window nudges that way.
+  // The save's arrows stand by the ball above the cups, so there a tap is read
+  // against the pair: whatever is left of them pushes left.
   host.addEventListener('pointerdown', (e) => {
     if (paused || !flight?.offered || !e.isPrimary || e.button > 0) return
     const r = canvas.getBoundingClientRect()
-    if (nudge(e.clientX < r.left + r.width / 2 ? -1 : 1)) e.preventDefault()
+    const ball = view.physics === 'save' && where(flight.balls[0], flight.t)
+    const split = ball ? (arrows(ball).left + arrows(ball).right) / 2 / width : 0.5
+    if (nudge(e.clientX < r.left + r.width * split ? -1 : 1)) e.preventDefault()
   })
 
   // ─────────────── static layer
@@ -175,7 +182,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   function bake(chosen: number[], omit: Set<number>) {
     const { seed, step } = view
     omitted = omit
-    base.drawImage(field(venue, view.theme, scale), 0, 0, width, height)
+    base.drawImage(
+      field(venue, view.theme, scale, view.physics === 'save' ? saveGate.y : undefined),
+      0,
+      0,
+      width,
+      height,
+    )
     hardware(
       base,
       {
@@ -358,6 +371,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     }
     if (busy && kind === 'launch') puffs(x, y + 6, 2, '#ffd98a')
     if (kind === 'cup') {
+      // For tests: the cup the launched ball was shown to land in.
+      if (!cue.ball) canvas.dataset.cup = String(cue.cup)
       const cx = (cue.cup! + 0.5) * well
       if (!cue.skipped) {
         note(
@@ -802,11 +817,19 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     }
     c.globalAlpha = 1
   }
+  /** Where the two nudge arrows stand for a ball here. Down by the cups they
+   * are smaller, so the dividers, the prices and the last row of symbols stay
+   * in view. Both are held on the glass even when the ball hugs a wall. */
+  function arrows(ball: Point) {
+    const size = ball.y > 520 ? 0.72 : 1
+    const x = (way: number) => clamp(ball.x + way * 78 * size, way < 0 ? 44 : 140, way < 0 ? 460 : 556)
+    return { size, left: x(-1), right: x(1) }
+  }
   /** Big brass arrows either side of the ball while a nudge is on offer. */
   function chevrons(ball: Point) {
     const k = offer
     if (k <= 0) return
-    const left = clamp((flight!.gate - flight!.t) / lead, 0, 1)
+    const left = clamp((flight!.gate - flight!.t) / flight!.window.lead, 0, 1)
     // Rest a cool shade over the machine and leave the ball in a clear pool.
     const pool = c.createRadialGradient(ball.x, ball.y, 60, ball.x, ball.y, 330)
     pool.addColorStop(0, '#02081400')
@@ -821,11 +844,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     c.strokeStyle = '#ffe08a'
     c.stroke()
     const sway = view.reduced ? 0 : 5 * Math.sin(clock * 7)
+    const at = arrows(ball)
     for (const way of [-1, 1]) {
-      // Hold both arrows on the glass even when the ball hugs a wall.
-      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
-      put(c, arrow(way), x, ball.y)
-      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
+      const x = (way < 0 ? at.left : at.right) + way * sway
+      put(c, arrow(way), x, ball.y, at.size)
+      // Down there the keycaps go above the arrows, off the prices.
+      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + (at.size < 1 ? -44 : 56), at.size)
     }
     c.globalAlpha = 1
   }
@@ -975,13 +999,20 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     options = opts
     const { seed, step, rail } = view
     const live = !!opts.live && paths.length === 1
-    const variant = (way: -1 | 1) => shoot(seed, step, view.lanes[0], rail, way)
+    const variant = (way: -1 | 1) => shoot(seed, step, view.lanes[0], rail, way, view.physics)
     fitScreen()
     reset()
+    delete canvas.dataset.cup
     flight = new Flight(
       paths,
       { ...view, tags: [...view.tags], hits: [...view.hits] },
-      { live, slow: opts.slow, reduced: view.reduced, variant },
+      {
+        live,
+        slow: opts.slow,
+        reduced: view.reduced,
+        variant,
+        window: view.physics === 'save' ? hover : undefined,
+      },
     )
     // Pegs that any outcome of this drop might break leave the static layer.
     const doomed = new Set<number>()
@@ -1006,6 +1037,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         settle = null
         offer = 0
         options = {}
+        delete canvas.dataset.nudge
         rest()
         resolve(own.chosen)
       }
@@ -1024,6 +1056,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         for (const cue of own.tick(ms)) perform(cue, onHit)
         offer = clamp(offer + (own.offered ? dt : -dt) * 8, 0, 1)
         const lead = where(own.balls[0], own.t)
+        // For tests: how low the ball hangs while a nudge is on offer.
+        if (own.offered && lead) canvas.dataset.nudge = String(Math.round(lead.y))
+        else delete canvas.dataset.nudge
         follow(dt, lead ?? undefined)
         paint()
         opts.onFrame?.(canvas)
