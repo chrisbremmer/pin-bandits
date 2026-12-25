@@ -428,7 +428,7 @@ export function createLeague({
   /** A glass for one player, ball by ball, and what writes a run on it from some ball
    * on. A shot is written once, under the name of whoever threw it first and with the
    * others who did, and there is only so much room for other people's. */
-  function blank(id) {
+  function blank(id, room = limits.chalk) {
     const lines = [[], [], [], []]
     const write = (who, from, actions = []) => {
       for (const [i, shot] of balls(actions).entries()) {
@@ -436,7 +436,7 @@ export function createLeague({
         const known = on.find((l) => l.shot === shot)
         if (known) {
           if (known.who !== who && !known.also?.includes(who)) (known.also ??= []).push(who)
-        } else if (who === id || on.filter((l) => l.who !== id).length < limits.chalk) on.push({ who, shot })
+        } else if (who === id || on.filter((l) => l.who !== id).length < room) on.push({ who, shot })
       }
     }
     return { lines, write }
@@ -901,14 +901,16 @@ export function createLeague({
   }
   /** How a vault was opened: the player's own run and those of their friends in the order
    * they came, with the ball it opened on, and their shots. One that nobody had chalked,
-   * for them or for this player, is marked. A run that held is not in here at all. */
+   * for them or for this player, is marked. A run that held is in here with a 0, or the
+   * news that a friend has been would lead to a glass without them. */
   function openings(me, day, d) {
     const theirs = d.runs[me.id]
     const chalk = only(glassOf(me.id, d))
-    const { lines, write } = blank(me.id)
+    // Nobody has to choose from these, so there is room for everybody's.
+    const { lines, write } = blank(me.id, limits.members)
     const runs = [
       { ...(theirs.paid ?? theirs.crack), id: me.id, face: { ...face(me.id), you: true } },
-      ...friends(me.id, d, 'crack').filter((run) => run.ball),
+      ...friends(me.id, d, 'crack'),
     ]
     for (const run of runs) {
       write(run.id, 0, run.actions)

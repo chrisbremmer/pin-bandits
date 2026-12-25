@@ -155,7 +155,8 @@ export interface Glass {
 /** How a vault was opened, for whoever has opened it themselves. */
 export interface Openings {
   day: string
-  /** Me first, then my friends in the order they came, with the ball it opened on. */
+  /** Me first, then my friends in the order they came, with the ball it opened on, or 0
+   * where it held. */
   runs: (Face & { you?: true; ball: number })[]
   /** What those runs threw, each shot once. */
   lines: Chalk[]

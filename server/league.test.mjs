@@ -1127,11 +1127,12 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
     { id: ada.id, name: ADA, you: true, ball: 3 },
     { id: bo.id, name: BO, ball: 2 },
     { id: cy.id, name: CY, ball: 2 },
+    { id: di.id, name: DI, ball: 0 },
   ])
   const on = (ball) => lines.filter((x) => x.ball === ball)
   const chalk = ada.ask('glass', { day }).lines
   for (const ball of [0, 1, 2, 3]) {
-    const thrown = [mine[ball], theirs[ball]].filter(Boolean).map(shotAt)
+    const thrown = [mine[ball], theirs[ball], held[ball]].filter(Boolean).map(shotAt)
     assert.deepEqual(on(ball).map(shotAt), [...new Set(thrown)], 'ball ' + (ball + 1))
     for (const x of on(ball)) {
       assert.deepEqual(
@@ -1142,8 +1143,12 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
       if (x.id === bo.id) assert.deepEqual(x.also, [{ id: cy.id, name: CY }])
     }
   }
-  // Nobody hears of a run that held, and a shot nobody had chalked is marked as its owner's.
-  assert.ok(![...runs, ...lines].some((x) => x.id === di.id))
+  // Four balls that did not open it are on it as well, under the name of whoever threw them.
+  for (const [ball, a] of held.entries()) {
+    const x = on(ball).find((x) => shotAt(x) === shotAt(a))
+    assert.ok([x, ...(x.also ?? [])].some((p) => p.id === di.id))
+  }
+  // A shot nobody had chalked is marked as its owner's.
   const known = (x) => chalk.some((c) => c.ball === x.ball && shotAt(c) === shotAt(x))
   assert.ok(lines.some((x) => x.own) && lines.every((x) => !(x.own && known(x))))
   assert.ok(lines.filter((x) => !known(x)).every((x) => x.own))
@@ -1173,7 +1178,28 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
     ],
   )
   // A late opening is nobody's but the player's, and so are the shots that did it.
-  assert.equal(ada.ask('openings', { day }).runs.length, 3)
+  const after = ada.ask('openings', { day })
+  assert.deepEqual(after.runs.map((x) => x.ball), [3, 2, 2, 0])
+  assert.equal(after.lines.length, lines.length)
+})
+
+test('however many have been at a vault, whoever opened it sees the shots of each of them', () => {
+  const l = league()
+  const names = 'Magpie Fingers Otter Hatpin Walnut Moth Fox Pigeon Button Weasel'.split(' ')
+  const all = l.old(...names.map((name) => 'Velvet ' + name))
+  l.crew(OWLS, ...all.slice(0, 5))
+  l.crew(HATS, all[0], ...all.slice(5))
+  for (const [i, who] of all.entries()) {
+    who.look(looking(today, i, who.look([]).from))
+    who.crack(run(today, i % 3 ? 3 : i ? 0 : 2, i).actions)
+  }
+  const { runs, lines } = all[0].ask('openings', { day })
+  assert.equal(runs.length, all.length)
+  for (const { id, ball } of runs)
+    assert.equal(
+      lines.filter((x) => [x, ...(x.also ?? [])].some((p) => p.id === id)).length,
+      ball || 4,
+    )
 })
 
 test('a vault that held can be gone back for from the next day on, until it opens', () => {
