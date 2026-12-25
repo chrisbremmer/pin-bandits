@@ -13,6 +13,12 @@
 // never on a world ranking, and whoever goes in early is credited as the scout
 // each time a crewmate's inside job repeats one of their drops.
 //
+// A day prints two more things beside its par. Three score lines say what a
+// heist that nobody steered reaches one time in two, in five and in twenty,
+// with the count that was measured. And a crack line, set for the size of the
+// crew, is the score one inside job has to reach for the crew to have cracked
+// the vault together.
+//
 // The limit that cannot be fixed here: `daily` hands out the seed, and with the
 // seed a determined player can work out the whole board at home before their
 // blind run. A second enrolment can scout for the first just as well. Nothing
@@ -25,7 +31,7 @@ import { start, advance } from '../src/rules.ts'
 import { version } from '../src/challenge.ts'
 import { shoot } from '../src/shot.ts'
 import { setupDrops, twistById, twists } from '../src/games/twist.ts'
-import { carries, dice, stroll } from '../src/moves.ts'
+import { carries, dice, sensible, shownBy, stroll } from '../src/moves.ts'
 import { cleanAction, cleanName, PartyError, roomKey } from './lobby.mjs'
 
 /** The only errors whose text reaches a client. They are a party room's own
@@ -46,6 +52,8 @@ export const limits = {
   actions: 64,
   /** Heists behind a day's par. An odd number, so the median is one real score. */
   par: 301,
+  /** Nights played over to set a day's crack lines. */
+  nights: 100,
   /** Shots the lookouts bring back, and how long they take unless the host says. */
   lookouts: 3,
   wait: 3 * hour,
@@ -130,13 +138,28 @@ export function vault(secret, n) {
   }
 }
 
-/** The median of a few hundred heists that nobody steered, where every legal
- * input is as likely as the next. The dice come from the vault, so a day has
- * one par wherever and whenever it is worked out. */
-export function parOf(seed, twist) {
+/** The totals of a few hundred heists that nobody steered, where every legal
+ * input is as likely as the next, lowest first. The dice come from the vault,
+ * so a day has one set of sums wherever and whenever it is worked out. */
+function unsteered(seed, twist) {
   const R = dice(seed)
   const totals = Array.from({ length: limits.par }, () => total(stroll(start(seed, undefined, twist), R)))
-  return totals.sort((a, b) => a - b)[limits.par >> 1]
+  return totals.sort((a, b) => a - b)
+}
+/** The median of those heists. */
+export function parOf(seed, twist) {
+  return unsteered(seed, twist)[limits.par >> 1]
+}
+/** The day's three score lines: what one of those heists reaches about one
+ * time in two, in five and in twenty. The first is the par. `reached` counts
+ * the heists that got there, ties and all, so the odds a screen prints are the
+ * ones that were measured and not the ones that were aimed for. */
+export function linesOf(seed, twist) {
+  const totals = unsteered(seed, twist)
+  return [2, 5, 20].map((one) => {
+    const score = totals[limits.par - Math.round(limits.par / one)]
+    return { score, reached: totals.filter((t) => t >= score).length, of: limits.par }
+  })
 }
 
 /** Every shot a board can be asked for, as step, chute, rail and nudge: nine
@@ -146,6 +169,74 @@ const everyShot = Array.from({ length: 9 }, (_, step) =>
     [-1, 1].flatMap((rail) => (step < 4 ? [0, -1, 1] : [0]).map((nudge) => [step, chute, rail, nudge])),
   ),
 ).flat()
+/** The setup shots tonight's house rules leave open. */
+const setupShots = (twist) =>
+  everyShot.filter(([step, , , nudge]) => step < setupDrops(twist) && (!nudge || twist?.nudges !== 0))
+
+/** How often a crew of one, two, three, and four or more should crack a vault.
+ * One line cannot serve them all: measured over 26 vaults, the score a crew of
+ * four reaches six nights in ten is one a lone player reaches one night in
+ * ten. So the line is set for the size of the crew. */
+const cracks = [0.4, 0.47, 0.53, 0.6]
+/** The crack lines of a vault, one for each of those sizes. A night is played
+ * over `limits.nights` times by players who look before they drop, each
+ * telling two shots apart: four blind runs, then for a crew of each size its
+ * inside jobs in turn, each with the routes shown so far and three lookout
+ * shots in hand. The line for a size is the score that its best inside job
+ * reached on that share of the nights. A bigger crew never has a lower line.
+ * `npm run cracks` plays other nights with other dice against these lines.
+ * It stops for breath after every night, so a server can work between requests. */
+function* nightsOf(seed, twist) {
+  // Not the dice the par was thrown with.
+  const R = dice(seed ^ 0x2545f491)
+  const fresh = () => start(seed, undefined, twist)
+  const shots = setupShots(twist)
+  const best = cracks.map(() => [])
+  for (let night = 0; night < limits.nights; night++) {
+    const blind = cracks.map(() => sensible(fresh(), 2, R))
+    for (const [i, scores] of best.entries()) {
+      const runs = blind.slice(0, i + 1)
+      let top = 0
+      for (let member = 0; member <= i; member++) {
+        const shown = shownBy(runs)
+        const words = new Set(runs.flatMap((g) => drops(g.actions)))
+        const unseen = shots.filter((shot) => !words.has(shot.join('/')))
+        for (let k = 0; k < limits.lookouts && unseen.length; k++) {
+          const [step, lane, rail, nudge] = unseen.splice(R(unseen.length), 1)[0]
+          ;(shown[step] ??= []).push({ type: 'drop', lane, rail, nudge })
+        }
+        const g = sensible(fresh(), 2, R, shown)
+        runs.push(g)
+        top = Math.max(top, total(g))
+      }
+      scores.push(top)
+    }
+    yield
+  }
+  let floor = 0
+  return best.map((scores, i) => {
+    scores.sort((a, b) => a - b)
+    return (floor = Math.max(floor, scores[limits.nights - Math.round(cracks[i] * limits.nights)]))
+  })
+}
+export function crackOf(seed, twist) {
+  const nights = nightsOf(seed, twist)
+  let night = nights.next()
+  while (!night.done) night = nights.next()
+  return night.value
+}
+/** A vault's sums are the same wherever they are worked out, and a restarted
+ * server asks for the same vault again. The last few are kept. */
+const worked = new Map()
+function sumsOf(seed, twist, crack) {
+  const known = worked.get(seed)
+  if (known?.twist === twist) return known.sums
+  const lines = linesOf(seed, twist)
+  const sums = { par: lines[0].score, lines, crack: crack ?? crackOf(seed, twist) }
+  worked.set(seed, { twist, sums })
+  if (worked.size > 16) worked.delete(worked.keys().next().value)
+  return sums
+}
 
 /** One input, checked for shape and stripped of nothing: a field the rules
  * never read is refused, because a run is kept and shown to a whole crew. */
@@ -228,20 +319,31 @@ export function createLeague({
   const house = (d) => (d.twist && catalogue(d.twist)) || null
 
   /** A day on the record. An open day is dealt on first sight: its vault, and
-   * a par worked out once. It keeps both for good, whatever the catalogue
-   * holds later. */
+   * a par, score lines and crack lines worked out once. It keeps them for
+   * good, whatever the catalogue holds later. */
   function dayAt(n, dealing) {
     const day = dayName(n)
     const known = own(state.days, day)
+    // A day dealt before the lines were printed gets them now, and keeps its par.
+    if (known && dealing && !known.crack) {
+      const { lines, crack } = sumsOf(known.seed, house(known))
+      Object.assign(known, { lines, crack })
+      keep()
+    }
     if (known || !dealing) return known
     const { seed, twist } = vault(state.secret, n)
-    const d = { seed, twist: twist && catalogue(twist) ? twist : null, par: 0, count: 0, runs: {} }
-    d.par = parOf(seed, house(d))
+    const d = { seed, twist: twist && catalogue(twist) ? twist : null, count: 0, runs: {} }
+    Object.assign(d, sumsOf(seed, house(d)))
     state.days[day] = d
     for (const old of Object.keys(state.days)) if (dayNumber(old) < n - limits.days) delete state.days[old]
     keep()
     return d
   }
+  /** The score one inside job must reach for this crew to have cracked the
+   * day's vault. More hands, a thicker door. The size counted is the one the
+   * crew had when its first run of the day came in, so nobody who joins later
+   * can close a vault that was open. */
+  const crackFor = (d, c) => d.crack[Math.min(own(d.hands, c.code) ?? c.members.length, cracks.length) - 1]
   /** Every counted run of a crew on one day, first played first. Routes that a
    * rules change made unreadable are left out. */
   const runsOf = (c, d) =>
@@ -267,8 +369,7 @@ export function createLeague({
   function scouted(day, d, id, routes) {
     const rules = house(d)
     const shown = new Set(routes.flatMap((r) => drops(r.actions)))
-    return everyShot
-      .filter(([step, , , nudge]) => step < setupDrops(rules) && (!nudge || rules?.nudges !== 0))
+    return setupShots(rules)
       .map((shot) => {
         const word = shot.join('/')
         const rank = createHmac('sha256', state.secret)
@@ -378,6 +479,7 @@ export function createLeague({
           day,
           sealed,
           ...(d ? { par: d.par } : {}),
+          ...(d?.crack ? { crack: crackFor(d, c) } : {}),
           rows: c.members.map((id) => ({ id, ...shown(d, id, sealed) })),
         })),
         members: c.members.map((id) => {
@@ -408,6 +510,7 @@ export function createLeague({
           crew: { code: c.code, name: c.name },
           sealed: !run?.blind,
           par: d.par,
+          ...(d.crack ? { crack: crackFor(d, c) } : {}),
           rows: c.members.map((id) => ({
             ...row(id),
             ...shown(d, id, !run?.blind),
@@ -434,6 +537,7 @@ export function createLeague({
         seed: d.seed,
         twist: house(d) ? d.twist : null,
         par: d.par,
+        lines: d.lines,
         stage: !run?.blind ? 'blind' : !run.inside ? 'intel' : 'done',
         ...(run?.blind ? { blind: run.blind.score, lookoutsAt: run.blind.at + lookoutWait } : {}),
         ...(run?.inside ? { inside: run.inside.score } : {}),
@@ -467,7 +571,10 @@ export function createLeague({
     if (echo) return { kind: echo, score, par: d.par }
     const kind = kinds.find((k) => !run[k]) ?? 'practice'
     if (kind === 'practice') run.best = Math.max(run.best ?? 0, score)
-    else run[kind] = { score, at: now, n: ++d.count, actions: log }
+    else {
+      run[kind] = { score, at: now, n: ++d.count, actions: log }
+      for (const c of crewsOf(me)) (d.hands ??= {})[c.code] ??= c.members.length
+    }
     keep()
     return { kind, score, par: d.par }
   }
@@ -478,8 +585,9 @@ export function createLeague({
   /** Works towards the next vault that is open, or opens next, and has not
    * been dealt. Measured on a quiet computer, a par is about 1.2 seconds on a
    * board nobody has shot at and 8 milliseconds once its 170 shots are known.
-   * So this takes a few shots a call, some 30 milliseconds, and deals the
-   * vault when they are all in. A server calls it between requests until it
+   * The nights behind its crack lines are some 5 milliseconds each. So this
+   * takes a few shots or a few nights a call, some 30 milliseconds, and deals
+   * the vault when they are all in. A server calls it between requests until it
    * answers false, and nobody waits on a par. */
   let ahead = { n: 0, shots: 0 }
   handle.warm = (budget = 4) => {
@@ -487,9 +595,20 @@ export function createLeague({
     for (let n = first; n <= last + 1; n++) {
       if (dayAt(n)) continue
       if (ahead.n !== n) ahead = { n, shots: 0 }
-      const { seed } = vault(state.secret, n)
-      while (budget-- > 0 && ahead.shots < everyShot.length) shoot(seed, ...everyShot[ahead.shots++])
-      if (ahead.shots === everyShot.length) dayAt(n, true)
+      const { seed, twist } = vault(state.secret, n)
+      if (ahead.shots < everyShot.length) {
+        while (budget-- > 0 && ahead.shots < everyShot.length) shoot(seed, ...everyShot[ahead.shots++])
+        return true
+      }
+      const rules = (twist && catalogue(twist)) || null
+      ahead.nights ??= nightsOf(seed, rules)
+      while (budget-- > 0) {
+        const { done, value } = ahead.nights.next()
+        if (!done) continue
+        sumsOf(seed, rules, value)
+        dayAt(n, true)
+        break
+      }
       return true
     }
     return false

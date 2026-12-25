@@ -11,11 +11,11 @@
 // your own blind run and the latecomers play their inside jobs with your
 // drops in hand, which is how you earn scout marks.
 import { version } from '../src/challenge'
-import { allows, openDoors, twistById } from '../src/games/twist'
-import type { Calls, Identity, Route } from '../src/league'
-import { dice, options, stroll } from '../src/moves'
+import { twistById } from '../src/games/twist'
+import type { Calls, Identity } from '../src/league'
+import { dice, sensible, shownBy } from '../src/moves'
 import { initPhysics } from '../src/physics'
-import { advance, start, type Action, type Game, type Mode } from '../src/rules'
+import { start, type Game } from '../src/rules'
 
 // The server is plain JavaScript, so its types are written here.
 type League = {
@@ -79,37 +79,6 @@ if (!Number.isInteger(count) || count < 1 || count > 28) fail('Use --days with a
 const live = openDays()
 if (last > live[live.length - 1]) fail('That day has not begun anywhere yet.')
 
-/** What a player reads off a checkpoint, as in the bankroll report: the points
- * banked, 25 a tag and 20 an open door. */
-const worth = (h: Game) => h.setup + 25 * h.tags.length + 20 * openDoors(h.tags, h.twist).length
-const rank: Mode[] = ['motherlode', 'reels', 'diamond', 'dynamite', 'wheel', 'getaway']
-
-/** One heist. A blind run takes the best of as many guesses as the player has
- * skill. An inside job takes the best drop the crew has shown for each step,
- * and guesses only where the house rules leave none of them open. */
-function heist(g: Game, skill: number, R: (size: number) => number, shown: Action[][] = []) {
-  while (g.phase === 'setup') {
-    const open = options(g)
-    const seen = (shown[g.step] ?? []).filter((a) => a.type === 'drop' && allows(g, a.lane, a.nudge ?? 0))
-    const tries = seen.length ? seen : Array.from({ length: skill }, () => open[R(open.length)])
-    g = tries.map((a) => advance(g, a)).reduce((best, h) => (worth(h) > worth(best) ? h : best))
-  }
-  const doors = openDoors(g.tags, g.twist)
-  // Newcomers take a random open door half of the time.
-  const door = skill === 1 && R(2) ? doors[R(doors.length)] : rank.find((m) => doors.includes(m))!
-  return stroll(advance(g, { type: 'choose', mode: door }), R)
-}
-/** The setup drops a crew's routes have shown, listed by step. */
-function drops(routes: Route[]) {
-  const shown: Action[][] = []
-  for (const route of routes)
-    for (const [step, a] of route.actions.entries()) {
-      if (a.type !== 'drop') break
-      ;(shown[step] ??= []).push(a)
-    }
-  return shown
-}
-
 await initPhysics()
 let file, record: unknown
 try {
@@ -152,7 +121,7 @@ function play() {
 
     for (const who of here)
       if (stage(who) === 'blind')
-        submit(who, heist(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
+        submit(who, sensible(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
     for (const who of here) {
       if (who.inside === 'never' || stage(who) !== 'intel') continue
       const real = ask('table', { token: who.token, ...at }).rows.some(
@@ -164,7 +133,10 @@ function play() {
         continue
       }
       const { routes } = ask('intel', { token: who.token, ...at })
-      submit(who, heist(fresh(), skills[who.skill], dice(vault.seed - 7919 * (who.seat + 1)), drops(routes)))
+      submit(
+        who,
+        sensible(fresh(), skills[who.skill], dice(vault.seed - 7919 * (who.seat + 1)), shownBy(routes)),
+      )
     }
 
     const table = ask('table', { token: here[0].token, ...at })

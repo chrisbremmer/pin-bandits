@@ -8,7 +8,7 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createLeague, LeagueError, limits, openDays, parOf, vault } from './league.mjs'
+import { crackOf, createLeague, LeagueError, limits, linesOf, openDays, parOf, vault } from './league.mjs'
 import { PartyError } from './lobby.mjs'
 import { partyServer } from './party.mjs'
 import { fileStore, leaguePath, lookoutWait, Taken } from './store.mjs'
@@ -484,11 +484,65 @@ test('a tampered, truncated or over-long run is refused and changes nothing', ()
   assert.equal(replay(seed, kept), ada.ask('daily', { day }).blind)
 })
 
+test('a day prints three score lines with the odds that were measured', () => {
+  const l = league({ plain: false })
+  const { seed, twist, par, lines } = l.enroll('Ada').ask('daily', { day })
+  const rules = twist && twistById(twist)
+  assert.deepEqual(lines, linesOf(seed, rules))
+  assert.equal(lines[0].score, par, 'the first line is the par')
+  // Played over here with the same dice, and counted by hand.
+  const R = dice(seed)
+  const totals = Array.from({ length: limits.par }, () => points(stroll(start(seed, undefined, rules), R)))
+  for (const [i, one] of [2, 5, 20].entries()) {
+    const { score, reached, of } = lines[i]
+    assert.equal(of, limits.par)
+    assert.equal(reached, totals.filter((t) => t >= score).length)
+    assert.ok(reached >= Math.round(of / one), 'ties can only add to those who got there')
+    assert.ok(totals.filter((t) => t > score).length < of / one, 'and the next score up is rarer')
+  }
+  assert.ok(lines[0].score < lines[1].score && lines[1].score < lines[2].score)
+})
+
+test('a crack line fits the crew, and nobody who joins later can move it', () => {
+  const l = league()
+  const [ada, bo, cy, di] = ['Ada', 'Bo', 'Cy', 'Di'].map(l.enroll)
+  const crew = l.crew('Owls', ada)
+  const { seed } = ada.ask('daily', { day })
+  const line = crackOf(seed, null)
+  assert.equal(line.length, 4)
+  assert.deepEqual(
+    line,
+    [...line].sort((a, b) => a - b),
+    'more hands, never a lower line',
+  )
+  const crack = (who = ada) => who.ask('table', { day, crew }).crack
+  assert.equal(crack(), line[0])
+  bo.ask('join', { code: crew })
+  assert.equal(crack(), line[1], 'nobody has been in, so the line still follows the crew')
+  ada.play(plan())
+  for (const who of [cy, di]) who.ask('join', { code: crew })
+  assert.equal(crack(), line[1])
+  cy.play(plan([4, 3, 2, 1]))
+  assert.equal(crack(cy), line[1])
+  assert.equal(ada.ask('week', { day, crew }).days[6].crack, line[1])
+  l.reopen()
+  assert.equal(crack(), line[1])
+  // A record from before the lines were printed gets them, and keeps its par.
+  l.rewrite((record) => {
+    const d = record.days[day]
+    for (const key of ['lines', 'crack', 'hands']) delete d[key]
+    d.par = 123
+  })
+  l.reopen()
+  assert.equal(crack(), line[3])
+  assert.deepEqual([ada.ask('daily', { day }).par, ada.ask('daily', { day }).lines.length], [123, 3])
+})
+
 test('blind, then inside, then practice: a counted run is never replaced', () => {
   const l = league()
   const ada = l.enroll('Ada')
-  const { seed, par } = ada.ask('daily', { day })
-  assert.deepEqual(ada.ask('daily', { day }), { day, seed, twist: null, par, stage: 'blind' })
+  const { seed, par, lines } = ada.ask('daily', { day })
+  assert.deepEqual(ada.ask('daily', { day }), { day, seed, twist: null, par, lines, stage: 'blind' })
   // Four heists that score differently, worst first.
   const scored = new Map(
     Array.from({ length: 30 }, (_, k) => [replay(seed, wander(seed, k)), wander(seed, k)]),
@@ -500,7 +554,16 @@ test('blind, then inside, then practice: a counted run is never replaced', () =>
 
   assert.deepEqual(ada.play(mid.actions), { kind: 'blind', score: mid.score, par })
   const began = l.now()
-  const second = { day, seed, twist: null, par, stage: 'intel', blind: mid.score, lookoutsAt: began + hour }
+  const second = {
+    day,
+    seed,
+    twist: null,
+    par,
+    lines,
+    stage: 'intel',
+    blind: mid.score,
+    lookoutsAt: began + hour,
+  }
   assert.deepEqual(ada.ask('daily', { day }), second)
   assert.throws(() => ada.play(top.actions.slice(0, -1)), code('unfinished'))
   assert.deepEqual(ada.ask('daily', { day }), second, 'a run that was refused is no run')
@@ -567,6 +630,7 @@ test('a table is sealed until the asker has played blind, and so is the intel', 
     crew: { code: crew, name: 'Owls' },
     sealed: true,
     par,
+    crack: crackOf(seed, null)[2],
     rows: [
       { id: ada.id, name: 'Ada', you: false, standin: false, blind: true, inside: false, scout: 0 },
       { id: bo.id, name: 'Bo', you: false, standin: false, blind: true, inside: true, scout: 0 },
@@ -782,10 +846,12 @@ test('the week shows seven days, seals the ones the asker missed and counts the 
   const days = Array.from({ length: 7 }, (_, i) => dayName(today - 6 + i))
   const scores = { [ada.id]: {}, [bo.id]: {} }
   const pars = {}
+  const cracks = {}
   for (const on of days.slice(1)) {
     l.set(noon(Date.parse(on) / dayLong))
     const { seed, par } = bo.ask('daily', { day: on })
     pars[on] = par
+    cracks[on] = crackOf(seed, null)[1]
     // Bo plays every day, and never better than on the day Ada missed.
     const best = Array.from({ length: 12 }, (_, k) => wander(seed, k)).sort(
       (a, b) => replay(seed, b) - replay(seed, a),
@@ -822,6 +888,7 @@ test('the week shows seven days, seals the ones the asker missed and counts the 
     day: days[1],
     sealed: true,
     par: pars[days[1]],
+    crack: cracks[days[1]],
     rows: [
       { id: ada.id, blind: false, inside: false },
       { id: bo.id, blind: true, inside: false },
@@ -833,6 +900,7 @@ test('the week shows seven days, seals the ones the asker missed and counts the 
         day: on,
         sealed: false,
         par: pars[on],
+        crack: cracks[on],
         rows: [
           { id: ada.id, blind: scores[ada.id][on], inside: null },
           { id: bo.id, blind: scores[bo.id][on], inside: on === day ? inside : null },
