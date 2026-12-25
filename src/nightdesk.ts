@@ -61,6 +61,18 @@ const own = 'own'
 /** The day after a day. */
 const after = (day: string) => new Date((nth(day) + 1) * 86400000).toISOString().slice(0, 10)
 const still = () => !!document.querySelector('#app.still')
+/** The last of these days that will do, newest first. A go is played through to be looked at, so
+ * nobody looks further back than they have to. */
+function latest(days: string[], will: (day: string) => boolean, most = 1) {
+  const found: string[] = []
+  for (const day of days.sort().reverse()) {
+    if (found.length === most) break
+    if (will(day)) found.push(day)
+  }
+  return found
+}
+/** How many nights a score between friends goes back. */
+const score = 30
 const n = (x: number) => x.toLocaleString('en-US')
 const plural = (x: number, word: string) => `${x} ${word}${x === 1 ? '' : 's'}`
 const busy = (s?: job.Sheet) => s?.state === 'vault' || s?.state === 'offer'
@@ -244,8 +256,7 @@ export function nightDesk(bench: Bench) {
   /** A friend's link in the address. It is played through before a word of it is believed, kept with
    * its night, and taken out of the address, where the job itself stands from then on. */
   function mail() {
-    // Some mail programs spell these two out, and a browser leaves them so.
-    const link = location.hash.replace(/%21/g, '!').replace(/%7e/gi, '~')
+    const link = location.hash
     if (!night.sent(link)) return
     refused = ''
     try {
@@ -339,20 +350,23 @@ export function nightDesk(bench: Bench) {
   /** How somebody stands with a friend, by their names on the links, over the nights both have
    * finished: up to the one on the card, so that an old page goes on saying how it stood then. */
   function stand(name: string, till: string) {
-    const { gone, mail } = desk().nights
-    const by = (of: object, go: (to: string) => job.Sheet | undefined) =>
-      Object.fromEntries(
-        Object.keys(of).flatMap((to) => {
-          const sheet = to <= till && go(to)
-          return sheet ? [[to, sheet]] : []
-        }),
-      )
-    const theirs = by(mail, (to) => friends(to).findLast((go) => go.name === name)?.sheet)
-    const { nights, mine, ...they } = tabled((shots) => night.standing(by(theirs, counted), theirs, shots)),
-      level = nights - mine - they.theirs
-    return gone && nights
-      ? `${count(nights)} night${nights === 1 ? '' : 's'}: you ${mine}, ${name} ${they.theirs}${level ? `, level ${level}` : ''}.`
-      : ''
+    const { gone, mail } = desk().nights,
+      theirs: Record<string, job.Sheet> = {},
+      own: Record<string, job.Sheet> = {}
+    const both = latest(
+      Object.keys(gone),
+      (to) => {
+        const go = to <= till && mail[to] && friends(to).findLast((go) => go.name === name),
+          mine = go && counted(to)
+        if (mine) [own[to], theirs[to]] = [mine, go.sheet]
+        return !!mine
+      },
+      score,
+    )
+    if (!both.length) return ''
+    const at = tabled((shots) => night.standing(own, theirs, shots)),
+      level = at.nights - at.mine - at.theirs
+    return `${both.length === score ? 'The last ' + low(score) : count(at.nights)} night${at.nights === 1 ? '' : 's'}: you ${at.mine}, ${name} ${at.theirs}${level ? `, level ${level}` : ''}.`
   }
   /** Everybody who has done this night's job, the best go first. */
   const order = (sheet: job.Sheet, all: Pick<night.Go, 'name' | 'sheet'>[]) =>
@@ -420,12 +434,7 @@ export function nightDesk(bench: Bench) {
    * done is nothing to compare, and one that was missed is not mentioned. */
   function since() {
     const { night: day, nights } = desk()
-    const last =
-      day &&
-      Object.keys(nights.gone)
-        .filter((to) => to < day && friends(to).length)
-        .sort()
-        .at(-1)
+    const [last] = day ? latest(Object.keys(nights.gone), (to) => to < day && friends(to).length > 0) : []
     const mine = last && counted(last)
     if (!mine) return ''
     const all = friends(last),
@@ -472,8 +481,8 @@ export function nightDesk(bench: Bench) {
     <h2>${headline}</h2>
     <div class="lede"><figure><img src="/lookout.webp" alt=""></figure><p class="deck">${won ? `All ${low(plan.length)} paid${story ? ': ' + story : ''}.` : `“${kettle[night.paid(s)]}” <i>Dot</i>`}</p></div>
     <ol class="haul names">${rows.join('')}</ol>
-    ${reply(opening)}${practice ? '' : morrow()}
-    <details class="rest"><summary>The whole night</summary>${beside()}<p class="facts"><b data-take="${sum}">${n(counting ? 0 : sum)}</b> taken. Alarms: ${s.alarms} of ${job.alarms}.${s.kit.length ? ` Carried: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.` : ''}${extra.length ? ` From the tin: ${extra.join(', ')}.` : ''}${left === undefined ? '' : ` The tin holds ${n(left)} of ${n(tin.full)}.`}</p></details></div>`
+    ${extra.length ? `<p class="also">The tin was full, and paid ${list(extra)} as well.</p>` : ''}${reply(opening)}${practice ? '' : morrow()}
+    <details class="rest"><summary>The whole night</summary>${beside()}<p class="facts"><b data-take="${sum}">${n(counting ? 0 : sum)}</b> taken. Alarms: ${s.alarms} of ${job.alarms}.${s.kit.length ? ` Carried: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.` : ''}${left === undefined ? '' : ` The tin holds ${n(left)} of ${n(tin.full)}.`}</p></details></div>`
   }
   /** Every other way on: tonight's, the player's own, and whatever night was put down half way. */
   function ways() {
@@ -520,11 +529,11 @@ export function nightDesk(bench: Bench) {
   function past() {
     const { night: day, nights } = desk(),
       { down, gone, mail } = nights
-    const days = [...new Set([...Object.keys(gone), ...Object.keys(mail)])]
-      .filter((to) => ![day, bench.day()].includes(to) && !down[to] && (gone[to] || friends(to).length))
-      .sort()
-      .slice(-4)
-      .reverse()
+    const days = latest(
+      [...new Set([...Object.keys(gone), ...Object.keys(mail)])],
+      (to) => ![day, bench.day()].includes(to) && !down[to] && (!!gone[to] || friends(to).length > 0),
+      4,
+    )
     return days.length
       ? `<div class="past" role="group" aria-label="Other nights">${days
           .map((to) =>

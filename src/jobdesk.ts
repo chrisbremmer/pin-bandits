@@ -729,7 +729,7 @@ export function jobDesk(host: Host) {
     ${strip(`<b>${full(who.name)}.</b> ${who.says}`)}
     ${also.length ? strip(`<b>Also paid:</b> ${names(also)}`, 'also') : ''}
     <p class="figures"><b>${n(e.score)}</b> taken, ${n(e.target)} owed. ${over ? `${n(over)} went in the tin. ` : 'To the point. '}${inTin()}</p></div>
-    <p class="ahead">${e.stop + 2 === plan.length ? 'The last vault' : 'Next'}: <b>${full(d.crew[e.stop + 1])}</b>, is owed <b>${n(next.target)}</b> at ${place(next.venue)}. ${sits(s.seed, e.stop + 1)}${next.contract ? `<span class="${fresh ? 'new' : ''}">${fresh ? 'New contract' : 'Contract'}: <em>${next.contract.name}</em>. ${job.rule(next)}</span>` : ''}</p>
+    <p class="ahead">${e.stop + 2 === plan.length ? 'The last vault' : 'Next'}: <b>${full(d.crew[e.stop + 1])}</b>, is owed ${d.books.paid[d.crew[e.stop + 1]] ? 'another ' : ''}<b>${n(next.target)}</b> at ${place(next.venue)}. ${sits(s.seed, e.stop + 1)}${next.contract ? `<span class="${fresh ? 'new' : ''}">${fresh ? 'New contract' : 'Contract'}: <em>${next.contract.name}</em>. ${job.rule(next)}</span>` : ''}</p>
     <h3>Pick a gadget</h3>
     <div class="gadgets">${job
       .offer(s)

@@ -221,7 +221,7 @@ export function guide() {
  <li><b>Crack it.</b> After four drops, choose one bonus, or double down first. Your score sets the payout.</li></ol>
  <h3>The bonuses</h3>${rooms()}
  <h3>The locations</h3>${venues.map((v) => `<p class="venue-line"><b>${v.name}</b> ${v.blurb}</p>`).join('')}
- <h3>The Job</h3><p>Five vaults in a row, and each holds what somebody is owed. Score that much to crack it. Fall short and an alarm rings, and the third ends the job. What you take over the target goes in the tin and pays more people. No chips, no clock. Find it in the Lab, under Settings.</p>
+ <h3>The Job</h3><p>Three vaults a night, the same for everybody, or five of your own whenever you like. Each holds what somebody is owed. Score that much to crack it. Fall short and an alarm rings, and the third ends the job. What you take over the target goes in the tin and pays more people. No chips, no clock. Find it in the Lab, under Settings.</p>
  <h3>With friends</h3><p>Party opens live rooms for duels and five-round tournaments. Or finish a heist and send the challenge link. Everyone gets the same board and the same luck.</p>
  <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. Play chips only, no cash value.</p>`
 }

@@ -238,6 +238,12 @@ dialog .press.nightly h2 {
 dialog .press.nightly .deck {
   font-size: 15px;
 }
+dialog .press .also {
+  margin: 2px 2px 6px;
+  font:
+    600 15px/1.2 'Barlow Condensed',
+    sans-serif;
+}
 .nightly .deck i {
   white-space: nowrap;
 }
@@ -451,6 +457,12 @@ dialog .since p {
     justify-content: center;
     gap: 16px;
   }
+  .press.nightly:has(.also) {
+    grid-template: 'head head' auto 'title title' auto 'lede lede' auto 'haul reply' auto 'haul morrow' 1fr 'also also' auto 'rest rest' auto / 1.15fr 1fr;
+  }
+  .nightly .also {
+    grid-area: also;
+  }
   .nightly .reply {
     grid-area: reply;
     align-self: start;
@@ -494,6 +506,7 @@ dialog .since p {
     flex-direction: column;
   }
   .nightly > .names,
+  .nightly > .also,
   .nightly > .morrow,
   .nightly > .rest {
     order: 1;
@@ -509,6 +522,19 @@ dialog .since p {
 }
 /* The strip the next step stands on reaches the edge of the card, so nothing shows under it. */
 @media (max-width: 760px) {
+  /* What a night asks to be known stays over the red button, however long its card is. */
+  dialog > .once {
+    position: sticky;
+    bottom: 57px;
+    z-index: 1;
+    margin: 0;
+    padding: 14px 0 9px;
+    background: linear-gradient(#0000, #061f2d 14px);
+  }
+  dialog > .once + .red {
+    outline: 12px solid #061f2d;
+    outline-offset: -4px;
+  }
   dialog:has(.press) > .actions {
     bottom: -14px;
     margin-bottom: -14px;
