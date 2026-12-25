@@ -1841,7 +1841,7 @@ test('a save that makes no sense, or that older rules wrote, opens a new job and
     ['another edition of the rules', { ...standing(1), edition: '2.0.0-job1' }],
     [
       'a job from before the gadgets were changed',
-      { ...standing(1), edition: standing(1).edition.replace('job5', 'job4'), kit: ['swag-bag'] },
+      { ...standing(1), edition: standing(1).edition.replace('job6', 'job5'), kit: ['swag-bag'] },
     ],
     ['a job that is hardly one', { log: [] }],
   ] as const) {
