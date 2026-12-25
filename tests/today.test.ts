@@ -724,10 +724,14 @@ test('after a look the line for the chat asks for what the night still wants', (
     says([mine[0], chalk(magpie.id, 3, lights(3, [6]))], { looks: [magpie] }),
     'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has found the star. #today',
   )
+  // Not every line of a big crew hangs, and it is no less found for that.
   assert.equal(
-    says([mine[0], { ...chalk(0, 3, lights(3, [6])), name: 'Mabel' }]),
-    'Copper Fox has the moon, and Mabel the bolt. Nobody has found the star. #today',
+    says([mine[0]], { looks: [{ ...magpie, found: [6] }] }),
+    'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has found the star. #today',
   )
+  // What Mabel rang in is on nobody else's glass, so a friend would look for it in vain.
+  const hers = { ...chalk(0, 3, lights(3, [6])), name: 'Mabel' }
+  assert.equal(says([...mine, hers]), says(mine))
   // What somebody had been missing goes to them, with a name under it.
   const all = [...mine, bolt]
   assert.equal(says(all, { looks: [moths], found: [3] }), 'Found your star, Velvet Moth. Copper Fox. #today')

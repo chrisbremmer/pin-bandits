@@ -346,13 +346,16 @@ export function plea(
   const want = wanted({ twist: daily.rules })
   const names = (ids: number[]) => ids.map((id) => the(id, want))
   let left = want
-  // Whoever had it first has it.
-  const all = [...daily.looks, { ...o.me, at: daily.at ?? 0 }].sort((a, b) => a.at - b.at)
-  const has = [...all, { id: 0, name: 'Mabel' }].flatMap((who) => {
+  // Whoever had it first has it. What Mabel rang in is on this player's glass and nobody
+  // else's, so whoever reads this has yet to find it. In a big crew not every line hangs,
+  // and the league still says what each of them found.
+  const all = [...daily.looks, { ...o.me, at: daily.at ?? 0, found: daily.found }]
+  all.sort((a, b) => a.at - b.at)
+  const has = all.flatMap((who) => {
     const lit = (glass?.lines ?? []).flatMap((l) =>
       [l, ...(l.also ?? [])].some((p) => p.id === who.id) ? l.lit : [],
     )
-    const ids = left.filter((id) => lit.includes(id))
+    const ids = left.filter((id) => lit.includes(id) || who.found?.includes(id))
     left = left.filter((id) => !ids.includes(id))
     return ids.length ? [{ who: named(who), what: list(names(ids)) }] : []
   })
