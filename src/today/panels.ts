@@ -227,7 +227,9 @@ export function chips(o: {
       const name = l.own ? (l.you ? 'Your own' : l.name + '’s own') : l.you ? 'You' : l.name
       // Mabel's are nobody's advice, and whoever reads them should know. Where she has looked
       // them up both say the same: which of the two it is, is for the player to find out.
-      const kind = (p: Face) => (p.standin ? 'stand-in' : p.id ? '' : o.works ? '1 of 2 works' : 'at random')
+      // It was so of the glass before the first ball. After that the way may be shut.
+      const hers = !o.works ? 'at random' : o.game.step ? 'looked up' : '1 of 2 works'
+      const kind = (p: Face) => (p.standin ? 'stand-in' : p.id ? '' : hers)
       const called = [l, ...others].map((p) => (p.you ? 'You' : [p.name, kind(p)].filter(Boolean).join(', ')))
       // The same chute without it is another ball, and on some nights there is only one.
       const nudge = l.nudge ? 'nudge ' + (l.nudge < 0 ? 'left' : 'right') : ''

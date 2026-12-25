@@ -609,6 +609,10 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
     [known.match(/<small class="si">1 of 2 works</g)?.length, /random/.test(known)],
     [2, false],
   )
+  // A ball that went another way may have shut that way, so from then on neither is promised.
+  const during = { ...g, step: 1 }
+  const later = chips({ game: during, lines: pair, plan: [], crew: [], at: 1, works: true })
+  assert.equal(later.match(/<small class="si">looked up</g)?.length, 2)
   assert.match(rule, /which she tries on your first night and after three that held\.$/)
   // Whoever threw the very same shot after them is on it as well.
   const both = { ...again, also: [{ id: 1, name: 'Me', you: true as const }] }
