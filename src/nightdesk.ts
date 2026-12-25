@@ -184,6 +184,8 @@ export function nightDesk(bench: Bench) {
     )
       turn(on)
     bench.resume()
+    // Both have been there, so what the letter brought is what they came to see.
+    if (letter?.says) document.querySelector('.beside')?.scrollIntoView({ block: 'center' })
     // On a vault there is no card to say it.
     const news = refused || letter?.says
     letter = undefined

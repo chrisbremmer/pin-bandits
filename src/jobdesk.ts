@@ -409,7 +409,7 @@ export function jobDesk(host: Host) {
       get aimLine() {
         return lined()
       },
-      label: 'Target ' + n(v.target) + (d.practice ? ' · practice' : ''),
+      label: d.practice ? 'For practice' : 'Target ' + n(v.target),
       park: d.practice ? 'Stop practising' : 'Park the job',
       returns: true,
       log(actions) {
