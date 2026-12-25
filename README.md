@@ -84,17 +84,27 @@ npm run dev
 | `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
+| `npm run today` | Today’s job with a stand-in crew, to try alone. See below |
+| `npm run cracks` | How often crews of each size crack a vault. `npm run cracks -- 26 100` is 26 days of 100 nights |
 | `npm run standins` | Stand-in players for the league. See the top of `scripts/standins.ts` |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
 Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
 
-A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
+A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) and today’s job (`src/today/`) use one. A frame may also keep the inputs so that a refresh changes nothing, point the next drop, and put a strip over the controls.
 
-The league is a vault of the day for a crew of friends. It has no screen yet: the party server answers it at `POST /api/league` (`server/league.mjs`), and `src/league.ts` is the browser’s typed client. A day has three steps. The blind run is your first finished run of the day’s vault. Then comes intel: every route your crew has taken and, after a wait, three shots from lookouts that nobody has played. The inside job is your second finished run. Both are replayed on the server, counted once and never replaced. Scores are set against a par for the day and shown inside a crew only, and whoever made a drop first is credited as the scout each time a crewmate’s inside job repeats it. A week’s take is the best four blind runs of seven days, so a missed day costs nothing. The day’s seed is public once the server hands it out, so a determined player can study the board before the blind run: it is a crew game with nothing to win.
+The league is a vault of the day for a crew of friends. The party server answers it at `POST /api/league` (`server/league.mjs`), and `src/league.ts` is the browser’s typed client. The screens are in `src/today/`. A Today ticket appears on the cabinet when a league answers, and `#today` opens it. Without a league the game shows no sign of it. A day has three steps. The blind run is your first finished run of the day’s vault. Then comes intel: every route your crew has taken and, after a wait, three shots from lookouts that nobody has played. The inside job is your second finished run. Both are replayed on the server, counted once and never replaced. Scores are set against a par for the day and shown inside a crew only, and whoever made a drop first is credited as the scout each time a crewmate’s inside job repeats it. A week’s take is the best four blind runs of seven days, so a missed day costs nothing. Each vault prints three score lines with the odds a simulated blind run had of reaching them, and one crack line. The crew cracks the vault when any inside job reaches it. The line is set by simulation for the crew’s size, and stands for the day once the first of the crew has been in. The day’s seed is public once the server hands it out, so a determined player can study the board before the blind run: it is a crew game with nothing to win.
 
 The league’s record is one file, `data.nosync/league.json`, or the file `LEAGUE_DATA` names. `LEAGUE_LOOKOUT_MINUTES` sets the lookouts’ wait (180, or 0 for none). One process has the file at a time. `npm run standins` fills a crew with flagged stand-in players so one person can see a living table, and `npm run standins -- --remove` takes them away. Stop the server first.
+
+To live a few days of it alone:
+
+```sh
+npm run today -- --port 5241
+```
+
+Open the address it prints. A house crew of stand-ins has played the last six days and part of today. The lookouts take a minute, and after your blind run three stand-ins go in over the next three and a half minutes, the second of them down one of your chutes. “Skip to tomorrow”, at the foot of the Today card, turns the day. It exists only here. The demo is kept in `data.nosync/demo.json`; add `--fresh` to start it over. The wiring is in `server/demo.mjs`, outside the league.
 
 ## Host it
 
