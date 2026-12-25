@@ -14,7 +14,7 @@ import { shoot, type Physics, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job9'
+export const edition = version + '-job10'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
