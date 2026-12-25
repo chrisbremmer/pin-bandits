@@ -220,17 +220,16 @@ export function chips(o: {
   }
   const chosen = o.on ?? o.plan[o.at]
   const pick = o.back ? o.back.pick : chosen && word(chosen)
-  // Where the player has thrown one of the two themselves, it hangs under their name.
-  const pair = lines.filter((l) => !l.id).length > 1
   return `<div class="chips" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
     .map((l) => {
       const does = l.lit.filter((id) => !o.game.tags.includes(id))
       const others = l.also ?? []
       const name = l.own ? (l.you ? 'Your own' : l.name + '’s own') : l.you ? 'You' : l.name
       // Mabel's are nobody's advice, and whoever reads them should know. Where she has looked
-      // them up both say the same: which of the two it is, is for the player to find out.
-      // It was so of the glass before the first ball. After that the way may be shut.
-      const hers = !o.works ? 'at random' : o.game.step || !pair ? 'looked up' : '1 of 2 works'
+      // them up both say the same: which of them works is for the player to find out. What that
+      // is worth is said over the board, of the glass before the first ball. After that the way
+      // may be shut.
+      const hers = o.works ? 'looked up' : 'at random'
       const kind = (p: Face) => (p.standin ? 'stand-in' : p.id ? '' : hers)
       const called = [l, ...others].map((p) => (p.you ? 'You' : [p.name, kind(p)].filter(Boolean).join(', ')))
       // The same chute without it is another ball, and on some nights there is only one.
@@ -241,7 +240,7 @@ export function chips(o: {
     .join('')}</div>`
 }
 /** What she says when she has looked them up, over the glass of such a ball. */
-export const lookedUp = 'Mabel: “One of these on each ball works. I looked them up.”'
+export const lookedUp = 'Mabel: “I looked them up. On each ball at least one of these works.”'
 const tenths = (p: number) => Math.round(10 * p)
 const times = (p: number) =>
   tenths(p) > 9

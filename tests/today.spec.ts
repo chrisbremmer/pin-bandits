@@ -377,10 +377,10 @@ test.describe('with a league', () => {
     // Mabel rings on a first night. Nearly always she has looked hers up, and then she says so.
     const { mabel } = await ask<Glass>(page, 'glass', { day: await tonight(page) })
     await expect(page.locator('.chip', { hasText: 'Mabel' }).first()).toContainText(
-      mabel!.works ? '1 of 2 works' : 'at random',
+      mabel!.works ? 'looked up' : 'at random',
     )
     await expect(page.locator('.lockplate')).toContainText(
-      mabel!.works ? 'One of these on each ball works. I looked them up.' : 'nobody yet',
+      mabel!.works ? 'I looked them up. On each ball at least one of these works.' : 'nobody yet',
     )
 
     // Planned in pencil, ball by ball, with nothing on the plate that adds up.
@@ -892,11 +892,7 @@ test.describe('with a league', () => {
       await expect(lit).toHaveCount(line ? 1 : 0)
       if (line) await expect(lit).toBeInViewport({ ratio: 1 })
       await expect(command(page, 'drop')).toContainText(
-        line
-          ? line.you
-            ? 'on your own chalk'
-            : `on ${line.name}’s chalk`
-          : 'no chalk helps: at random',
+        line ? (line.you ? 'on your own chalk' : `on ${line.name}’s chalk`) : 'no chalk helps: at random',
       )
       await perform(page, command(page, 'drop'))
       const { playing, crack } = await ask<Daily>(page, 'daily', { day })

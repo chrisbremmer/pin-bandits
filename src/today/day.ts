@@ -152,7 +152,7 @@ export function credit(by: Result['by'], me: number, crew: (Face & { you?: boole
   const parts = [...sum]
     .sort(([a, n], [b, m]) => Number(a === null) - Number(b === null) || m - n)
     .map(([id, n], i) => (i ? low(n) : count(n) + (n === 1 ? ' ball' : ' balls')) + ' ' + who(id))
-  if (mine && !parts.length) return 'Ball 1 was your own, and it was all you needed.'
+  if (mine && !parts.length) return 'Ball 1 was your own, and it was all it took.'
   return (mine ? 'Ball 1 was your own. ' : '') + list(parts) + '.'
 }
 /** The same for whoever reads it in the group chat: "with two balls on Dot's chalk and one
@@ -187,7 +187,7 @@ export function wanting(
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {
   // Stand-ins are nobody's friends.
-  if (friends) return `from ${low(friends)} ${friends === 1 ? 'other' : 'others'}`
+  if (friends) return `from ${low(friends)} ${friends === 1 ? 'other' : 'others'}${mabel ? ' and Mabel' : ''}`
   return mabel ? 'from Mabel' : 'none'
 }
 type Run = Pick<Result, 'ball' | 'sure'>
@@ -201,7 +201,8 @@ export const par = (ball: number, best?: number) =>
 /** What beat the glass, on the card of whoever did it. */
 export function brag(run: Run) {
   const n = better(run)
-  if (n === 'any') return 'Nobody’s chalk could open it. You did.'
+  // The button may have thrown it at random, so nobody is praised for a shot.
+  if (n === 'any') return 'Nobody’s chalk could open it. This run did.'
   return n ? `${count(n)} ${n === 1 ? 'ball' : 'balls'} better than the chalk.` : ''
 }
 /** The same in the crew's table. */
@@ -283,7 +284,7 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
     }
     if (daily.mabel && !seen.mabel)
       out.push(
-        `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. ${daily.mabel.works ? 'She looked them up: one on each ball works.' : 'She picks them at random.'}`,
+        `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. ${daily.mabel.works ? 'She looked them up: at least one on each ball works.' : 'She picks them at random.'}`,
       )
     const been = ahead(table, seen.cracks)
     if (been) out.push(been)
