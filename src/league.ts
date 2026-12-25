@@ -34,8 +34,6 @@ export interface Board {
   day: string
   seed: number
   rules: Twist
-  /** The hard lock of its week. */
-  hard?: true
   /** The day is over everywhere, so a run on it is a late one and nobody's but the player's. */
   over?: true
 }
@@ -58,35 +56,50 @@ export interface Face {
   /** Left the crew. What they played while they were in it stays. */
   gone?: true
 }
-/** Whether Mabel has rung this player, and when she did or will. */
-export type Rung = { rung: boolean; at: number }
+/** Whether Mabel has rung this player, when she did or will, and how many lines she
+ * brought to each ball. */
+export type Rung = { rung: false; at: number } | { rung: true; at: number; lines: number[] }
 /** What a run came to. `ball` is the ball that opened the lock, or 0 where it held. */
 export interface Result {
   ball: number
-  /** What the room behind it paid, once it is played out. It decides nothing. */
-  take?: number
   /** Whose chalk each ball went down: a player's id, 0 for Mabel's, null where
    * nobody had been. */
   by: (number | null)[]
   /** What there was to go by when they went in. */
   on: { friends: number; mabel: boolean }
+  /** The fewest balls that chalk could open the lock in for certain, or 0 where it
+   * could not. Missing on a run from before the league took it down. */
+  sure?: number
 }
 export interface Daily extends Board {
   stage: Stage
   from: From
   /** Friends who have looked, at balls 1 and 2 and at balls 3 and 4. */
   seen: [number, number]
-  /** The same friends by name, first come first. Empty for somebody without a name. */
-  looks: (Face & { from: From; at: number })[]
+  /** The same friends by name, first come first. Empty for somebody without a name.
+   * `found` is what each was the first to light, once I may read the chalk. */
+  looks: (Face & { from: From; at: number; found?: number[] })[]
+  /** What my look could still do for them, before I have looked: light a symbol that
+   * nobody has, or find a way to light them all for certain, or a shorter one than there
+   * is. Empty when it is all found, and missing when nobody has been. */
+  job?: { missing?: number[]; way?: 'any' | 'shorter' }
   /** My two balls, once I have looked. */
   look?: Action[]
+  /** The wanted symbols I lit and nobody who had been before me did. */
+  found?: number[]
+  /** Missing while there is nothing Mabel could bring. */
   mabel?: Rung
   /** My run, once the lock has opened or held. */
   crack?: Result & { late?: true; actions: Action[] }
+  /** The run that opened it after all, on a later day than the one it held on. */
+  paid?: Result & { actions: Action[] }
+  /** How many of the people on the payroll I have paid, once my run is in. */
+  payroll?: number
   /** What tomorrow brings, once my run is in: where, and the picture. */
-  next?: { place: number; blurb: string; hard?: true }
-  /** The run I am in the middle of. Carry on from here. */
-  playing?: { kind: Kind; actions: Action[] }
+  next?: { place: number; blurb: string }
+  /** The run I am in the middle of. Carry on from here. The last ball of it may still
+   * be in the air, and `again` means that it goes back for a vault that held. */
+  playing?: { kind: Kind; actions: Action[]; air?: true; again?: true }
   /** The crew behind an invitation, for somebody who has not signed yet. */
   crew?: Crew
 }
@@ -96,36 +109,58 @@ export interface Taken {
   from: From
   playing?: Action[]
   ball?: number
-  take?: number
 }
-/** One line of chalk: a shot somebody threw on `ball`, and the wanted symbols it lights. */
-export interface Chalk extends Face {
-  ball: number
+export interface Throw {
   lane: number
   rail: number
   nudge: number
+}
+/** One line of chalk: a shot somebody threw on `ball`, and the wanted symbols it lights. */
+export interface Chalk extends Face, Throw {
+  ball: number
   lit: number[]
   you?: true
+  /** Whoever threw the very same shot after them. */
+  also?: (Face & { you?: true })[]
+  /** In the openings: nobody had chalked it before. */
+  own?: true
 }
-/** How often a casual player opens this lock: with the chalk that is on it now, and
- * typically once Mabel has rung or three friends have looked. */
+/** What the glass is typically like once this many more friends have looked and
+ * Mabel has rung: how often the lock opens, and how often a shorter certain way
+ * has turned up. */
+export interface Later {
+  friends: number
+  open: number
+  shorter: number
+}
+/** What the chalk is good for. `now` is how often a casual player opens this lock
+ * with it, and `sure` the fewest balls it can open it in for certain, or 0. */
 export interface Odds {
   now: number
-  mabel?: number
-  friends?: number
+  sure: number
+  mabel?: Later
+  friends?: Later
 }
 export interface Glass {
   day: string
   from: From
-  /** Ball by ball: mine, my friends' in the order they came, then Mabel's. */
+  /** Ball by ball: mine, my friends' in the order they came, then Mabel's. During a
+   * run it is the glass as it was at the first ball. */
   lines: Chalk[]
-  mabel: Rung
+  mabel?: Rung
   /** How many friends have looked. */
   friends: number
   odds: Odds
 }
-/** A counted run in a list. Sealed, it says only whether there is one. */
-type Shown = { cracked: boolean } | Result | { ball: null }
+/** How a vault was opened, for whoever has opened it themselves. */
+export interface Openings {
+  day: string
+  /** Me first, then my friends in the order they came, with the ball it opened on. */
+  runs: (Face & { you?: true; ball: number })[]
+  /** What those runs threw, each shot once. */
+  lines: Chalk[]
+}
+/** Runs in a list. Sealed, they say only whether there is one. */
 type Rows<Row> =
   | { sealed: true; rows: (Row & { cracked: boolean })[] }
   | { sealed: false; rows: (Row & (Result | { ball: null }))[] }
@@ -141,10 +176,14 @@ export interface Week {
   days: ({ day: string } & Rows<{ id: number }>)[]
   /** What the first four nights each of them played came to: the locks opened, and
    * the balls it took. Nights still sealed are left out. */
-  members: (Member & { played: number; opened: number; balls: number })[]
-  /** The nights before this one that can still be played, newest first. */
-  back: (Board & { stage: Stage; ball?: number; late?: true })[]
+  members: Sum[]
+  /** The same for the week before, without whoever did not play in it. */
+  last: Sum[]
+  /** The nights before this one that can still be played, newest first. `paid` is the
+   * ball that opened one after it had held. */
+  back: (Board & { stage: Stage; ball?: number; late?: true; paid?: number })[]
 }
+export type Sum = Member & { played: number; opened: number; balls: number }
 
 /** Said by a server started with --demo, and by no other: its clock, which may
  * run days ahead, and a crew of stand-ins to join. See server/demo.mjs. */
@@ -167,13 +206,17 @@ export interface Calls {
   leave: [Key & { crew: string }, { left: true }]
   /** Without a token it is the front page for anybody, and `crew` an invitation. */
   daily: [{ token?: string; day: string; crew?: string }, Daily]
-  /** A run as it goes: all its inputs so far, sent after each one. The league keeps
-   * it from its first ball, gives it back in `daily` and takes no other start. No
-   * inputs at all begins a look, and says which half it is. */
-  play: [Day & { kind: Kind; late?: true; actions: Action[] }, Taken]
-  glass: [Day, Glass]
-  /** Has Mabel ring now. */
-  ring: [Day, { mabel: Rung }]
+  /** A run as it goes: all its balls so far, sent as each one leaves its chute, with
+   * `air`, and again when it has landed. The league keeps it from its first ball,
+   * gives it back in `daily` and takes no other start. No balls at all begins a
+   * look, and says which half it is. */
+  play: [Day & { kind: Kind; late?: true; air?: true; actions: Action[] }, Taken]
+  /** `late` is a page with an old paper that goes back for a vault that held. The shots
+   * that opened it are chalk then. */
+  glass: [Day & { late?: true }, Glass]
+  openings: [Day, Openings]
+  /** Has Mabel ring now, if she has anything to bring. */
+  ring: [Day, { mabel: Rung | null }]
   table: [Day & { crew: string }, Table]
   week: [Day & { crew?: string }, Week]
   /** Demo servers only: everybody else comes in, or the clock turns by a day. */
@@ -190,7 +233,8 @@ const signs: { [K in keyof Calls]: keyof Calls[K][1] } = {
   leave: 'left',
   daily: 'stage',
   play: 'kind',
-  glass: 'lines',
+  glass: 'odds',
+  openings: 'runs',
   ring: 'mabel',
   table: 'rows',
   week: 'back',
