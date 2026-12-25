@@ -171,6 +171,7 @@
 .lockplate em {
   font-style: normal;
   color: #ffb38a;
+  text-wrap: balance;
 }
 .lockplate p span {
   color: #cfe6e3;
@@ -218,6 +219,10 @@
   margin: 0 1px;
   border-radius: 2px;
   background: var(--c);
+}
+.tabs small {
+  font-size: 13px;
+  line-height: 17px;
 }
 .tabs .pencil span svg {
   color: #dfe5e8;
@@ -269,12 +274,12 @@ p.chips.none,
   color: #cfe6e3;
   font-size: 17px;
   line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
 }
 .tell {
   width: 100%;
   margin: 0 0 9px;
-  text-align: center;
-  text-wrap: balance;
 }
 /* A line of chalk, in the colour it has on the glass. */
 .chip {
@@ -377,9 +382,32 @@ p.chips.none,
 #controls.fresh :is(.launch, .offer, .tilt > :not(.hold)) {
   pointer-events: none;
 }
+/* The riddle, on a slip of paper over the cups, which count for nothing here. It takes no
+   room from anything, and on a phone the names are right under it. */
+.riddle {
+  position: absolute;
+  z-index: 2;
+  bottom: 3.4%;
+  left: 50%;
+  width: max(88%, min(300px, 94vw));
+  margin: 0;
+  padding: 5px 9px 6px;
+  translate: -50%;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#fff6d8, #ecd9a2);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 9px #000b;
+  font:
+    600 16px/1.1 'Barlow Condensed',
+    sans-serif;
+  text-align: center;
+  text-wrap: balance;
+}
 .offer {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.35fr 1fr;
   gap: 8px;
   width: 100%;
 }
@@ -405,6 +433,17 @@ p.chips.none,
   line-height: 1;
   text-wrap: balance;
 }
+.offer .quiet {
+  color: #ffe0a3;
+  background: linear-gradient(135deg, #184253, #051e30 65%);
+  border: 1px solid #c78735;
+  box-shadow: 0 3px 5px #0007;
+}
+.offer .quiet b {
+  font:
+    700 17px/1 'Barlow Condensed',
+    sans-serif;
+}
 .how-measured {
   min-height: 34px;
   margin-top: 5px;
@@ -412,9 +451,11 @@ p.chips.none,
   font-size: 15px;
   text-decoration: underline;
 }
+/* Two lines of it keep clear of the round ends. */
 #controls .launch:has(small) {
   flex-direction: column;
   gap: 1px;
+  padding-inline: 22px;
 }
 #controls .launch small {
   font:
@@ -423,6 +464,7 @@ p.chips.none,
   letter-spacing: 0.02em;
   text-transform: none;
   text-shadow: none;
+  text-wrap: balance;
 }
 #controls .launch.turn {
   font-size: clamp(14px, 8cqw, 22px);
@@ -449,7 +491,7 @@ p.chips.none,
   inset: 0;
   background: linear-gradient(90deg, #ffb52e88 94%, #fff3b8);
   transform-origin: left;
-  animation: fuse 0.9s linear both;
+  animation: fuse var(--fuse) var(--gone) linear both;
 }
 @keyframes fuse {
   to {
@@ -458,6 +500,12 @@ p.chips.none,
 }
 .still .launch.fuse:after {
   animation: none;
+}
+
+/* While a ball falls it is beside Skip, and stays down once it is pressed. */
+.wait .hold[aria-pressed='true'] {
+  color: #311802;
+  background: linear-gradient(#fff1b8, #ffc066 78%, #a35513);
 }
 
 /* The picture completes. */
@@ -1102,6 +1150,33 @@ dialog table.crew {
 .stamps .late b {
   opacity: 0.55;
 }
+/* One that can be gone back for is a button, and looks like something to press. */
+.stamps li:has(button) {
+  padding: 0;
+  background: #fffaf0;
+  border: 1.5px solid #a3200f;
+}
+.stamps button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 0 5px;
+  color: inherit;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.stamps button b {
+  color: #a3200f !important;
+}
+/* One old vault, in one line over the headline or under the card. */
+dialog:has(.mast) button.shut {
+  display: flex;
+  margin: 0 auto;
+  padding: 0;
+}
 .link {
   overflow-wrap: anywhere;
   font-weight: 700;
@@ -1199,6 +1274,20 @@ dialog .demo p {
   dialog:has(.mast) h2 {
     font-size: 27px;
   }
+  dialog:has(.mast) button.shut {
+    font-size: 16px;
+  }
+  .stamps {
+    gap: 2px;
+  }
+  .stamps small {
+    width: min-content;
+    text-align: center;
+  }
+  .stamps b {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 /* ---- Phones ----
@@ -1262,6 +1351,7 @@ dialog .demo p {
     margin: 0 0 5px;
     padding: 1px 2px;
     overflow-x: auto;
+    scroll-padding: 0 38px;
     scrollbar-width: none;
   }
   div.chips {
@@ -1274,6 +1364,14 @@ dialog .demo p {
   #app:has(.lockplate) #controls .launch.turn {
     width: min(64%, 270px);
     font-size: 20px;
+  }
+  #app:has(.lockplate) #controls .launch:has(small) {
+    width: 46%;
+    font-size: 25px;
+  }
+  /* Two pushes, Skip and Hold are a row. The word between the pushes makes way. */
+  .wait:has(.hold) .nudges span {
+    display: none;
   }
   /* Under a line or two of text it comes down to the menu, and its rim needs room. */
   #controls .tell + .launch.turn {
@@ -1403,6 +1501,19 @@ dialog .demo p {
     margin-bottom: 5px;
     font-size: 15px;
   }
+  /* Two pushes, Hold and Skip, side by side on the narrowest of them. */
+  .wait:has(.hold) .nudges button {
+    width: 64px;
+  }
+  .wait:has(.hold) .skip {
+    padding: 8px 10px;
+  }
+  /* On the rim, clear of the lowest symbols. */
+  .riddle {
+    bottom: -3px;
+    padding: 4px 7px 5px;
+    font-size: 14px;
+  }
   .offer button {
     gap: 1px;
     padding: 4px 5px;
@@ -1457,6 +1568,16 @@ dialog .demo p {
   }
   #app:has(.offer) nav {
     gap: 6px;
+  }
+}
+/* Beside the board there is room to read, and the buttons stand one over the other. */
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) {
+  .riddle {
+    padding: 7px 14px 9px;
+    font-size: 21px;
+  }
+  .offer {
+    grid-template-columns: 1fr;
   }
 }
 /* ---- The lookout ----
@@ -1517,6 +1638,11 @@ dialog .demo p {
 /* A phone on its side, or a low window: everything is beside the board, and the
    paper is set in two columns. */
 @media (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  .riddle {
+    bottom: -3px;
+    padding: 4px 8px 5px;
+    font-size: 14px;
+  }
   dialog:has(.mast) {
     width: min(700px, 94vw);
     max-height: 94dvh;
@@ -1529,7 +1655,7 @@ dialog .demo p {
   .racket > * {
     break-inside: avoid;
   }
-  .racket > :is(.mast, h2) {
+  .racket > :is(.mast, h2, .mast + .shut) {
     column-span: all;
   }
   dialog:has(.mast) h2 small {
@@ -1608,6 +1734,7 @@ dialog .demo p {
     min-height: 0;
     overflow-x: auto;
     margin: 0 0 5px;
+    scroll-padding: 0 30px;
     scrollbar-width: none;
   }
   div.chips {
@@ -1624,6 +1751,24 @@ dialog .demo p {
   }
   .offer small {
     font-size: 12px;
+  }
+  /* Two pushes, Hold and Skip have to share the width of the column. */
+  .wait:has(.hold) {
+    flex-direction: row;
+    gap: 5px;
+  }
+  .wait:has(.hold) .nudges {
+    gap: 6px;
+  }
+  .wait:has(.hold) .nudges button {
+    width: 46px;
+  }
+  .wait:has(.hold) .skip {
+    padding: 6px 7px;
+    font-size: 15px;
+  }
+  .wait:has(.hold) .skip svg {
+    display: none;
   }
 }
 /* Wherever there is no height to spare, a tab is a number over a row of ticks. */
@@ -1644,6 +1789,10 @@ dialog .demo p {
   .tabs span {
     height: 13px;
     font-size: 12px;
+  }
+  .tabs small {
+    font-size: 12px;
+    line-height: 13px;
   }
   .tabs svg {
     width: 13px;

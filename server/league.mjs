@@ -10,6 +10,9 @@
 // go, now or later that day. Its result is the ball that opened the lock, or
 // that it held. Each run is taken once and never replaced.
 //
+// On some nights ball 1 is everybody's own. The looks start at balls 2 and 3 then, and
+// no line for ball 1 leaves here for anybody whose own run is not over.
+//
 // `play` takes a run as it goes, the way a party room does. The league hears of
 // a ball when it leaves the chute and again when it has landed, and it wants to
 // see that run finished. So a second tab or a second telephone goes on with it
@@ -38,7 +41,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { advance, Illegal, start } from '../src/rules.ts'
 import { version } from '../src/challenge.ts'
 import { shoot } from '../src/shot.ts'
-import { checkTwist, jobMet } from '../src/games/twist.ts'
+import { checkTwist, halves, jobMet } from '../src/games/twist.ts'
 import { nightly } from '../src/payroll.ts'
 import { lockRules } from '../src/lock.ts'
 import { carries, dice } from '../src/moves.ts'
@@ -128,7 +131,7 @@ if (found.version !== version) throw Error('Run npm run locks. The locks were me
 const fair = Object.entries(found.fair).flatMap(([house, text]) =>
   text.split(' ').map((word) => {
     const [board, picture] = word.split('.').map(Number)
-    return { board, picture, house, ruled: house !== 'none' }
+    return { board, picture, house, kind: house === 'none' || house === 'own' ? house : 'throw' }
   }),
 )
 
@@ -146,7 +149,7 @@ const sight = 4
 function clash(lock, other, far) {
   const picture = lock.picture === other.picture
   const place = lock.board % 5 === other.board % 5
-  const rule = lock.ruled && lock.house === other.house
+  const rule = lock.kind !== 'none' && lock.house === other.house
   return (
     (picture && place) ||
     (lock.board === other.board && far <= reach) ||
@@ -154,17 +157,18 @@ function clash(lock, other, far) {
   )
 }
 /** How much it looks like that other. A million is too much. Besides, what has been away
- * longest should come first, and a second rule every other night. */
+ * longest should come first. Three kinds of night take turns: no second rule, one about what
+ * can be thrown, and a first ball that is everybody's own. */
 function alike(lock, other, far) {
   const picture = lock.picture === other.picture
   const place = lock.board % 5 === other.board % 5
-  const rule = lock.ruled && lock.house === other.house
+  const rule = lock.kind !== 'none' && lock.house === other.house
   return (
     (clash(lock, other, far) ? 1e6 : 0) +
     (picture ? (far < 8 ? 400 : 0) + 10 * (span + 1 - far) : 0) +
     (place && far < 5 ? 100 - 20 * far : 0) +
-    (far < 2 && lock.ruled === other.ruled ? 200 : 0) +
-    (rule && far < 6 ? 60 : 0) +
+    (far < 3 && lock.kind === other.kind ? 200 / far : 0) +
+    (rule && lock.kind === 'throw' && far < 9 ? 60 : 0) +
     (lock.board === other.board ? 30 : 0)
   )
 }
@@ -285,7 +289,7 @@ function whole({ v, version, secret, serial, players, crews, days }) {
           d.runs,
           (r, id) =>
             own(players, id) &&
-            (r.from === 0 || r.from === 2) &&
+            halves(d.rules).includes(r.from) &&
             run(r.look) &&
             result(r.crack) &&
             result(r.paid) &&
@@ -527,7 +531,8 @@ export function createLeague({
     if (theirs.mabel || !theirs.look?.actions || theirs.log?.glass) return
     if (theirs.crack?.ball || theirs.paid) return
     const lines = only(glassOf(id, d, !!theirs.crack))
-    const unseen = lines.filter((_, ball) => ball !== theirs.from && ball !== theirs.from + 1)
+    const [first] = halves(d.rules)
+    const unseen = lines.filter((_, i) => i >= first && i !== theirs.from && i !== theirs.from + 1)
     if (unseen.every((on) => on.length >= phoned)) return
     const { open, short } = lockAt(d).run(lines, 'casual')
     return theirs.look.at + (unseen.some((on) => !on.length) || short > open ? 0 : wait)
@@ -658,7 +663,7 @@ export function createLeague({
       ...front(n, d, now),
       stage: 'look',
       from,
-      seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
+      seen: lookedAt(d, looks),
       looks: [],
       ...jobOf(d, from, looks),
       ...(c ? { crew: { code: c.code, name: c.name } } : {}),
@@ -807,7 +812,7 @@ export function createLeague({
         ...front(n, d, now),
         stage: stageOf(mine),
         from: mine?.from ?? halfFor(crewsOf(me.id), d, me.id),
-        seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
+        seen: lookedAt(d, looks),
         looks: looks.map(({ id, face, from, at }) => ({
           ...face,
           from,
@@ -858,6 +863,9 @@ export function createLeague({
     }
     return play(data, me, n, d, now)
   }
+  /** How many of these looks were at each half of a vault. */
+  const lookedAt = (d, looks) =>
+    halves(d.rules).map((from) => looks.filter((run) => run.from === from).length)
   /** What a run came to, and nothing of how it was thrown. */
   const resultOf = ({ ball, by, on, sure, chance }) => ({
     ball,
@@ -914,6 +922,7 @@ export function createLeague({
    * balls 1 and 2 when it is all one. A newcomer is no exception, or a new crew would
    * have all its chalk on the same two balls. It is settled when the look begins. */
   function halfFor(crews, d, id) {
+    const [one, two] = halves(d.rules)
     const given = (from) =>
       Object.entries(d.runs).filter(
         ([who, run]) =>
@@ -921,13 +930,13 @@ export function createLeague({
           run.from === from &&
           crews.some((c) => seenBy(c, Number(who), run.look ?? { crews: [] })),
       ).length
-    return given(2) < given(0) ? 2 : 0
+    return given(two) < given(one) ? two : one
   }
 
   /** The chalk a player can read and what the lock does with it on. The figures
-   * are the casual player's of src/odds.ts. The first is worked out for the
-   * chalk that is really there. What is to come is dealt at random, so what a
-   * friend or Mabel will really bring is given away to nobody. */
+   * are the button's of src/odds.ts: what comes of only pressing Drop. The first is
+   * worked out for the chalk that is really there. What is to come is dealt at random,
+   * so what a friend or Mabel will really bring is given away to nobody. */
   function glass(me, day, d, over, back) {
     const mine = d.runs[me.id]
     const lines = glassOf(me.id, d, back)
@@ -936,14 +945,16 @@ export function createLeague({
     const others = friends(me.id, d)
     // The same glass gets the same answer, however often it is asked for.
     const R = dice(draw(state.secret, 'odds ' + day + ' ' + JSON.stringify(now), me.id, 2 ** 31))
-    const looked = [0, 2].map((from) => [mine, ...others].filter((run) => run.from === from).length)
+    const looked = lookedAt(d, [mine, ...others])
     // Friends who may still look. Nobody is told what more of them would bring than
     // there are, and nothing is to come once a run or the day itself is under way or over.
     const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
     const more = Math.min(3, [...mates].filter((id) => id !== me.id && !own(d.runs, id)?.look).length)
     const still = !over && !mine.log?.glass && !mine.crack
     const hers = mabelOf(d, me.id)
-    const later = (friends) => ({ friends, ...lock.later(now, mine.from, { friends, looked }, R) })
+    const player = 'button'
+    const o = { looked, player, hers: lines.map((on) => on.filter((l) => !l.who).length) }
+    const later = (friends) => ({ friends, ...lock.later(now, mine.from, { ...o, friends }, R) })
     return {
       day,
       from: mine.from,
@@ -951,7 +962,7 @@ export function createLeague({
       ...hers,
       friends: others.length,
       odds: {
-        now: lock.run(now, 'casual').open,
+        now: lock.run(now, player).open,
         sure: lock.sure(now),
         ...(still && hers.mabel?.rung === false ? { mabel: later(0) } : {}),
         ...(still && more ? { friends: later(more) } : {}),
@@ -1005,7 +1016,7 @@ export function createLeague({
     const { kind } = data
     const over = n < open(now)[0]
     verify(kinds.includes(kind) && (data.air === undefined || data.air === true))
-    verify(data.from === undefined || (kind === 'look' && (data.from === 0 || data.from === 2)))
+    verify(data.from === undefined || (kind === 'look' && halves(d.rules).includes(data.from)))
     verify(Array.isArray(data.actions), 'That move is not valid.', 'illegal')
     verify(data.actions.length <= limits.actions, 'That run is too long.', 'illegal')
     const actions = data.actions.map(input)
@@ -1049,7 +1060,8 @@ export function createLeague({
     )
     // A page asks which half it is before the first ball. Only a look from before its player
     // had a name comes in one piece, and it says which balls they threw, or it was 1 and 2.
-    const from = theirs?.from ?? data.from ?? (actions.length ? 0 : halfFor(crewsOf(me.id), d, me.id))
+    const from =
+      theirs?.from ?? data.from ?? (actions.length ? halves(d.rules)[0] : halfFor(crewsOf(me.id), d, me.id))
     // Nobody has gone in before a ball is thrown.
     if (kind === 'crack' && !log && !actions.length) return { kind, from, playing: [] }
     // The game is built here and the inputs are replayed, so a result can be
@@ -1079,7 +1091,7 @@ export function createLeague({
       const lines = glassOf(me.id, d, again)
       run.log.on ??= { friends: friends(me.id, d).length, mabel: !!run.mabel }
       run.log.sure = lockAt(d).sure(only(lines))
-      run.log.chance = lockAt(d).run(only(lines), 'casual').open
+      run.log.chance = lockAt(d).run(only(lines), 'button').open
       run.log.glass = lines
     }
     run.log.actions = actions

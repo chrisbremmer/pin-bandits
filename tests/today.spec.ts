@@ -169,13 +169,17 @@ async function pencil(page: Page, plan: Line[]) {
       await expect(page.locator('.chip[aria-pressed="true"]')).toHaveCount(1)
     }
 }
-/** Throws a plan from one ball to another. On chalk that follows chalk a ball goes by itself. */
+/** Throws a plan from one ball to another. What is pencilled in goes by itself, but for a
+ * ball that somebody has come back to, and one that the last ball has left nothing to do. */
 async function through(page: Page, plan: Line[], from = 0, to = plan.length) {
   for (let ball = from; ball < to; ball++) {
     const s = plan[ball]
-    if (!chalked(s)) await throwing(page, s)
-    else if (ball === from || !chalked(plan[ball - 1])) await perform(page, command(page, 'drop'))
     const after = ball + 1 < plan.length ? next(page, ball + 2) : dialog(page)
+    const waits = page.locator('.lockplate', { hasText: `Ball ${ball + 1} of 4 waits` })
+    if (chalked(s) && ball > from) await expect(after.or(waits).first()).toBeVisible({ timeout: 30000 })
+    if (!chalked(s)) await throwing(page, s)
+    else if (ball > from ? await waits.isVisible() : !(await command(page, 'today:hold').isVisible()))
+      await perform(page, command(page, 'drop'))
     await expect(after).toBeVisible({ timeout: 30000 })
   }
 }
@@ -183,11 +187,11 @@ async function through(page: Page, plan: Line[], from = 0, to = plan.length) {
 async function look(page: Page, how = 'crew') {
   await command(page, 'today:look').click({ timeout: 30000 })
   await expect(page.locator('.tell')).toContainText('You have balls')
-  const from = (await next(page, 3).isVisible()) ? 2 : 0
+  const from = Number(await page.locator('.tabs .next b').innerText()) - 1
   const { seed, rules } = await ask<Daily>(page, 'daily', { day: await tonight(page), token: undefined })
   // Not the whole picture. There has to be something left to do.
   const two = planned({ seed, rules: { ...rules, look: from } }, [], [0], from + 2)
-  for (const s of from ? two.slice(2) : two) await throwing(page, s as Shot)
+  for (const s of two.slice(from)) await throwing(page, s as Shot)
   const sign = command(page, 'today:sign:' + how)
   await expect(sign.or(command(page, 'frame:glass'))).toBeEnabled({ timeout: 30000 })
   await ((await sign.isVisible()) ? sign : command(page, 'frame:glass')).click()
@@ -349,16 +353,20 @@ test.describe('with a league', () => {
     await expect(name).not.toHaveText(first!)
     await command(page, 'today:sign:crew').click()
 
-    // The glass: everybody's chalk, two buttons of one size, and no main one.
+    // The glass: everybody's chalk, a riddle on a slip of paper, and a big button that says
+    // what comes of only pressing Drop. The way out is the smaller one.
     await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
-    await expect(page.locator('.offer')).toContainText(
-      /opens (about \d|nearly every)|the chalk can open it in/,
+    await expect(page.locator('#vault .riddle')).toHaveText(
+      /^(The chalk can open this lock in \w+\. It does not say with which lines|No sure way yet: .+)\. Tap a name to use that shot\.$/,
+    )
+    await expect(command(page, 'today:crack')).toContainText(
+      /just drop: (about |nearly every|hardly ever|it (opens|stays))/,
     )
     await expect(page.locator('.offer')).toBeInViewport({ ratio: 1 })
     const [now, later] = await page
       .locator('.offer button')
-      .evaluateAll((all) => all.map((b) => [b.clientWidth, b.clientHeight, getComputedStyle(b).color]))
-    expect(now).toEqual(later)
+      .evaluateAll((all) => all.map((b) => b.clientWidth * b.clientHeight))
+    expect(now).toBeGreaterThan(later)
     // It opens on a ball that somebody else has chalked. Their own the player knows.
     await expect(page.locator('.chips')).toContainText(/stand-in|Mabel/)
     await expect(page.locator('.tabs button:nth-child(4) i').first()).toBeAttached()
@@ -371,11 +379,14 @@ test.describe('with a league', () => {
     const lit = new Set(chalk.flatMap((l) => l.lit))
     await expect(page.locator('.lockplate .want.pencil')).toHaveCount(lit.size)
     await expect(page.locator('.tabs .pencil')).toHaveCount(chalk.length)
-    if (chalk.length === plan.length)
+    if (chalk.length === plan.length) {
       await expect(command(page, 'today:crack')).toContainText('your plan opens it on ball ' + plan.length)
+      await expect(page.locator('#vault .riddle')).toContainText('Your plan works')
+    }
 
     // The run follows it. Whoever comes back after a refresh finds plan and place.
     await command(page, 'today:crack').click()
+    await expect(page.locator('#vault .riddle')).toHaveCount(0)
     if (chalked(plan[0]))
       await expect(command(page, 'drop')).toContainText(
         plan[0].you ? 'on your own chalk' : 'on ' + plan[0].name,
@@ -483,6 +494,8 @@ test.describe('with a league', () => {
     await expect(next(page, 2)).toBeVisible()
     // A tab that is closed on a ball in the air leaves it to the other one, as it fell.
     const free = page.locator('#board button:not(:disabled)').first()
+    // The cabinet takes no drop in the first moment after a ball has landed.
+    await page.waitForTimeout(250)
     await free.click()
     await command(page, 'drop').click()
     await expect(flying(page)).toBeVisible()
@@ -494,6 +507,108 @@ test.describe('with a league', () => {
       .toMatchObject({ kind: 'crack' })
     const after = (await ask<Daily>(second, 'daily', { day })).playing!
     expect([after.actions.length, after.air]).toEqual([2, undefined])
+  })
+
+  test('on some nights nobody has seen ball 1 before their run, and everybody’s is shown after it', async ({
+    browser,
+  }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    await look(page)
+    await command(page, 'today:later').click()
+    // The demo has such a night second or third.
+    await skipTo(page, 'tomorrow')
+    const rule = 'Ball 1 is your own: no chalk on it.'
+    const scene = dialog(page).locator('.scene')
+    if (!(await scene.innerText()).includes(rule)) await skipTo(page, 'tomorrow')
+    await expect(scene).toContainText(rule)
+    await skipTo(page, 'evening')
+
+    // The look starts at ball 2 or at ball 3, and a refresh leaves it there.
+    await command(page, 'today:look').click()
+    await expect(page.locator('.tell')).toHaveText(/^You have balls (2 and.3|3 and.4)\./)
+    const plate = page.locator('.lockplate')
+    await expect(plate).toContainText('Ball 1 is your own.')
+    const first = page.locator('.tabs button').first()
+    await expect(first).toHaveAccessibleName('Ball 1, your own')
+    await expect(first).toBeDisabled()
+    const from = Number(await page.locator('.tabs .next b').innerText()) - 1
+    const { seed, rules } = await ask<Daily>(page, 'daily', { day: await tonight(page) })
+    const two = planned({ seed, rules: { ...rules, look: from } }, [], [0], from + 2) as Shot[]
+    await throwing(page, two[from])
+    await page.reload()
+    await expect(next(page, from + 2)).toBeVisible({ timeout: 30000 })
+    await throwing(page, two[from + 1])
+    await command(page, 'frame:glass').click()
+
+    // The others have been, and Mabel too. Nobody's ball 1 is on the glass, or on its way here.
+    await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
+    const { day, daily, lines } = await night(page)
+    expect(lines.length).toBeGreaterThan(4)
+    expect(lines.filter((l) => !l.ball)).toEqual([])
+    await expect(first).toContainText('yours')
+    await first.click()
+    await expect(page.locator('.chips')).toHaveText(
+      'This one is your own. Leave the other balls their chutes.',
+    )
+    // The slip misses no chalk on it, and the rule leaves the last row where a thumb can reach it.
+    await expect(page.locator('.riddle')).not.toContainText(/on balls? 1\b/)
+    await expect(command(page, 'guide')).toBeInViewport({ ratio: 1 })
+
+    // A plan for the balls after it, and one that nobody can have for ball 1.
+    const plan = planned(daily, lines, [2, 3, 4])
+    const line = plan.slice(1).find(chalked)!
+    await pencil(page, plan)
+    await command(page, 'today:crack').click()
+    // It is set on nobody's line and in no chute that the plan needs, and it waits for its player.
+    await expect(command(page, 'drop')).toContainText('this ball is your own: aim it')
+    const aimed = page.locator('#board button[aria-pressed="true"]')
+    expect(plan.filter(chalked).map((l) => String(l.lane + 1))).not.toContain(await aimed.textContent())
+    if (chalked(plan[1])) await expect(plate).toContainText('After it your plan plays itself.')
+    await page.waitForTimeout(2500)
+    await expect(flying(page)).toHaveCount(0)
+    await point(page, line)
+    await expect(command(page, 'drop')).toContainText(`ball ${line.ball + 1} needs this chute`)
+    await through(page, plan)
+    await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball ' + plan.length)
+    await expect(dialog(page).locator('.credit')).toContainText('Ball 1 was your own. ')
+
+    // Their run is over, so they can see how everybody else began.
+    await command(page, 'frame:glass').click()
+    await expect(plate).toContainText('Ball 1 was everybody’s own.')
+    await first.click()
+    await expect(page.locator('.chips')).toContainText('Your own')
+    const { lines: all } = await ask<{ lines: Chalk[] }>(page, 'openings', { day })
+    await expect(page.locator('.chip')).toHaveCount(all.filter((l) => !l.ball).length)
+
+    // Somebody else throws ball 1 down a chute that their plan needs later on. The plan stops
+    // there and then, and not only at the ball that has lost its line.
+    const other = await visit(browser, base + '/#today')
+    await look(other)
+    const { lines: theirs } = await night(other)
+    const lock = lockOf(seed, rules)
+    const spoils = ([own, second, later]: [Shot, Chalk, Chalk]) => {
+      const at = lock.after(0, 0, shotAt(own))
+      const after = lock.after(at, 1, shotAt(second))
+      if (own.lane !== later.lane || second.lane === later.lane) return false
+      return lock.gain(at, 1, shotAt(second)) && lock.gain(after, later.ball, shotAt(later))
+    }
+    const pairs = theirs.flatMap((l) =>
+      l.ball === 1 ? theirs.flatMap((k): [Chalk, Chalk][] => (k.ball > 1 ? [[l, k]] : [])) : [],
+    )
+    const [own, second, later] = plain
+      .flatMap((s) => pairs.map((pair): [Shot, Chalk, Chalk] => [s, ...pair]))
+      .find(spoils)!
+    await pencil(other, [second, later])
+    await command(other, 'today:crack').click()
+    await expect(command(other, 'drop')).toBeVisible()
+    await throwing(other, own)
+    await expect(other.locator('.lockplate')).toContainText(
+      `Ball 2 of 4 waits: ball ${later.ball + 1} has lost its chute.`,
+    )
+    await other.waitForTimeout(2500)
+    await expect(flying(other)).toHaveCount(0)
+    await expect(next(other, 2)).toBeVisible()
   })
 
   test('a vault that held is told quietly, and can be opened after all from the next day on', async ({
@@ -521,8 +636,16 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.telegram')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.dataset.party)).toBeUndefined()
 
+    // Whoever would like another has one older vault to go to, right from the card.
+    const shut = dialog(page).locator('.shut')
+    await expect(shut).toHaveText('Want another? Yesterday’s vault is still shut')
+    await shut.click()
+    await expect(dialog(page).locator('.mast small').first()).toContainText('Back issue', { timeout: 30000 })
+    await expect(command(page, 'today:look')).toBeVisible()
+    await command(page, 'today:front').click()
+
     // The glass as it was, and nobody's way in on it. Nothing can be thrown there.
-    await command(page, 'frame:glass').click()
+    await command(page, 'today:glass').click()
     await expect(page.locator('.tell')).toHaveText(/^Tomorrow you can go back for it/)
     await expect(page.locator('.lockplate')).toContainText('The vault held.')
     await expect(page.locator('.lockplate .lit')).toHaveCount(0)
@@ -534,14 +657,20 @@ test.describe('with a league', () => {
     await expect(dialog(page)).not.toContainText(/See it on the glass|See how it was opened/)
     expect(await ask(page, 'openings', { day })).toMatchObject({ code: 'sealed' })
 
-    // The next day the drawer has a way back, with everybody's chalk and their openings.
+    // The next day there is a way back, with everybody's chalk and their openings: in one
+    // line over tonight's, in the drawer, and on its stamp unless a new week has begun.
     await skipTo(page, 'tomorrow')
+    await expect(shut).toHaveText('Yesterday’s vault held. Go back for it')
+    for (const way of [shut, command(page, 'today:look')]) await expect(way).toBeInViewport({ ratio: 1 })
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
     // And the front page has one before it.
     await expect(dialog(page).locator('.news')).toContainText('Your vault held.')
     const issue = dialog(page).locator(`.back [data-cmd="today:issue:${day}"]`)
     await expect(issue).toContainText(/Owed: .*Held/)
-    await issue.click()
+    const sunday = new Date(day).getUTCDay() === 0
+    const stamp = dialog(page).locator(`.stamps [data-cmd="today:issue:${day}"]`)
+    await expect(stamp).toHaveCount(sunday ? 0 : 1)
+    await (sunday ? shut : stamp).click()
     await expect(command(page, 'today:glass')).toHaveText('Go back for it')
     await command(page, 'today:glass').click()
     await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
@@ -567,8 +696,9 @@ test.describe('with a league', () => {
       (r) => r.url().endsWith('/api/league') && JSON.parse(r.postData()!).day > day,
     )
     await command(page, 'today:front').click()
-    await expect(dialog(page).locator('.stamps .held b')).toHaveText('Held')
+    await expect(dialog(page).locator('.stamps .held b')).toHaveText(sunday ? [] : ['Held'])
     await expect(dialog(page).locator('.stamps .open, .stamps .late')).toHaveCount(0)
+    await expect(shut.or(stamp)).toHaveCount(0)
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
     await expect(issue).toContainText(/Paid: .*Paid late/)
     // And the paper that is open now is the one it asks for news of.
@@ -667,9 +797,9 @@ test.describe('with a league', () => {
     expect((await ask<Daily>(page, 'daily', { day })).playing?.actions).toHaveLength(1)
   })
 
-  test('a plan plays itself, and stops when somebody says so or a ball has no line', async ({ browser }) => {
+  test('a plan plays itself from ball 1, and waits when somebody says so', async ({ browser }) => {
     const { base } = await serve()
-    const page = await visit(browser, base + '/#today')
+    const page = await visit(browser, base + '/#today', { reducedMotion: 'no-preference' })
     await look(page)
     // Two lines, a ball without one, and a line on the last.
     const gapped = async () => {
@@ -687,27 +817,88 @@ test.describe('with a league', () => {
     const [first, second, wide, last] = plan as [Chalk, Chalk, Shot, Chalk]
     const on = (l: Chalk) => (l.you ? 'on your own chalk' : `on ${l.name}’s chalk`)
     await pencil(page, plan)
-    await command(page, 'today:crack').click()
+    const plate = page.locator('.lockplate')
+    const hold = command(page, 'today:hold')
+    // Whoever taps twice in one place has pressed one button.
+    await command(page, 'today:crack').dblclick()
+    await expect(hold).toBeVisible()
+    await expect(plate).toContainText('Your plan plays itself. Hold stops it.')
     await expect(command(page, 'drop')).toContainText(on(first))
-    await perform(page, command(page, 'drop'))
-    // Ball 2 is about to go. Somebody would like to think first.
-    await command(page, 'today:hold').click()
+    // Ball 1 goes by itself. While it falls somebody would like to think first.
+    await expect(flying(page)).toBeVisible()
+    await hold.click()
+    await expect(hold).toHaveAttribute('aria-pressed', 'true')
+    await expect(plate).toContainText('The next one waits for you.')
+    await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
     await page.waitForTimeout(1500)
     await expect(flying(page)).toHaveCount(0)
-    await expect(next(page, 2)).toBeVisible()
-    // Reading another ball's chalk stops it as well, and so does the paper.
+    // Ball 3 has no line. It is aimed, nowhere near the chute that the plan still needs,
+    // and it waits for its player.
     await perform(page, command(page, 'drop'))
     await expect(next(page, 3)).toBeVisible()
-    await page.waitForTimeout(1500)
-    await expect(next(page, 3)).toBeVisible()
-    // The player's own ball goes nowhere near the chute that the plan still needs.
     const lane = Number(await page.locator('#board button[aria-pressed="true"]').textContent()) - 1
     expect([first, second, last].map((l) => l.lane)).not.toContain(lane)
-    await throwing(page, wide)
-    await expect(next(page, 4)).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(flying(page)).toHaveCount(0)
+    await point(page, wide)
+    await page.waitForTimeout(200)
+    await command(page, 'drop').click()
+    // The line on ball 4 is as good as it was, so it goes by itself, and there is time to stop it.
+    await expect(hold).toBeVisible()
+    await expect(next(page, 4)).toBeVisible({ timeout: 30000 })
+    await hold.click()
     await page.waitForTimeout(1500)
     await expect(next(page, 4)).toBeVisible()
+    await expect(flying(page)).toHaveCount(0)
     await expect(command(page, 'drop')).toContainText(on(last))
+  })
+
+  test('whoever only presses Drop goes down the chalk that Drop names', async ({ browser }) => {
+    const { base } = await serve()
+    const page = await visit(browser, base + '/#today')
+    await look(page)
+    await command(page, 'today:later').click()
+    await command(page, 'today:evening').click()
+    await expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+    await command(page, 'today:glass').click()
+    // Everybody has been, so there is nothing to come back for.
+    await expect(command(page, 'today:later')).toHaveText(/^Back to the paper\s*everybody has been$/)
+    const { day, daily, lines } = await night(page)
+    const { odds } = await ask<Glass>(page, 'glass', { day })
+    const lock = lockOf(daily.seed, daily.rules)
+    const glass = [0, 1, 2, 3].map((ball) => lines.filter((l) => l.ball === ball).map(shotAt))
+    await command(page, 'today:crack').click()
+    const by: (string | undefined)[] = []
+    let at = 0
+    let ball = 0
+    for (; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
+      await expect(next(page, ball + 1)).toBeVisible({ timeout: 30000 })
+      const may = lock.button(at, ball, glass[ball])
+      const line = lines.find((l) => l.ball === ball && shotAt(l) === may[0])
+      const lit = page.locator('.chip[aria-pressed="true"]')
+      await expect(lit).toHaveCount(line ? 1 : 0)
+      if (line) await expect(lit).toBeInViewport({ ratio: 1 })
+      await expect(command(page, 'drop')).toContainText(
+        line
+          ? line.you
+            ? 'on your own chalk'
+            : `on ${line.name}’s chalk`
+          : 'no chalk helps: aim it yourself',
+      )
+      await perform(page, command(page, 'drop'))
+      const { playing, crack } = await ask<Daily>(page, 'daily', { day })
+      const thrown = (playing ?? crack)!.actions.at(-1)!
+      const shot = thrown.type === 'drop' ? shotAt({ ...thrown, nudge: thrown.nudge ?? 0 }) : -1
+      expect(may).toContain(shot)
+      by.push(line?.name)
+      at = lock.after(at, ball, shot)
+    }
+    const opened = (at & lock.whole) === lock.whole
+    await expect(dialog(page).locator('.verdict')).toHaveText(
+      opened ? 'Cracked on ball ' + ball : 'The vault held',
+    )
+    if (odds.now > 0.999) expect(opened).toBe(true)
+    if (odds.now < 0.001) expect(opened).toBe(false)
   })
 
   test('nothing on the glass has a price, and only the picture lights up', async ({ browser }) => {
@@ -858,6 +1049,19 @@ test.describe('with a league', () => {
     await look(friend)
     expect((await ask<{ crews: Crew[] }>(friend, 'me')).crews).toMatchObject([{ name: crew, size: 2 }])
     await expect(friend.locator('.tabs i')).not.toHaveCount(2)
+
+    // Whoever comes in before ball 1 is on the glass at once, whatever was pressed.
+    const third = await visit(browser, link)
+    await expect(command(third, 'today:look')).toBeVisible({ timeout: 30000 })
+    const chalk = friend.locator('.tabs i')
+    const before = await chalk.count()
+    await command(friend, 'today:crack').click()
+    await expect(friend.locator('.lockplate')).toContainText('Once it drops, no new chalk comes in.')
+    await command(third, 'today:look').click()
+    for (const lane of [4, 3]) await throwing(third, { lane, rail: 1 })
+    await command(third, 'today:sign:crew').click({ timeout: 30000 })
+    await expect.poll(() => chalk.count(), { timeout: 30000 }).toBeGreaterThan(before)
+    await expect(command(friend, 'drop')).toBeVisible()
 
     // Out of the crew in another tab. The paper of this one is still a paper.
     const other = await tab(page.context(), base + '/#today')

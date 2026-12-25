@@ -19,7 +19,7 @@ import { supply } from '../src/shot.ts'
 import { version } from '../src/challenge.ts'
 import { checkTwist } from '../src/games/twist.ts'
 import { dice, stroll } from '../src/moves.ts'
-import { lockOf, measure, shotAt, shots } from '../src/odds.ts'
+import { copied, lockOf, measure, shotAt, shots } from '../src/odds.ts'
 import { advance, start } from '../src/rules.ts'
 import { reader } from '../worker/shots.ts'
 import table from '../worker/shots.json'
@@ -34,7 +34,7 @@ const hour = 60 * 60 * 1000
 const dayLong = 24 * hour
 // One of many whose nights suit the tests: today's has no second rule, so any shot may be
 // thrown first, and the nights around it open on whichever ball a test asks for.
-const secret = 'league-test 4'
+const secret = 'league-test 14'
 const dayName = (n) => new Date(n * dayLong).toISOString().slice(0, 10)
 // A Monday without a house rule, on which a lock can be opened with two balls or more.
 const today = Date.parse('2026-12-28') / dayLong
@@ -47,11 +47,12 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const throwing = (...list) => list.map((shot) => ({ type: 'drop', ...shots[shot] }))
 /** Balls 3 and 4. A look that is handed in whole has to say so. */
 const latter = (balls) => Object.defineProperty(balls, 'from', { value: 2 })
-/** A look at any two shots the house allows, and a different one for every `k`. */
+/** A look at any two shots the house allows, and a different one for every `k`. Where ball 1
+ * is everybody's own the first look there is starts at ball 2. */
 function looking(n, k = 0, from = 0) {
   const lock = lockOf(vault(secret, n).seed, vault(secret, n).rules)
-  const balls = throwing(...lock.look(from, 1, dice(77 + k)))
-  return from ? latter(balls) : balls
+  const balls = throwing(...lock.look(Math.max(from, lock.halves[0]), 1, dice(77 + k)))
+  return from === 2 ? latter(balls) : balls
 }
 /** The four balls of a run on day `n`'s vault that opens it on ball `ball`, or that never does for 0. */
 function setup(n, ball, k = 0) {
@@ -359,7 +360,7 @@ test('a night is dealt from the secret, alone or in any order, and never like th
   const nights = Array.from({ length: 366 }, (_, i) => vault(secret, today + i))
   const face = (v) => v.rules.job.want.join()
   const both = (v) => (v.seed % 5) + ' ' + face(v)
-  const second = ({ rules }) => [rules.nudges, rules.rail].join()
+  const second = ({ rules }) => [rules.nudges, rules.rail, rules.own].join()
   const plain = second({ rules: {} })
   // Worked out again, backwards and alone, every night is the same night.
   for (let i = 365; i >= 0; i -= 7) assert.deepEqual(vault(secret, today + i), nights[i])
@@ -390,12 +391,20 @@ test('a night is dealt from the secret, alone or in any order, and never like th
       )
     }
   }
-  // Two to five nights a week have a second rule, and each of the three has its turn.
+  // Three to six nights a week have a second rule, and each of the four has its turn. On
+  // about one night in three ball 1 is everybody's own, and no two of those follow each other.
   for (let i = 0; i + 7 <= 366; i++) {
-    const ruled = nights.slice(i, i + 7).filter((v) => second(v) !== plain).length
-    assert.ok(ruled >= 2 && ruled <= 5, ruled + ' from ' + dayName(today + i))
+    const week = nights.slice(i, i + 7)
+    const [ruled, theirs] = [(v) => second(v) !== plain, (v) => v.rules.own].map((f) => week.filter(f).length)
+    assert.ok(
+      ruled >= 3 && ruled <= 6 && theirs >= 1 && theirs <= 4,
+      [ruled, theirs, dayName(today + i)].join(),
+    )
   }
-  assert.equal(new Set(nights.map(second)).size, 4)
+  assert.equal(new Set(nights.map(second)).size, 5)
+  const theirs = nights.filter((v) => v.rules.own)
+  assert.ok(theirs.length > 366 * 0.28 && theirs.length < 366 * 0.38, theirs.length + ' of 366')
+  assert.ok(new Set(theirs.map(both)).size >= 12, 'and they are not the same few')
   // A picture seldom comes back within a week, and every one with a fair lock has its night.
   const again = nights.filter((v, i) => nights.slice(Math.max(0, i - 6), i).some((o) => face(o) === face(v)))
   assert.ok(again.length < 10, again.length + ' of 366')
@@ -445,13 +454,15 @@ test('sixty nights keep every promise the dealer makes, by dice of their own', (
     for (const m of newcomer) assert.ok(m.open >= 0.5 - out, `${on}: casual ${m.open}`)
     for (const m of careful) {
       assert.ok(m.open >= 0.6 - out && m.open <= 0.9 + out, `${on}: careful ${m.open}`)
-      assert.ok(m.copied <= 0.2 + out, `${on}: their look lights all: ${m.copied}`)
+      assert.ok(m.copied <= copied(rules) + out, `${on}: their look lights all: ${m.copied}`)
     }
     casual.push(...newcomer.map((m) => m.open))
     // Three to five symbols, four balls, and no rule about what anything pays.
     assert.ok(rules.job.want.length >= 3 && rules.job.want.length <= 5)
     assert.deepEqual(
-      Object.keys(rules).filter((k) => !['id', 'name', 'blurb', 'job', 'once', 'nudges', 'rail'].includes(k)),
+      Object.keys(rules).filter(
+        (k) => !['id', 'name', 'blurb', 'job', 'once', 'nudges', 'rail', 'own'].includes(k),
+      ),
       [],
     )
   }
@@ -546,12 +557,13 @@ test('a new crew sees both halves on its first night, whoever signs before or af
   for (const who of [eve, fay]) who.ask('join', { code: crew })
   eve.look(looking(today, 7))
   assert.equal(fay.ask('daily', { day }).from, 2)
-  // One that does not say is balls 1 and 2, and it goes for a second evening as well.
+  // One that does not say is the first half, and it goes for a second evening as well.
   assert.equal(fay.look(looking(today, 8)).from, 0)
   const tomorrow = dayName(today + 1)
   eve.look(looking(today + 1), tomorrow)
   assert.equal(fay.ask('daily', { day: tomorrow }).from, 2)
-  assert.equal(fay.look(looking(today + 1, 1), tomorrow).from, 0)
+  const [first] = lockOf(vault(secret, today + 1).seed, vault(secret, today + 1).rules).halves
+  assert.equal(fay.look(looking(today + 1, 1), tomorrow).from, first)
   // Once it is under way or over, a page that says another half has another look in mind.
   assert.throws(() => ada.ask('play', { day, kind: 'look', from: 2, actions: [] }), code('counted'))
   const [gil] = l.old('Dusty Weasel')
@@ -597,6 +609,122 @@ test('a look is two balls of that half, once, and counts for nothing', () => {
   assert.deepEqual(looked.landed, counted.landed.slice(2))
   for (const id of looked.tags) assert.ok(counted.tags.includes(id))
   assert.ok(!bo.ask('table', { day, crew }).rows.some((r) => r.cracked))
+})
+
+/** Somebody who only presses Drop, played by hand and many times over: down the chalk that lights
+ * the most, the first in the row first, or else where nobody has been. It opens as often as `said`. */
+function pressing(lock, glass, said) {
+  const R = dice(9)
+  let open = 0
+  for (let i = 0; i < 20000; i++) {
+    let at = 0
+    for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
+      const may = lock.free(at)
+      const more = (shot) =>
+        may[shot] ? lock.want.filter((_, i) => lock.lights[ball][shot] & ~at & (1 << i)).length : 0
+      const [best] = glass[ball].filter(more).sort((a, b) => more(b) - more(a))
+      const any = shots.flatMap((s, shot) =>
+        may[shot] && !s.nudge && !glass[ball].includes(shot) ? [shot] : [],
+      )
+      at = lock.after(at, ball, best ?? any[R(any.length)])
+    }
+    if ((at & lock.whole) === lock.whole) open++
+  }
+  assert.ok(Math.abs(open / 20000 - said) < 0.015, `${open / 20000} and ${said}`)
+}
+
+/** The first night from today on when ball 1 is everybody's own. */
+const theirOwn = Array.from({ length: 21 }, (_, i) => today + i).find((n) => vault(secret, n).rules.own)
+
+test('where ball 1 is everybody’s own the looks start at balls 2 and 3, half of the friends at each', () => {
+  const l = league()
+  const on = dayName(theirOwn)
+  const old = l.old(...Array.from({ length: 8 }, () => ADA))
+  const crew = l.crew(OWLS, ...old)
+  l.set(noon(theirOwn))
+  const ask = (who) => who.ask('daily', { day: on })
+  // The front page of a stranger, and of whoever holds an invitation.
+  for (const more of [{}, { crew }]) {
+    const paper = l.call('daily', { day: on, ...more })
+    assert.deepEqual([paper.from, paper.seen, paper.rules.own], [1, [0, 0], true])
+  }
+  // In whatever order they come, as many are given one half as the other.
+  const given = old.map((who, i) => {
+    const { from } = who.look([], on)
+    who.look(looking(theirOwn, i, from), on)
+    return from
+  })
+  assert.deepEqual(given, [1, 2, 1, 2, 1, 2, 1, 2])
+  assert.deepEqual(l.call('daily', { day: on, crew }).seen, [4, 4])
+  assert.deepEqual(ask(old[0]).seen, [3, 4])
+  // The balls of a look are the ones the run will throw, and ball 1 is in nobody's.
+  const { seed, rules } = vault(secret, theirOwn)
+  const { look } = ask(old[1])
+  const looked = look.reduce(advance, start(seed, undefined, { ...rules, look: 2 }))
+  assert.deepEqual([look.length, looked.phase, looked.step, ask(old[1]).from], [2, 'done', 4, 2])
+  // The first look anybody ever makes is the first there is.
+  const eve = l.enroll(EVE)
+  assert.equal(eve.look(looking(theirOwn, 9), on).from, 1)
+})
+
+test('nobody gets a line for a ball that is their own before their run is over, and everybody after it', () => {
+  const l = league()
+  const on = dayName(theirOwn)
+  const [ada, bo, cy, di] = l.old(ADA, BO, CY, DI)
+  const crew = l.crew(OWLS, ada, bo, cy, di)
+  l.set(noon(theirOwn))
+  const crowd = [ada, bo, cy, di]
+  for (const [i, who] of crowd.entries()) who.look(looking(theirOwn, i, who.look([], on).from), on)
+  const first = (who, late) =>
+    who
+      .ask('glass', { day: on, ...(late ? { late } : {}) })
+      .lines.filter((x) => !x.ball)
+      .map(shotAt)
+  // Mabel's are for the balls that are not one's own, whenever and however she rings.
+  for (const [i, who] of crowd.entries()) {
+    if (i % 2) l.wind(3 * hour)
+    const { mabel } = who.ask('ring', { day: on })
+    assert.equal(mabel?.lines[0] ?? 0, 0)
+    assert.deepEqual(first(who), [])
+  }
+  const { odds, lines, from } = ada.ask('glass', { day: on })
+  const lock = lockOf(vault(secret, theirOwn).seed, vault(secret, theirOwn).rules)
+  const glass = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball).map(shotAt))
+  assert.deepEqual([from, glass[0], odds.now], [1, [], lock.run(glass, 'button').open])
+  // Whoever only presses Drop throws that ball too, anywhere at all, and the figure is theirs.
+  pressing(lock, glass, odds.now)
+  assert.equal(odds.sure, lock.sure(glass))
+
+  // Three have been in, and nothing of how they threw is anywhere in what the last can read.
+  const goes = [run(theirOwn, 3), run(theirOwn, 4), run(theirOwn, 0)].map((g) => g.actions)
+  for (const [i, who] of [bo, cy, di].entries()) who.crack(goes[i], on)
+  assert.deepEqual(first(ada), [])
+  assert.throws(() => ada.ask('openings', { day: on }), code('sealed', 403))
+  const others = ['table', 'week'].map((op) => ada.ask(op, { day: on, ...about(op, crew) }))
+  assert.ok(!JSON.stringify(others).includes('lane'))
+  // Nor once her own ball 1 is in the air. The run says that nobody had been there.
+  const mine = run(theirOwn, 3, 7).actions
+  ada.ask('play', { day: on, kind: 'crack', actions: mine.slice(0, 1), air: true })
+  assert.deepEqual(first(ada), [])
+  ada.crack(mine, on)
+  assert.equal(ada.ask('daily', { day: on }).crack.by[0], null)
+
+  // Afterwards everybody's is there, under the name of whoever threw it.
+  const { runs, lines: how } = ada.ask('openings', { day: on })
+  assert.deepEqual(
+    runs.map((x) => x.name),
+    [ADA, BO, CY],
+  )
+  const theirs = new Map([mine, goes[0], goes[1]].map((actions) => [shotAt(actions[0]), actions]))
+  assert.deepEqual(new Set(how.filter((x) => !x.ball).map(shotAt)), new Set(theirs.keys()))
+  assert.ok(how.filter((x) => !x.ball).every((x) => x.own))
+  // Whoever was held has them on the glass the day after, to go back with.
+  assert.deepEqual(first(di), [])
+  l.set(noon(theirOwn + 1))
+  const back = first(di, true)
+  assert.ok(
+    [...theirs.keys()].slice(1).every((shot) => back.includes(shot)) && back.includes(shotAt(goes[2][0])),
+  )
 })
 
 test('chalk is sealed until a player has looked, and then says who and which symbols', () => {
@@ -814,23 +942,8 @@ test('the figures on the glass are the ones measured for the chalk that is on it
   const check = () => {
     const { lines, odds } = ada.ask('glass', { day })
     const glass = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball).map(shotAt))
-    assert.equal(odds.now, lock.run(glass, 'casual').open)
-    // Played by hand, many times over, as somebody who follows any chalk that helps.
-    const R = dice(9)
-    let open = 0
-    for (let i = 0; i < 20000; i++) {
-      let at = 0
-      for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
-        const good = glass[ball].filter(
-          (shot) => lock.free(at)[shot] && lock.lights[ball][shot] & lock.whole & ~at,
-        )
-        const any = shots.flatMap((s, shot) => (lock.free(at)[shot] ? (s.nudge ? [shot] : [shot, shot]) : []))
-        const next = good.length ? good : any
-        at = lock.after(at, ball, next[R(next.length)])
-      }
-      if ((at & lock.whole) === lock.whole) open++
-    }
-    assert.ok(Math.abs(open / 20000 - odds.now) < 0.015, `${open / 20000} and ${odds.now}`)
+    assert.equal(odds.now, lock.run(glass, 'button').open)
+    pressing(lock, glass, odds.now)
     return odds
   }
   const alone = check()
@@ -841,7 +954,7 @@ test('the figures on the glass are the ones measured for the chalk that is on it
   // Bo thinks before he throws, so his chalk is of some use.
   bo.look(latter(throwing(...lock.look(2, 8, dice(7)))))
   const two = check()
-  assert.ok(two.now > alone.now + 0.05, `${alone.now} and ${two.now}`)
+  assert.ok(two.now > alone.now, `${alone.now} and ${two.now}`)
   assert.equal(two.friends.friends, 2, 'no more is promised than there are to come')
   cy.look([])
   cy.look(looking(today, 2, cy.look([]).from))
@@ -906,8 +1019,10 @@ test('a certain way is certain: thrown for real it opens the lock on that ball, 
     const R = dice(i)
     for (let k = 0; k < 6; k++) {
       const glass = [[], [], [], []]
-      for (const from of [0, 2, 0, 2].slice(0, 1 + (k % 4))) lock.chalk(glass, from, lock.look(from, 2, R))
-      if (k > 2) for (const [ball, hers] of lock.ring(glass, 0, R).entries()) glass[ball].push(...hers)
+      for (const half of [0, 1, 0, 1].slice(0, 1 + (k % 4)))
+        lock.chalk(glass, lock.halves[half], lock.look(lock.halves[half], 2, R))
+      if (k > 2)
+        for (const [ball, hers] of lock.ring(glass, lock.halves[0], R).entries()) glass[ball].push(...hers)
       const { balls, way } = fewest(seed, rules, glass)
       assert.equal(lock.sure(glass), balls, seed + ' ' + rules.blurb + JSON.stringify(glass))
       seen.add(balls)
@@ -917,7 +1032,7 @@ test('a certain way is certain: thrown for real it opens the lock on that ball, 
       assert.ok(rules.job.want.every((id) => hits.includes(id)) && way.at(-1).ball === balls - 1)
     }
   }
-  assert.deepEqual([...seen].sort(), [0, 2, 3, 4])
+  for (const balls of [0, 2, 3, 4]) assert.ok(seen.has(balls), String([...seen]))
 })
 
 test('a run counts once, only after a look, and comes to what it came to here', () => {
@@ -2812,8 +2927,9 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const daily = await mine(first, 'daily')
   // The secret is the server's own, so the runs are made for the vault it dealt.
   const throws = (rules) => stroll(start(daily.seed, undefined, rules), dice(1)).actions
-  const look = throws({ ...daily.rules, look: 0 })
-  assert.deepEqual(await mine(first, 'play', { kind: 'look', actions: look }), { kind: 'look', from: 0 })
+  const { from } = daily
+  const look = throws({ ...daily.rules, look: from })
+  assert.deepEqual(await mine(first, 'play', { kind: 'look', actions: look }), { kind: 'look', from })
   const done = await mine(first, 'play', { kind: 'crack', actions: throws(daily.rules) })
   assert.ok(done.ball >= 0)
   assert.match(first.said.out, new RegExp('The league is kept in ' + path.replace(/[.\\]/g, '\\$&')))

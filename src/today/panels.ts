@@ -39,6 +39,7 @@ import {
   list,
   low,
   named,
+  nth,
   orders,
   outcome,
   owing,
@@ -51,7 +52,7 @@ import {
   type Seen,
   type Step,
 } from './day'
-import { open, wanted, word, type Cell, type Plan } from './glass'
+import { open, wanted, word, yours, type Cell, type Plan } from './glass'
 
 const kinds = ['Moon', 'Star', 'Zap'] as const
 export const symbol = (id: number) => icon(kinds[Math.floor(id / 3)])
@@ -63,10 +64,11 @@ const whole = (text: string) => text.replace(/\(stand-ins?\)/g, '<span class="wh
 const ticking = (at: number, now: number) => `<time data-until="${at}">${clock(at - now)}</time>`
 const mast = (day: string, over = '') =>
   `<header class="mast"><small>${over}${dateline(day)}</small><b>The Evening Racket</b></header>`
-/** The blurb is the picture, then tonight's second rule if there is one. */
-const words = (rules: Twist) => {
+/** The blurb is the picture, then tonight's second rule if there is one. Once ball 1 has
+ * been `shown` to somebody it is not theirs alone any more. */
+const words = (rules: Twist, shown = false) => {
   const [, picture = '', house = ''] = /^(.*?)\.(?: (.*))?$/.exec(rules.blurb) ?? []
-  return { picture, house }
+  return { picture, house: rules.own && shown ? 'Ball 1 was everybody’s own.' : house }
 }
 
 // ---- The lock ----------------------------------------------------------------
@@ -92,7 +94,7 @@ export function lock(cells: Cell[], read = false) {
       : !read
         ? ''
         : c.state === 'blank'
-          ? ' not found yet'
+          ? ' not chalked yet'
           : c.state === 'pencil'
             ? ' pencilled in on ' + on(c.balls)
             : c.balls.length
@@ -120,9 +122,11 @@ export const bare = (rules: Twist, state: 'blank' | 'lit' = 'blank'): Cell[] =>
     taken: [],
   }))
 /** The plate over the board: the lock, and one line of what is going on. */
-export function lockPlate(rules: Twist, cells: Cell[], read: boolean, note: string) {
-  const { picture, house } = words(rules)
-  return `<section class="lockplate">${lock(cells, read)}<p><b>${picture}</b>${house ? `<em>${house}</em>` : ''}<span>${note}</span></p></section>`
+export function lockPlate(rules: Twist, cells: Cell[], read: boolean, note: string, shown?: boolean) {
+  const { picture, house } = words(rules, shown)
+  // There is one line for the rule. What it means for ball 1 is said under the board.
+  const rule = house.replace(/:.*/, '.')
+  return `<section class="lockplate">${lock(cells, read)}<p><b>${picture}</b>${rule ? `<em>${rule}</em>` : ''}<span>${note}</span></p></section>`
 }
 
 // ---- Under the board -----------------------------------------------------------
@@ -156,12 +160,17 @@ export function tabs(o: {
         mine ? '' : 'off',
         line ? 'pencil' : '',
       ]
+      const own = !ball && yours(o.game, chalk)
       const says = does
         ? (line ? 'pencilled in to light ' : 'lit ') + (list(does.map(say)) || 'nothing new')
-        : [next ? 'next' : '', chalk.length ? 'chalk on it: ' + chalk.length : ''].filter(Boolean).join(', ')
+        : [own ? 'your own' : '', next ? 'next' : '', chalk.length ? 'chalk on it: ' + chalk.length : '']
+            .filter(Boolean)
+            .join(', ')
       const inside = does
         ? does.map(symbol).join('') || '–'
-        : chalk.map((l) => `<i style="--c:${colour(l, o.crew ?? [])}"></i>`).join('')
+        : own
+          ? '<small>yours</small>'
+          : chalk.map((l) => `<i style="--c:${colour(l, o.crew ?? [])}"></i>`).join('')
       return `<button type="button" class="${cls.filter(Boolean).join(' ')}" data-cmd="today:ball:${ball}" aria-pressed="${ball === o.at}" aria-label="Ball ${ball + 1}${says ? ', ' + says : ''}" ${past || o.from !== undefined ? 'disabled' : ''}><b>${ball + 1}</b><span>${inside}</span></button>`
     })
     .join('')}</div>`
@@ -181,13 +190,28 @@ export function chips(o: {
   plan: Plan
   crew: number[]
   at: number
+  /** The chalk that Drop goes down as it is set. */
+  on?: Chalk
   /** The glass of a vault that is done with, and the shot held up to the light. */
   back?: { pick?: string }
 }) {
   const lines = o.lines.filter((l) => l.ball === o.at)
-  if (!lines.length)
-    return `<p class="chips none">${o.back ? 'Nobody needed this ball.' : 'Nobody has seen this ball.'}</p>`
-  const pick = o.back ? o.back.pick : o.plan[o.at] && word(o.plan[o.at]!)
+  if (!lines.length) {
+    const own = !o.at && o.game.twist?.own
+    // Which chutes to stay out of is all that a plan has to say about a ball of one's own.
+    const taken = o.plan.flatMap((l) => (l ? [String(l.lane + 1)] : [])).sort()
+    const needs = `Your plan needs chute${taken.length > 1 ? 's' : ''} ${list(taken)}.`
+    const says = own
+      ? o.back
+        ? 'This one was your own.'
+        : `This one is your own. ${taken.length ? needs : 'Leave the other balls their chutes.'}`
+      : o.back
+        ? 'Nobody needed this ball.'
+        : 'Nobody has tried this ball.'
+    return `<p class="chips none">${says}</p>`
+  }
+  const chosen = o.on ?? o.plan[o.at]
+  const pick = o.back ? o.back.pick : chosen && word(chosen)
   return `<div class="chips" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
     .map((l) => {
       const does = l.lit.filter((id) => !o.game.tags.includes(id))
@@ -212,38 +236,110 @@ const times = (p: number) =>
       : tenths(p) === 1
         ? 'about once in 10'
         : `about ${tenths(p)} times in 10`
-/** A way that is on the glass still has to be found. */
-const unplanned = ({ now }: Pick<Odds, 'now'>) => 'Without a plan: ' + times(now)
-/** What there is to wait for, up or down, and nothing that has not been measured. */
-function waiting({ now, sure, mabel, friends }: Odds) {
-  const most = friends ?? mabel
-  if (!most) return 'nothing more to wait for'
-  const been = friends && `once ${low(friends.friends)} more ${friends.friends === 1 ? 'has' : 'have'} looked`
-  if (sure) return `${been ?? 'once Mabel rings'}, a shorter way ${times(most.shorter)}`
-  const then = (later: Later | undefined, when = '') =>
-    later && tenths(later.open) !== tenths(now) ? [`${times(later.open)} ${when}`] : []
-  const all = [...then(mabel, 'once Mabel rings'), ...then(friends, been)].join(', ')
-  // The second figure is out of ten as well, and there is not much room.
-  return (
-    all.replace(/(times in 10 .*, )about (\d) times in 10/, '$1$2') ||
-    'about the same ' + (been ?? 'once Mabel rings')
+const others = (n: number) => `${low(n)} more ${n === 1 ? 'friend' : 'friends'}`
+/** The riddle, on a slip of paper over the names. It says how far the chalk goes, or what
+ * is not on it yet, and never which line to take. With every ball pencilled in that can be,
+ * or a plan that opens the lock, it is about that plan. */
+export function riddle(o: { game: Game; lines: Chalk[]; sure: number; plan: Plan; ends: number }) {
+  const want = wanted(o.game)
+  // A ball 1 of one's own is not one that nobody has tried yet, and no plan has a line for it.
+  // Everything else holds as long as it leaves the other balls their chutes.
+  const own = yours(o.game, o.lines)
+  const balls = own ? [1, 2, 3] : [0, 1, 2, 3]
+  const dark = (lines: (Chalk | undefined)[]) => want.filter((id) => !lines.some((l) => l?.lit.includes(id)))
+  const names = (ids: number[]) =>
+    ids.length === want.length
+      ? 'any of it'
+      : ids.length > 2
+        ? low(ids.length) + ' of the symbols'
+        : list(
+            ids.map((id) => the(id, want)),
+            'or',
+          )
+  const say = (text: string) => `<p class="riddle">${text}</p>`
+  if (o.ends)
+    return say(
+      `Your plan works${own ? ' as long as ball 1 stays out of its chutes' : ''}${o.ends > o.sure ? `. The chalk has a shorter way, in ${low(o.sure)}.` : ', and the chalk has no shorter way.'}`,
+    )
+  if (balls.every((ball) => o.plan[ball]))
+    return say(
+      `This plan does not light ${names(dark(o.plan))}${own ? ', so ball 1 has to' : ''}. The chalk ${o.sure ? 'can open this lock in ' + low(o.sure) : 'has no sure way yet'}.`,
+    )
+  const missing = dark(o.lines)
+  const untried = balls.flatMap((ball) => (o.lines.some((l) => l.ball === ball) ? [] : [String(ball + 1)]))
+  // What friends have lit in runs of their own is sealed, so this is about the chalk.
+  const dim = missing.length ? 'no chalk lights ' + names(missing) : ''
+  const none = untried.length
+    ? `${dim ? ', and none' : 'no chalk'} is on ball${untried.length > 1 ? 's' : ''} ${list(untried)}`
+    : ''
+  return say(
+    (o.sure
+      ? `The chalk can open this lock in ${low(o.sure)}${own ? ' if ball 1 keeps out of its way.' : '. It does not say with which lines.'}`
+      : `No sure way yet: ${dim + none || 'every symbol has been lit, but not all in one go'}.`) +
+      ' Tap a name to use that shot.',
   )
 }
-/** That the glass holds a better plan than this one. Which, is the player's to find. */
-const better = ({ sure }: Pick<Odds, 'sure'>, plan: number) =>
-  sure && sure < plan ? `. The chalk can do it in ${balls(sure)}` : ''
-/** Now or later, side by side. The figures are the reason for either. `plan` is the
- * ball the player's own plan opens it on, or 0 where all four of its lines do not. */
-export function offer({ odds }: Pick<Glass, 'odds'>, plan?: number) {
-  const { sure } = odds
-  const now = plan
-    ? 'your plan opens it on ball ' + plan + better(odds, plan)
-    : plan === 0
-      ? 'your plan does not open it' + (sure ? `. The chalk can, in ${balls(sure)}` : '')
-      : sure
-        ? `the chalk can open it in ${balls(sure)}. ${unplanned(odds)}`
-        : 'opens ' + times(odds.now)
-  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>${now}</small>`)}${button('today:later', `<b>Come back later</b><small>${waiting(odds)}</small>`)}</div>
+/** The paper turns at midnight, and a call after that is no use to anybody. */
+const late = ({ at }: { at: number }, o: Pick<Paper, 'old' | 'midnight'>) => !o.old && at >= o.midnight
+/** What a night still brings for whoever comes back later, measured where it can be, or
+ * why there is nothing to come back for. */
+export function coming(
+  { odds, mabel, friends: been }: Pick<Glass, 'odds' | 'mabel' | 'friends'>,
+  o: Pick<Paper, 'old' | 'midnight' | 'demo'>,
+) {
+  const waits = mabel?.rung === false
+  const missed = waits && late(mabel, o)
+  const rings = waits && !missed
+  // An evening of the demo has brought everybody who comes at all.
+  const friends = o.demo?.over ? undefined : odds.friends
+  if (!friends && !rings)
+    return {
+      back: false,
+      says: o.old
+        ? 'no new chalk comes in here'
+        : missed
+          ? 'Mabel would ring after midnight'
+          : been
+            ? 'everybody has been'
+            : 'nobody else is coming',
+    }
+  const then = friends ?? odds.mabel
+  if (!then) return { back: true, says: 'Mabel has yet to ring' }
+  // The figure for friends goes with her call.
+  if (missed) return { back: true, says: others(then.friends) + ' may still look' }
+  const what =
+    tenths(then.open) !== tenths(odds.now)
+      ? times(then.open)
+      : odds.sure
+        ? 'a shorter way ' + times(then.shorter)
+        : 'about the same'
+  return { back: true, says: `${friends ? 'with ' + others(friends.friends) : 'once Mabel rings'}: ${what}` }
+}
+/** Now or later. The big button says what comes of it for whoever presses nothing but
+ * Drop from there on, or what the plan does. The other one is the way out, and says what
+ * there is to come back for. */
+export function offer(o: {
+  /** How often only pressing Drop opens it, and on which ball where all of that is known. */
+  drop: { open: number; ball: number }
+  plan: Plan
+  /** The ball the plan opens it on, or 0. */
+  ends: number
+  then: ReturnType<typeof coming>
+}) {
+  const { open, ball } = o.drop
+  const lines = o.plan.filter((l) => !!l).length
+  const how =
+    open < 1e-9
+      ? 'it stays shut'
+      : open > 1 - 1e-9
+        ? 'it opens' + (ball ? ' on ball ' + ball : '')
+        : times(open)
+  const now = o.ends
+    ? `your plan opens it ${o.plan.slice(0, o.ends).every(Boolean) ? 'on' : 'by'} ball ${o.ends}`
+    : lines === 4
+      ? 'this plan cannot open it'
+      : `${lines ? 'your plan and just drop' : 'just drop'}: ${how}`
+  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>${now}</small>`)}${button('today:later', `<b>${o.then.back ? 'Come back later' : 'Back to the paper'}</b><small>${o.then.says}</small>`, 'quiet')}</div>
   ${button('today:odds', 'How is that measured?', 'how-measured')}`
 }
 export const whose = (l: Chalk) => (l.you ? 'your own chalk' : named({ ...l, name: l.name + '’s chalk' }))
@@ -257,13 +353,15 @@ export const rubbedOut = (l: Chalk, gone: Chalk[]) =>
 export function controls(o: {
   game: Game
   rail: number
+  /** The chalk that Drop goes down as it is set. */
   follow?: Chalk
-  /** Chalk that a ball pointed by hand runs down all the same, if nobody nudges it. */
-  along?: Chalk
-  /** The next ball goes by itself in a moment. */
-  beat: boolean
-  /** Somebody has been at this ball, and the player goes another way. */
-  seen: boolean
+  /** The next ball goes by itself, in so many milliseconds, of which some have gone. */
+  beat?: { ms: number; gone: number }
+  /** Without chalk: the player has set it by hand, or it was drawn by lot because none
+   * helps, or because the ball is `yours` and has none. A look round has no chalk to speak of. */
+  own?: 'hand' | 'lot' | 'yours'
+  /** There is chalk that would, down a chute or with a nudge that the plan needs. */
+  helps?: boolean
   /** A later ball of the plan that needs the chute this one would shut. */
   needed?: number
 }) {
@@ -275,20 +373,26 @@ export function controls(o: {
       o.rail === way ? 'on' : '',
       `aria-label="Tilt ${way < 0 ? 'left' : 'right'}" aria-pressed="${o.rail === way}" ${stuck && stuck !== way ? 'disabled' : ''}`,
     )
-  const down = (l: Chalk) =>
-    `on ${whose(l)}${l.lit.some((id) => !o.game.tags.includes(id)) ? '' : ', nothing new'}`
+  const dull = o.follow && !o.follow.lit.some((id) => !o.game.tags.includes(id))
+  const needs = o.needed === undefined ? '' : `ball ${o.needed + 1} needs this chute`
   const says = o.follow
-    ? down(o.follow)
-    : o.needed !== undefined
-      ? `ball ${o.needed + 1} needs this chute`
-      : o.along
-        ? down(o.along)
-        : o.seen
-          ? 'without chalk'
+    ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
+    : o.own === 'hand'
+      ? needs || 'a shot of your own'
+      : o.own === 'yours'
+        ? 'this ball is your own: aim it'
+        : o.own
+          ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
           : ''
-  return `<div class="tilt">${o.beat ? button('today:hold', 'Hold', 'hold') : `${side(-1)}<span>Rail</span>${side(1)}`}</div>
-  ${button('drop', `Drop${says ? ` <small>${says}</small>` : ''}`, 'launch' + (o.follow ? ' follow' : '') + (o.beat ? ' fuse' : ''))}`
+  // A fuse goes on burning where it was when the glass is printed again.
+  const fuse = o.beat ? `style="--fuse:${o.beat.ms}ms;--gone:${-Math.round(o.beat.gone)}ms"` : ''
+  return `<div class="tilt">${o.beat ? hold() : `${side(-1)}<span>Rail</span>${side(1)}`}</div>
+  ${button('drop', `Drop${says ? ` <small>${says}</small>` : ''}`, 'launch' + (o.follow ? ' follow' : '') + (o.beat ? ' fuse' : ''), fuse)}`
 }
+/** The plan plays itself until somebody presses this. While a ball falls it is about the
+ * next one, and stays down. */
+export const hold = (pressed = false, cls = 'hold') =>
+  button('today:hold', 'Hold', cls, `aria-label="Hold the next ball" aria-pressed="${pressed}"`)
 /** Another ball is in view. The next one is one tap away. */
 export const back = (ball: number) => button('today:ball:' + ball, `Back to ball ${ball + 1}`, 'launch turn')
 export const note = (text: string) => `<p class="tell">${text}</p>`
@@ -304,6 +408,8 @@ export function lookBack(o: {
   opened: boolean
   /** The night is over, so whoever did not can go back for it. */
   old?: boolean
+  /** Ball 1 was everybody's own, so nobody could have chalked it. */
+  own?: boolean
 }) {
   const by = (who: (Face & { you?: true })[]) => {
     const others = who.filter((p) => !p.you)
@@ -316,7 +422,7 @@ export function lookBack(o: {
     return all.length ? [`on ball ${ball} ${by(all)}`] : []
   })
   const says = o.shot
-    ? `Thrown ${by([o.shot, ...(o.shot.also ?? [])])}.${o.shot.own ? ' Nobody had chalked it.' : ''}`
+    ? `Thrown ${by([o.shot, ...(o.shot.also ?? [])])}.${o.shot.own && !(o.own && !o.shot.ball) ? ' Nobody had chalked it.' : ''}`
     : balls.length
       ? `Opened ${balls.join(', ')}.`
       : o.opened
@@ -327,25 +433,32 @@ export function lookBack(o: {
   return note(whole(says)) + button('frame:exit', 'Back to the paper', 'launch turn')
 }
 
-export function measuredPanel(day: string) {
+export function measuredPanel(day: string, own = false) {
   return `${mast(day)}<h2>How often it opens</h2>
   <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
-  <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the card says in how many balls. It does not say with which lines.</p>
-  <p>The other figure is how often somebody without a plan opens the lock. They follow any chalk that lights something still missing. Where there is none they drop a ball anywhere. Plan your four balls and you can do better.</p>
-  <p>Nobody knows yet what your crew and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: there is more to choose from, and it is easier to pick the wrong line.</p>
+  <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the glass says in how many balls. It does not say with which lines. That is for you to find out.</p>
+  ${own ? '<p>None of those lines is on ball 1, which is your own. The way works whatever your ball lights, as long as it goes down a chute that the others do not need.</p>' : ''}
+  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown.${own ? ' Ball 1 is set on any shot at all that stays out of the chutes of your plan.' : ''} The figure is the chance of exactly that, with your own lines wherever you have pencilled some in. Plan ${own ? 'balls 2 to 4' : 'all four balls'} and you can often do better.</p>
+  <p>Nobody knows yet what your crew and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: the line that lights the most now can take the chute that a later ball needs.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }
-const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 3 and 4. Others in your crew may get the other two.</li>
-  <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. The same shot on the same ball always runs the same way. Plan your four balls.</li>
+const how = (own = false) => `<ol class="how"><li><b>Look round.</b> Two free balls: ${
+  own
+    ? '2 and 3, or 3 and 4. Nobody gets to see ball 1.'
+    : '1 and 2, or 3 and 4. Others in your crew may get the other two.'
+}</li>
+  <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. The same shot on the same ball always runs the same way. ${own ? 'Ball 1 is yours to try. Plan the other three.' : 'Plan your four balls.'}</li>
   <li><b>Crack it.</b> One go, four balls, and each chute works once. Light the whole picture and the vault opens. The fewer balls, the better.</li></ol>`
 /** What the question mark explains while this is on the table. */
-export const guidePanel = (day: string) => `${mast(day)}<h2>How it goes</h2>${how}
-  <ul class="hints"><li>Tap a ball to see its chalk, and a name to pencil that line in. Drop follows it, nudge and all, and the next line of your plan goes by itself.</li>
-  <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet, and a number struck out is gone, or your plan leaves no room for it.</li>
+export const guidePanel = (day: string, own?: boolean) => `${mast(day)}<h2>How it goes</h2>${how(own)}
+  <ul class="hints"><li>Tap a ball to see its chalk, and a name to pencil that line in. Your plan plays itself, nudges and all, until you press Hold.</li>
+  <li>A ball without a line is set on the one that lights the most of what is missing. You can always aim it somewhere else.</li>
+  <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol that no chalk lights yet, and a number struck out is gone, or your plan leaves no room for it.</li>
   <li>The pins stand a little differently for every ball. A line on ball 1 is no use on ball 2.</li>
+  <li>On some nights ball 1 is your own: nobody’s chalk is on it before you have had your go. Your plan waits for that ball, and plays itself after it if it left the plan its chutes.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
   <li>Mabel works at the telephone exchange. She rings with a few real shots, picked at random. They are not advice.</li>
-  <li>The chalk stays as it is from your first ball on.</li></ul>
+  <li>Once your first ball drops, no new chalk comes in. The run is played on the glass as it is then.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 
 // ---- What you leave ---------------------------------------------------------------
@@ -522,8 +635,21 @@ const top = (o: Paper) =>
   (o.host
     ? `<div class="news"><b>An invitation</b><p>There is a seat for you in ${o.host.name}. You would read each other’s chalk.</p>${button('today:join', 'Join ' + o.host.name, 'ink strong')}</div>`
     : '')
+/** An old vault that can still be opened, in one line: the latest that held or, once
+ * tonight's is `done`, the latest that this player has not been to. */
+function shut(o: Paper, done = false) {
+  const back = (o.week?.back ?? []).filter((b) => !b.ball && !b.paid && b.day !== o.left?.day)
+  const held = back.find((b) => b.stage === 'done')
+  const it = held ?? (done ? back[0] : undefined)
+  if (!it || o.old) return ''
+  const ago = nth(o.daily.day) - nth(it.day)
+  const vault =
+    (ago === 1 ? 'Yesterday' : (ago > 6 ? 'Last ' : '') + dateline(it.day).split(' ')[0]) + '’s vault'
+  const says = held ? vault + ' held. Go back for it' : `Want another? ${vault} is still shut`
+  return button('today:issue:' + it.day, says, 'plain shut')
+}
 const lead = (o: Paper) =>
-  `${top(o)}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
+  `${top(o)}${shut(o)}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
   <p class="inside">${inside(o.daily.day)}</p>`
 /** Who the player is in all this, told once. */
 const story =
@@ -546,22 +672,32 @@ export function frontPage(o: Paper) {
     glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">One go, four balls. The fewer it takes, the better.</p>`,
     cracking: `${main('today:resume')}<p class="fine">Ball ${o.ball} of four is next.</p>`,
   }
-  return `<div class="racket">${lead(o)}${first && daily.stage === 'look' ? story : ''}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${gone(o)}${left(o)}${before(o)}${lost(o)}</div>${first ? `<h3>How it goes</h3>${how}<p class="fine">Nobody in with you yet? Mabel, at the telephone exchange, rings with a few shots picked at random.</p><p class="fine">Free to play. No chips in, none out. Four nights a week count, so there is no need to come every day.</p>` : ''}${rest(o)}`
+  return `<div class="racket">${lead(o)}${first && daily.stage === 'look' ? story : ''}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${gone(o)}${left(o)}${before(o)}${lost(o)}</div>${first ? `<h3>How it goes</h3>${how(daily.rules.own)}<p class="fine">Nobody in with you yet? Mabel, at the telephone exchange, rings with a few shots picked at random.</p><p class="fine">Free to play. No chips in, none out. Four nights a week count, so there is no need to come every day.</p>` : ''}${rest(o)}`
 }
 /** What the chalk is good for, in the words of the buttons over the board. */
 const good = (at: Pick<Odds, 'now' | 'sure'>) => (at.sure ? 'in ' + balls(at.sure) : times(at.now))
-function odds(o: Paper, { odds: at, mabel }: Glass) {
+/** That the glass holds a better plan than this one. Which, is the player's to find. */
+const better = ({ sure }: Pick<Odds, 'sure'>, plan: number) =>
+  sure && sure < plan ? `. The chalk can do it in ${balls(sure)}` : ''
+function odds(o: Paper, { odds: at, mabel, lines }: Glass) {
+  // A ball 1 of one's own can take a chute that the way needs.
+  const own = yours({ twist: o.daily.rules }, lines)
   const now = o.plan
-    ? `Your plan opens this lock <b>on ball ${o.plan}</b>${better(at, o.plan)}.`
+    ? `Your plan opens this lock <b>${own ? 'by' : 'on'} ball ${o.plan}</b>${own ? ' if ball 1 keeps out of its way' : ''}${better(at, o.plan)}.`
     : at.sure
-      ? `The chalk can open this lock <b>${good(at)}</b>. It does not say with which lines. ${unplanned(at)}.`
-      : `With the chalk on the glass now, this lock opens <b>${good(at)}</b>.`
+      ? `The chalk can open this lock <b>${good(at)}</b>${own ? ' if ball 1 keeps out of its way' : ''}. It does not say with which lines. Just dropping opens it ${times(at.now)}.`
+      : `With the chalk on the glass now, just dropping opens this lock <b>${good(at)}</b>.`
   const was = o.was && good(o.was) !== good(at) ? ` It was ${good(o.was)} when you left.` : ''
   const then =
     !at.sure && at.mabel && tenths(at.mabel.open) !== tenths(at.now)
       ? `, and then it is ${times(at.mabel.open)}`
       : ''
-  const ring = mabel && !mabel.rung ? ` Mabel rings in ${ticking(mabel.at, o.now)}${then}.` : ''
+  const ring =
+    !mabel || mabel.rung
+      ? ''
+      : late(mabel, o)
+        ? ' Mabel would ring after midnight, and that is too late for this one.'
+        : ` Mabel rings in ${ticking(mabel.at, o.now)}${then}.`
   return `<p class="seen">${now}${was}${ring}</p>`
 }
 /** Friends who have had their go tonight. How it went is not told before this player's. */
@@ -677,7 +813,7 @@ export function clipping(o: Paper, end?: End) {
         : ''
   return `<div class="racket">${top(o)}${end ? '' : wire(o)}${stamp(run.ball, !!paid || !!crack.late)}
   ${run.ball ? telegram(day, daily.payroll) : waits(day, held)}${state}
-  <p class="credit">${whole(credit(run.by, o.me, table?.rows ?? daily.looks))}${brag(run) ? ` <b>${brag(run)}</b>` : ''} ${par(run.ball, daily.best)}</p>
+  <p class="credit">${whole(credit(run.by, o.me, table?.rows ?? daily.looks, daily.rules.own))}${brag(run) ? ` <b>${brag(run)}</b>` : ''} ${par(run.ball, daily.best)}</p>
   ${back ? button(glass, end?.again ? 'Try it again' : 'Go back for it', 'red main', 'autofocus') : ''}
   ${small ? `<p class="fine">${small}</p>` : ''}
   ${!back && (o.glass || o.openings) ? button(glass, o.openings ? 'See how it was opened' : 'See the glass again', 'ink wide') : ''}
@@ -685,7 +821,7 @@ export function clipping(o: Paper, end?: End) {
   ${
     o.old
       ? ''
-      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
+      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>${shut(o, true)}`
   }
   ${left(o)}
   <div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}${o.invite ? `<small>The link has a seat in ${o.crew!.name} for whoever opens it.</small>` : ''}</div>
@@ -733,7 +869,11 @@ function weekly({ week, me, daily }: Paper) {
         late ? 'late' : '',
         day === daily.day ? 'now' : '',
       ]
-      return `<li class="${cls.filter(Boolean).join(' ')}" aria-label="${dateline(day)}${ball === null ? '' : ': ' + outcome(ball)}"><small>${dateline(day, 'short').split(' ').slice(0, 2).join(' ')}</small><b>${ball === null ? '' : ball || 'Held'}</b></li>`
+      const says = `aria-label="${dateline(day)}${ball === null ? '' : ': ' + outcome(ball)}`
+      const face = `<small>${dateline(day, 'short').split(' ').slice(0, 2).join(' ')}</small><b>${ball === null ? '' : ball || 'Held'}</b>`
+      // One that held can be gone back for, once its night is over and until it is paid.
+      const again = week.back.some((b) => b.day === day && b.stage === 'done' && !b.ball && !b.paid)
+      return `<li class="${cls.filter(Boolean).join(' ')}" ${again ? '' : says + '"'}>${again ? button('today:issue:' + day, face, '', says + '. Go back for it"') : face}</li>`
     })
     .join('')
   return `<h3>Your week</h3><ol class="stamps">${squares}</ol>${

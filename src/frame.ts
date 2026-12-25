@@ -43,6 +43,10 @@ export interface Frame {
   /** The controls for a drop, in place of the rail and the Drop button. Without the
    * Drop button in them no ball can be aimed or dropped, by keyboard either. */
   panel?(g: Game, lane: number, rail: number): string
+  /** A slip of paper with class="riddle", on the glass over the cups during the setup. */
+  riddle?(g: Game): string
+  /** What stands beside Skip while a setup ball falls. It works like any other button. */
+  wait?(g: Game): string
   /** Told of every symbol as a setup ball lights it, with all that are lit by then. */
   struck?(tags: number[]): void
   /** An input has settled. The heist goes on when whatever this promises is over. */
