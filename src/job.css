@@ -1,69 +1,73 @@
 /* The Job: its entry in the Lab, the plate over a vault and its paper cards. */
-dialog .jobcard,
-dialog .tier {
+dialog .jobcard {
   display: flex;
   align-items: center;
   width: 100%;
   gap: 12px;
-  padding: 9px 14px;
-  text-align: left;
-}
-/* A cleared scale wears its stamp beside its name, and the figures keep the width. */
-dialog .tier {
-  display: grid;
-  grid-template: 'name mark' auto 'blurb blurb' auto 'nums nums' auto / 1fr auto;
-  gap: 0 12px;
-}
-.tier > b {
-  grid-area: name;
-}
-.tier > small {
-  grid-area: blurb;
-}
-.tier > .nums {
-  grid-area: nums;
-}
-.tier > svg,
-.tier > .stamp {
-  grid-area: mark;
-}
-dialog .jobcard {
   margin: 4px 0 2px;
+  padding: 9px 14px;
   color: #311802;
   background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
   border-color: #7a3a10;
+  text-align: left;
 }
 .jobcard span {
   flex: 1;
 }
 .jobcard b,
-.tier b,
 .gadget b {
   display: block;
   font: 400 20px/1.15 'Lilita One';
 }
-.jobcard small,
-.tier small {
+.jobcard small {
   display: block;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.15;
 }
-.tier small {
-  color: #fff0cf;
-}
-.tier .nums {
-  color: #8ae8dc;
-}
-.tiers,
 .gadgets {
   display: grid;
   gap: 7px;
-  margin: 12px 0;
+  margin: 10px 0;
+}
+/* A job that waits: a paper ticket at the ordinary table and in the Settings. */
+.parked {
+  width: 100%;
+  gap: 8px;
+  padding: 6px 12px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#f4dc8e, #e7c66b);
+  border: 0;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 7px #000a;
+  text-align: left;
+}
+.parked span {
+  flex: 1;
+}
+.parked b,
+.parked small {
+  display: block;
+}
+.parked b {
+  font: 400 18px/1.1 'Lilita One';
+}
+.parked small {
+  font-size: 15px;
+  line-height: 1.15;
+}
+#tracker .parked {
+  margin: -4% 0 8%;
+}
+dialog .parked {
+  margin: 0 0 10px;
 }
 
-/* The line a score climbs towards: the bar runs a quarter past its target. */
+/* The line a score climbs. Full is the target, and past it the bar is gold. */
 .climb {
+  container-type: inline-size;
   position: relative;
   display: block;
   flex-basis: 100%;
@@ -77,17 +81,10 @@ dialog .jobcard {
   position: absolute;
   inset: 0 auto 0 0;
   background: linear-gradient(#49c6b2, #1c7f78);
-  transition: width 0.5s;
+  transition: width 0.25s;
 }
 .climb.over u {
   background: linear-gradient(#ffe69a, #e2a233);
-}
-.climb:after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 80%;
-  width: 2px;
-  background: #fff6dc;
 }
 .climb strong {
   position: relative;
@@ -96,6 +93,7 @@ dialog .jobcard {
   font: 700 14px/18px 'Barlow Condensed';
   letter-spacing: 0.03em;
   text-align: center;
+  white-space: nowrap;
   text-shadow:
     0 1px 2px #000,
     0 0 4px #000;
@@ -104,16 +102,29 @@ dialog .jobcard {
   color: #2b1309;
   text-shadow: 0 1px #fff6;
 }
-/* The moment the score crosses its line, and only then. */
-.climb.flash {
-  animation: crossed 0.9s ease-out;
+/* Plain words here, not the plate's red pill. */
+.climb strong i,
+.climb strong em {
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-style: normal;
+  font-weight: inherit;
 }
-@keyframes crossed {
-  25% {
-    box-shadow:
-      0 0 0 3px #fff3b8,
-      0 0 22px 4px #ffc83d;
-    scale: 1.03;
+@container (width < 255px) {
+  .climb i {
+    display: none;
+  }
+}
+@container (width < 185px) {
+  .climb strong {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+@container (width < 150px) {
+  .climb em {
+    display: none;
   }
 }
 dialog .climb {
@@ -124,6 +135,113 @@ dialog .climb {
 dialog .climb strong {
   font-size: 16px;
   line-height: 22px;
+}
+/* The target has just fallen. It is stamped on the cabinet, clear of the ball,
+ * and takes itself off again. */
+.fallen {
+  position: absolute;
+  inset: 9% auto auto 50%;
+  z-index: 7;
+  translate: -50% 0;
+  rotate: -5deg;
+  padding: 7px 18px 6px;
+  color: #a3231a;
+  background: var(--grain), #f7ebca;
+  border: 4px double;
+  border-radius: 7px;
+  box-shadow: 0 5px 12px #000a;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: fallen 1.5s both;
+}
+.fallen b,
+.fallen small {
+  display: block;
+}
+.fallen b {
+  font: 400 clamp(25px, 7cqw, 34px)/1 'Lilita One';
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.fallen small {
+  font-size: 17px;
+  font-weight: 700;
+}
+@keyframes fallen {
+  0% {
+    opacity: 0;
+    scale: 1.7;
+  }
+  13%,
+  86% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* From then on the player may stop. It waits while a ball is in the air. */
+.takeit {
+  width: 100%;
+  margin: 0 0 6%;
+  padding: 7px 12px;
+  color: #311802;
+  background: linear-gradient(#fff1b8, #ffc066 78%, #d98526);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 2px #7a3a10,
+    0 3px 6px #0008;
+  font: 400 19px/1.05 'Lilita One';
+}
+.flight .takeit {
+  visibility: hidden;
+}
+
+/* No chips ride on a job, so the score has the drums to itself. */
+#app:has(.jobplate) .purse,
+#app:has(.jobplate) .scorebox:after {
+  display: none;
+}
+#app:has(.jobplate) .take {
+  flex-direction: column;
+  gap: 0.25em;
+}
+#app:has(.jobplate) .take span {
+  color: #ffd17e;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+#app:has(.jobplate) #score {
+  width: 100%;
+  border: 2px solid #cf8138;
+  border-radius: 8px;
+  color: #171313;
+  background: linear-gradient(
+    #ad7039,
+    #ffe2a5 15%,
+    #fff4cd 49%,
+    #d3a976 50%,
+    #ffe8b9 52%,
+    #ffdda3 84%,
+    #ad7039
+  );
+  box-shadow:
+    0 0 0 2px #371c06,
+    0 0 0 3px #f3bf6f;
+  font-size: 20cqw;
+  line-height: 1.18;
+}
+/* What a drop added shows over the word, clear of the target and the plate. */
+#app:has(.jobplate) .scorebox .gain {
+  inset: 0 6% auto auto;
+}
+/* A new door is announced on the sign, not over the pegs. */
+body:has(.jobplate) #toast {
+  top: 26%;
+  left: 15%;
+  max-width: 24%;
 }
 
 /* The plate over a job vault is a button: it opens the job sheet. */
@@ -157,6 +275,9 @@ dialog .climb strong {
 .jobplate .climb {
   margin-top: 2px;
 }
+.jobplate span {
+  text-wrap: balance;
+}
 /* The fifth vault wears red: nothing comes after it. */
 .jobplate.last {
   background: var(--grain), linear-gradient(#ffd9a0, #eb8f4c);
@@ -171,9 +292,18 @@ dialog .climb strong {
 .jobdoor {
   margin: 10px 0 12px;
 }
-.jobdoor p {
-  margin: 6px auto 0;
+dialog .jobdoor p {
+  margin: 6px auto 8px;
+  text-wrap: balance;
+}
+.jobdoor .red {
+  margin: 4px 0 8px;
+}
+.jobdoor b {
   color: #ffdd99;
+}
+.jobdoor .fine {
+  color: #d8c193;
 }
 
 /* Period paper: the telegram, the job sheet and the front page. */
@@ -215,32 +345,96 @@ dialog .paper h3 {
 dialog .paper p {
   margin: 6px 0;
   color: inherit;
+  text-wrap: pretty;
 }
 
 .wire {
   background: var(--grain), linear-gradient(#f4dc8e, #e7c66b);
 }
-.wire .to {
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-dialog .wire .strip {
+dialog .strip {
   width: fit-content;
   padding: 4px 7px;
   background: #fdf8ea;
   box-shadow: 0 1px 2px #0005;
   font:
-    700 14px/1.4 'Courier New',
+    700 14px/1.35 'Courier New',
     Courier,
     monospace;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
-dialog .wire .tip {
-  box-shadow:
-    inset 4px 0 #b3261a,
-    0 1px 2px #0005;
-  padding-left: 11px;
+/* A typed line ends where the paper does, so a name is not split to even it out. */
+dialog .paper .strip {
+  text-wrap: wrap;
+}
+dialog .strip.dot,
+.strip b {
+  text-transform: uppercase;
+}
+.shelved {
+  padding: 5px 8px;
+  border: 1px dashed #2a1a10;
+}
+.owed {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.owed li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 2px;
+  border-bottom: 1px dotted #2a1a1088;
+}
+.owed em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+dialog .wire .figures {
+  margin-bottom: 0;
+}
+.howto {
+  margin: 0 0 12px;
+  text-align: left;
+}
+dialog .howto p {
+  margin: 0 0 6px;
+  font-size: 16px;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+/* Three scales side by side, in words before names. */
+.scales {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin: 0 0 12px;
+}
+dialog .scale {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 8px 4px 7px;
+  line-height: 1.05;
+}
+.scale b {
+  font: 400 17px/1.05 'Lilita One';
+}
+.scale small {
+  color: #fff0cf;
+  font-size: 13px;
+}
+.scale .best {
+  color: #8ae8dc;
+}
+dialog .scale.on {
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-color: #fff1b8;
+}
+.scale.on small {
+  color: inherit;
 }
 
 .docket .note {
@@ -292,13 +486,15 @@ dialog .wire .tip {
   grid-column: 2 / -1;
   font-size: 14px;
   line-height: 1.15;
+  text-wrap: pretty;
 }
 .stops small i {
   font-style: normal;
   font-weight: 700;
 }
-.stops .rang {
+.stops u {
   color: #9c1f14;
+  text-decoration: none;
 }
 .stops .now {
   background: #ffe36e99;
@@ -309,19 +505,17 @@ dialog .wire .tip {
 .stops .done strong:after {
   content: ' ✓';
 }
-.bells i {
+/* One lamp an alarm. */
+.lamps i {
   display: inline-block;
   width: 13px;
   height: 13px;
   margin: 0 1px -1px;
-  border: 2px solid #2a1a10;
+  border: 2px solid currentColor;
   border-radius: 50%;
 }
-.bells i.on {
+.lamps i.on {
   background: #b3261a;
-}
-.bells span {
-  margin-left: 4px;
 }
 dialog .paper .tool {
   margin: 3px 0;
@@ -332,22 +526,17 @@ dialog .paper .none {
   font-style: italic;
 }
 dialog .paper .sum {
-  margin-top: 10px;
+  margin-top: 8px;
   padding-top: 5px;
   border-top: 3px double #2a1a10;
-  font-size: 17px;
-  text-align: right;
 }
-.sum strong {
-  margin-left: 8px;
-  font: 400 24px/1 'Lilita One';
-}
-/* The next step stays in reach however long the sheet grows. */
-dialog .paper + .red {
+/* The next step stays in reach however long a card grows. */
+dialog:has(.paper, .alarm) > .red {
   position: sticky;
   bottom: 0;
   z-index: 1;
   width: 100%;
+  margin-bottom: 14px;
   padding: 12px 16px;
 }
 .quit {
@@ -376,6 +565,7 @@ dialog .gadget {
   text-align: left;
 }
 .gadget span {
+  text-wrap: pretty;
   font-size: 17px;
   line-height: 1.15;
 }
@@ -385,15 +575,40 @@ dialog .gadget {
   border-top: 1px dotted #311802;
   font-size: 14px;
 }
+dialog:has(.paper) .fine,
+.ahead {
+  text-wrap: balance;
+}
+/* A heading takes the focus where there is no one next step, and needs no ring for it. */
+dialog h2:focus {
+  outline: none;
+}
+.wages + .ahead + h3 {
+  margin-top: 12px;
+}
 dialog .ahead {
+  margin: 0 0 8px;
   padding: 7px 10px;
   border-radius: 8px;
   background: #0003;
   font-size: 16px;
 }
+.ahead span {
+  display: block;
+  margin-top: 3px;
+}
 .ahead em {
   color: #ffdd99;
   font-style: normal;
+}
+.ahead .new {
+  padding: 5px 8px;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-radius: 6px;
+}
+.ahead .new em {
+  color: #8b1d10;
 }
 dialog .tool {
   margin: 4px 0;
@@ -402,56 +617,50 @@ dialog .tool {
   text-wrap: pretty;
 }
 
-/* A finished heist of the job: plain figures. */
+/* A vault that held rings its lamps, and says the rest in plain figures. */
+.alarm {
+  margin: 0 0 8px;
+  padding: 10px 0 8px;
+  color: #ffe9b4;
+  background: #5c1710;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #ffb45c;
+}
+dialog .alarm h2 {
+  margin: 4px 0 0;
+}
+.alarm .lamps {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.alarm .lamps i {
+  width: 24px;
+  height: 24px;
+}
+.alarm .lamps i.on {
+  background: #ff4a2f;
+  box-shadow: 0 0 14px #ff4a2f;
+}
+/* The one that has just gone off. Two slow turns, then it stays lit. */
+.alarm .lamps i.on:not(:has(+ .on)) {
+  animation: lamp 0.7s 2;
+}
+@keyframes lamp {
+  50% {
+    background: #7a1a10;
+    box-shadow: none;
+  }
+}
 dialog .where {
-  margin: 0 auto 4px;
+  margin: 0 auto 8px;
   color: #ffdd99;
   font-size: 15px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-dialog .where + .climb {
-  margin-top: 8px;
-}
-/* A cracked vault adds itself up, part by part. */
-.cracked {
-  position: relative;
-}
-.cracked h2,
-.press h2,
-.jobplate span {
-  text-wrap: balance;
-}
-.cracked.counting .gap {
-  visibility: hidden;
-}
-.cracked.counting .climb u {
-  transition: none;
-}
-.split span {
-  transition: opacity 0.2s;
-}
-.cracked.counting .split span:not(.in) {
-  opacity: 0.3;
-}
-dialog .split {
-  display: flex;
-  gap: 6px;
-  margin: 10px 0;
-}
-.split span {
-  flex: 1;
-  padding: 4px 2px;
-  border-radius: 8px;
-  background: #0003;
-  font-size: 14px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.split b {
-  display: block;
-  color: #8ae8dc;
-  font: 400 20px/1.1 'Lilita One';
+dialog .debt {
+  color: #ffdd99;
 }
 
 /* The front page. */
@@ -479,6 +688,7 @@ dialog .split {
 }
 dialog .press h2 {
   margin: 9px 0 5px;
+  text-wrap: balance;
   font:
     900 25px/1.02 Georgia,
     'Times New Roman',
@@ -520,13 +730,20 @@ dialog .press .deck {
   font-style: italic;
   line-height: 1.15;
 }
+/* The take, and the stamp slapped down beside it. */
 .swag {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   margin: 8px 0 2px;
   padding: 5px 0 3px;
   border-block: 1px solid #2a1a10;
-  text-align: center;
 }
-.swag small {
+dialog .press .swag p {
+  margin: 0;
+}
+.swag p small {
   display: block;
   font:
     700 12px 'Barlow Condensed',
@@ -534,7 +751,7 @@ dialog .press .deck {
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
-.swag b {
+.swag p b {
   display: block;
   font:
     900 52px/1 Georgia,
@@ -560,6 +777,13 @@ dialog .press .facts {
   margin: 8px 0 0;
   font-size: 13px;
   line-height: 1.3;
+}
+
+/* What comes next stays under the thumb while the page is read. */
+dialog:has(.press) > .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
 }
 
 /* Rubber stamps, one to a scale. */
@@ -600,26 +824,22 @@ dialog .press .facts {
 }
 /* On the front page the stamp is the last thing to land. */
 .press .stamp {
-  display: block;
-  width: fit-content;
-  margin: 12px auto 6px;
-  padding: 6px 16px 4px;
+  margin: 6px 6px 7px 0;
+  padding: 6px 12px 4px;
+  scroll-margin-bottom: 80px;
   opacity: 0.92;
   transition:
     opacity 0.15s,
     scale 0.25s cubic-bezier(0.2, 2.4, 0.4, 1);
 }
 .press .stamp b {
-  font-size: 27px;
-}
-.press .stamp small {
-  font-size: 13px;
+  font-size: 20px;
 }
 .press .stamp.s2 {
-  padding: 12px 22px 10px;
+  padding: 9px 16px 8px;
 }
 .press .stamp.s2 b {
-  font-size: 21px;
+  font-size: 16px;
 }
 .press.counting .stamp {
   opacity: 0;
@@ -631,26 +851,36 @@ dialog .press .facts {
     padding: 14px;
   }
   .press header b {
-    font-size: 27px;
+    font-size: min(27px, 6.9vw);
   }
   dialog .press h2 {
-    font-size: 23px;
+    font-size: min(23px, 5.8vw);
   }
-  .press .swag b {
-    font-size: 46px;
+  .press .swag p b {
+    font-size: min(44px, 11vw);
   }
-  .press .stamp {
-    margin-block: 9px 4px;
+  .press .stamp.early {
+    padding-inline: 8px;
+  }
+  .press .stamp.early b {
+    font-size: min(18px, 4.6vw);
   }
 }
-/* A front page has columns where there is room for them. */
+/* A front page has columns where there is room for them, and so has an offer. */
 @media (min-width: 900px) and (min-height: 560px) {
+  dialog:has(.gadgets) {
+    width: min(720px, 92vw);
+  }
+  .gadgets {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
   dialog:has(.press) {
     width: min(840px, 92vw);
   }
   .press {
     display: grid;
-    grid-template: 'head head' auto 'title title' auto 'lede take' auto 'lede haul' 1fr 'facts stamp' auto / 1fr 1.15fr;
+    grid-template: 'head head' auto 'title title' auto 'lede take' auto 'lede haul' 1fr 'wire facts' auto / 1fr 1.15fr;
     gap: 0 22px;
     padding: 14px 20px;
   }
@@ -684,57 +914,50 @@ dialog .press .facts {
   }
   dialog .press .facts {
     grid-area: facts;
-    align-self: center;
   }
-  .press .stamp {
-    grid-area: stamp;
-    margin: 0 auto;
-    padding: 9px 24px 7px;
+  dialog .press .strip {
+    grid-area: wire;
   }
   .press .stamp b {
-    font-size: 40px;
+    font-size: 27px;
   }
   .press .stamp small {
-    font-size: 16px;
-  }
-  .press .stamp.s2 {
-    padding: 18px 34px 15px;
+    font-size: 13px;
   }
   .press .stamp.s2 b {
-    font-size: 30px;
+    font-size: 21px;
   }
 }
-.tier .stamp {
-  flex: none;
-  padding: 3px 7px 2px;
-  background: #f3e3bb;
-  rotate: -4deg;
+/* A night that ended early gets its front page too, and a stamp that is a promise. */
+.haul .held {
+  color: #9c1f14;
 }
-.tier .stamp b {
-  font-size: 12.5px;
-}
-.tier .stamp small {
-  color: inherit;
-  font-size: 11px;
-}
-.tier .stamp.s2 {
-  padding: 7px 16px 6px;
-}
-.tier .stamp.s2 b {
-  font-size: 11px;
+.stamp.early {
+  color: #5a3a1c;
+  border-style: dashed;
 }
 
-/* Phones: the plate carries a target bar, so the cabinet gives it more room. */
+/* Phones: the cabinet makes the plate the room it takes. The desk measures it. */
 @media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
   #app.twisted:has(.jobplate) {
-    --plate: 62px;
-  }
-  #app.twisted:has(.jobplate.tall) {
-    --plate: 78px;
+    --plate: var(--jobplate, 62px);
   }
   .jobplate {
-    width: min(92%, 440px);
+    width: min(94%, 440px);
     font-size: 14px;
+  }
+  body:has(.jobplate) #toast {
+    top: max(48px, 8.5%);
+    left: 33%;
+    max-width: 62%;
+  }
+  #app:has(.jobplate) .take {
+    gap: 4px;
+    font-size: 13px;
+  }
+  #app:has(.jobplate) #score {
+    font-size: min(7.6vw, 32px);
+    line-height: 1.1;
   }
   .jobplate .kitline {
     font-size: 13px;
@@ -745,21 +968,97 @@ dialog .press .facts {
   .jobplate .climb strong {
     line-height: 16px;
   }
+  /* It takes the place of the open doors, which are behind the meters too. */
+  .takeit {
+    grid-area: 2/1;
+    justify-self: end;
+    align-self: center;
+    width: 27%;
+    margin: 0 3% 0 0;
+    padding: 4px 5px;
+    font-size: 15px;
+  }
+  #app:has(.takeit) .openlist {
+    display: none;
+  }
+  /* A room has no row of meters. There it stands beside the way out. */
+  #app.nonboard .takeit {
+    grid-area: 4/1;
+    justify-self: start;
+    z-index: 1;
+    width: 40%;
+    margin: 0 0 0 5%;
+  }
+  #app.nonboard:has(.takeit) .roommsg {
+    visibility: hidden;
+  }
+  /* The ticket hangs where the sign is. */
+  #tracker .parked {
+    grid-area: 1/1;
+    justify-self: start;
+    align-self: center;
+    width: 32%;
+    margin: 0 0 0 2%;
+    padding: 5px 7px;
+  }
+  #tracker .parked svg {
+    display: none;
+  }
+  #tracker .parked b {
+    font-size: 15px;
+  }
+  #tracker .parked small {
+    font-size: 13px;
+  }
+  #app:has(#tracker .parked) .brand {
+    visibility: hidden;
+  }
 }
-/* The shortest phones leave the kit on the sheet, so Drop stays in view. */
+/* Short phones print the plate a size smaller, and the shortest leave the kit
+ * on the sheet, so Drop stays in view under any contract. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .jobplate {
+    gap: 1px 8px;
+    padding-block: 2px 3px;
+    font-size: 13px;
+    line-height: 1.08;
+  }
+  .jobplate b {
+    font-size: 14px;
+  }
+  .jobplate .kitline {
+    font-size: 12.5px;
+  }
+  .jobplate .climb {
+    height: 15px;
+    margin-top: 1px;
+  }
+  .jobplate .climb strong {
+    font-size: 13px;
+    line-height: 15px;
+  }
+  #app:has(.jobplate) .take {
+    gap: 3px;
+    font-size: 11px;
+  }
+  #app:has(.jobplate) #score {
+    font-size: 22px;
+  }
+  .takeit {
+    font-size: 14px;
+  }
+}
 @media (orientation: portrait) and (max-height: 600px) {
   .jobplate .kitline {
     display: none;
-  }
-  #app.twisted:has(.jobplate.tall) {
-    --plate: 62px;
   }
 }
 /* Sideways phones: the contract and the line to reach. The kit is a tap away on
  * the sheet and the open doors behind the key meters, so Drop stays in view. */
 @media (orientation: landscape) and (max-height: 500px) {
   #app:has(.jobplate) .openlist,
-  .jobplate .kitline {
+  .jobplate .kitline,
+  #tracker .parked {
     display: none;
   }
   .jobplate {
@@ -777,5 +1076,18 @@ dialog .press .facts {
   .jobplate .climb strong {
     font-size: 12px;
     line-height: 14px;
+  }
+  .takeit {
+    min-height: 32px;
+    margin: 0 0 3%;
+    padding: 3px 6px;
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  .jobplate b,
+  .jobplate i {
+    font-size: 12px;
+    letter-spacing: 0;
   }
 }

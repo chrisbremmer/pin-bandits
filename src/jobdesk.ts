@@ -1,15 +1,20 @@
 // The Job's desk: its cards, its storage and the frame it hands the cabinet.
-// src/job.ts decides everything about a job. This file prints it, writes it
-// down after every input and puts one vault at a time on the table. Nothing
-// here stakes, pays or records a chip.
+// src/job.ts decides everything about a job and src/tin.ts whom it is for.
+// This file prints them, writes them down after every input and puts one vault
+// at a time on the table. Nothing here stakes, pays or records a chip.
 import './job.css'
 import { button, icon } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
-import { gadget, gadgets, markPay } from './games/kit'
-import type { Game } from './rules'
+import { gadget, markPay } from './games/kit'
+import { jobMet, jobProgress, nudgesLeft, openDoors, rate, type Twist } from './games/twist'
+import { advance, start, titles, type Action, type Game } from './rules'
+import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
+import { closed } from './lab'
+import { chance, half, often, plays } from './odds'
 import * as job from './job'
+import * as tin from './tin'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 
@@ -18,244 +23,479 @@ export interface Host extends Cabinet {
   /** Put a card in front of the player. */
   show(html: string): void
   close(): void
+  toast(text: string): void
   /** The frame on the table, if there is one. */
   framed(): Frame | undefined
+  /** Somebody who has played the ordinary tables for a while. */
+  regular(): boolean
 }
-type Card = 'tiers' | 'wire' | 'sheet' | 'vault' | 'result' | 'offer' | 'paper'
+/** The best a scale has been cleared: points taken and alarms heard. */
+type Best = { take: number; alarms: number }
 interface Desk {
-  /** The job in hand, and the card it was left on. */
+  /** The job in hand. */
   sheet?: job.Sheet
-  card: Card
-  /** The job in hand is told as chapter one: none had been cleared when it opened. */
-  story: boolean
-  /** Jobs cleared on each tier. */
+  /** What the last heist came to is still in front, and the next vault is not on the table. */
+  told: boolean
+  /** Whom the job is for, vault by vault. */
+  crew: string[]
+  /** Whom a full tin paid, heist by heist: one list for every heist in the log. */
+  also: string[][]
+  /** The seed on the start card. It is kept, so closing the card is no way to another job. */
+  draft?: number
+  /** Jobs taken on so far. The first is explained, and Dot's lines follow the count. */
+  jobs: number
+  /** The scale of the last one. */
+  tier: number
+  books: tin.Books
+  /** Jobs cleared on each scale, and the best of each. */
   cleared: number[]
+  best: (Best | null)[]
+  /** Contracts played so far, by id. */
+  met: string[]
   /** What each gadget on offer would have paid on the vault just cracked. */
   would: Record<string, number>
 }
 const store = 'pb-job'
-const closed = {
-  stake: 'Finish your heist first. Your buy-in is on the table.',
-  party: 'Finish the party round first. The table is waiting on you.',
-}
 // Dealing a vault reads 120 shots. The table has all of them worked out.
 const cased = reader(table.shots)
 const n = (x: number) => x.toLocaleString('en-US')
+const plural = (x: number, word: string) => `${x} ${word}${x === 1 ? '' : 's'}`
 const place = (venue: number) => venues[venue].name
+const full = (name: string) => `${name}, ${tin.worker(name).shop}`
+const names = (all: string[]) => all.map((name) => full(name) + '.').join(' ')
 const still = () => !!document.querySelector('#app.still')
 const chime = (cue: string) => document.dispatchEvent(new CustomEvent('pb-sound', { detail: cue }))
 
 // ─────────────── the story, lightly
 
-/** Dot's line for each location, typed on the sheet of the first job. */
+/** Dot's wire for a job, in turn. The first one is the story. */
+const wires = [
+  'Vanderhoard shut the works and kept our wages stop We built his vaults stop Tonight five of us get paid stop',
+  'Five more names stop Same walrus stop',
+  'Vanderhoard changed the locks stop He did not change the locksmiths stop',
+  'He says the books balance stop They lean stop',
+  'Wipe your feet stop We laid those floors stop',
+  'New sign on the gate says keep out stop We made the sign stop',
+  'He is at the opera stop It is a long opera stop',
+  'Mabel says the line is clear stop Mabel is never wrong stop',
+]
+/** Her line for each location, on the sheet of the first job. */
 const lines = [
-  'You hung that door yourself, the winter Grubb docked the heating.',
-  'The casino vault. Grubb billed it twice and paid the shift half.',
+  'You hung that door yourself, the winter Vanderhoard docked the heating.',
+  'The casino vault. Vanderhoard billed it twice and paid the shift half.',
   'The cove vault. Six weeks of salt air and not one pay packet.',
   'The Army’s vault. Nobody was to speak of it, so nobody was paid for it.',
   'The deep vault. Dug by lamplight, and the lamps came out of our wages.',
 ]
-const notes = [
-  'Same doors, another night.',
-  'Grubb changed the locks. He did not change the locksmiths.',
-  'Wipe your feet. We built those floors.',
-]
 const headlines = [
-  'Every door on the list, opened',
+  'Night shift collects its wages',
+  'Five names paid, five doors open',
   'Night shift calls again',
   'Five doors opened by those who hung them',
 ]
+/** The front page of a night that ended early, by how many had been paid. */
+const bells = [
+  'Bells at the Works, nobody paid yet',
+  'One paid before the bells',
+  'Two paid before the bells',
+  'Three paid before the bells',
+  'Four paid before the bells',
+]
+/** The scales in the words of somebody who has not met them. */
+const plain = ['First job', 'A proper night’s work', 'Only if you mean it']
 
 export function jobDesk(host: Host) {
   let desk: Desk | undefined
   let current: Frame | undefined
-  /** A vault has just been cracked, and its receipt is still to be counted up. */
-  let counting = false
+  /** The scale picked on the start card. */
+  let chosen: number | undefined
+  /** A job on file that could not be picked up again. */
+  let shelved = false
 
-  function load(): Desk {
-    const fresh: Desk = { card: 'tiers', story: true, cleared: job.tiers.map(() => 0), would: {} }
+  // ─────────────── what is written down
+
+  /** What this page last read or wrote. Anything else on file is another tab's. */
+  let raw: string | null = null
+  function filed() {
     try {
-      const saved = JSON.parse(localStorage.getItem(store) ?? 'null')
-      if (!saved) return fresh
-      const sheet = job.restore(saved.sheet, cased)
-      const cleared = job.tiers.map((_, i) => Math.max(0, Math.floor(Number(saved.cleared?.[i]) || 0)))
-      // A card only stands if the job is in a state that shows it.
-      const cards: Card[] = !sheet
-        ? []
-        : sheet.state === 'vault'
-          ? ['sheet', 'wire', 'vault', ...(sheet.log.length ? (['result'] as const) : [])]
-          : sheet.state === 'offer'
-            ? ['result', 'offer']
-            : sheet.state === 'done'
-              ? ['result', 'paper']
-              : ['result']
-      const would = Object.fromEntries(
-        Object.entries(Object(saved.would)).filter(([id, pay]) => gadget(id) && Number.isInteger(pay)),
-      ) as Record<string, number>
-      return {
-        sheet,
-        card: cards.includes(saved.card) ? saved.card : (cards[0] ?? 'tiers'),
-        story: !!saved.story,
-        cleared,
-        would,
-      }
+      return localStorage.getItem(store)
     } catch {
-      return fresh
+      return raw
+    }
+  }
+  function load(): Desk {
+    raw = filed()
+    let saved: Partial<Desk> = {}
+    try {
+      saved = Object(JSON.parse(raw ?? '{}'))
+    } catch {
+      /* not a desk: start with a clean one */
+    }
+    const whole = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : 0)
+    const sheet = job.restore(saved.sheet, cased)
+    const known = (all: unknown, length: number) =>
+      Array.isArray(all) && all.length === length && all.every(tin.listed)
+    // The names belong to the job. One without the other is no use to anybody.
+    const kept =
+      sheet &&
+      known(saved.crew, job.stops) &&
+      Array.isArray(saved.also) &&
+      saved.also.length === sheet.log.length &&
+      saved.also.every((some) => known(some, some?.length))
+    shelved = !!saved.sheet && !kept
+    return {
+      sheet: kept ? sheet : undefined,
+      told: !!saved.told,
+      crew: kept ? saved.crew! : [],
+      also: kept ? saved.also! : [],
+      draft: whole(saved.draft) || undefined,
+      jobs: whole(saved.jobs),
+      tier: Math.min(whole(saved.tier), job.tiers.length - 1),
+      books: tin.read(saved.books),
+      cleared: job.tiers.map((_, i) => whole(saved.cleared?.[i])),
+      best: job.tiers.map((_, i) => {
+        const best = saved.best?.[i]
+        return best ? { take: whole(best.take), alarms: whole(best.alarms) } : null
+      }),
+      met: job.contracts.filter((id) => Array.isArray(saved.met) && saved.met.includes(id)),
+      would: Object.fromEntries(
+        Object.entries(Object(saved.would)).filter(([id, pay]) => gadget(id) && Number.isInteger(pay)),
+      ) as Record<string, number>,
     }
   }
   function save() {
+    raw = JSON.stringify(desk)
     try {
-      localStorage.setItem(store, JSON.stringify(desk))
+      // What is on file already is not written again: it would wake the other tabs for nothing.
+      if (raw !== localStorage.getItem(store)) localStorage.setItem(store, raw)
     } catch {
       /* private mode: the job lasts as long as the page */
     }
   }
-  /** The address names the job while it is in front, so a refresh comes back to it. */
-  function address(hash: string) {
+  /** Another tab has written since this page last looked. */
+  const stale = () => filed() !== raw
+  const mine = () => !!current && host.framed() === current
+  /** The card of the desk's that was last put up. It is gone as soon as another takes its place. */
+  let up: Element | null = null
+  /** A settled vault is nothing to come back to, whatever is still drawn on the board. */
+  const leave = () => delete current?.log
+  /** What another tab wrote is the job. Whatever of it is on this screen has to
+   * be put right before it can be played on, or it would undo what they did there. */
+  function sync() {
+    const front = mine() || !!up?.isConnected
+    desk = load()
+    if (!front) return
+    leave()
+    resume()
+    host.toast('The job went on in another tab')
+  }
+  addEventListener('storage', (e) => {
+    if (e.key === store && desk && stale()) sync()
+  })
+  /** The address names the job while it is in front, so a refresh comes back to
+   * it. A friend's challenge that stood there is kept and put back afterwards. */
+  function address(on: boolean) {
+    const there = location.hash === '#job',
+      kept: string = history.state?.challenge ?? ''
     try {
-      history.replaceState(null, '', location.pathname + location.search + hash)
+      const path = location.pathname + location.search
+      if (on && !there) history.replaceState({ challenge: location.hash }, '', path + '#job')
+      if (!on && there) history.replaceState(null, '', path + kept)
     } catch {
       /* local documents may restrict URL updates */
     }
   }
-  // Another tab has moved the job on. What it wrote is the job.
-  addEventListener('storage', (e) => {
-    if (e.key === store) desk = load()
-  })
-  const mine = () => !!current && host.framed() === current
-  const back = () => button('job:home', 'Back to the game', 'minor')
+  /** Where the job stands now. A vault just closed pays whom it can. */
+  function settle(after: job.Sheet, actions: Action[]) {
+    const d = desk!,
+      before = d.sheet!
+    d.sheet = after
+    if (after.log.length > before.log.length) {
+      const e = after.log.at(-1)!
+      const paid = job.cracked(e)
+        ? tin.pay(d.books, d.crew, d.crew[e.stop], e.score - e.target)
+        : { books: d.books, also: [] }
+      d.books = paid.books
+      d.also.push(paid.also)
+      d.told = true
+      d.would = {}
+      if (after.state === 'offer') {
+        const v = job.vault(before, cased)
+        for (const id of job.offer(after)) d.would[id] = job.wouldPay(v, actions, id)
+      }
+      if (after.state === 'done') {
+        const best = d.best[after.tier],
+          take = job.take(after)
+        d.cleared[after.tier]++
+        d.best[after.tier] = {
+          take: Math.max(take, best?.take ?? 0),
+          alarms: Math.min(after.alarms, best?.alarms ?? job.alarms),
+        }
+      }
+    }
+    save()
+  }
+
+  // ─────────────── the line a vault climbs to
+
+  /** The bar over the vault: whose wages they are, how much of them the table has
+   * shown for certain, and how much of what is certain the rules already know. */
+  const line = { target: 0, name: '', shown: 0, settled: 0, setup: 0 }
+  /** When the target fell in front of the player. 0 while it stands. */
+  let fell = 0
+  /** The stamp is up, and nothing has waited for it yet. */
+  let fresh = false
+  const down = () => line.shown >= line.target
+  const stay = () => (still() ? 1000 : 1500)
+  /** What the bar says. A narrow one leaves out what stands in <i>, and the narrowest <em> too. */
+  const words = () =>
+    down()
+      ? `<i>${line.name} is paid · </i>${n(line.shown - line.target)} for the tin`
+      : `${n(line.shown)} of ${n(line.target)} <i>owed to </i><em>${line.name}</em>`
+  const width = (score: number, target: number) => Math.min(100, (100 * score) / target) + '%'
+  const climb = (score = line.shown, target = line.target, text = words(), cls = 'live') =>
+    `<span class="climb ${cls}${score >= target ? ' over' : ''}"><u style="width:${width(score, target)}"></u><strong>${text}</strong></span>`
+  /** The bar goes where the points on the table go, and never past what the rules settled. */
+  function climbTo(points: number) {
+    const to = Math.min(line.settled, Math.max(line.shown, points)),
+      stood = !down()
+    if (to === line.shown) return
+    line.shown = to
+    for (const bar of document.querySelectorAll<HTMLElement>('.climb.live')) {
+      bar.classList.toggle('over', down())
+      bar.querySelector('u')!.style.width = width(line.shown, line.target)
+      bar.querySelector('strong')!.innerHTML = words()
+    }
+    if (stood && down()) fall()
+  }
+  /** The moment of a vault. Its target has just fallen, for certain and in front
+   * of the player, so it is said there and then. Nothing here waits for a tap. */
+  function fall() {
+    fell = performance.now()
+    fresh = true
+    const cabinet = document.querySelector<HTMLElement>('#vault')!,
+      mark = document.createElement('div')
+    mark.className = 'fallen'
+    mark.setAttribute('role', 'status')
+    mark.innerHTML = `<b>Vault cracked</b><small>${line.name} is paid</small>`
+    cabinet.append(mark)
+    setTimeout(() => mark.remove(), stay())
+    chime('fanfare')
+    burst(cabinet, 0.5, 0.24, 'coins', { count: 30, power: 1.2 })
+  }
+  // Every room keeps its running bonus in .pb-tally. The bar follows it, so it
+  // says no more than the room has shown.
+  const room = document.querySelector<HTMLElement>('#room')!
+  new MutationObserver(() => {
+    const count = room.querySelector('.pb-tally')
+    if (count && mine()) climbTo(line.setup + Number(count.textContent))
+  }).observe(room, { subtree: true, childList: true, characterData: true })
 
   // ─────────────── the vault on the table
 
   function frame(): Frame {
-    const sheet = desk!.sheet!
-    const v = job.vault(sheet, cased)
+    const d = desk!,
+      sheet = d.sheet!,
+      v = job.vault(sheet, cased),
+      g = job.heist(sheet, cased),
+      sure = job.sure(g)
     // The alarms as they stood when this heist was dealt: a last ball still in
     // the air must not ring the next one before it lands.
     const rung = sheet.alarms
-    const reached = (g: Game) => g.setup + g.bonus >= v.target
-    // The plate is printed several times over for one input. The line is crossed once.
-    let printed = sheet.actions.length
+    const tip = d.jobs === 1 && !v.stop && !sheet.attempt ? job.tip(v) : undefined
+    Object.assign(line, {
+      target: v.target,
+      name: d.crew[v.stop],
+      shown: sure,
+      settled: sure,
+      setup: g.setup,
+    })
+    fell = 0
+    fresh = false
+    if (v.contract && !d.met.includes(v.contract.id)) d.met.push(v.contract.id)
+    const need = (g: Game) => v.target - job.sure(g)
+    let over = false
     return (current = {
       seed: v.seed,
       twist: v.twist,
       label: 'Target ' + n(v.target),
-      actions: sheet.actions,
+      exit: 'Park the job',
+      log(actions) {
+        // The last input closes its vault as it is made, and is told once more when it has landed.
+        if (over) return
+        const s = desk!.sheet
+        // What is told has to follow from what is written down: one input more, or
+        // the last one over again with its nudge. Anything else is another tab's vault.
+        const follows =
+          s?.state === 'vault' &&
+          job.vault(s, cased).seed === v.seed &&
+          [0, 1].includes(actions.length - s.actions.length) &&
+          s.actions.every(
+            (a, i) => i === actions.length - 1 || JSON.stringify(a) === JSON.stringify(actions[i]),
+          )
+        if (stale() || !follows) return queueMicrotask(sync)
+        if (actions.length > s.actions.length) fresh = false
+        const g = actions.reduce(advance, start(v.seed, undefined, v.twist))
+        over = g.phase === 'done'
+        line.settled = job.sure(g)
+        line.setup = g.setup
+        settle(job.settle(s, g, cased), actions)
+      },
+      taken: (points) => climbTo(line.shown + points),
+      moment() {
+        // A room just chosen has not been seen yet. Its own count says what it opens with.
+        if (desk!.sheet!.actions.at(-1)?.type !== 'choose') climbTo(line.settled)
+        if (!fresh) return
+        return new Promise((done) => setTimeout(done, Math.max(0, fell + stay() - performance.now())))
+      },
+      short: (g) => need(g) > 0,
       results() {
-        if (counting) requestAnimationFrame(reckon)
-        counting = false
-        return desk!.sheet?.log.length ? result() : tiersCard()
+        queueMicrotask(ready)
+        return card()
       },
-      on: {},
-      plate(g) {
-        const last = g.events.filter((e) => e.action === g.actions.length - 1)
-        const crossed =
-          g.actions.length > printed &&
-          reached(g) &&
-          g.setup + g.bonus - last.reduce((sum, e) => sum + e.points, 0) < v.target
-        printed = Math.max(printed, g.actions.length)
-        if (crossed) chime('stop')
-        return plate(v, g, rung, crossed)
+      on: { exit: () => go('home') },
+      plate: (g) => plate(v, g, rung, tip),
+      doors(g) {
+        const to = need(g),
+          best = Math.max(...openDoors(g.tags, g.twist).map((m) => chance(m, v.venue, g.twist, to)))
+        queueMicrotask(() => {
+          // The sheet is where a lost vault is called off, so it has to be in reach from here too.
+          document
+            .querySelector('dialog')!
+            .insertAdjacentHTML('beforeend', button('job:sheet', 'Job sheet', 'minor'))
+          ready()
+        })
+        return `<div class="jobdoor">${climb()}<p>${
+          to > 0
+            ? `<b>${n(to)} to go.</b>${best < 0.15 ? ' Every open door is a long shot.' : ''}`
+            : '<b>Cracked already.</b> The room is a bonus, and all of it goes in the tin.'
+        }</p>${to > 0 ? '' : button('job:go', 'Take it and go', 'red')}<p class="fine">Measured over ${n(plays)} plays of each room, with no plan.</p></div>`
       },
-      door: (g) =>
-        `<div class="jobdoor">${climb(g.setup, v.target)}<p>${reached(g) ? 'Target reached. The bonus is extra.' : `${n(v.target - g.setup)} more cracks this vault.`}</p></div>`,
-      missed: (g) => !reached(g),
-      moved(g) {
-        const before = desk!.sheet
-        // A finished heist settles its vault the first time it is told, as
-        // its last ball is launched. The telling once that ball has landed is
-        // of a vault already closed.
-        if (!before || before.state !== 'vault' || g.seed !== job.vault(before, cased).seed) return
-        const after = (desk!.sheet = job.settle(before, g, cased))
-        if (after.log.length > before.log.length) {
-          desk!.card = 'result'
-          counting = job.cracked(after.log.at(-1)!)
-          if (after.state === 'done') desk!.cleared[after.tier]++
-          desk!.would =
-            after.state === 'offer'
-              ? Object.fromEntries(job.offer(after).map((id) => [id, job.wouldPay(v, g.actions, id)]))
-              : {}
-        }
-        save()
+      odds(g, door) {
+        const to = need(g)
+        return to > 0
+          ? `${n(to)} or more: ${often(chance(door, v.venue, g.twist, to))}`
+          : `${n(half(door, v.venue, g.twist))} or more: half of the time`
       },
     })
   }
   function enter() {
-    desk!.card = 'vault'
+    desk!.told = false
+    leave()
+    const f = frame()
     save()
-    address('#job')
-    host.play(frame())
+    address(true)
+    host.play(f, desk!.sheet!.actions)
+    hold(document.querySelector('#controls'))
   }
   /** The vault of the job is on the table, mid-heist, behind a card. */
-  const open = () => mine() && current!.seed === job.vault(desk!.sheet!, cased).seed
+  const open = () => mine() && !!current!.log && current!.seed === job.vault(desk!.sheet!, cased).seed
 
-  /** The line the score climbs towards. The bar runs a quarter past the target. */
-  const width = (score: number, target: number) => Math.min(100, (80 * score) / target) + '%'
-  const climb = (score: number, target: number, crossed = false) =>
-    `<span class="climb${score >= target ? ' over' : ''}${crossed ? ' flash' : ''}"><u style="width:${width(score, target)}"></u><strong>${n(score)} / ${n(target)}</strong></span>`
-  /** The brass plate over a job vault: which stop, its contract, the kit and
-   * the target. Tapping it opens the job sheet. */
-  function plate(v: job.Vault, g: Game, rung: number, crossed: boolean) {
-    const score = g.setup + g.bonus,
-      last = v.stop === job.stops - 1
-    // The drop just settled: what the kit added, and which gadgets added it.
-    const drop = ['setup', 'doors'].includes(g.phase)
-      ? g.events.filter((e) => e.action === g.actions.length - 1)
-      : []
-    const paid = (name: string) => drop.reduce((sum, e) => sum + (e.label === name ? e.points : 0), 0)
-    const names = v.twist.kit?.map((id) => gadget(id)!.name) ?? []
-    const added = names.reduce((sum, name) => sum + paid(name), 0)
-    const kit =
-      (added ? `<mark>+${added}</mark> ` : '') +
-      names.map((name) => (paid(name) ? `<em>${name}</em>` : name)).join(' · ')
-    const rule = v.contract
-      ? `<span><em>${v.contract.name}</em>. ${v.contract.blurb}</span>`
-      : kit
-        ? ''
-        : `<span>Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.</span>`
-    return `<button type="button" class="twist jobplate${v.contract && kit ? ' tall' : ''}${last ? ' last' : ''}" data-cmd="job" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${n(score)} of ${n(v.target)} points. Open the job sheet">
-    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b><i>Alarms ${rung} / ${job.alarms}</i>${rule}${kit ? `<span class="kitline">${kit}</span>` : ''}
-    ${climb(score, v.target, crossed)}</button>`
+  /** The contract as it stands: its rule, how far along it is, and nothing about a nudge already spent. */
+  function terms(c: Twist, g: Game) {
+    if (c.job && jobMet(c.job, g)) return `Done, for ${c.job.pay}.`
+    if (c.nudges !== undefined && !nudgesLeft(g)) return 'Your nudge is spent.'
+    if (!c.job) return c.blurb
+    const { have, need } = jobProgress(c.job, g)
+    return `${c.blurb} ${have} of ${need}.`
   }
+  /** The brass plate over a job vault: which stop, what counts here, the kit and
+   * the line to reach. Tapping it opens the job sheet. */
+  function plate(v: job.Vault, g: Game, rung: number, tip?: ReturnType<typeof job.tip>) {
+    const last = v.stop === job.stops - 1,
+      setup = ['setup', 'doors'].includes(g.phase)
+    // The drop just settled: what the kit added, and which gadgets added it.
+    const drop = setup ? g.events.filter((e) => e.action === g.actions.length - 1) : []
+    const paid = (name: string) => drop.reduce((sum, e) => sum + (e.label === name ? e.points : 0), 0)
+    const held = v.twist.kit?.map((id) => gadget(id)!.name) ?? []
+    const added = held.reduce((sum, name) => sum + paid(name), 0)
+    const kit =
+      setup && held.length
+        ? `<span class="kitline">${added ? `<mark>+${added}</mark> ` : ''}${held.map((name) => (paid(name) ? `<em>${name}</em>` : name)).join(' · ')}</span>`
+        : ''
+    const pays = rate(v.twist, g.mode)
+    const rule = !setup
+      ? pays === 100
+        ? ''
+        : `<em>${titles[g.mode!]}</em> pays ${pays}% tonight.`
+      : v.contract
+        ? `<em>${v.contract.name}</em>. ${terms(v.contract, g)}`
+        : tip && !g.actions.length
+          ? `<em>Dot</em>: ${shot(tip)} pays ${tip.points}. Nothing pays more.`
+          : kit
+            ? ''
+            : `Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.`
+    queueMicrotask(fit)
+    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. Open the job sheet">
+    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b><i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}${kit}
+    ${climb()}</button>${down() && !['doors', 'done'].includes(g.phase) ? button('job:go', 'Take it and go', 'takeit') : ''}`
+  }
+  /** The cabinet makes the plate exactly the room it takes, whatever is printed
+   * on it. Measured twice: a taller plate can leave a narrower cabinet, and
+   * that can wrap a line more. */
+  function fit() {
+    const plate = document.querySelector<HTMLElement>('.jobplate'),
+      app = document.querySelector<HTMLElement>('#app')!
+    for (let i = 0; plate && i < 2; i++) app.style.setProperty('--jobplate', plate.offsetHeight - 3 + 'px')
+  }
+  addEventListener('resize', fit)
 
   // ─────────────── cards
 
-  const stamp = (tier: number) =>
-    `<span class="stamp s${tier}"><b>${job.tiers[tier].stamp}</b><small>${job.tiers[tier].name}</small></span>`
+  const shot = (s: { lane: number; rail: number; nudge: number }) =>
+    `chute ${s.lane + 1}, rail ${s.rail < 0 ? 'left' : 'right'}, ${s.nudge ? 'nudge ' + (s.nudge < 0 ? 'left' : 'right') : 'no nudge'}`
+  const strip = (html: string, cls = '') => `<p class="strip ${cls}">${html}</p>`
+  const stamp = (cls: string, name: string, note: string) =>
+    `<span class="stamp ${cls}"><b>${name}</b><small>${note}</small></span>`
+  const out = () => button('job:home', mine() ? 'Park the job' : 'Not now', 'minor')
+  const inTin = () => `The tin holds ${n(desk!.books.tin)} of ${n(tin.full)}.`
 
-  function tiersCard() {
-    const d = desk!
-    return `<h2>The Job</h2>
-    <p>Five vaults in a row, one at each location. Reach a vault’s target and it is cracked: pick a gadget and move on. Miss it and an alarm trips. The third alarm ends the job.</p>
-    <div class="tiers">${job.tiers
+  /** The one card before the first ball: the wire, the five it is for and the
+   * scale. Every figure on it is the job that the red button starts. */
+  function startCard() {
+    const d = desk!,
+      tier = chosen!,
+      first = !d.jobs,
+      plan = job.tour(d.draft!, tier)
+    const rules = `<p>Score what a name is owed and that vault is cracked. Fall short and an alarm rings. The third ends the job.</p>
+    <p>Two marks stand on every board. The ringed symbol pays ${markPay.symbol} more, lit or not, and the framed cup ${markPay.cup}.</p>
+    <p>What you take over the target goes in the tin. A full tin, ${n(tin.full)}, pays one more name.</p>`
+    return `<div class="paper wire"><header><h2>The Job</h2><small>Halftone City Telegraph · night letter</small></header>
+    ${shelved ? '<p class="shelved">The job you had in hand could not be picked up again. The tin, the names and your stamps are all here.</p>' : ''}
+    ${strip(`${wires[d.jobs % wires.length]}<br>Dot at the night desk`, 'dot')}
+    <ol class="owed">${tin
+      .next(d.books, job.stops)
+      .map(
+        (name, i) =>
+          `<li><span><b>${name}</b>, ${tin.worker(name).shop}</span><em>is owed ${n(plan[i].target)}</em></li>`,
+      )
+      .join('')}</ol></div>
+    ${first ? `<div class="howto">${rules}</div>` : `<details class="howto"><summary>How it works</summary>${rules}</details>`}
+    <div class="scales" role="group" aria-label="How hard">${job.tiers
       .map((t, i) =>
         button(
           'job:tier:' + i,
-          `<b>${t.name}</b><small>${t.blurb}</small><small class="nums">First vault near ${n(t.targets[0])}, last near ${n(t.targets[job.stops - 1])}</small>${d.cleared[i] ? `<span class="stamp s${i}" aria-label="Cleared ${d.cleared[i]} times"><b>${t.stamp}</b><small>×${d.cleared[i]}</small></span>` : icon('Play')}`,
-          'tier',
+          `<b>${plain[i]}</b><small>${t.name}</small>${d.best[i] ? `<small class="best">Best ${n(d.best[i]!.take)}, ${plural(d.best[i]!.alarms, 'alarm')}</small>` : ''}`,
+          'scale' + (i === tier ? ' on' : ''),
+          `aria-pressed="${i === tier}"`,
         ),
       )
       .join('')}</div>
-    <p class="fine">Each location and contract moves its vault’s target. The job sheet prints all five before the first drop.</p>
-    <p class="fine">No chips in, no chips out, no clock. A job waits as long as you like and a new one is always free.</p>${back()}`
+    ${button('job:start', 'To work', 'red')}
+    <p class="fine">No chips, no clock. It waits as long as you like.</p>${out()}`
   }
-
-  /** The telegram before the first vault. Its tip is worked out from the
-   * rules, so it is true: no first drop on that board pays more. */
-  function wireCard() {
-    const d = desk!,
-      v = job.vault(d.sheet!, cased),
-      best = job.tip(v)
-    const shot = `CHUTE ${best.lane + 1} RAIL ${best.rail < 0 ? 'LEFT' : 'RIGHT'} ${best.nudge ? 'NUDGE ' + (best.nudge < 0 ? 'LEFT' : 'RIGHT') : 'NO NUDGE'}`
-    const story = d.story
-      ? 'GRUBB SHUT THE WORKS AND KEPT OUR WAGES STOP WE BUILT HIS FIVE VAULTS STOP TONIGHT WE COLLECT WHAT IS OWED AND NOT A CENT MORE STOP'
-      : 'FIVE MORE DOORS ON THE LIST STOP SAME TERMS STOP WHAT IS OWED AND NOT A CENT MORE STOP'
-    return `<div class="paper wire"><header><h2>Telegram</h2><small>Harbour &amp; Central Telegraph · night letter${d.story ? '<br>Back Pay, chapter one' : ''}</small></header>
-    <p class="to">To the night shift</p>
-    <p class="strip">${story}</p>
-    <p class="strip tip">FIRST CALL ${place(v.venue).toUpperCase().replace('’', '')} STOP ${shot} PAYS ${best.points} ON THE FIRST DROP STOP NO FIRST DROP THERE PAYS MORE STOP</p>
-    <p class="strip">DOT AT THE NIGHT DESK</p></div>
-    ${button('job:next', 'To work', 'red')}`
+  /** Dot's tip reads thirty shots. One a frame while the wire is read, so the first vault opens at once. */
+  function warm(seed: number) {
+    const all = [0, -1, 1].flatMap((nudge) =>
+      [0, 1, 2, 3, 4].flatMap((lane) => [-1, 1].map((rail) => [lane, rail, nudge])),
+    )
+    const step = () => {
+      const [lane, rail, nudge] = all.pop() ?? []
+      if (lane === undefined || !document.querySelector('dialog .scales')) return
+      shoot(seed, 0, lane, rail, nudge)
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
   }
 
   const kitList = (kit: string[]) =>
@@ -263,45 +503,27 @@ export function jobDesk(host: Host) {
       .map((id) => gadget(id)!)
       .map((g) => `<p class="tool"><b>${g.name}</b>. ${g.text}</p>`)
       .join('')
+  const ledger = (e: job.Entry) =>
+    `<details><summary>Score breakdown</summary>${e.lines.map(([label, points]) => `<div class="line">${label}<strong>+${n(points)}</strong></div>`).join('')}</details>`
 
-  function sheetCard() {
+  /** A cracked vault: the wire from whoever it paid, the figures, and the
+   * gadget that opens the next one. Nothing else stands between two vaults. */
+  function wageCard() {
     const d = desk!,
       s = d.sheet!,
+      e = s.log.at(-1)!,
       plan = job.tour(s.seed, s.tier),
-      live = s.state === 'vault',
-      at = plan[s.stop],
-      mid = live && s.actions.length > 0
-    const rows = plan.map((to, i) => {
-      const done = s.log.find((e) => e.stop === i && job.cracked(e))
-      const rang = s.log.filter((e) => e.stop === i && !job.cracked(e)).length
-      const now = live && i === s.stop
-      return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${place(to.venue)}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong>${to.contract ? `<small><i>${to.contract.name}</i>. ${to.contract.blurb}</small>` : ''}${rang ? `<small class="rang">Alarms here: ${rang}</small>` : ''}</li>`
-    })
-    const which = s.stop === job.stops - 1 ? 'the last vault' : 'vault ' + (s.stop + 1)
-    const next = mid
-      ? 'Back to ' + which
-      : (s.attempt ? `Deal ${which} again` : 'Open ' + which) + ' · ' + place(at.venue)
-    const note = d.story ? lines[at.venue] : notes[(s.seed + s.stop) % notes.length]
-    return `<div class="paper docket"><header><small>Grubb &amp; Sons Vault Works · night shift</small><h2>Job sheet</h2><small>${job.tiers[s.tier].name}${d.story ? ' · Back Pay, chapter one' : ''}</small></header>
-    ${live && !mid ? `<p class="note">“${note}” <i>Dot</i></p>` : ''}
-    <ol class="stops"><li class="head"><b></b><span>Vault</span><em>Target</em><strong>Scored</strong></li>${rows.join('')}</ol>
-    <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${Array.from({ length: job.alarms }, (_, i) => `<i class="${i < s.alarms ? 'on' : ''}"></i>`).join('')} <span>${s.alarms} of ${job.alarms}. The third ends the job.</span></p>
-    <h3>Kit</h3>${kitList(s.kit) || '<p class="none">Empty. Each cracked vault adds one gadget, up to four.</p>'}
-    <p class="sum">Taken so far <strong>${n(job.take(s))}</strong></p></div>
-    ${live ? button('job:next', next, 'red') : ''}${
-      live
-        ? `<details class="quit"><summary>Give up this job</summary><p>It cannot be picked up again. A new job is free.</p>${button('job:new', 'Give it up', 'minor')}</details>`
-        : ''
-    }${back()}`
-  }
-
-  function offerCard() {
-    const d = desk!,
-      s = d.sheet!,
-      next = job.tour(s.seed, s.tier)[s.stop + 1],
-      rest = gadgets.length - s.kit.length
-    return `<h2>Pick a gadget</h2>
-    <p>One joins your kit for the rest of the job. These are ${job.offered} of the ${rest} you do not hold, each as likely to turn up as any other.</p>
+      next = plan[e.stop + 1],
+      who = tin.worker(d.crew[e.stop]),
+      also = d.also.at(-1)!,
+      over = e.score - e.target
+    const fresh = next.contract && !d.met.includes(next.contract.id)
+    return `<div class="paper wire wages"><header><h2>Paid in full</h2><small>Vault ${e.stop + 1} of ${job.stops} · ${place(plan[e.stop].venue)}</small></header>
+    ${strip(`<b>${full(who.name)}.</b> ${who.says}`)}
+    ${also.length ? strip(`<b>Also paid:</b> ${names(also)}`, 'also') : ''}
+    <p class="figures"><b>${n(e.score)}</b> taken, ${n(e.target)} owed. ${over ? `${n(over)} went in the tin. ` : 'To the point. '}${inTin()}</p></div>
+    <p class="ahead">${e.stop + 2 === job.stops ? 'The last vault' : 'Next'}: <b>${full(d.crew[e.stop + 1])}</b>, is owed <b>${n(next.target)}</b> at ${place(next.venue)}.${next.contract ? `<span class="${fresh ? 'new' : ''}">${fresh ? 'New contract' : 'Contract'}: <em>${next.contract.name}</em>. ${next.contract.blurb}</span>` : ''}</p>
+    <h3>Pick a gadget</h3>
     <div class="gadgets">${job
       .offer(s)
       .map((id) => gadget(id)!)
@@ -313,230 +535,275 @@ export function jobDesk(host: Host) {
         ),
       )
       .join('')}</div>
-    <p class="ahead">${s.stop + 2 === job.stops ? 'The last vault' : 'Next'}: <b>${place(next.venue)}</b>, target ${n(next.target)}.${next.contract ? ` Contract: <em>${next.contract.name}</em>. ${next.contract.blurb}` : ' No contract.'}</p>
-    ${s.kit.length ? `<h3>In your kit</h3>${kitList(s.kit)}` : ''}`
+    ${s.kit.length ? `<p class="fine">In your kit: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.</p>` : '<p class="fine">It stays in your kit for the rest of the job. One passed over does not come back.</p>'}${out()}${ledger(e)}`
   }
 
-  /** The last heist of the job, stated plainly: the score, the target and the gap. */
-  function result() {
-    const s = desk!.sheet!,
-      e = s.log.at(-1)!,
-      at = job.tour(s.seed, s.tier)[e.stop],
-      gap = Math.abs(e.score - e.target)
-    const where = `Vault ${e.stop + 1} of ${job.stops} · ${place(at.venue)}`
-    const sum = (labels: string[]) =>
-      e.lines.reduce((x, [label, points]) => x + (labels.includes(label) ? points : 0), 0)
-    const marks = sum(['Marked symbol', 'Marked cup']),
-      kit = sum(gadgets.map((g) => g.name))
-    const part = (name: string, points: number) =>
-      `<span data-n="${points}">${name} <b>${n(points)}</b></span>`
-    const split = `<p class="split">${part('Board', e.score - marks - kit)}${part('Marks', marks)}${part('Kit', kit)}</p>`
-    const ledger = `<details><summary>Score breakdown</summary>${e.lines.map(([label, points]) => `<div class="line">${label}<strong>+${n(points)}</strong></div>`).join('')}</details>`
-    const bar = climb(e.score, e.target)
-    if (job.cracked(e))
-      return `<div class="cracked"><h2>${s.state === 'done' ? 'The last door is open' : 'Vault cracked'}</h2><p class="where">${where}</p><div class="total"><span>${n(e.score)}</span> <small>PTS</small></div>${bar}
-      <p class="gap">Target ${n(e.target)}. Cleared by ${n(gap)}.</p>${split}</div>
-      <div class="actions">${button('job:next', s.state === 'done' ? 'Read the morning paper' : 'Pick a gadget', 'red')}</div>${ledger}`
-    const short = `${n(e.score)} scored, ${n(e.target)} needed, ${n(gap)} short.`
-    if (s.state === 'off') {
-      const got = s.log.filter(job.cracked).length
-      return `<h2>The job is off</h2><p class="where">${where}</p>${bar}
-      <p>Third alarm. ${short}</p>${split}
-      <p>${got ? `You cracked ${got} of ${job.stops} vaults for ${n(job.take(s))} points.` : 'No vault was cracked this time.'} Nothing was staked and nothing is owed.</p>
-      <div class="actions">${button('job:new', 'New job', 'red')}</div><p class="fine">A new job is always free.</p>${back()}${ledger}`
-    }
-    return `<h2>Alarm</h2><p class="where">${where}</p>${bar}
-    <p>${short}</p>${split}
-    <p>Alarm ${s.alarms} of ${job.alarms}. The vault is dealt again: a new board, the same target, the same kit.</p>
-    <div class="actions">${button('job:next', 'Deal it again', 'red')}</div>
-    <div class="actions">${button('job:sheet', 'Job sheet')}</div>${ledger}`
+  const lamps = (rung: number) =>
+    `<span class="lamps" aria-hidden="true">${Array.from({ length: job.alarms }, (_, i) => `<i class="${i < rung ? 'on' : ''}"></i>`).join('')}</span>`
+  /** A vault that held: the score, the target and the gap, plainly, and who is still owed. */
+  function alarmCard() {
+    const d = desk!,
+      s = d.sheet!,
+      e = s.log.at(-1)!
+    return `<div class="alarm">${lamps(s.alarms)}<h2>Alarm ${s.alarms} of ${job.alarms}</h2></div>
+    <p class="where">Vault ${e.stop + 1} of ${job.stops} · ${place(job.tour(s.seed, s.tier)[e.stop].venue)}</p>
+    ${climb(e.score, e.target, `${n(e.score)} of ${n(e.target)}`, '')}
+    <p>${n(e.score)} scored, ${n(e.target)} needed, ${n(e.target - e.score)} short.</p>
+    <p class="debt">Still owed: ${full(d.crew[e.stop])}.</p>
+    <p>${s.alarms === job.alarms - 1 ? 'One more alarm ends the job.' : `Alarm ${job.alarms} ends the job.`} The vault is dealt again: a new board, the same target, the same kit.</p>
+    ${button('job:next', 'Deal it again', 'red')}${out()}${ledger(e)}`
   }
 
-  /** Where the middle of an element falls on its host, from 0 to 1 each way. */
-  function spot(el: Element, host: Element, across = 0.5): [number, number] {
-    const a = el.getBoundingClientRect(),
-      b = host.getBoundingClientRect()
-    return [(a.left + a.width * across - b.left) / b.width, (a.top + a.height / 2 - b.top) / b.height]
-  }
-  /** The receipt of a vault just cracked, added up once across its target
-   * line: the board, the marks, then the kit. A tap shows it whole. A miss
-   * has no such moment. */
-  function reckon() {
-    const card = document.querySelector<HTMLElement>('dialog .cracked'),
-      e = desk?.sheet?.log.at(-1)
-    if (!card || !e || still()) return
-    const total = card.querySelector<HTMLElement>('.total span')!,
-      bar = card.querySelector<HTMLElement>('.climb')!,
-      parts = [...card.querySelectorAll<HTMLElement>('.split span')],
-      legs = parts.map((el) => ({ el, points: Number(el.dataset.n) })).filter((leg) => leg.points),
-      final = desk!.sheet!.state === 'done'
-    let raf = 0
-    const at = (score: number) => {
-      total.textContent = n(score)
-      bar.querySelector('u')!.style.width = width(score, e.target)
-      bar.querySelector('strong')!.textContent = `${n(score)} / ${n(e.target)}`
-      if (score < e.target || bar.classList.contains('over')) return
-      bar.classList.add('over', 'flash')
-      chime(final ? 'win' : 'lock')
-      burst(card, ...spot(bar, card, 0.8), 'coins', { count: final ? 30 : 14, power: final ? 1.2 : 0.8 })
+  function sheetCard() {
+    const d = desk!,
+      s = d.sheet!,
+      plan = job.tour(s.seed, s.tier),
+      which = s.stop === job.stops - 1 ? 'the last vault' : 'vault ' + (s.stop + 1)
+    const rows = plan.map((to, i) => {
+      const done = s.log.find((e) => e.stop === i && job.cracked(e)),
+        rang = s.log.filter((e) => e.stop === i && !job.cracked(e)).length,
+        now = i === s.stop
+      return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${d.crew[i]}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong><small>${place(to.venue)}${rang ? ` · <u>${plural(rang, 'alarm')}</u>` : ''}${to.contract && !done ? ` · <i>${to.contract.name}</i>. ${to.contract.blurb}` : ''}</small></li>`
+    })
+    const mid = s.actions.length > 0,
+      lost = mid && job.sure(job.heist(s, cased)) < plan[s.stop].target,
+      third = s.alarms + 1 === job.alarms
+    return `<div class="paper docket"><header><small>Pin Vault Works · night shift</small><h2>Job sheet</h2><small>${job.tiers[s.tier].name}</small></header>
+    ${d.jobs === 1 ? `<p class="note">“${lines[plan[s.stop].venue]}” <i>Dot</i></p>` : ''}
+    <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
+    <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
+    ${kitList(s.kit) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
+    <p class="sum">${inTin()} A full one pays one more name.</p></div>
+    ${button('job:next', 'Back to ' + which, 'red')}${out()}
+    ${
+      lost
+        ? `<details class="quit"><summary>Call ${which} off</summary><p>It rings alarm ${s.alarms + 1} of ${job.alarms}, as falling short would. ${third ? 'That is the third, and it ends the job.' : 'The vault is dealt again at once.'}</p>${button('job:quit', 'Call it off')}</details>`
+        : ''
     }
-    const dialog = card.closest('dialog')!
-    const done = () => {
-      dialog.removeEventListener('pointerdown', done)
-      cancelAnimationFrame(raf)
-      card.classList.remove('counting')
-      at(e.score)
-    }
-    const began = performance.now() + 350
-    const step = (now: number) => {
-      if (!card.isConnected) return
-      const t = Math.max(0, now - began) / 520,
-        leg = Math.floor(t)
-      if (leg >= legs.length) return done()
-      if (t) legs[leg].el.classList.add('in')
-      const behind = legs.slice(0, leg).reduce((sum, x) => sum + x.points, 0)
-      at(Math.round(behind + legs[leg].points * (1 - (1 - (t - leg)) ** 3)))
-      raf = requestAnimationFrame(step)
-    }
-    card.classList.add('counting')
-    bar.classList.remove('over')
-    at(0)
-    raf = requestAnimationFrame(step)
-    dialog.addEventListener('pointerdown', done)
+    <details class="quit"><summary>Give up this job</summary><p>It cannot be picked up again. A new job is free.</p>${button('job:new', 'Give it up')}</details>`
   }
 
-  /** The front page a cleared job ends on. Every figure on it is from the job's own record. */
+  /** The front page a job ends on, cleared or not. Every figure on it is from the job's own record. */
   function paperCard() {
     const d = desk!,
       s = d.sheet!,
       plan = job.tour(s.seed, s.tier),
-      wins = s.log.filter(job.cracked)
-    const top = wins.reduce((a, b) => (b.score > a.score ? b : a))
-    const head = d.story ? 'Night shift collects its back pay' : headlines[s.seed % headlines.length]
+      wins = s.log.filter(job.cracked),
+      won = s.state === 'done',
+      take = job.take(s)
+    const paid = d.crew.slice(0, wins.length),
+      owed = d.crew.slice(wins.length),
+      also = d.also.flat(),
+      best = d.best[s.tier]
     let sum = 0
     const rows = wins.map((e) => {
       sum += e.score
       const rang = s.log.filter((m) => m.stop === e.stop && !job.cracked(m)).length
-      return `<li data-sum="${sum}"><span>${place(plan[e.stop].venue)}${rang ? ` <small>after ${rang} alarm${rang > 1 ? 's' : ''}</small>` : ''}</span><em>${n(e.target)}</em><strong>${n(e.score)}</strong></li>`
+      return `<li data-sum="${sum}"><span>${place(plan[e.stop].venue)}${rang ? ` <small>after ${plural(rang, 'alarm')}</small>` : ''}</span><em>${n(e.target)}</em><strong>${n(e.score)}</strong></li>`
     })
-    const edition = d.cleared.reduce((a, b) => a + b, 0)
-    return `<div class="paper press"><header><b>The Daily Tumbler</b><small><span>Night extra</span><span>No. ${edition}</span><span>Two cents</span></small></header>
-    <h2>${head}</h2>
-    <div class="lede"><figure><img src="/lookout.webp" alt=""><figcaption>One of the night shift, listening at a door.</figcaption></figure>
-    <p class="deck">“Took what was owed and not a cent more,” reads the note on the Works gate. Mr. Grubb could not be reached.</p></div>
-    <div class="swag"><small>The take</small><b data-take="${sum}">${n(sum)}</b></div>
-    <ol class="haul"><li class="head"><span>Vault</span><em>Needed</em><strong>Taken</strong></li>${rows.join('')}</ol>
-    <p class="facts">Alarms heard: ${s.alarms} of ${job.alarms}. Best vault: ${n(top.score)} at ${place(plan[top.stop].venue)}. Carried: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.</p>
-    ${stamp(s.tier)}</div>
-    <div class="actions">${button('job:new', 'New job', 'red')}${button('job:home', 'Back to the game')}</div>`
+    const missed = s.log.at(-1)!
+    if (!won)
+      rows.push(
+        `<li class="held"><span>${place(plan[missed.stop].venue)} <small>held, ${n(missed.target - missed.score)} short</small></span><em>${n(missed.target)}</em><strong>${n(missed.score)}</strong></li>`,
+      )
+    const teller = tin.worker(won ? paid.at(-1)! : (paid.at(-1) ?? owed[0]))
+    const deck = won
+      ? `${full(teller.name)}, has been told. ${teller.says} Mr. Vanderhoard could not be reached.`
+      : 'The third bell sent the night shift home at a walk. Mr. Vanderhoard, a walrus, is said to have slept through it.'
+    const wire = `<b>${wins.length === job.stops ? 'All five paid' : wins.length ? `${wins.length} of ${job.stops} paid` : 'Nobody paid yet'}${paid.length ? ' stop' : ''}</b> ${paid.join(', ')}${owed.length ? ` stop <b>Still owed</b> ${owed.join(', ')} stop They will keep` : ''}${also.length > 3 ? ` stop <b>From the tin</b> ${also.length} more` : also.length ? ` stop <b>From the tin</b> ${also.join(', ')}` : ''} stop Dot`
+    const record =
+      best && won && take === best.take && d.cleared[s.tier] > 1
+        ? ' The best yet on this scale.'
+        : best && !(won && take === best.take)
+          ? ` Best on this scale: ${n(best.take)}.`
+          : ''
+    const top = wins.length ? wins.reduce((a, b) => (b.score > a.score ? b : a)) : undefined
+    return `<div class="paper press${won ? '' : ' early'}"><header><b>The Evening Racket</b><small><span>Halftone City</span><span>No. ${d.jobs}</span><span>Two cents</span></small></header>
+    <h2>${won ? headlines[(d.cleared.reduce((a, b) => a + b, 0) - 1) % headlines.length] : bells[wins.length]}</h2>
+    <div class="lede"><figure><img src="/lookout.webp" alt=""><figcaption>The Tin Can Kid, listening at a door.</figcaption></figure>
+    <p class="deck">${deck}</p></div>
+    ${strip(wire, 'last')}
+    <div class="swag"><p><small>The take</small><b data-take="${sum}">${n(sum)}</b></p>${won ? stamp('s' + s.tier, job.tiers[s.tier].stamp, job.tiers[s.tier].name) : stamp('early', 'Carried over', plural(owed.length, 'name') + ' still owed')}</div>
+    <ol class="haul"><li class="head"><span>Vault</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
+    <p class="facts">Alarms: ${s.alarms} of ${job.alarms}.${top ? ` Best vault: ${n(top.score)} at ${place(plan[top.stop].venue)}.` : ''}${record}${s.kit.length ? ` Carried: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.` : ''} ${inTin()}</p></div>
+    <div class="actions">${button('job:new', 'New job', 'red')}${button('job:home', 'To the tables')}</div>${won ? '' : ledger(missed)}`
   }
-  /** Counts the take up, one vault at a time. A tap, or reduced motion, shows it whole. */
-  function tally() {
-    const page = document.querySelector<HTMLElement>('dialog .press')
-    const take = page?.querySelector<HTMLElement>('[data-take]')
-    if (!page || !take || still()) return
-    const rows = [...page.querySelectorAll<HTMLElement>('.haul li[data-sum]')]
-    const timers: number[] = []
+  /** Where the middle of an element falls on its host, from 0 to 1 each way. */
+  function spot(el: Element, host: Element): [number, number] {
+    const a = el.getBoundingClientRect(),
+      b = host.getBoundingClientRect()
+    return [(a.left + a.width / 2 - b.left) / b.width, (a.top + a.height / 2 - b.top) / b.height]
+  }
+  /** Counts the take of a cleared job up, one vault at a time. A tap, or reduced motion, shows it whole. */
+  function tally(page: HTMLElement) {
+    const take = page.querySelector<HTMLElement>('[data-take]')!,
+      rows = [...page.querySelectorAll<HTMLElement>('.haul li[data-sum]')]
+    let timer = 0
     const done = () => {
       page.removeEventListener('pointerdown', done)
-      timers.forEach(clearTimeout)
+      clearTimeout(timer)
       page.classList.remove('counting')
       rows.forEach((row) => row.classList.add('in'))
       take.textContent = n(Number(take.dataset.take))
-      // The stamp lands last, and on a short screen it lands below the fold.
+      // The stamp lands last, and on a short screen it may land out of sight.
       const seal = page.querySelector('.stamp')!
       seal.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       chime('fanfare')
       burst(page, ...spot(seal, page), 'tickets', { count: 28, power: 1.4 })
     }
+    const next = (i: number) => {
+      // The page may have been turned while it was still counting.
+      if (!page.isConnected) return
+      if (!rows[i]) return done()
+      rows[i].classList.add('in')
+      take.textContent = n(Number(rows[i].dataset.sum))
+      chime('cup')
+      timer = window.setTimeout(next, 520, i + 1)
+    }
     page.classList.add('counting')
     take.textContent = '0'
-    rows.forEach((row, i) =>
-      timers.push(
-        window.setTimeout(
-          () => {
-            row.classList.add('in')
-            take.textContent = n(Number(row.dataset.sum))
-            chime('cup')
-          },
-          500 + i * 520,
-        ),
-      ),
-    )
-    timers.push(window.setTimeout(done, 900 + rows.length * 520))
+    timer = window.setTimeout(next, 500, 0)
     page.addEventListener('pointerdown', done)
   }
 
-  function show() {
-    const d = desk!
-    address('#job')
-    if (d.card === 'paper') {
-      host.show(paperCard())
-      return tally()
-    }
-    host.show(
-      d.card === 'tiers'
-        ? tiersCard()
-        : d.card === 'wire'
-          ? wireCard()
-          : d.card === 'offer'
-            ? offerCard()
-            : d.card === 'result'
-              ? result()
-              : sheetCard(),
-    )
+  /** The card for wherever the job stands. */
+  function card() {
+    const s = desk!.sheet
+    if (!s) return startCard()
+    if (s.state === 'offer') return wageCard()
+    if (s.state !== 'vault') return paperCard()
+    return desk!.told && s.attempt ? alarmCard() : sheetCard()
   }
-  function turn(card: Card) {
-    desk!.card = card
-    save()
+  /** What has just come up cannot be pressed by the second half of a double tap. */
+  function hold(el: HTMLElement | null, then?: () => void) {
+    if (!el) return
+    el.inert = true
+    setTimeout(() => {
+      el.inert = false
+      if (el.isConnected) then?.()
+    }, 400)
+  }
+  /** A card is up. The keyboard starts on its one next step, or on its heading
+   * where there is a choice to make: a ring round the first gadget or the first
+   * door would read as advice. */
+  function ready() {
+    const dialog = document.querySelector('dialog')!
+    up = dialog.firstElementChild
+    const choice = dialog.querySelector('.gadgets, .doorlist'),
+      first = dialog.querySelector<HTMLElement>(choice ? 'h2' : '.red')
+    if (choice) first!.tabIndex = -1
+    for (const el of dialog.children)
+      hold(el as HTMLElement, () => el.contains(first) && first!.focus({ preventScroll: true }))
+    const page = dialog.querySelector<HTMLElement>('.press:not(.early)')
+    if (page && !still()) tally(page)
+  }
+  function show(html = card()) {
+    address(true)
+    host.show(html)
+    ready()
+  }
+  /** The card a new job starts from, with a seed of its own from the moment it is shown. */
+  function begin() {
+    const d = desk!
+    chosen ??= Math.max(d.tier, d.cleared[0] || host.regular() ? 1 : 0)
+    if (!d.draft) {
+      // Never 0, so that a missing draft and a real one cannot be mistaken.
+      d.draft = 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 0xffffffff)
+      save()
+    }
     show()
+    if (!d.jobs) warm(job.vault(job.open(d.draft, 0), cased).seed)
+  }
+  /** Back to the vault, or to the card, exactly as it was left. */
+  function resume() {
+    const s = desk!.sheet
+    if (!s) begin()
+    else if (s.state === 'vault' && !(desk!.told && s.attempt)) enter()
+    else show()
+  }
+
+  /** The job that waits, for the ordinary table and the Settings: one tap from being played on. */
+  function parked() {
+    desk ??= load()
+    const s = desk.sheet
+    if (!s || mine() || ['done', 'off'].includes(s.state)) return ''
+    const at = s.stop + (s.state === 'offer' ? 1 : 0)
+    return button(
+      'job:resume',
+      `<span><b>Your job waits</b><small>Vault ${at + 1} of ${job.stops}, for ${desk.crew[at]}</small></span>${icon('Play')}`,
+      'parked',
+    )
   }
 
   /** One command from a button, the Lab or the address bar. `why` is set
    * while chips are on the table or a party round is running. */
-  return function go(verb = '', arg = '', why: keyof typeof closed | '' = '') {
-    desk ??= load()
+  function go(verb = '', arg = '', why: keyof typeof closed | '' = '') {
+    const old = !!desk && stale()
+    if (!desk || old) desk = load()
     if (why)
       return host.show(`<h2>The Job</h2><p>${closed[why]}</p>${button('close', 'Back to the heist', 'red')}`)
+    // A card drawn before another tab moved the job on has no say in it any more.
+    if (old && !['', 'resume', 'home'].includes(verb)) {
+      leave()
+      host.toast('The job went on in another tab')
+      return resume()
+    }
     const d = desk,
       s = d.sheet
     switch (verb) {
-      case 'resume':
-        // After a refresh: back to the vault, or the card, exactly as it was left.
-        return d.card === 'vault' && s?.state === 'vault' ? enter() : show()
       case 'tier':
-        if (s || !job.tiers[Number(arg)]) return show()
-        d.sheet = job.open(crypto.getRandomValues(new Uint32Array(1))[0], Number(arg))
-        d.story = d.cleared.every((count) => !count)
+        if (s || !job.tiers[Number(arg)]) return resume()
+        chosen = Number(arg)
+        host.show(startCard())
+        up = document.querySelector('dialog')!.firstElementChild
+        return document.querySelector<HTMLElement>('dialog .scale.on')?.focus({ preventScroll: true })
+      case 'start': {
+        if (s || !d.draft || chosen === undefined) return resume()
+        d.crew = tin.next(d.books, job.stops)
+        d.books = tin.sign(d.books, d.crew)
+        d.also = []
         d.would = {}
-        return turn('wire')
+        d.sheet = job.open(d.draft, chosen)
+        d.tier = chosen
+        d.draft = chosen = undefined
+        d.jobs++
+        return enter()
+      }
       case 'next':
-        if (!s) return show()
-        if (s.state === 'offer') return turn('offer')
-        if (s.state === 'done') return turn('paper')
-        if (s.state !== 'vault') return show()
-        if (d.card === 'wire') return turn('sheet')
+        if (s?.state !== 'vault') return resume()
         // The heist is already on the table behind this card: step back to it.
         return open() ? host.close() : enter()
       case 'take':
-        if (s?.state !== 'offer' || !job.offer(s).includes(arg)) return show()
+        if (s?.state !== 'offer' || !job.offer(s).includes(arg)) return resume()
         d.sheet = job.pick(s, arg)
-        return turn('sheet')
+        return enter()
+      case 'go':
+      case 'quit': {
+        if (s?.state !== 'vault' || !s.actions.length) return resume()
+        // Which of the two it can be is up to the target, never to an old button.
+        const fallen = job.sure(job.heist(s, cased)) >= job.vault(s, cased).target
+        if (fallen !== (verb === 'go')) return resume()
+        settle(fallen ? job.go(s, cased) : job.quit(s, cased), s.actions)
+        leave()
+        if (d.sheet!.state !== 'vault') return show()
+        enter()
+        return host.toast(`Alarm ${d.sheet!.alarms} of ${job.alarms} · Dealt again`)
+      }
       case 'sheet':
-        return s ? host.show(sheetCard()) : show()
+        return s?.state === 'vault' ? show(sheetCard()) : resume()
       case 'new':
         d.sheet = undefined
-        d.card = 'tiers'
+        leave()
         save()
         // A vault of the job just dropped leaves the table with it.
         if (mine()) host.home()
-        return show()
+        return begin()
       case 'home':
-        address('')
+        address(false)
         return mine() ? host.home() : host.close()
       default:
-        // Opened from the Lab or the plate: the sheet, wherever the job stands.
-        return s && d.card === 'vault' ? host.show(sheetCard()) : show()
+        return resume()
     }
   }
+  return { go, parked }
 }
