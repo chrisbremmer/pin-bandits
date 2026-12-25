@@ -621,7 +621,10 @@ const blown = () =>
   stands((g, v) => {
     if (!missing(g) || !openDoors(g).includes('dynamite')) return false
     const [one, two] = [1, 2].map((k) => safes.slice(0, k + 1).reduce(advance, g))
-    return job.sure(one) > g.setup && job.sure(one) < v.target && job.sure(two) >= v.target && two.tunnel < 0
+    // The second safe has a way to climb before the target falls, so that the climb can be seen.
+    return (
+      job.sure(one) > g.setup && job.sure(one) < v.target - 99 && job.sure(two) >= v.target && two.tunnel < 0
+    )
   })
 /** The hall of safes and two of them, at opposite corners. No keg in one reaches the other. */
 const safes = [choose('dynamite'), safe(0), safe(8)]
