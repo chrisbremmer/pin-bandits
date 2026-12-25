@@ -45,19 +45,19 @@ export function labPick(pick: string, cabinet: Cabinet, list: () => void): Frame
   if (twist || trial || id === 'plain')
     return labHeist(cabinet, list, { twist, trial, feel: trial ? 'save' : feel() })
 }
-/** One free heist on a new board, or on `seed`. `before` is what the same vault
- * paid with the other feel. `list` opens the catalogue again. */
+/** One free heist on a new board, or on `seed`. `before` is what the balls of the
+ * other feel made of the same board. `list` opens the catalogue again. */
 function labHeist(
   cabinet: Cabinet,
   list: () => void,
-  o: { twist?: Twist; trial: boolean; feel: Feel; seed?: number; before?: { feel: Feel; score: number } },
+  o: { twist?: Twist; trial: boolean; feel: Feel; seed?: number; before?: { feel: Feel; setup: number } },
 ): Frame {
   const seed = o.seed ?? cabinet.seed()
   // A new feel is worth playing against today's drop, and a heist without a
   // twist is worth playing the other way round as well.
   const other = o.before?.feel ?? (o.feel !== 'today' ? 'today' : o.twist ? undefined : 'save')
   const next = () => (o.trial ? 'save' : feel())
-  let score = 0
+  let setup = 0
   return {
     seed,
     twist: o.twist,
@@ -67,10 +67,15 @@ function labHeist(
     hint: feels[o.feel].hint,
     label: feels[o.feel].label,
     results: (g) => {
-      score = total(g)
-      return `<h2>Lab heist</h2>${twistPlate(g)}<div class="total">${score} <small>PTS</small></div>
+      setup = g.setup
+      return `<h2>Lab heist</h2>${twistPlate(g)}<div class="total">${total(g)} <small>PTS</small></div>
  <p>${titles[g.mode!]} · ${g.setup} setup + ${g.bonus} bonus</p>
- ${o.before ? `<p class="before">The same vault paid <b>${o.before.score}</b> with ${feels[o.before.feel].name}.</p>` : ''}
+ ${
+   // A room behind a door pays by its own luck, which says nothing about a drop.
+   o.before
+     ? `<p class="before">Doors aside, the board paid <b>${g.setup}</b> now and <b>${o.before.setup}</b> with ${feels[o.before.feel].name}.</p>`
+     : ''
+ }
  <div class="actions">${button('frame:again', icon('RotateCcw') + ` Again${next() === 'today' ? '' : `<small>${feels[next()].short}</small>`}`, 'red')}</div>
  ${other ? `<div class="actions">${button('frame:other', `<span>Same vault, other feel<small>Played with ${feels[o.feel].name}. Next: ${feels[other].name}.</small></span>`, 'otherfeel')}</div>` : ''}
  <div class="actions three">${button('frame:pick', o.twist ? 'Another twist' : 'Pick a twist')}${button('frame:back', 'Back to the game')}</div>
@@ -87,7 +92,7 @@ function labHeist(
             trial: o.trial,
             feel: other,
             seed,
-            before: { feel: o.feel, score },
+            before: { feel: o.feel, setup },
           }),
         ),
       pick: list,

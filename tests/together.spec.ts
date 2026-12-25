@@ -561,6 +561,8 @@ test('nothing points at a chute that is crossed out, and a tap on the glass leav
   // The first ball by hand, down chute 1.
   await ball(page, { lane: 0, rail: 1 })
   await expect(next(page, 2)).toBeVisible()
+  // As in a new tab, where nobody has been told how to pick a chute.
+  await page.evaluate(() => sessionStorage.clear())
   await page.reload()
   await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
   await settled(page)

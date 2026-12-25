@@ -204,6 +204,9 @@ test('a heist with nothing to reach still cheers a big ball', async ({ page }) =
   await settled(page)
   const { cues, said, banners } = await cheers(page)
   expect([cues, said.length, banners]).toEqual([['win'], 1, 1])
+  // It is read out once, and is not left lying about for whoever reads on.
+  await expect(page.locator('.flair-say')).toHaveText(/, 275 points$/)
+  await expect(page.locator('.flair-say')).toHaveText('', { timeout: 10000 })
   expect(errors).toEqual([])
 })
 
@@ -334,6 +337,18 @@ test.describe('the thumb', () => {
     await expect(page.locator('#app')).not.toHaveClass(/choosing/)
     await expect(page.locator('.pickone')).toHaveCount(0)
     await expect(command(page, 'drop')).toHaveText('Drop')
+
+    // Whoever has been to #preview has learned to tap under a chute, and may do so here.
+    // It is not asked for.
+    await page.evaluate(() => (location.hash = '#preview'))
+    await dialog(page).locator('.bill').waitFor()
+    await settled(page)
+    await dialog(page).locator('[data-cmd="close"]').click()
+    await tap(page, 0.12, 0.8)
+    await aimed(page, 0)
+    await expect(command(page, 'drop')).toHaveText('Dropchute 1')
+    await expect(page.locator('.stake')).toBeVisible()
+    await expect(page.locator('#app')).not.toHaveClass(/choosing/)
     expect(errors).toEqual([])
   })
 })
@@ -379,5 +394,9 @@ test('every drop asks for its chute, the first time in words, and DROP names the
   await page.keyboard.press('2')
   await expect(app).not.toHaveClass(/choosing/)
   await expect(button).toHaveText('Dropchute 2')
+  // After a refresh the lamps ask again. The words have been said.
+  await page.reload()
+  await expect(app).toHaveClass(/choosing/, { timeout: 30000 })
+  await expect(strip).toHaveCount(0)
   expect(errors).toEqual([])
 })

@@ -87,6 +87,8 @@ export function previewDesk(host: Memory & Tickets & { show(html: string): void 
     host.save(store, where)
     keepFeel(host)
     paint()
+    // The table behind the card goes by whether somebody has been here.
+    host.redraw()
   }
   function paint() {
     document.querySelector('#vault > .pass')?.remove()

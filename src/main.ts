@@ -382,7 +382,7 @@ function HUD(g: Game) {
           `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
   <div class="tilt">${btn('left', icon('ArrowLeft'), rail === -1 ? 'on' : '', `aria-label="Tilt left" aria-pressed="${rail === -1}"`)}
     <span>Rail</span>${btn('right', icon('ArrowRight'), rail === 1 ? 'on' : '', `aria-label="Tilt right" aria-pressed="${rail === 1}"`)}</div>
-  ${btn('drop', volley ? 'Launch' : frame ? `<span>Drop<small>chute ${lane + 1}</small></span>` : 'Drop', 'launch')}
+  ${btn('drop', volley ? 'Launch' : frame || preview.visited() ? `<span>Drop<small>chute ${lane + 1}</small></span>` : 'Drop', 'launch')}
   ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`))
   app.dataset.phase = g.phase
   app.dataset.venue = String(site(g.seed))
@@ -470,7 +470,8 @@ function showBoard(g: Game) {
     ...onBoard(g),
     ...marked(g),
     aim: !!frame?.aimLine && (g.phase === 'setup' || g.phase === 'quiet'),
-    tap: !!frame,
+    // Whoever has seen the prototypes finds the same thumb here.
+    tap: !!frame || preview.visited(),
     physics: g.physics,
     saves: g.physics && g.phase === 'setup' ? nudgesLeft(g) : undefined,
     ...frame?.marks?.(g, lane, rail),
@@ -601,7 +602,7 @@ const preview = previewDesk({
     return !next || next === 'Look round' ? '' : `${next}${news ? `, ${news}` : ''}.`
   },
   show: (html) => pop(html, 'preview'),
-  redraw: () => frame && physical(game) && display(game),
+  redraw: () => game && !busy && physical(game) && display(game),
 })
 /** An ordinary heist waits for whatever takes the table. */
 function suspend() {

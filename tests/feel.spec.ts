@@ -271,7 +271,7 @@ test('the readable drop: chalk to aim by, two saves above the cups, and the book
     'Played with the aim line and the save. Next: today’s drop.',
   )
   await expect(command(page, 'frame:pick')).toHaveText('Pick a twist')
-  const readable = g.setup + g.bonus
+  const readable = g.setup
 
   // Nothing was staked and nothing is kept.
   expect(await saved(page)).toMatchObject({ chips, heists, ride: null })
@@ -294,11 +294,11 @@ test('the readable drop: chalk to aim by, two saves above the cups, and the book
   g = advance(start(seed), { type: 'drop', lane: 2, rail: 1, nudge: -1 })
   await agrees(page, g)
 
-  // Its result says what the vault paid the other way, and Again goes back to
-  // the feel being tried out instead of staying on today's.
-  await finish(page, g)
+  // Its result says what the balls made of the board the other way, without the luck
+  // of a room. Again goes back to the feel being tried out instead of staying on today's.
+  g = await finish(page, g)
   await expect(dialog(page).locator('.before')).toHaveText(
-    `The same vault paid ${readable} with the aim line and the save.`,
+    `Doors aside, the board paid ${g.setup} now and ${readable} with the aim line and the save.`,
   )
   await expect(command(page, 'frame:again')).toContainText('Line + save')
   await command(page, 'frame:again').click()

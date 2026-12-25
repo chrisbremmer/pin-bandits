@@ -602,6 +602,9 @@ export async function celebrate({ points, sign, label, tier, reduced, anchor }: 
   await run.done
   swarms.get(el)?.close()
   if (current === run) current = undefined
+  // It has been said. A screen reader that reads on does not find it under the next card.
+  const said = speaker
+  setTimeout(() => current || (said.textContent = ''), 4000)
 }
 async function perk(el: HTMLElement, tier: number, points: number, live: () => boolean, sum: boolean) {
   if (tier === 1) return

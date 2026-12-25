@@ -25,7 +25,7 @@ const known = (f?: string | null): f is Feel => !!f && Object.hasOwn(feels, f)
 export interface Memory {
   read(key: string): string | null | undefined
   save(key: string, value: string): void
-  /** The switch was turned. The table behind it may have to be drawn again. */
+  /** The switch was turned, or somebody came to #preview. The table is drawn again. */
   redraw(): void
 }
 const store = 'pb-feel'
