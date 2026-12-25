@@ -5,6 +5,7 @@
 // which of the goals the numbers meet, and then shows where the alarms trip,
 // where a vault is cracked, what pulls at a drop, what every gadget is worth to
 // somebody who reads it and to somebody who does not, and the most a kit can pay.
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import type { Game } from '../src/rules'
 import { gadget, gadgets, type Gadget } from '../src/games/kit'
 import { useful } from '../src/games/hints'
@@ -93,7 +94,7 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
   }
   return { sheet, heists, offers, also, books }
 }
-const played = tiers.map((_, tier) =>
+const everybody = (tier: number) =>
   people.map((p) => {
     let books = tin.blank()
     return Array.from({ length: jobs }, (_, turn) => {
@@ -101,9 +102,22 @@ const played = tiers.map((_, tier) =>
       books = run.books
       return run
     })
-  }),
+  })
+// This takes minutes, so each tier is played in a thread of its own while the gate is worked out in this one.
+if (!isMainThread) {
+  parentPort!.postMessage(everybody(workerData))
+  process.exit()
+}
+const playing = Promise.all(
+  tiers.map(
+    (_, tier) =>
+      new Promise<ReturnType<typeof everybody>>((done, fail) => {
+        const thread = new Worker(new URL(import.meta.url), { workerData: tier })
+        thread.once('message', done).once('error', fail)
+      }),
+  ),
 )
-type Runs = (typeof played)[number][number]
+type Runs = ReturnType<typeof everybody>[number]
 
 const avg = (list: number[]) => sum(list) / (list.length || 1)
 const share = <T>(list: T[], is: (one: T) => boolean) => avg(list.map((one) => Number(is(one))))
@@ -183,9 +197,10 @@ const lowest = tiers.map((_, tier) => {
 })
 const kits = upTo(stops - 1).map((i) => largest(i + 1)),
   most = kits.map((all) => all.at(-1)!)
+const played = await playing
 
 console.log(
-  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Three more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. The last only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, the others the one they reckon adds the most at the locations ahead.`,
+  `${n(jobs)} jobs a row, the same jobs for everybody, each vault as it is dealt: its contract, its watchman, and marks that pay more with every gadget that pays. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Three more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. The last only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, the others the one they reckon adds the most at the locations ahead.`,
 )
 
 say('The goals, in the order that counts when they fight. "About" is within seven points in a hundred.')

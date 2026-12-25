@@ -54,7 +54,7 @@ export const tiers: Tier[] = [
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1250, 1750, 2350, 2950, 3500],
+    targets: [1250, 1750, 2300, 2950, 3500],
   },
 ]
 
