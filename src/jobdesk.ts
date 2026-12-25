@@ -408,6 +408,13 @@ export function jobDesk(host: Host) {
     const { have, need } = jobProgress(c.job, g)
     return `${c.blurb} ${have} of ${need}.`
   }
+  /** A player's first gadget, all through its first vault: where its pay is said, and that a drop may pay it nothing. */
+  const hint = ({ chutes, rail, nudge }: ReturnType<typeof asks>) =>
+    [...chutes, rail[0].points, rail[1].points].some((points) => points > 0)
+      ? 'A white slip says what your kit pays on this drop.'
+      : nudge.some((points) => points > 0)
+        ? 'On this drop your kit pays for a nudge.'
+        : 'No white slip: your kit pays nothing on this drop.'
   /** The brass plate over a job vault: which stop, what counts here, the kit and
    * the line to reach. Tapping it opens the job sheet. */
   function plate(v: job.Vault, g: Game, rung: number, set: Thumb, tip?: ReturnType<typeof job.tip>) {
@@ -416,7 +423,8 @@ export function jobDesk(host: Host) {
     // The kit pays on the drops alone. In a room there is nothing for it to say.
     const kit = g.phase === 'setup' ? (v.twist.kit ?? []) : [],
       paid = kitPays(g, set),
-      up = awake(g)
+      up = awake(g),
+      told = asks(g, set)
     const pays = rate(v.twist, g.mode)
     const rule = !setup
       ? pays === 100
@@ -427,13 +435,13 @@ export function jobDesk(host: Host) {
         : tip && !g.actions.length
           ? `<em>Dot</em>: ${shot(tip)} pays ${tip.points}. Nothing pays more.`
           : kit.length
-            ? desk!.jobs === 1 && v.stop === 1 && !g.actions.length
-              ? 'A white slip says what your kit pays on this drop.'
+            ? desk!.jobs === 1 && v.stop === 1
+              ? hint(told)
               : ''
             : `Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.`
     queueMicrotask(() => {
       fit()
-      if (kit.length) slipButtons(asks(g, set))
+      if (kit.length) slipButtons(told)
     })
     return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. ${spoken(kit, paid, up)}Open the job sheet">
     <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b>${kit.length ? slot(kit, paid, up) : ''}<i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}
@@ -522,7 +530,7 @@ export function jobDesk(host: Host) {
   const reads = (card: Gadget, kit: string[]) => {
     const all = food(card, kit).map((g) => g.name)
     return all.length
-      ? ` <em>It reads your ${all.slice(0, -1).join(', ')}${all.length > 1 ? ' and ' : ''}${all.at(-1)}.</em>`
+      ? ` <em>Works with your ${all.slice(0, -1).join(', ')}${all.length > 1 ? ' and ' : ''}${all.at(-1)}.</em>`
       : ''
   }
   const ledger = (e: job.Entry) =>

@@ -106,7 +106,7 @@ const blurb = (id: string, kit: string[]) => {
   const all = food(gadget(id)!, kit).map((g) => g.name)
   const last = all.pop()
   return (
-    gadget(id)!.text + (last ? ` It reads your ${all.length ? all.join(', ') + ' and ' : ''}${last}.` : '')
+    gadget(id)!.text + (last ? ` Works with your ${all.length ? all.join(', ') + ' and ' : ''}${last}.` : '')
   )
 }
 /** The first vault of a job after these inputs. */
@@ -359,7 +359,7 @@ test('one card before the first ball, one between two vaults, and a front page a
     if (v.contract) await expect(plate(page)).toContainText(v.contract.name + '. ' + v.contract.blurb)
     await expect(plate(page).locator('.token')).toHaveCount(s.kit.length)
     // The slips are explained once, over the first vault they hang in.
-    if (!stop) await expect(plate(page)).toContainText('A white slip says what your kit pays on this drop.')
+    if (!stop) await expect(plate(page)).toContainText('your kit pays')
     for (const el of [plate(page), command(page, 'drop')]) await expect(el).toBeInViewport({ ratio: 1 })
     g = line(v)
     expect(total(g)).toBeGreaterThanOrEqual(v.target)
@@ -1249,6 +1249,30 @@ test('the kit stands on the plate, and the tokens, the slips and the rules say t
   expect(errors).toEqual([])
 })
 
+test('a first gadget is explained all through its first vault, by what the drop in hand can pay it', async ({
+  page,
+}) => {
+  const slip = 'A white slip says what your kit pays on this drop.',
+    none = 'No white slip: your kit pays nothing on this drop.'
+  const errors = await open(page)
+  for (const [id, made, words] of [
+    ['left-glove', [], slip],
+    // One chute right of nothing, then of chute 1.
+    ['right-boot', [], none],
+    ['right-boot', [drop(0, 1)], slip],
+    ['rubber-mallet', [drop(0, 1), drop(1, 1)], none],
+    ['rubber-mallet', [drop(0, 1), drop(1, 1), drop(0, -1)], 'On this drop your kit pays for a nudge.'],
+  ] as [string, Action[], string][]) {
+    await put(page, desk(job.act(holding([id]), made, cased)))
+    await expect(plate(page).locator('> span:not(.tokens, .climb)')).toHaveText(words)
+  }
+  // Somebody on a second job knows.
+  await put(page, desk(job.act(holding(['right-boot']), [drop(0, 1)], cased), { jobs: 2 }))
+  await at(page, 'Vault 2 of 5')
+  await expect(plate(page)).not.toContainText('your kit pays')
+  expect(errors).toEqual([])
+})
+
 test('a nudge says what it is worth to the kit, wakes its token, and the kit is counted up gadget by gadget', async ({
   page,
 }) => {
@@ -1347,7 +1371,7 @@ test('an offer shows three gadgets by their token, and says what one that reads 
   await expect(cards.locator('span')).toHaveText(job.offer(s).map((id) => blurb(id, kit)))
   await expect(cards.locator('.token')).toHaveCount(3)
   await expect(dialog(page).locator('[data-cmd="job:take:ring-of-keys"]')).toContainText(
-    'It reads your Left Glove and Hand Mirror.',
+    'Works with your Left Glove and Hand Mirror.',
   )
   await expect(dialog(page).locator('.inkit')).toHaveText(/In your kit:\s*1\s*Left Glove\s*Hand Mirror/)
   // Nothing here says which one would have paid more.
