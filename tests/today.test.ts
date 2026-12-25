@@ -1048,6 +1048,10 @@ test('the front page says what the chalk can do in the words of the glass, and w
     says({ glass: glass({ sure: 3 }), was: { now: 0.4, sure: 0 } }),
     /in three\. It does not say with which lines\. It was about 4 times in 10 when you left\./,
   )
+  assert.match(
+    says({ glass: glass({ sure: 3 }), daily: daily({ rules: rules('own') }) }),
+    /in three if ball 1 keeps out of its way\. It does not say with which lines\./,
+  )
   assert.doesNotMatch(
     says({ glass: glass(), was: { now: 0.41, sure: 0 } }),
     /when you left/,

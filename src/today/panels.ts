@@ -644,9 +644,10 @@ export function frontPage(o: Paper) {
 }
 /** What the chalk is good for, in the words of the buttons over the board. */
 const good = (at: Pick<Odds, 'now' | 'sure'>) => (at.sure ? 'in ' + low(at.sure) : times(at.now))
-function odds(o: Paper, { odds: at, mabel }: Glass) {
+function odds(o: Paper, { odds: at, mabel, lines }: Glass) {
+  const own = yours({ twist: o.daily.rules }, lines) ? ' if ball 1 keeps out of its way' : ''
   const now = at.sure
-    ? `The chalk can open this lock <b>${good(at)}</b>. It does not say with which lines.`
+    ? `The chalk can open this lock <b>${good(at)}</b>${own}. It does not say with which lines.`
     : `With the chalk on the glass now, just dropping opens this lock <b>${good(at)}</b>.`
   const was = o.was && good(o.was) !== good(at) ? ` It was ${good(o.was)} when you left.` : ''
   const then =
