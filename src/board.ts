@@ -814,9 +814,34 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       // Hold both arrows on the glass even when the ball hugs a wall.
       const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
       put(c, arrow(way), x, ball.y)
+      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
     }
     c.globalAlpha = 1
   }
+  /** The arrow key that does the same, for players with a keyboard in front of them. */
+  const keyboard = matchMedia('(hover: hover) and (pointer: fine)')
+  const keycap = (way: number) =>
+    stamp('keycap' + way, 24, (g) => {
+      const cap = (y: number, fill: string) => {
+        g.beginPath()
+        g.roundRect(-16, -15 + y, 32, 28, 7)
+        g.fillStyle = fill
+        g.fill()
+      }
+      cap(5, '#02081499')
+      cap(3, '#7a3a10')
+      cap(0, '#fff1cf')
+      g.scale(way, 1)
+      poly(
+        g,
+        [
+          [-5, -8],
+          [7, -1],
+          [-5, 6],
+        ],
+        '#311802',
+      )
+    })
   const arrow = (way: number) =>
     stamp('arrow' + way, 48, (g) => {
       g.scale(way, 1)

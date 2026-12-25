@@ -24,12 +24,13 @@ export const tables: Table[] = [
     from: 0,
     pays: [
       [300, 0],
-      [650, 0.5],
-      [900, 1],
-      [1650, 1.5],
-      [2300, 2.5],
-      [3000, 5],
-      [4000, 10],
+      [500, 0.5],
+      [750, 1],
+      [1100, 2],
+      [1650, 3],
+      [2300, 4.5],
+      [3000, 7],
+      [4000, 12],
       [6000, 20],
     ],
   },
@@ -38,13 +39,14 @@ export const tables: Table[] = [
     name: 'Main Floor',
     from: 500,
     pays: [
-      [500, 0],
-      [1100, 0.4],
-      [1500, 1],
-      [2100, 1.7],
-      [2600, 3],
-      [3200, 6],
-      [4000, 15],
+      [400, 0],
+      [600, 0.5],
+      [800, 1],
+      [1150, 2],
+      [1700, 3.25],
+      [2600, 5.5],
+      [3200, 8],
+      [4000, 16],
       [6000, 40],
     ],
   },
@@ -53,12 +55,13 @@ export const tables: Table[] = [
     name: 'High Roller',
     from: 5000,
     pays: [
-      [800, 0],
-      [1400, 0.3],
-      [1900, 1],
-      [2400, 1.6],
-      [2900, 3],
-      [3400, 7],
+      [500, 0],
+      [700, 0.5],
+      [850, 1],
+      [1200, 2],
+      [1800, 3.75],
+      [2900, 7],
+      [3400, 10],
       [4200, 20],
       [6000, 75],
     ],
@@ -78,6 +81,8 @@ export function multiplier(table: Table, score: number): number {
   return pays.at(-1)![1]
 }
 export const breakEven = (table: Table) => table.pays.find(([, m]) => m >= 1)![0]
+/** The score that doubles the buy-in. */
+export const doubles = (table: Table) => table.pays.find(([, m]) => m >= 2)![0]
 export const payout = (stake: number, score: number) =>
   Math.floor((stake * Math.round(multiplier(tableFor(stake), score) * 100)) / 100)
 

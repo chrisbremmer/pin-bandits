@@ -28,7 +28,10 @@ for (const direction of [-1, 1] as const)
       await page.keyboard.press('ArrowLeft')
       await command(page, 'drop').click()
       await expect(page.locator('.nudges')).toBeVisible()
+      // A keyboard player is told which keys to use, and sees the button go down.
+      await expect(page.locator('.nudges kbd')).toBeVisible()
       await page.keyboard.press(direction < 0 ? 'ArrowLeft' : 'ArrowRight')
+      await expect(command(page, 'nudge:' + direction)).toHaveClass(/hit/)
       // A second press must not replace the first.
       await page.keyboard.press(direction < 0 ? 'ArrowRight' : 'ArrowLeft')
       await settled(page)

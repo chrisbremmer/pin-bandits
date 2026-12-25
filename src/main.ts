@@ -30,6 +30,7 @@ import {
   doubler,
   fencePanel,
   headline,
+  intro,
   nextHeist,
   oddsPanel,
   paid,
@@ -303,7 +304,7 @@ function HUD(g: Game) {
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${unlocked(g.tags).length} / 6 unlocked</button>` : ''}
   <p class="goal">${goal}</p>`
   $('#controls').innerHTML = busy
-    ? `<div class="wait">${live ? `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge</span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>` : ''}${btn('skip', icon('SkipForward') + ' Skip', 'skip')}</div>`
+    ? `<div class="wait">${live ? `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>` : ''}${btn('skip', icon('SkipForward') + ' Skip', 'skip')}</div>`
     : !moving
       ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
       : `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
@@ -772,6 +773,7 @@ async function crate() {
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
   if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
+  $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   app.classList.add('nudged')
   navigator.vibrate?.(18)
   setTimeout(() => app.classList.remove('nudged'), 260)
@@ -797,6 +799,13 @@ function go(id: string) {
   const [cmd, arg, num] = id.split(':')
   switch (cmd) {
     case 'close':
+      if (modal === 'intro') {
+        close()
+        save('pb-intro', '1')
+        if (invited) party.open(invited)
+        invited = ''
+        break
+      }
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
       else close()
@@ -1093,6 +1102,8 @@ document.addEventListener('visibilitychange', () => {
     pop('<h2>Paused</h2>' + btn('resume', 'Resume', 'red'), 'pause', false)
   }
 })
+/** An invite that waits for the introduction to be over. */
+let invited = ''
 async function boot() {
   await initPhysics()
   board = await createBoard($('#board'), (n) => {
@@ -1148,7 +1159,12 @@ async function boot() {
     reduced: () => reduced,
     venueName: (seed) => venues[site(seed)].name,
   })
-  if (invite) party.open(invite)
+  // Somebody new sees the game explained once, even on the way to a friend's room.
+  const met = read('pb-intro') || vault.heists || vault.ride
+  if (!met && !dialog.open && !party.active) {
+    invited = invite ?? ''
+    pop(intro(vault), 'intro')
+  } else if (invite) party.open(invite)
   window.onhashchange = () => {
     const code = party.takeInvite()
     if (code) party.open(code)

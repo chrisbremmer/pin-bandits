@@ -20,6 +20,10 @@ test('payout curves rise, start at zero and hit their printed points', () => {
   assert.equal(bank.tableFor(250).id, 'alley')
   assert.equal(bank.tableFor(500).id, 'floor')
   assert.equal(bank.tableFor(5000).id, 'roller')
+  for (const t of bank.tables) {
+    assert.equal(bank.multiplier(t, bank.breakEven(t)), 1)
+    assert.equal(bank.multiplier(t, bank.doubles(t)), 2)
+  }
 })
 
 test('a heist charges once, pays once and conserves every chip', () => {
@@ -32,8 +36,8 @@ test('a heist charges once, pays once and conserves every chip', () => {
   assert.equal(bank.settle(b, done(7, 9000, { practice: true })), undefined)
   assert.equal(bank.settle(b, { ...done(7, 9000), phase: 'doors' } as Game), undefined)
   const r = bank.settle(b, done(7, 1650))!
-  assert.deepEqual([r.paid, r.net, r.multiplier], [150, 50, 1.5])
-  assert.equal(b.chips, 1050)
+  assert.deepEqual([r.paid, r.net, r.multiplier], [300, 200, 3])
+  assert.equal(b.chips, 1200)
   assert.equal(bank.settle(b, done(7, 1650)), undefined)
   assert.equal(bank.playable(b, 7), false, 'a known vault is played for fun')
 })
@@ -45,7 +49,7 @@ test('doubling costs one more buy-in, once, and doubles the payout', () => {
   assert.ok(bank.raise(b))
   assert.equal(bank.raise(b), false)
   assert.equal(b.chips, 800)
-  const r = bank.settle(b, done(1, 900))!
+  const r = bank.settle(b, done(1, 750))!
   assert.deepEqual([r.risked, r.paid, r.net, b.chips], [200, 200, 0, 1000])
   assert.equal(b.won, 0, 'getting your money back is not a win')
   const poor = { ...bank.opening(), chips: 150 }

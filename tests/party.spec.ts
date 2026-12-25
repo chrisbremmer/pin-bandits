@@ -66,6 +66,9 @@ test.afterEach(() => expect(errors).toEqual([]))
 /** Every caller gets its own browser context, so nobody shares storage. */
 async function visit(browser: Browser, options: BrowserContextOptions, path = '/') {
   const context = await browser.newContext({ reducedMotion: 'reduce', ...options })
+  await context.addInitScript(() => {
+    if (location.protocol.startsWith('http')) localStorage.setItem('pb-intro', '1')
+  })
   const page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(base + path)
@@ -498,4 +501,22 @@ test('static hosting explains the server and still works alone', async ({ browse
   await room(page, 'leave').click()
   await room(page, 'leave').click()
   await expect(plate(page)).toHaveCount(0)
+})
+
+test('somebody new meets the game first and then the friend who invited them', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...phone })
+  const bo = await context.newPage()
+  bo.on('pageerror', (e) => errors.push(e.message))
+  await bo.goto(base + '/#party.' + code)
+  await expect(bo.locator('dialog[open] .intro')).toBeVisible({ timeout: 20000 })
+  await expect(title(bo)).not.toBeVisible()
+  await bo.keyboard.press('Escape')
+  await expect(title(bo)).toHaveText('You’re invited')
+  await room(bo, 'name').fill('Bo')
+  await room(bo, 'join').click()
+  await expect(ada.locator('#party')).toContainText('Bo')
+  await bo.reload()
+  await expect(bo.locator('#app[data-phase]')).toBeVisible({ timeout: 20000 })
+  await expect(bo.locator('dialog .intro')).toHaveCount(0)
 })

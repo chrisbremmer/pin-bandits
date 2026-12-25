@@ -4,7 +4,7 @@ import * as bank from './bank'
 import type { Bank, Receipt, Ware } from './bank'
 import { ballIcon } from './balls'
 import { chipIcon, crateIcon } from './crate'
-import { button } from './panels'
+import { button, icon } from './panels'
 
 const n = (x: number) => x.toLocaleString('en-US')
 const coins = (x: number) => `<span class="coins">${chipIcon()}${bank.chips(x)}</span>`
@@ -19,8 +19,28 @@ export function stakeStrip(b: Bank, seed: number) {
     list = bank.affordable(b),
     at = list.indexOf(stake as never)
   return `<div class="stake">${button('stake:-1', '−', 'round', `aria-label="Lower buy-in" ${at < 1 ? 'disabled' : ''}`)}
-   <button type="button" class="ticket" data-cmd="bank" aria-label="Buy-in ${stake} chips. Show payouts"><b>${chipIcon()}${bank.chips(stake)}<span>buy-in</span></b><small>${table.name} · win over ${n(bank.breakEven(table))}</small></button>
+   <button type="button" class="ticket" data-cmd="bank" aria-label="Buy-in ${stake} chips. Show payouts"><b>${chipIcon()}${bank.chips(stake)}<span>buy-in</span></b><small><span>Win over ${n(bank.breakEven(table))}</span> <span>×2 at ${n(bank.doubles(table))}</span></small></button>
    ${button('stake:1', '+', 'round', `aria-label="Raise buy-in" ${at >= list.length - 1 ? 'disabled' : ''}`)}</div>`
+}
+
+/** One card for somebody who has never played. Everything else is in the guide. */
+export function intro(b: Bank) {
+  const table = bank.tableFor(bank.nextStake(b) || bank.bust)
+  const steps = [
+    [icon('Target'), 'Drop', 'Pick a chute and let the ball go. You get four drops.'],
+    [
+      icon('ArrowLeft') + icon('ArrowRight'),
+      'Nudge',
+      'When time slows, <span class="touch">tap left or right</span><span class="keyed">press <kbd>←</kbd> or <kbd>→</kbd></span> to knock the ball.',
+    ],
+    [icon('Moon') + icon('Star') + icon('Zap'), 'Tag', 'Hit symbols to score and open better bonuses.'],
+    [icon('Vault'), 'Cash in', 'Finish with a bonus. The ones you unlock beat Getaway.'],
+  ]
+  return `<h2>Crack the vault</h2>
+  <ol class="intro">${steps.map(([art, name, text]) => `<li><i>${art}</i><span><b>${name}</b>${text}</span></li>`).join('')}</ol>
+  <p class="target">Score over <b>${n(bank.breakEven(table))}</b> to win chips. Hit <b>${n(bank.doubles(table))}</b> to double your buy-in.</p>
+  ${button('close', 'Let’s crack it', 'red')}
+  <p class="aside">Play chips only. The full guide is under ${icon('CircleHelp')}</p>`
 }
 
 /** Shown with the doors: what is riding, and the one chance to double it. */

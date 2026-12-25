@@ -1,6 +1,6 @@
 # Hosting for friends
 
-The whole game on Cloudflare’s free plan, parties included, at `https://pin-bandits.<your account>.workers.dev`, behind one shared password.
+The whole game on Cloudflare’s free plan, parties included, behind one shared password. It lives at `https://pin-bandits.<your account>.workers.dev`, and at `https://pin-bandits.pages.dev` once the short address is set up.
 
 ## Go live
 
@@ -25,6 +25,17 @@ The whole game on Cloudflare’s free plan, parties included, at `https://pin-ba
    ```
 
 To try it first in Cloudflare’s runtime on this computer only, run `npm run cloud`, open `http://localhost:8788` and use the password `try-it-out`.
+
+## The short address
+
+`pages/` is a small Cloudflare Pages project whose only job is to pass every request to the worker, which gives the game the address `https://pin-bandits.pages.dev`. The worker still asks for the password. Put the worker online first, then:
+
+```sh
+npx wrangler pages project create pin-bandits --production-branch main
+npm run cloud:address
+```
+
+This is needed once. New versions only need `npm run cloud:deploy`. Browsers treat the two addresses as different sites, so chips saved at one do not appear at the other.
 
 ## What free means
 

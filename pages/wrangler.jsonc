@@ -1,0 +1,9 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // The address: https://pin-bandits.pages.dev
+  "name": "pin-bandits",
+  "pages_build_output_dir": "./site",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "services": [{ "binding": "GAME", "service": "pin-bandits" }],
+}

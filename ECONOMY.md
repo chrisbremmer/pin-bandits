@@ -6,15 +6,15 @@ Return is chips paid divided by chips risked. Doubling follows the average resul
 
 | Table | Player | Break even | Return | Return with doubling | Heists that profit | Pay ×2+ | ×5+ | ×10+ | Best |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Back Alley | Newcomer | 900 | 112.4% | 122.4% | 54.8% | 6.3% | 0.8% | 0.1% | ×20 |
-| Back Alley | Regular | 900 | 166.3% | 173.9% | 80.0% | 20.8% | 2.9% | 0.2% | ×14.1 |
-| Back Alley | Sharp | 900 | 210.0% | 210.5% | 92.7% | 35.1% | 5.2% | 0.2% | ×14.97 |
-| Main Floor | Newcomer | 1500 | 57.3% | 70.7% | 14.5% | 4.0% | 0.8% | 0.2% | ×40 |
-| Main Floor | Regular | 1500 | 120.1% | 147.3% | 42.3% | 13.9% | 2.9% | 0.7% | ×25.25 |
-| Main Floor | Sharp | 1500 | 172.2% | 194.8% | 64.6% | 23.4% | 5.2% | 1.2% | ×27.43 |
-| High Roller | Newcomer | 1900 | 29.6% | 40.2% | 7.2% | 2.1% | 0.6% | 0.2% | ×75 |
-| High Roller | Regular | 1900 | 77.6% | 99.7% | 23.3% | 7.8% | 2.0% | 0.6% | ×38.94 |
-| High Roller | Sharp | 1900 | 119.9% | 139.1% | 39.0% | 13.5% | 3.6% | 1.1% | ×44.29 |
+| Back Alley | Newcomer | 750 | 185.5% | 186.7% | 79.6% | 33.5% | 2.6% | 0.2% | ×20 |
+| Back Alley | Regular | 750 | 281.5% | 281.5% | 92.2% | 65.7% | 9.4% | 0.6% | ×15.28 |
+| Back Alley | Sharp | 750 | 353.8% | 353.8% | 97.7% | 83.9% | 16.1% | 1.0% | ×15.98 |
+| Main Floor | Newcomer | 800 | 177.8% | 186.4% | 72.2% | 29.9% | 2.8% | 0.3% | ×40 |
+| Main Floor | Regular | 800 | 284.7% | 284.8% | 89.0% | 62.4% | 10.1% | 1.1% | ×25.84 |
+| Main Floor | Sharp | 800 | 365.1% | 365.1% | 96.6% | 81.5% | 17.3% | 1.9% | ×27.94 |
+| High Roller | Newcomer | 850 | 169.9% | 179.6% | 64.2% | 27.0% | 3.9% | 0.3% | ×75 |
+| High Roller | Regular | 850 | 292.3% | 293.3% | 85.2% | 59.3% | 13.7% | 1.1% | ×38.94 |
+| High Roller | Sharp | 850 | 384.8% | 384.8% | 95.1% | 79.1% | 23.2% | 1.9% | ×44.29 |
 
 ## A hundred heists from the opening balance
 
@@ -22,6 +22,6 @@ Buy-ins stay near one tenth of the balance. Free top-ups and every crate are inc
 
 | Player | p10 | Median | p90 | Top-ups per 100 heists |
 |---|---:|---:|---:|---:|
-| Newcomer | 4,692 | 5,190 | 10,007 | 0.0 |
-| Regular | 16,914 | 46,814 | 112K | 0.0 |
-| Sharp | 95,174 | 255K | 1.35M | 0.0 |
+| Newcomer | 250K | 910K | 3.01M | 0.0 |
+| Regular | 37.2M | 60.3M | 90.9M | 0.0 |
+| Sharp | 117M | 146M | 174M | 0.0 |

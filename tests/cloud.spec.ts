@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 
 // The Cloudflare copy in Cloudflare's own runtime, on this computer only.
@@ -14,35 +14,51 @@ const state = () => {
   folders.push(folder)
   return folder
 }
-async function serve(port: number, folder: string, secret = password) {
+async function wrangler(port: number, folder: string, cwd: string, command: string[]) {
   const child = spawn(
     'node',
     [
-      'node_modules/wrangler/bin/wrangler.js',
-      'dev',
+      resolve('node_modules/wrangler/bin/wrangler.js'),
+      ...command,
       ...['--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0'],
-      ...[
-        '--persist-to',
-        folder,
-        '--var',
-        'PARTY_PASSWORD:' + secret,
-        '--show-interactive-dev-session=false',
-      ],
+      '--show-interactive-dev-session=false',
     ],
-    { env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, detached: true },
+    {
+      cwd,
+      env: {
+        ...process.env,
+        WRANGLER_SEND_METRICS: 'false',
+        // Each test keeps its own list of running workers.
+        WRANGLER_REGISTRY_PATH: join(folder, 'registry'),
+        CI: '1',
+      },
+      detached: true,
+    },
   )
   running.add(child)
   let log = ''
-  await new Promise<void>((resolve, reject) => {
+  await new Promise<void>((ready, reject) => {
     const hear = (d: Buffer) => {
       log += d
-      if (/Ready on/.test(log)) resolve()
+      if (/Ready on/.test(log)) ready()
     }
     child.stdout!.on('data', hear)
     child.stderr!.on('data', hear)
     child.once('exit', () => reject(new Error(log)))
   })
   return { url: 'http://127.0.0.1:' + port, stop: () => stop(child) }
+}
+const serve = (port: number, folder: string, secret = password) =>
+  wrangler(port, folder, '.', ['dev', '--persist-to', folder, '--var', 'PARTY_PASSWORD:' + secret])
+/** The short address, which hands everything to the worker beside it. */
+async function front(port: number, folder: string) {
+  // Cloudflare lists Pages projects and workers apart. Local runs share one list,
+  // where two entries named pin-bandits would leave the page calling itself.
+  const copy = join(folder, 'pages')
+  cpSync('pages', copy, { recursive: true, filter: (path) => !path.includes('.wrangler') })
+  const file = join(copy, 'wrangler.jsonc')
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"name": "pin-bandits"', '"name": "front"'))
+  return wrangler(port, folder, copy, ['pages', 'dev'])
 }
 async function stop(child: ChildProcess) {
   if (!running.delete(child)) return
@@ -73,6 +89,7 @@ const room = (page: Page, id: string) => page.locator(`#party [data-party="${id}
 async function friend(browser: Browser, url: string, size = { width: 390, height: 844 }) {
   const visit = await browser.newContext({ viewport: size, reducedMotion: 'reduce' })
   visits.push(visit)
+  await visit.addInitScript(() => localStorage.setItem('pb-intro', '1'))
   const page = await visit.newPage()
   await page.goto(url)
   await enter(page)
@@ -130,6 +147,7 @@ test('friends pass the door, race, and carry on after the server restarts mid-ro
 })
 
 test('the door stays shut without the password, and a new password asks again', async ({ page, request }) => {
+  await page.addInitScript(() => localStorage.setItem('pb-intro', '1'))
   const folder = state()
   const port = next++
   const first = await serve(port, folder)
@@ -157,4 +175,16 @@ test('without a password nothing is served', async ({ request }) => {
   const { url } = await serve(next++, state(), 'short')
   expect((await request.get(url)).status()).toBe(503)
   expect((await request.post(url + '/api/party', { data: {} })).status()).toBe(503)
+})
+
+test('the short address leads to the same locked game and the same parties', async ({ browser, request }) => {
+  const folder = state()
+  await serve(next++, folder)
+  const { url } = await front(next++, folder)
+  await expect(async () => expect((await request.get(url)).status()).toBe(401)).toPass({ timeout: 20000 })
+  for (const path of ['/index.html', '/logo.webp', '/_worker.js'])
+    expect((await request.get(url + path)).status(), path).toBe(401)
+  const [ada, bo] = await duel(browser, url)
+  for (const p of [ada, bo]) await drop(p)
+  await expect(ada.locator('[data-party=pill]')).toContainText('Drop 2 of 4', { timeout: 15000 })
 })

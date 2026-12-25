@@ -12,5 +12,13 @@ export default defineConfig({
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
   },
-  use: { baseURL: `http://localhost:${port}`, launchOptions: { args: ['--enable-unsafe-swiftshader'] } },
+  use: {
+    baseURL: `http://localhost:${port}`,
+    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+    // Everybody here has met the game before. start.spec.ts covers those who have not.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: `http://localhost:${port}`, localStorage: [{ name: 'pb-intro', value: '1' }] }],
+    },
+  },
 })
