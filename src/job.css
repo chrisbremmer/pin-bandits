@@ -1004,6 +1004,21 @@ dialog:has(.press) > .actions {
 }
 /* A front page has columns where there is room for them, and so has an offer. */
 @media (min-width: 900px) and (min-height: 560px) {
+  /* The wire stands beside the rules, so that both ways on are in view. */
+  dialog[open]:has(.scales) {
+    display: grid;
+    grid-template: repeat(4, auto) 1fr / 1fr 1fr;
+    column-gap: 20px;
+    align-items: start;
+    width: min(780px, 92vw);
+  }
+  dialog:has(.scales) > .wire {
+    grid-area: 1 / 1 / -1;
+    margin: 0;
+  }
+  dialog:has(.scales) > .minor {
+    justify-self: center;
+  }
   dialog:has(.gadgets) {
     width: min(720px, 92vw);
   }
