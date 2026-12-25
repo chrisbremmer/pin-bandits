@@ -51,6 +51,8 @@ const kinds = ['Moon', 'Star', 'Zap'] as const
 export const symbol = (id: number) => icon(kinds[Math.floor(id / 3)])
 const place = (seed: number) => venues[site(seed)].name
 const label = (who: { standin?: boolean }) => (who.standin ? '<small class="si">stand-in</small>' : '')
+/** Running text in which no label breaks at its hyphen. */
+const whole = (text: string) => text.replace(/\(stand-ins?\)/g, '<span class="whole">$&</span>')
 /** A countdown the page keeps running. */
 const ticking = (at: number, now: number) => `<time data-until="${at}">${clock(at - now)}</time>`
 const mast = (day: string, over = '') =>
@@ -281,11 +283,12 @@ export function lookBack(o: {
   /** Whether this player opened it. */
   opened: boolean
 }) {
-  const by = (who: (Face & { you?: true })[]) =>
-    'by ' +
-    [who.some((p) => p.you) ? 'you' : '', everybody(who.filter((p) => !p.you))]
-      .filter(Boolean)
-      .join(', and by ')
+  const by = (who: (Face & { you?: true })[]) => {
+    const others = who.filter((p) => !p.you)
+    if (others.length === who.length) return 'by ' + everybody(others)
+    if (others.length > 2) return `by you and ${low(others.length)} others`
+    return 'by you' + (others.length ? ', and by ' + everybody(others) : '')
+  }
   const balls = [1, 2, 3, 4].flatMap((ball) => {
     const all = (o.runs ?? []).filter((r) => r.ball === ball)
     return all.length ? [`on ball ${ball} ${by(all)}`] : []
@@ -297,7 +300,7 @@ export function lookBack(o: {
       : o.opened
         ? 'The wire is down, so this is the chalk alone.'
         : 'How it was opened is shown after your second go.'
-  return note(says) + button('frame:exit', 'Back to the paper', 'launch turn')
+  return note(whole(says)) + button('frame:exit', 'Back to the paper', 'launch turn')
 }
 
 export function measuredPanel(day: string) {
@@ -457,9 +460,14 @@ export interface Paper {
   founded: boolean
 }
 export const copied = 'Copied. Paste it to your friends.'
+/** The latest of the news. A big crew's would push everything else off the page. */
+const latest = (all: string[]) =>
+  all.length > 5 ? [`${count(all.length - 4)} more of you have been.`, ...all.slice(-4)] : all
 const wire = (o: Pick<Paper, 'news' | 'openings'>) =>
   o.news.length
-    ? `<div class="news" role="status"><b>Since you left</b>${o.news.map((x) => `<p>${x}</p>`).join('')}${o.openings ? button('today:glass', 'See it on the glass', 'ink') : ''}</div>`
+    ? `<div class="news" role="status"><b>Since you left</b>${latest(o.news)
+        .map((x) => `<p>${whole(x)}</p>`)
+        .join('')}${o.openings ? button('today:glass', 'See it on the glass', 'ink') : ''}</div>`
     : ''
 function scene(o: Paper) {
   const { house } = words(o.daily.rules)
@@ -587,7 +595,7 @@ export function clipping(o: Paper, end?: End) {
         : ''
   return `<div class="racket">${top(o)}${end ? '' : wire(o)}${stamp(run.ball, !!paid || !!crack.late)}
   ${run.ball ? telegram(day, daily.payroll) : waits(day, held)}${state}
-  <p class="credit">${credit(run.by, o.me, table?.rows ?? daily.looks)}${brag(run) ? ` <b>${brag(run)}</b>` : ''}</p>
+  <p class="credit">${whole(credit(run.by, o.me, table?.rows ?? daily.looks))}${brag(run) ? ` <b>${brag(run)}</b>` : ''}</p>
   ${back ? button(glass, end ? 'Try it again' : 'Go back for it', 'red main', 'autofocus') : ''}
   ${small ? `<p class="fine">${small}</p>` : ''}
   ${!back && (o.glass || o.openings) ? button(glass, o.openings ? 'See how it was opened' : 'See the glass again', 'ink wide') : ''}

@@ -14,6 +14,7 @@ import {
   credit,
   dateline,
   errand,
+  everybody,
   inside,
   line,
   look,
@@ -818,6 +819,24 @@ test('what the others did is news with a way to see it, for whoever may', () => 
   assert.doesNotMatch(done(went(0), { news }), /See it on the glass/)
   assert.match(done(went(3), { openings }), />See how it was opened</)
   assert.match(done(went(0)), />See the glass again</)
+})
+
+test('a crew of any size leaves room on the page', () => {
+  const crowd = Array.from({ length: 12 }, (_, i) => ({ id: i + 2, name: 'Owl ' + i }))
+  assert.equal(everybody(crowd.slice(0, 3)), 'Owl 0, Owl 1 and Owl 2')
+  assert.equal(everybody(crowd), 'Owl 0, Owl 1 and ten others')
+  assert.equal(
+    everybody(crowd.slice(0, 5).map((p) => ({ ...p, standin: true }))),
+    'Owl 0, Owl 1 and three others (stand-ins)',
+  )
+  const runs = [{ id: 1, name: 'Me', you: true as const }, ...crowd].map((p) => ({ ...p, ball: 3 }))
+  assert.match(text(lookBack({ runs, opened: true })), /^Opened on ball 3 by you and twelve others\. /)
+  // The latest of the news in full, and how much there is besides.
+  const says = (n: number) =>
+    text(done(went(3), { news: crowd.slice(0, n).map((p) => p.name + ' cracked it.') }))
+  assert.match(says(5), /Since you left Owl 0 cracked it\. Owl 1 .* Owl 4 cracked it\./)
+  assert.match(says(12), /Since you left Eight more of you have been\. Owl 8 .* Owl 11 cracked it\./)
+  assert.doesNotMatch(says(12), /Owl 7/)
 })
 
 test('the glass of a night that is done says by whom it was opened, and to whom it is not for yet', () => {

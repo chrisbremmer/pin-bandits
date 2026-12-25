@@ -704,7 +704,8 @@ dialog p.inside {
 dialog p.seen {
   text-wrap: balance;
 }
-dialog p.seen b {
+dialog p.seen b,
+.whole {
   white-space: nowrap;
 }
 dialog p.story {
@@ -1246,6 +1247,10 @@ dialog .demo p {
     width: min(64%, 270px);
     font-size: 20px;
   }
+  /* Under a line or two of text it comes down to the menu, and its rim needs room. */
+  #controls .tell + .launch.turn {
+    margin-bottom: 12px;
+  }
   #controls .tilt .hold {
     width: 118px;
   }
@@ -1326,6 +1331,11 @@ dialog .demo p {
   .lockplate p b {
     font-size: 17px;
   }
+  .tell {
+    min-height: 34px;
+    margin-bottom: 5px;
+    font-size: 15px;
+  }
   .offer button {
     gap: 1px;
     padding: 4px 5px;
@@ -1333,6 +1343,12 @@ dialog .demo p {
   .offer small {
     font-size: 13px;
     line-height: 1;
+  }
+}
+/* The menu has the same way back to the paper, and here is no room for two. */
+@media (max-aspect-ratio: 6/5) and (max-height: 700px) {
+  #controls [data-cmd='frame:exit'] {
+    display: none;
   }
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 620px) {
@@ -1513,6 +1529,11 @@ dialog .demo p {
   }
 }
 @media (min-aspect-ratio: 6/5) and (max-height: 465px) {
+  .tell {
+    min-height: 0;
+    margin-bottom: 5px;
+    font-size: 15px;
+  }
   .lockplate {
     --cell: 16px;
     gap: 3px;

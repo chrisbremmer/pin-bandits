@@ -96,11 +96,14 @@ export function unfound({ job, rules }: Pick<Daily, 'job' | 'rules'>, lit: numbe
 /** Stand-ins are labelled wherever they are named. */
 export const named = (who: { name: string; standin?: boolean }) =>
   who.name + (who.standin ? ' (stand-in)' : '')
-/** Several at once, with one label for them all where they are all stand-ins. */
-export const everybody = (who: { name: string; standin?: boolean }[]) =>
-  who.length > 1 && who.every((p) => p.standin)
-    ? list(who.map((p) => p.name)) + ' (stand-ins)'
-    : list(who.map(named))
+/** Several at once, with one label for them all where they are all stand-ins. Of a
+ * crowd only two are named. */
+export function everybody(who: { name: string; standin?: boolean }[]) {
+  const all = who.length > 1 && who.every((p) => p.standin)
+  const names = who.map((p) => (all ? p.name : named(p)))
+  if (names.length > 4) names.splice(2, names.length, low(names.length - 2) + ' others')
+  return list(names) + (all ? ' (stand-ins)' : '')
+}
 const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 
 /** What came of a run, in a headline's words. */
