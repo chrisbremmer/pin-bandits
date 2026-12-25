@@ -79,7 +79,8 @@ const outside = (x: number, from: number, to: number) => 100 * Math.max(0, from 
 const verdict = (score: Score) =>
   goals.map(([of, words, from, to]) => [
     words,
-    pct(score[of]),
+    // To a tenth, or one that is only just outside would look as if it were in.
+    (100 * score[of]).toFixed(1) + '%',
     outside(score[of], from, to) ? '**no**' : 'yes',
   ])
 
