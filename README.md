@@ -83,10 +83,13 @@ npm run dev
 | `npm run physics` | Every possible shot, twice. See [PHYSICS.md](PHYSICS.md) |
 | `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
+| `npm run twists` | What each rule twist does to scores, doors and aim |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
 Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
+
+A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
 
 ## Host it
 
