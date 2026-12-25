@@ -33,8 +33,9 @@ import {
   Film,
   Shuffle,
 } from 'lucide'
-import { helpText, motherlodeTags, titles, unlocked, type Game, type Mode } from './rules'
+import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
+import { jobMet, jobProgress, openDoors, rate, setupDrops } from './games/twist'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
 import cove from './media/scene-cove.webp'
@@ -104,7 +105,10 @@ const details = Object.fromEntries(
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
 export function doors(g: Game, practice = false, bet = '') {
-  const opened = practice ? modes : unlocked(g.tags)
+  // Practice plays the printed game, whatever twist is on the table.
+  const twist = practice ? null : g.twist
+  const shut = twist?.shut ?? []
+  const opened = practice ? modes : openDoors(g.tags, twist)
   const c = counts(g.tags)
   const progress = {
     getaway: '',
@@ -122,21 +126,30 @@ export function doors(g: Game, practice = false, bet = '') {
   }
   const row = (m: Mode) => {
     const [pic, key, tip] = details[m],
-      ok = opened.includes(m)
+      ok = opened.includes(m),
+      bricked = shut.includes(m),
+      pays = rate(twist, m)
+    const note = bricked
+      ? 'Bricked up · ' + twist!.name
+      : ok
+        ? (pays === 100 ? '' : `<em>Pays ${pays}%.</em> `) + tip
+        : key + ' · ' + progress[m]
     return button(
       (practice ? 'try:' : 'choose:') + m,
-      `<i>${icon(pic)}</i><span><b>${titles[m]}</b><small>${ok ? tip : key + ' · ' + progress[m]}</small></span>${icon(ok ? 'Play' : 'LockKeyhole')}`,
-      'door ' + m,
+      `<i>${icon(pic)}</i><span><b>${titles[m]}</b><small>${note}</small></span>${icon(bricked ? 'X' : ok ? 'Play' : 'LockKeyhole')}`,
+      'door ' + m + (bricked ? ' shut' : ''),
       ok ? '' : 'disabled',
     )
   }
-  const locked = modes.filter((m) => !opened.includes(m))
-  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p>${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
+  const locked = modes.filter((m) => !opened.includes(m) && !shut.includes(m))
+  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p>${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 export function keys(g: Game) {
-  const open = unlocked(g.tags)
-  return `<h2>Bonus keys</h2><p>Collect distinct pins. Each lit door stays open until you choose one after four drops.</p>
- ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${open.includes(m) ? 'Open' : details[m][1]}</strong></div>`).join('')}
+  const open = openDoors(g.tags, g.twist)
+  const key = (m: Mode) =>
+    open.includes(m) ? 'Open' : g.twist?.shut?.includes(m) ? 'Bricked up' : details[m][1]
+  return `<h2>Bonus keys</h2><p>Collect distinct pins. Each lit door stays open until you choose one after ${setupDrops(g.twist) === 3 ? 'three' : 'four'} drops.</p>
+ ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
 export function guide() {
@@ -177,6 +190,28 @@ export function meters(tags: number[], hits: number[], bonus: boolean) {
     })
     .join('')
 }
+/** The brass plate over a twisted heist: its name, its one rule, how the job
+ * stands and, behind a door, what that door pays tonight. The rooms print
+ * their own numbers as usual, so the plate is where a rate is spelled out. */
+export function twistPlate(g: Game) {
+  const t = g.twist
+  if (!t) return ''
+  const job = t.job && jobProgress(t.job, g)
+  const notes = [
+    job && (jobMet(t.job!, g) ? 'Job done' : job.have + ' / ' + job.need),
+    rate(t, g.mode) !== 100 && 'Pays ' + rate(t, g.mode) + '%',
+  ]
+  return `<p class="twist"><b>${t.name}</b><span>${t.blurb}</span>${notes.map((n) => (n ? `<i>${n}</i>` : '')).join('')}</p>`
+}
+/** Points by ledger line, in the order each line first paid. */
+export function lines(g: Game) {
+  const sums = new Map<string, number>()
+  g.events.forEach((e) => sums.set(e.label, (sums.get(e.label) || 0) + e.points))
+  return (
+    [...sums.entries()].map(([k, n]) => `<div class="line">${k}<strong>+${n}</strong></div>`).join('') ||
+    '<p>No points earned.</p>'
+  )
+}
 export function records(
   g: Game,
   rival?: Game,
@@ -184,8 +219,6 @@ export function records(
 ) {
   const comp = rival ? total(g) - total(rival) : 0
   const label = comp === 0 ? 'Tie game' : (comp > 0 ? 'You won by ' : 'Rival won by ') + Math.abs(comp)
-  const sums = new Map<string, number>()
-  g.events.forEach((e) => sums.set(e.label, (sums.get(e.label) || 0) + e.points))
   return `<h2>${g.practice ? 'Practice' : rival ? label : on.headline || 'Heist complete'}</h2>${on.money}<div class="total${on.money ? ' small' : ''}">${total(g)} <small>PTS</small></div>${on.party ? '<div id="standings"></div>' : ''}
  <p>${titles[g.mode!]} · ${g.setup} setup + ${g.bonus} bonus</p>
  ${rival ? `<p>Rival • ${titles[rival.mode!]} • ${total(rival)}<br>Setup ${signed(g.setup - rival.setup)} &nbsp; Bonus ${signed(g.bonus - rival.bonus)}</p>` : ''}
@@ -198,7 +231,7 @@ export function records(
        : `<div class="actions">${button('fresh', on.next, 'red')}</div>
  <div class="actions three">${button('share', icon('Share2') + ' Challenge')}${button('rematch', icon('RotateCcw') + ' Rematch')}${button('done', 'Done')}</div>`
  }
- <details><summary>Score breakdown</summary>${[...sums.entries()].map(([k, n]) => `<div class="line">${k}<strong>+${n}</strong></div>`).join('') || '<p>No points earned.</p>'}</details>
+ <details><summary>Score breakdown</summary>${lines(g)}</details>
  ${highlights(g, 'you', on.clips)}${rival ? highlights(rival, 'rival', on.clips) : ''}`
 }
 const signed = (n: number) => (n > 0 ? '+' : '') + n

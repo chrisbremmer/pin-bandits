@@ -1,0 +1,94 @@
+/* A twisted heist: the brass plate that names it, and doors bricked up. */
+.twist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 8px;
+  margin: 2% 0 6%;
+  padding: 6px 12px;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px #7a3a10,
+    0 3px 6px #0008;
+  font-size: 16px;
+  line-height: 1.15;
+  text-align: center;
+}
+.twist b {
+  font: 400 17px/1.15 'Lilita One';
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.twist i {
+  padding: 0 7px;
+  border-radius: 9px;
+  color: #ffe9b4;
+  background: #5c1710;
+  font-style: normal;
+  white-space: nowrap;
+}
+dialog .twist {
+  margin: 0 0 12px;
+}
+#app.twisted .goal {
+  display: none;
+}
+.door.shut {
+  opacity: 1;
+  filter: none;
+  color: #d9c3ae;
+  background:
+    repeating-linear-gradient(#0000 0 15px, #2a110a 15px 17px),
+    repeating-linear-gradient(90deg, #7c3b26 0 34px, #5f2a1b 34px 36px);
+  border-color: #b9744e;
+}
+.door.shut i {
+  filter: grayscale(1) brightness(0.7);
+}
+.door em {
+  color: #95ffe0;
+  font-style: normal;
+}
+/* Phones: the plate sits over the cabinet, which gives up the room for it. */
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  #app.twisted {
+    --plate: 44px;
+    --extra: var(--plate);
+  }
+  #app.twisted.volley {
+    --extra: calc(54px + var(--plate));
+  }
+  #app.twisted.nonboard {
+    --cab: min(93vw, calc((100dvh - 246px - var(--plate) - var(--pad)) * 0.84));
+  }
+  .twist {
+    grid-area: 3/1;
+    align-self: start;
+    z-index: 1;
+    width: min(92%, 440px);
+    min-height: 38px;
+    margin: 0;
+    padding: 3px 10px;
+    align-content: center;
+    font-size: 14px;
+  }
+  .twist b {
+    font-size: 15px;
+  }
+  #app.twisted #vault {
+    margin-top: calc(7px + var(--plate));
+  }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  .twist {
+    margin: 0 0 4%;
+    padding: 3px 8px;
+    font-size: 13px;
+  }
+  .twist b {
+    font-size: 14px;
+  }
+}

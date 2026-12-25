@@ -18,7 +18,7 @@ import {
 } from './rules'
 import { decode, encode, replay, version } from './challenge'
 import { room, reveal, skipRoom } from './rooms'
-import { icon, button as btn, doors, meters, guide, keys, records, total, places } from './panels'
+import { icon, button as btn, doors, meters, guide, keys, records, total, places, twistPlate } from './panels'
 import { site, venues } from './tricks'
 import { sound } from './sound'
 import { canRecord, playCard, record, saveClip, shareClip, type Clip } from './clips'
@@ -43,6 +43,8 @@ import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
+import './twist.css'
+import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops } from './games/twist'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -281,7 +283,7 @@ function HUD(g: Game) {
         : g.phase === 'gold'
           ? 'Golden multiball'
           : titles[g.mode!] || 'Vault open'
-  const count = setup ? 4 - g.step : q ? 7 - g.step : 0
+  const count = setup ? setupDrops(g.twist) - g.step : q ? 7 - g.step : 0
   const goal = setup
     ? 'Tag symbols. Choose your bonus after four drops.'
     : q
@@ -291,7 +293,7 @@ function HUD(g: Game) {
         : ''
   const track = setup || q || volley
   const balls = Array.from(
-    { length: q ? 3 : 4 },
+    { length: q ? 3 : setupDrops(g.twist) },
     (_, i) => `<b class="${i < count ? 'full' : ''}"></b>`,
   ).join('')
   // The buy-in is paid as the first ball leaves, so the strip makes way for the meters.
@@ -301,8 +303,8 @@ function HUD(g: Game) {
     : `
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
-  ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${unlocked(g.tags).length} / 6 unlocked</button>` : ''}
-  <p class="goal">${goal}</p>`
+  ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
+  <p class="goal">${goal}</p>${twistPlate(g)}`
   $('#controls').innerHTML = busy
     ? `<div class="wait">${live ? `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>` : ''}${btn('skip', icon('SkipForward') + ' Skip', 'skip')}</div>`
     : !moving
@@ -318,6 +320,7 @@ function HUD(g: Game) {
   app.classList.toggle('nonboard', !moving)
   app.classList.toggle('practice', g.practice)
   app.classList.toggle('staking', buying)
+  app.classList.toggle('twisted', !!g.twist)
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
@@ -342,6 +345,9 @@ function present(g: Game) {
 function showBoard(g: Game) {
   $('#board').hidden = false
   $('#room').hidden = true
+  // A chute that works once is boarded up after its drop. Aim at the nearest one left.
+  const near = (a: number, b: number) => Math.abs(a - lane) - Math.abs(b - lane)
+  if (chuteShut(g, lane)) lane = [0, 1, 2, 3, 4].filter((n) => !chuteShut(g, n)).sort(near)[0] ?? lane
   board.show({
     seed: g.seed,
     step: Math.min(g.step, 8),
@@ -354,6 +360,7 @@ function showBoard(g: Game) {
     reduced,
     trail: trailColors(wardrobe),
     ball: vault.ball,
+    ...onBoard(g),
   })
 }
 function display(g: Game) {
@@ -516,7 +523,7 @@ async function act(a: Action) {
   const staked = riding()
   if (staked) log(after.seed, after.actions)
   busy = true
-  live = before.phase === 'setup' && a.type === 'drop'
+  live = before.phase === 'setup' && a.type === 'drop' && nudgesLeft(before) > 0
   pending =
     live && staked && a.type === 'drop' ? { seed: before.seed, actions: before.actions, drop: a } : undefined
   close()
@@ -571,7 +578,7 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   display(after)
-  const news = unlocked(after.tags).filter((m) => !unlocked(before.tags).includes(m))
+  const news = openDoors(after.tags, after.twist).filter((m) => !unlocked(before.tags).includes(m))
   if (news.length) {
     toast('Unlocked • ' + news.map((m) => titles[m]).join(' + '))
     sound.play('lock')
@@ -1081,7 +1088,7 @@ document.addEventListener('keydown', (e) => {
     e.target instanceof HTMLSelectElement
   )
     return
-  if (/^[1-5]$/.test(e.key) && !side(game)) {
+  if (/^[1-5]$/.test(e.key) && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
     lane = Number(e.key) - 1
     display(game)
   }
