@@ -20,11 +20,12 @@
     "physics": "node --import tsx scripts/physics.ts",
     "format": "prettier --write src scripts tests playwright.config.ts vite.config.ts tsconfig.json",
     "party": "node --import tsx server/party.mjs",
+    "pb3": "npm run build && node --import tsx server/party.mjs --preview",
     "standins": "node --import tsx scripts/standins.ts",
     "cloud": "npm run build && wrangler dev --port 8788 --var PARTY_PASSWORD:try-it-out",
     "cloud:deploy": "npm run build && wrangler deploy",
     "cloud:address": "cd pages && wrangler pages deploy --branch main",
-    "test:party": "node --import tsx --test server/party.test.mjs server/league.test.mjs"
+    "test:party": "node --import tsx --test server/party.test.mjs server/league.test.mjs server/preview.test.mjs"
   },
   "license": "UNLICENSED",
   "type": "module",

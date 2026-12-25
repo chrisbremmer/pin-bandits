@@ -6,6 +6,7 @@
 // A tunnel or reverse proxy needs its public name listed: PARTY_HOSTS=game.example
 // The league file is data.nosync/league.json unless LEAGUE_DATA names another,
 // and the lookouts take LEAGUE_LOOKOUT_MINUTES (180, or 0 for no wait).
+// npm run pb3 is this server for the 3.0 prototypes: --preview, further down.
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
@@ -196,6 +197,12 @@ export async function partyServer({
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  // The prototypes have a port and a league of their own, unless told otherwise.
+  const preview = process.argv.includes('--preview')
+  if (preview) {
+    process.env.PORT ||= '4190'
+    process.env.LEAGUE_DATA ||= fileURLToPath(new URL('../data.nosync/preview.json', import.meta.url))
+  }
   const flag = process.argv.indexOf('--port')
   const port = Number(flag < 0 ? process.env.PORT || 4173 : process.argv[flag + 1])
   const host = process.env.HOST || '127.0.0.1'
@@ -240,18 +247,27 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0))
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is busy. Try another with --port.` : e.message)
+    if (preview && e.code === 'EADDRINUSE')
+      console.error(
+        `If an earlier npm run pb3 has it, it is still at http://127.0.0.1:${port}/#preview\nOtherwise: npm run pb3 -- --port ${port + 1}`,
+      )
     process.exit(1)
   })
   server.listen(port, host, () => {
     const actual = server.address().port
     if (loopback(host)) {
       console.log('Pin Bandits party at http://' + host + ':' + actual)
-      console.log('Only this computer can join. For phones on your network: HOST=0.0.0.0 npm run party')
+      const run = preview ? 'pb3' : 'party'
+      console.log(`Only this computer can join. For phones on your network: HOST=0.0.0.0 npm run ${run}`)
     } else {
       const open = host === '0.0.0.0' || host === '::' ? lanAddresses(actual) : [`http://${host}:${actual}`]
       console.log('Pin Bandits party at ' + (open.join(' or ') || 'http://localhost:' + actual))
       console.log('Anyone on this network can open it. Rooms still need an invite code.')
     }
     if (file) console.log('The league is kept in ' + file.path)
+    if (preview) {
+      const at = loopback(host) ? `http://${host}:${actual}` : lanAddresses(actual)[0]
+      console.log(`\nStop it with Ctrl+C. The same command picks everything up again.\nOpen ${at}/#preview`)
+    }
   })
 }
