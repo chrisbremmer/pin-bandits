@@ -177,7 +177,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let framed = false
 
   // When a ball last came down by itself, and whether the press now on the glass
-  // began before that or just after it. Such a press was a nudge, and is no aim.
+  // began before that or just after it. Below the chutes such a press was meant
+  // for the ball, and is no aim.
   let landed = -1e9
   let late = false
 
@@ -202,7 +203,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       borderRadius: '10px',
     })
     button.addEventListener('click', (e) => {
-      if (!paused && !flight && view?.lanes.length === 1 && !(view.tap && late && e.detail)) select(i)
+      if (!paused && !flight && view?.lanes.length === 1) select(i)
       if (e.detail) button.blur()
     })
     host.append(button)

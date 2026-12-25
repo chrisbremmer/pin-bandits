@@ -217,7 +217,8 @@ test.describe('the thumb', () => {
     // Taps made in the page, at the very frame they are about.
     await page.evaluate(() => {
       const glass = document.querySelector<HTMLCanvasElement>('#board canvas')!,
-        flying = () => document.querySelector('#app')!.classList.contains('flight')
+        flying = () => document.querySelector('#app')!.classList.contains('flight'),
+        brass = () => [...document.querySelectorAll('#board button[aria-keyshortcuts]')]
       const at = (x: number) => {
         const r = glass.getBoundingClientRect()
         return { clientX: r.left + r.width * x, clientY: r.top + r.height * 0.8, bubbles: true }
@@ -231,12 +232,18 @@ test.describe('the thumb', () => {
         press: (x: number) =>
           glass.dispatchEvent(new PointerEvent('pointerdown', { ...at(x), isPrimary: true })),
         lift: (x: number) => glass.dispatchEvent(new MouseEvent('click', { ...at(x), detail: 1 })),
+        /** The chute that is lit, and a tap on the brass of one. */
+        lit: () => brass().findIndex((b) => b.getAttribute('aria-pressed') === 'true'),
+        chute: (lane: number) => {
+          for (const type of ['pointerdown', 'click'])
+            brass()[lane].dispatchEvent(new PointerEvent(type, { isPrimary: true, bubbles: true, detail: 1 }))
+        },
         offered: () => until(() => !!glass.dataset.nudge),
         down: () => until(() => !flying()),
       })
     })
-    type Hand = Record<'press' | 'lift', (x: number) => void> &
-      Record<'offered' | 'down', () => Promise<void>>
+    type Hand = Record<'press' | 'lift' | 'chute', (x: number) => void> &
+      Record<'offered' | 'down', () => Promise<void>> & { lit(): number }
     const last = () =>
       page.evaluate(() => JSON.parse(localStorage.getItem('pb-job')!).sheet.actions.at(-1) as Action)
 
@@ -253,15 +260,19 @@ test.describe('the thumb', () => {
     await aimed(page, 2)
 
     // Just too late for the nudge: the ball is in its cup, and the next drop is on the glass already.
+    // A chute itself is never anything but an aim, and answers in that same moment.
     await settled(page)
     await command(page, 'drop').click()
-    await page.evaluate(async () => {
+    const lit = await page.evaluate(async () => {
       const hand = window as unknown as Hand
       await hand.down()
       hand.press(0.1)
       hand.lift(0.1)
+      const after = hand.lit()
+      hand.chute(4)
+      return [after, hand.lit()]
     })
-    await aimed(page, 2)
+    expect(lit).toEqual([2, 4])
 
     // Pressed while the next ball was falling, well clear of the last one, and let go long after.
     await settled(page)
@@ -274,7 +285,7 @@ test.describe('the thumb', () => {
       await new Promise((go) => setTimeout(go, 700))
       hand.lift(0.1)
     })
-    await aimed(page, 2)
+    await aimed(page, 4)
     // From then on a tap is an aim again.
     await tap(page, 0.1, 0.8)
     await aimed(page, 0)
