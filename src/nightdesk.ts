@@ -546,6 +546,8 @@ export function nightDesk(bench: Bench) {
           .join('')}</div>`
       : ''
   }
+  /** The name under a line that goes out. Until the first one has, it is new to its owner as well. */
+  const under = () => (settled() ? 'signed ' : 'you are ') + signed()
   /** The big button under a night's front page. The player's own page has another. */
   const next = () =>
     desk().practice
@@ -553,7 +555,7 @@ export function nightDesk(bench: Bench) {
       : desk().night
         ? button(
             'job:send',
-            `${icon('Share2')}<span>Send it to a friend<small>signed ${signed()}</small></span>`,
+            `${icon('Share2')}<span>Send it to a friend<small>${under()}</small></span>`,
             'red sendoff',
           ) + (settled() ? '' : button('job:reroll', icon('Shuffle'), 'reroll', 'aria-label="Another name"'))
         : ''
@@ -655,8 +657,8 @@ export function nightDesk(bench: Bench) {
       if (verb === 'again') return again(arg ? Number(arg) : undefined)
       if (verb === 'send') return void send()
       if (verb === 'reroll') {
-        const name = another()
-        document.querySelector('.sendoff small')!.textContent = 'signed ' + name
+        another()
+        document.querySelector('.sendoff small')!.textContent = under()
         return
       }
       if (arg === own || night.isDay(arg)) turn(arg)

@@ -160,6 +160,7 @@ type Note = {
   life: number
   /** A sum that gadgets had a hand in: it is counted up from here, with their names under it. */
   from?: number
+  to?: number
   by?: string[]
 }
 const chalk = '#fffbe8'
@@ -489,7 +490,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     y: number,
     size: number,
     color = '#fff2bd',
-    sum?: Pick<Note, 'from' | 'by'>,
+    sum?: Pick<Note, 'from' | 'to' | 'by'>,
   ) {
     // A picture is lit or it is not. No points go up over one.
     if (view.want) return
@@ -532,8 +533,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     const points = own + by.reduce((sum, [, more]) => sum + more, 0)
     // High enough that the points of the cup itself, which rise faster, stay clear of the names.
     if (!skipped && by.length)
-      note('+' + points, at, low - 16 - 24 * by.length, size * 1.25, '#ffd23f', {
+      note(figure(points), at, low - 16 - 24 * by.length, size * 1.25, '#ffd23f', {
         from: own,
+        to: points,
         by: by.map(([name]) => name),
       })
     else if (!skipped) note('+' + points, at, low, size, chalk)
@@ -1004,7 +1006,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
         2.5,
       )
       box(c, x - 39, y - 16, 78, 32, 9, paper, '#1a0d08', 3)
-      label(c, '+' + points, x, y + 1, size, '#1a0d08')
+      label(c, figure(points), x, y + 1, size, '#1a0d08')
       c.restore()
     }
     const pin = marked()
@@ -1299,9 +1301,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       const k = n.age / n.life
       const pop = view.reduced ? 1 : k < 0.14 ? 0.6 + (k / 0.14) * 0.55 : Math.max(1, 1.15 - (k - 0.14) * 1.4)
       // Counted up over the first half second, and still to be read after it.
-      const sum = +n.text,
+      const sum = n.to ?? 0,
         up = view.reduced ? 1 : Math.min(1, n.age / 0.5),
-        text = n.from === undefined ? n.text : '+' + Math.round(n.from + (sum - n.from) * up)
+        text = n.from === undefined ? n.text : figure(Math.round(n.from + (sum - n.from) * up))
       c.globalAlpha = Math.min(1, (1 - k) * 2.6)
       c.save()
       c.translate(n.x, n.y - (view.reduced ? 0 : 30 * k))

@@ -451,7 +451,7 @@ export function between(mine: job.Sheet, { name, sheet }: Pick<Go, 'name' | 'she
         ? 'with the right safe'
         : 'by way of the Getaway'
     return say(
-      `${end} decided it: ${who} got in ${how}, and ${were} ${figure(short)} short.`,
+      `${end} vault decided it: ${who} got in ${how}, and ${were} ${figure(short)} short.`,
       `${who} got into ${end} ${how}, where ${were} ${figure(short)} short.`,
       `${were} ${figure(short)} short at ${end}, and ${who} got in ${how}.`,
     )

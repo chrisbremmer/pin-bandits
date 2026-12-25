@@ -160,7 +160,7 @@ test('a night is played, sent, opened on another device, played there, and the t
 
   // What goes out is one line and a link, under a name that was there to be read beforehand.
   const said = await command(a.page, 'job:send').locator('small').innerText()
-  const name = said.replace('signed ', '')
+  const name = said.replace('you are ', '')
   await tap(a.page, 'job:send')
   await expect.poll(async () => (await sent(a.page)).length).toBe(1)
   const [{ text, url }] = await sent(a.page)
@@ -204,7 +204,7 @@ test('a night is played, sent, opened on another device, played there, and the t
   await expect(rows.last().locator('th')).toHaveText('You')
 
   // Back it goes, over the clipboard this time, and there it shows at once.
-  const other = (await command(b.page, 'job:send').locator('small').innerText()).replace('signed ', '')
+  const other = (await command(b.page, 'job:send').locator('small').innerText()).replace('you are ', '')
   await tap(b.page, 'job:send')
   await expect(command(b.page, 'job:send')).toContainText('copied')
   const answer = await b.page.evaluate(() => navigator.clipboard.readText())
@@ -501,7 +501,8 @@ test('one name for everything a player signs, and another for one tap until a li
     },
   })
   await visit(page)
-  const name = async () => (await dialog(page).locator('.sendoff small').innerText()).replace('signed ', '')
+  const name = async () =>
+    (await dialog(page).locator('.sendoff small').innerText()).replace(/^(you are|signed) /, '')
   const was = await name(),
     seen = new Set([was])
   for (let i = 0; i < 4; i++) {

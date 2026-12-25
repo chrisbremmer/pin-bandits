@@ -127,10 +127,15 @@ const bellLines = [
 ]
 /** The scales in the words of somebody who has not met them. */
 const plain = ['First job', 'A proper night’s work', 'If you know the boards']
+/** The two marks as they hang on the board: dashes round a symbol, and round a cup. */
+const shape = {
+  symbol: `<i class="shape" aria-hidden="true">${icon('Star')}</i>`,
+  cup: '<i class="shape cup" aria-hidden="true"></i>',
+}
 /** The Job in five steps. */
 const steps = `<ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and drop. The rail is the beam in the middle of the board.</li>
 <li><b>Nudge.</b> Time slows once a drop. Knock the ball left or right, or let it ride.</li>
-<li><b>Hit the marks.</b> The ringed symbol pays ${markPay.symbol} more, lit or not, and the framed cup ${markPay.cup}. Every drop has two of its own.</li>
+<li><b>Hit the marks.</b> The ringed symbol ${shape.symbol} pays ${markPay.symbol} more, lit or not, and the framed cup ${shape.cup} ${markPay.cup}. Every drop has two of its own.</li>
 <li><b>Crack it.</b> Four drops have to make what the name is owed. If they are short, a throw in the Getaway can make the rest, or a safe in Dynamite with three bolts lit. If not, an alarm rings. The third ends the job.</li>
 <li><b>Pick a gadget.</b> Every cracked vault adds one to your kit. Do what its card says and it wakes: both marks pay more for that ball, and only a mark pays it out.</li></ol>`
 
@@ -596,7 +601,7 @@ export function jobDesk(host: Host) {
       tip &&
         `tap chute ${tip.lane + 1}, ${tip.rail < 0 ? 'tilt the rail left' : 'leave the rail right'}, press Drop. That pays ${tip.points}.`,
       'when time slows, tap an arrow and the ball is nudged that way.',
-      `the ringed symbol pays ${markPay.symbol} more, and the framed cup ${markPay.cup}.`,
+      `two marks pay extra, the ringed symbol ${markPay.symbol} and the framed cup ${markPay.cup}.`,
       missing(g)
         ? 'if this one falls short, you have one throw in the Getaway.'
         : 'that is made. What a ball or a room pays now is extra.',
@@ -629,7 +634,7 @@ export function jobDesk(host: Host) {
       : v.contract
         ? `<em>${v.contract.name}</em>. ${terms(v, g)}`
         : lesson(v, g, tip) ||
-          (kit.length ? '' : `Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.`)
+          (kit.length ? '' : `Two marks: ringed symbol +${markPay.symbol}, framed cup +${markPay.cup}.`)
     // What this ball does for the kit, before it is let go, and why if that is nothing.
     const wakes = kit.length ? band(g, set) : '',
       heard =
@@ -681,7 +686,7 @@ export function jobDesk(host: Host) {
     <h3>On this board</h3>${about(place(v.venue), venues[v.venue].blurb)}
     ${v.contract ? about(v.contract.name, job.rule(v)) : ''}
     ${about('The pins', 'The bar of pins under the chutes moves after every drop. Dotted rings show where it goes next.')}
-    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once the sum is made, and what they pay is extra.${half === 100 ? '' : ` On this vault the Getaway pays ${half}% of what stands here.`}</p>${rooms()}
+    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once what is owed is made, and all they pay is extra.${half === 100 ? '' : ` On this vault the Getaway pays ${half}% of what stands here.`}</p>${rooms()}
     <h3>The night</h3>${about('The watchman', 'He shuts one chute from the second vault on. An alarm moves him to another.')}
     ${about('Contracts', line.of > 3 ? 'The third and the fifth vault each have a rule of their own.' : 'The last vault has a rule of its own.')}
     ${about('The tin', `What you take over a target goes in. ${n(tin.full)} fills it, and a full tin pays one more name.`)}
@@ -711,7 +716,7 @@ export function jobDesk(host: Host) {
       )}</ol>${five().some(again) ? '<p class="weeks">Everybody is owed for many weeks. Whoever has been paid is owed the next one.</p>' : ''}${wall()}</div>
     ${
       first
-        ? `<div class="howto"><p>${count(plan.length)} vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Do what it says and both marks on the board pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>`
+        ? `<div class="howto"><p>${count(plan.length)} vaults, four balls each. Score what a name is owed and that vault is cracked. Two marks on the board pay extra: a ringed symbol ${shape.symbol} and a framed cup ${shape.cup}. Every cracked vault adds a gadget: do what it says and both marks pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>`
         : `<details class="howto"><summary>How it works</summary>${steps}</details>`
     }
     <div class="scales" role="group" aria-label="How hard"${job.tiers[tier] ? '' : ' hidden'}>${job.tiers
@@ -882,7 +887,7 @@ export function jobDesk(host: Host) {
     ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
     ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, behind a ring, how much more both marks pay from there.</p>' : ''}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
-    ${button('job:next', 'Back to ' + which, 'red')}${out()}
+    ${button('job:next', 'Back to ' + which, 'red', 'data-cancel')}${out()}
     ${
       lost
         ? `<details class="quit"><summary>Call ${which} off</summary><p>It rings alarm ${s.alarms + 1} of ${job.alarms}, as falling short would. ${third ? 'That is the third, and it ends the job.' : 'The vault is dealt again at once.'}</p>${button('job:quit', 'Call it off')}</details>`

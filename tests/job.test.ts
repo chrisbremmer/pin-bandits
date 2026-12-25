@@ -4,7 +4,7 @@ import { initPhysics, shoot } from '../src/physics'
 import { supply } from '../src/shot'
 import { advance, start, type Action, type Game, type Mode } from '../src/rules'
 import { cups as faces } from '../src/games/setup'
-import { gadget, gadgets, kitSize, marked, markPay } from '../src/games/kit'
+import { gadget, gadgets, kitSize, marked, markPay, unmarked } from '../src/games/kit'
 import { allows, checkTwist, onBoard, openDoors, twistById, twists, type Twist } from '../src/games/twist'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
@@ -149,6 +149,29 @@ test('a mark pays its printed bonus on the drop it stands on, each on a line of 
     },
   )
   assert.deepEqual(marked(start(1)), { mark: undefined })
+})
+
+test('a ball that wakes the kit and strikes neither mark is told from one that strikes, or wakes nothing', () => {
+  const marks = [0, 1, 2, 3].map(() => [8, 2]),
+    kit = ['right-boot']
+  const shots: Fake[] = [{ cup: 3, hits: [7] }, { cup: 3, hits: [7] }, { cup: 3, hits: [8] }, { cup: 2 }]
+  rigged(
+    (step) => shots[step],
+    () => {
+      let g = start(1, undefined, twist({ marks, kit }))
+      const missed = [0, 1, 2, 3].map((lane) => {
+        const before = g
+        g = advance(g, drop(lane))
+        return unmarked(before, g)
+      })
+      // The boot sleeps on the first ball. The second wakes it for nothing, and the others strike.
+      assert.deepEqual(missed, [false, true, false, false])
+      // What is thrown after the balls has no marks to miss, and neither has the printed game.
+      assert.equal(unmarked(g, { ...g, phase: 'getaway' }), false)
+      const plain = start(1)
+      assert.equal(unmarked(plain, advance(plain, drop(0))), false)
+    },
+  )
 })
 
 test('any ball of a drop takes the framed cup, the one that split off like the one launched, once a drop', () => {

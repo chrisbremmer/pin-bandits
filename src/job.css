@@ -668,6 +668,32 @@ dialog .howto p {
   line-height: 1.2;
   text-wrap: pretty;
 }
+/* The two marks of a ball, drawn into the words that name them as the board draws them. */
+.shape {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin: -3px 1px;
+  color: #ffe08a;
+  border: 2px dashed currentColor;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.shape svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+.shape.cup {
+  width: 30px;
+  height: 19px;
+  border-radius: 3px;
+}
+.shape.cup:after {
+  content: '50';
+  font: 400 12px/1 'Lilita One';
+}
 /* Three scales side by side, in words before names. */
 .scales {
   display: grid;
@@ -1605,6 +1631,14 @@ dialog:has(.gadgets, .docket):after {
     --coin: 20px;
     gap: 2px;
     padding: 1px 3px;
+  }
+  /* The board is at its smallest here, so a contract of two lines takes its room from around Drop. */
+  #app:has(.jobplate) #vault {
+    margin-bottom: 0;
+  }
+  #app:has(.jobplate) #controls {
+    height: 58px;
+    min-height: 0;
   }
 }
 /* A low window on a laptop: everything over Drop gives up a little, so that Drop is

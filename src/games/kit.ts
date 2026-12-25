@@ -172,6 +172,12 @@ export function extras(
     ...paid.map((points, i): [string, number] => [gadget(kit![i])!.name, points * struck]),
   ]
 }
+/** Whether a drop woke the kit and struck neither mark, so that nothing of it was paid. */
+export const unmarked = (before: Heist, after: Parameters<typeof extras>[1]) =>
+  before.phase === 'setup' &&
+  after.landed.length > before.landed.length &&
+  lifts(before, thumb(after.actions[before.landed.length] as Drop)) > 0 &&
+  extras(before, after).every(([, points]) => !points)
 /** A drop paid on several lines of the ledger goes on a banner under its own
  * name, so the banner's figure is never read as one mark's or one gadget's. */
 export const dropName = (before: Table & { step: number }) =>

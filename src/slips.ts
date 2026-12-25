@@ -37,7 +37,8 @@ export interface Sign extends Spot {
 }
 /** What a slip says: how much more both marks pay, or less. A chute or a nudge pays nothing
  * by itself, so the board and the buttons draw the sign in the ring of a mark. */
-export const figure = (lift: number) => (lift > 0 ? '+' + lift : lift < 0 ? '−' + -lift : '')
+export const figure = (lift: number) =>
+  lift ? (lift > 0 ? '+' : '−') + Math.abs(lift).toLocaleString('en-US') : ''
 /** A slip and its middle. */
 export interface Slip extends Spot {
   text: string

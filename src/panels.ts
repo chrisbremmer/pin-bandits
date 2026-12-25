@@ -116,10 +116,12 @@ const named = (all: Mode[]) =>
     .map((m) => titles[m])
     .join(', ')
     .replace(/, (?=[^,]*$)/, ' and ')
-/** The machines of a vault that is still short: lit, in sight, and shut until its sum is made. */
-const machines = (all: Mode[]) =>
+/** What the machines wait for, in the words of the bar over the vault. */
+const once = ({ twist }: Game) => `once the ${(twist?.owed ?? 0).toLocaleString('en-US')} owed are made`
+/** The machines of a vault that is still short: lit, in sight, and shut until what is owed is made. */
+const machines = (all: Mode[], g: Game) =>
   all.length
-    ? `<p class="waits">${icon('LockKeyhole')} <b>${named(all)}</b> ${all.length > 1 ? 'are' : 'is'} lit. The machines open once the sum is made.</p>`
+    ? `<p class="waits">${icon('LockKeyhole')} <b>${named(all)}</b> ${all.length > 1 ? 'are' : 'is'} lit. The machines open ${once(g)}.</p>`
     : ''
 /** `held` is a vault that pays nothing yet, so it is not called open. */
 export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string, held = !!odds) {
@@ -167,7 +169,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
     : held
       ? `<h2>${missing(g) ? (opened.length > 1 ? 'Two ways out' : 'One way out') : 'Pick a door'}</h2>`
       : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
-  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later)}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
+  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later, g)}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 /** How the doors stand while the balls are dropped, beside the lights of the symbols. A vault
  * that is still short counts its ways out, and says what lights the second. */
@@ -183,7 +185,7 @@ export function news(before: Game, after: Game) {
   const all = (doors: Mode[]) => doors.map((m) => titles[m]).join(' + ')
   const [open, lit] = [fresh(openDoors), fresh(waiting)]
   if (open.length) return 'Unlocked • ' + all(open) + (missing(after) ? ', a second way out' : '')
-  return lit.length ? 'Lit • ' + all(lit) + ', for once the sum is made' : ''
+  return lit.length ? `Lit • ${all(lit)}, ${once(after)}` : ''
 }
 export function keys(g: Game) {
   const open = openDoors(g),
@@ -197,7 +199,7 @@ export function keys(g: Game) {
           ? 'Bricked up'
           : details[m][1]
   const how = missing(g)
-    ? 'Short after four drops, a hand has to make the rest: a throw in the Getaway, or a safe you pick in Dynamite. The machines open once the sum is made.'
+    ? `Short after four drops, only a throw in the Getaway can make the rest, or a safe you pick in Dynamite. The machines open ${once(g)}.`
     : `Collect distinct pins. Each lit door stays open until you choose one after ${setupDrops(g.twist) === 3 ? 'three' : 'four'} drops.`
   return `<h2>Bonus keys</h2><p>${how}</p>
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}

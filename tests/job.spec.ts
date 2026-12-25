@@ -41,6 +41,12 @@ const dialog = (page: Page) => page.locator('dialog[open]')
 const heading = (page: Page) => dialog(page).locator('h2').first()
 const plate = (page: Page) => page.locator('#tracker .jobplate')
 const bar = (page: Page) => plate(page).locator('.climb strong')
+/** The ball as it stands to be let go: the chute that is picked and the way the rail leans. */
+const aimedAt = async (page: Page) => ({
+  lane: Number(/chute (\d)/i.exec(await command(page, 'drop').innerText())![1]) - 1,
+  rail: (await command(page, 'left').getAttribute('aria-pressed')) === 'true' ? -1 : 1,
+  nudge: 0,
+})
 const saved = (page: Page): Promise<bank.Bank> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pb-bank') ?? 'null'))
 /** Everything the game keeps but the job itself: the bank, the wardrobe, each board's ledger. */
@@ -405,7 +411,9 @@ test('one card before the first ball, one between two vaults, and a front page a
     'Dot: when time slows, tap an arrow and the ball is nudged that way.',
   )
   await play(page, v, g, 1, 2)
-  await expect(plate(page)).toContainText('Dot: the ringed symbol pays 150 more, and the framed cup 200.')
+  await expect(plate(page)).toContainText(
+    'Dot: two marks pay extra, the ringed symbol 150 and the framed cup 200.',
+  )
   await play(page, v, g, 2, 3)
   // With one ball to go she names the ways out, and so does the list of doors beside the symbols.
   const three = g.actions.slice(0, 3).reduce(advance, start(v.seed, undefined, v.twist))
@@ -475,9 +483,10 @@ test('one card before the first ball, one between two vaults, and a front page a
     await at(page, s.stop === job.stops - 1 ? 'The last vault' : `Vault ${s.stop + 1} of 5`)
     if (v.contract) await expect(plate(page)).toContainText(v.contract.name + '. ' + job.rule(v))
     await expect(plate(page).locator('.token')).toHaveCount(s.kit.length)
-    // What the first ball does for the kit is said before it is let go.
+    // What the first ball does for the kit is said before it is let go, for the chute and the
+    // rail that still stand as the last ball of the vault before left them.
     await expect(plate(page).locator('.wakes')).toHaveText(
-      plain(band(job.heist(s, cased), { lane: 2, rail: 1, nudge: 0 })),
+      plain(band(job.heist(s, cased), await aimedAt(page))),
     )
     for (const el of [plate(page), command(page, 'drop')]) await expect(el).toBeInViewport({ ratio: 1 })
     g = line(v)
@@ -1082,7 +1091,9 @@ test('a short vault names its ways out, how often each makes the sum, and the ma
     await expect(door('dynamite')).not.toContainText('Pays')
     // The machine is in sight and says when it opens. There is nothing to press.
     const [lit] = waiting(g)
-    await expect(waits).toHaveText(`${titles[lit]} is lit. The machines open once the sum is made.`)
+    await expect(waits).toHaveText(
+      `${titles[lit]} is lit. The machines open once the ${n(v.target)} owed are made.`,
+    )
     await expect(door(lit)).toHaveCount(0)
   }
   await card()
@@ -1116,7 +1127,9 @@ test('a short vault names its ways out, how often each makes the sum, and the ma
   await expect(dialog(page).locator('.jobdoor')).toContainText('to go. A throw can make it.')
   await expect(dialog(page).locator('.doorlist > button')).toHaveCount(1)
   for (const m of waiting(one.g)) await expect(waits).toContainText(titles[m])
-  await expect(waits).toContainText('are lit. The machines open once the sum is made.')
+  await expect(waits).toContainText(
+    `are lit. The machines open once the ${n(one.g.twist!.owed!)} owed are made.`,
+  )
 
   // When it is not likely to be enough, the card says that as plainly.
   const far = poor()
@@ -1954,10 +1967,23 @@ test('a gadget that was awake says why it paid nothing, once the last ball is in
     await settled(page)
     await page.keyboard.press(String(lane + 1))
     await page.keyboard.press('ArrowRight')
+    await page.evaluate(() => {
+      const seen = { gold: 0 }
+      Object.assign(window, { seen })
+      const look = () => {
+        if (document.querySelector('.face .flair-bits')) seen.gold++
+        requestAnimationFrame(look)
+      }
+      look()
+    })
     await command(page, 'drop').click()
     await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
     await expect(none).toHaveCount(lane === 3 && !struck ? 1 : 0)
     if (await none.count()) await expect(none).toHaveAttribute('data-none', 'No mark struck')
+    // Every one of these balls paid something. No gold flies over the words that say it was no mark.
+    await settled(page)
+    const gold = await page.evaluate(() => (window as unknown as { seen: { gold: number } }).seen.gold)
+    expect(gold > 0).toBe(!(lane === 3 && !struck))
   }
   expect(errors).toEqual([])
 })

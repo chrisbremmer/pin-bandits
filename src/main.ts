@@ -60,7 +60,7 @@ import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, scaled, setupDrops } from './games/twist'
-import { dropName, marked } from './games/kit'
+import { dropName, marked, unmarked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labBack, labPanel, labPick, labTable } from './lab'
 import { jobDesk } from './jobdesk'
@@ -825,12 +825,14 @@ async function act(a: Action) {
   // A heist still short of what its frame asks has nothing to cheer yet, whatever
   // this input paid. The input that gets it there is the frame's own moment.
   const moment = frame?.moment?.(),
-    short = !!frame?.short?.(before) || house
+    short = !!frame?.short?.(before) || house,
+    // The board has just said that no mark was struck. Whatever else the ball paid, no gold flies over that.
+    missed = unmarked(before, after)
   // Picking a room or a tunnel pays nothing by itself, and is no miss.
   const pick = !added && ['choose', 'quiet', 'chase', 'tunnel', 'gild', 'upgrade'].includes(a.type)
   if (moment) bandit.react('jackpot')
   else if (pick) bandit.react('idle')
-  else if (short) bandit.react(added && after.phase !== 'done' ? 'tag' : 'wince')
+  else if (short || missed) bandit.react(added && after.phase !== 'done' ? 'tag' : 'wince')
   // Where something else than points counts, the frame has its own word for a ball.
   else if (added || !frame?.points)
     bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
@@ -839,7 +841,7 @@ async function act(a: Action) {
     await moment
     if (run !== epoch) return
     busy = false
-  } else if (tier(added) && !short) {
+  } else if (tier(added) && !short && !missed) {
     busy = true
     sound.play(tier(added) > 1 ? 'fanfare' : 'win')
     await celebrate({
@@ -854,7 +856,7 @@ async function act(a: Action) {
     if (run !== epoch) return
     busy = false
     // A throw that leaves a vault short throws no gold, whatever it paid.
-  } else if (added && physical(before) && !(short && after.phase === 'done'))
+  } else if (added && physical(before) && !missed && !(short && after.phase === 'done'))
     burst($('.face'), 0.5, 0.92, 'coins')
   const show = frame?.landed?.(after)
   if (show) {
@@ -1643,8 +1645,8 @@ async function boot() {
   window.onhashchange = (e) => {
     if (addressed(location.hash)) {
       go('today:open')
-      // The job keeps its address until today's vault has its table.
-      if (e.oldURL.endsWith('#job')) clearHash(e.oldURL)
+      // A vault of the job on the table keeps its address until today's has one. A card of the job's is gone.
+      if (e.oldURL.endsWith('#job') && frame) clearHash(e.oldURL)
       return
     }
     const code = party.takeInvite()

@@ -104,16 +104,22 @@ dialog .actions .reroll {
   flex: 0 0 46px;
   padding-inline: 0;
 }
-/* With three of them in a row the words keep to their lines. */
+/* On a phone the words keep to their lines, with the third button there or gone. */
 @media (max-width: 760px) {
-  dialog .actions:has(.reroll) {
+  dialog .actions:has(.sendoff) {
     gap: 7px;
   }
-  dialog .actions:has(.reroll) button {
+  dialog .actions:has(.sendoff) button {
     padding-inline: 5px;
   }
-  .actions:has(.reroll) .sendoff svg {
+  .sendoff svg {
     display: none;
+  }
+}
+/* The longest name there is, on one line of the narrowest. */
+@media (max-width: 350px) {
+  .sendoff small {
+    font-size: 12.5px;
   }
 }
 .reroll svg {
@@ -531,14 +537,6 @@ dialog .since p {
   .nightly > .morrow,
   .nightly > .rest {
     order: 1;
-  }
-}
-@media (max-width: 350px) {
-  dialog .actions .sendoff {
-    padding-inline: 6px;
-  }
-  .sendoff svg {
-    display: none;
   }
 }
 /* The strip the next step stands on reaches the edge of the card, so nothing shows under it. The
