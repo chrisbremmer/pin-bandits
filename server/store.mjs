@@ -29,7 +29,8 @@ export function mabelWait(env = process.env) {
   const minutes = Number(text)
   if (!Number.isFinite(minutes) || minutes < 0 || minutes > 7 * 24 * 60)
     throw new Error('LEAGUE_MABEL_MINUTES is a number of minutes, for example 180. Use 0 for no wait.')
-  return minutes * 60 * 1000
+  // The league keeps its times in whole milliseconds and takes no others back.
+  return Math.round(minutes * 60 * 1000)
 }
 
 /** Another process has this league open. Its message says which. */

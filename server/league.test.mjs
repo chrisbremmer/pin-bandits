@@ -34,7 +34,7 @@ const hour = 60 * 60 * 1000
 const dayLong = 24 * hour
 // One of many whose nights suit the tests: today's has no second rule, so any shot may be
 // thrown first, and the nights around it open on whichever ball a test asks for.
-const secret = 'league-test 8'
+const secret = 'league-test 4'
 const dayName = (n) => new Date(n * dayLong).toISOString().slice(0, 10)
 // A Monday without a house rule, on which a lock can be opened with two balls or more.
 const today = Date.parse('2026-12-28') / dayLong
@@ -45,10 +45,13 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Balls as inputs, each a place in the list of shots. */
 const throwing = (...list) => list.map((shot) => ({ type: 'drop', ...shots[shot] }))
+/** Balls 3 and 4. A look that is handed in whole has to say so. */
+const latter = (balls) => Object.defineProperty(balls, 'from', { value: 2 })
 /** A look at any two shots the house allows, and a different one for every `k`. */
 function looking(n, k = 0, from = 0) {
   const lock = lockOf(vault(secret, n).seed, vault(secret, n).rules)
-  return throwing(...lock.look(from, 1, dice(77 + k)))
+  const balls = throwing(...lock.look(from, 1, dice(77 + k)))
+  return from ? latter(balls) : balls
 }
 /** The four balls of a run on day `n`'s vault that opens it on ball `ball`, or that never does for 0. */
 function setup(n, ball, k = 0) {
@@ -94,7 +97,13 @@ function league({ at = noon(today), ...options } = {}) {
     const play =
       (kind) =>
       (actions, on = day, late) =>
-        ask('play', { day: on, kind, actions, ...(late ? { late } : {}) })
+        ask('play', {
+          day: on,
+          kind,
+          actions,
+          ...(actions?.from ? { from: actions.from } : {}),
+          ...(late ? { late } : {}),
+        })
     return { ...who, ask, look: play('look'), crack: play('crack') }
   }
   return {
@@ -365,11 +374,21 @@ test('a night is dealt from the secret, alone or in any order, and never like th
     assert.notEqual(face(v), face(last), 'picture on ' + on)
     if (second(v) !== plain) assert.notEqual(second(v), second(last), 'second rule on ' + on)
   }
-  // No place has the same picture twice in three weeks, whatever the league.
+  // No place has the same picture twice in two weeks, whatever the league. And no board
+  // comes back while anybody can open a paper it was in: every shot would run as it did then.
+  const drawer = limits.back + openDays(noon(today)).length
+  assert.equal(drawer, 9)
   for (const other of [secret, 'one', 'two', 'three']) {
-    const long = Array.from({ length: 1200 }, (_, i) => both(vault(other, today + i)))
-    for (const [i, on] of long.entries())
-      assert.ok(!long.slice(Math.max(0, i - 21), i).includes(on), `${other}, ${dayName(today + i)}: ${on}`)
+    const long = Array.from({ length: 1200 }, (_, i) => vault(other, today + i))
+    for (const [i, v] of long.entries()) {
+      const on = `${other}, ${dayName(today + i)}`
+      const before = long.slice(Math.max(0, i - 14), i)
+      assert.ok(!before.some((o) => both(o) === both(v)), `${on}: ${both(v)}`)
+      assert.ok(
+        !before.slice(-drawer).some((o) => o.seed % 30 === v.seed % 30),
+        `${on}: board ${v.seed % 30}`,
+      )
+    }
   }
   // Two to five nights a week have a second rule, and each of the three has its turn.
   for (let i = 0; i + 7 <= 366; i++) {
@@ -379,7 +398,7 @@ test('a night is dealt from the secret, alone or in any order, and never like th
   assert.equal(new Set(nights.map(second)).size, 4)
   // A picture seldom comes back within a week, and every one with a fair lock has its night.
   const again = nights.filter((v, i) => nights.slice(Math.max(0, i - 6), i).some((o) => face(o) === face(v)))
-  assert.ok(again.length < 20, again.length + ' of 366')
+  assert.ok(again.length < 10, again.length + ' of 366')
   const fair = Object.values(found.fair).join(' ').split(' ')
   assert.equal(new Set(nights.map(face)).size, new Set(fair.map((lock) => lock.split('.')[1])).size)
   assert.ok(new Set(nights.map(face)).size >= 14)
@@ -484,16 +503,67 @@ test('the league says which half a player looks at', () => {
   bo.look(other)
   assert.deepEqual(l.record().days[day].runs[bo.id].look.actions, other)
 
-  // The first look anybody ever makes is balls 1 and 2, whoever has seen them.
+  // A newcomer is given what is missing like anybody else.
   eve.ask('join', { code: crew })
-  assert.equal(half(eve), 0)
-  assert.equal(eve.look(looking(today, 4)).from, 0)
+  const seen = eve.ask('daily', { day }).seen
+  assert.deepEqual([seen, half(eve)], [[1, 2], 0])
+  assert.equal(eve.look([]).from, 0)
   // Two crews are counted together, and nobody twice.
   const [fay, gil] = l.old('Smoky Lantern', 'Dusty Weasel')
   l.crew(HATS, fay, bo, gil)
   gil.ask('join', { code: crew })
-  // Bo has seen balls 3 and 4, and Ada and Eve balls 1 and 2.
+  // Bo and Di have seen balls 3 and 4, and Ada, Cy and Eve balls 1 and 2.
   assert.deepEqual([half(fay), half(gil)], [0, 2])
+})
+
+test('a new crew sees both halves on its first night, whoever signs before or after they look', () => {
+  const l = league()
+  const ada = l.enroll(ADA)
+  ada.look(looking(today))
+  const crew = l.crew(OWLS, ada)
+  // Without a name there is only the paper, and it goes by the crew that invites them.
+  const front = (code) => l.call('daily', { day, ...(code ? { crew: code } : {}) })
+  assert.deepEqual([front().from, front(crew).from], [0, 2])
+  // Three friends open the link one after the other. Each looks round, and signs for it.
+  const halves = [BO, CY, DI].map((name, k) => {
+    const { from } = front(crew)
+    const who = l.enroll(name)
+    who.ask('join', { code: crew })
+    const look = looking(today, 1 + k, from)
+    assert.deepEqual(who.look(look), { kind: 'look', from })
+    const lines = ada
+      .ask('glass', { day })
+      .lines.filter((x) => x.id === who.id || x.also?.some((o) => o.id === who.id))
+    assert.deepEqual([...new Set(lines.map((x) => x.ball))], [from, from + 1], name)
+    return from
+  })
+  assert.deepEqual(halves, [2, 0, 2])
+  assert.deepEqual(front(crew).seen, [2, 2])
+
+  // The balls are the ones they threw, whatever is missing by the time they sign.
+  const eve = l.enroll(EVE)
+  const fay = l.enroll('Smoky Lantern')
+  for (const who of [eve, fay]) who.ask('join', { code: crew })
+  eve.look(looking(today, 7))
+  assert.equal(fay.ask('daily', { day }).from, 2)
+  // One that does not say is balls 1 and 2, and it goes for a second evening as well.
+  assert.equal(fay.look(looking(today, 8)).from, 0)
+  const tomorrow = dayName(today + 1)
+  eve.look(looking(today + 1), tomorrow)
+  assert.equal(fay.ask('daily', { day: tomorrow }).from, 2)
+  assert.equal(fay.look(looking(today + 1, 1), tomorrow).from, 0)
+  // Once it is under way or over, a page that says another half has another look in mind.
+  assert.throws(() => ada.ask('play', { day, kind: 'look', from: 2, actions: [] }), code('counted'))
+  const [gil] = l.old('Dusty Weasel')
+  assert.equal(gil.look([]).from, 0)
+  assert.throws(() => gil.look(looking(today, 9, 2)), code('diverged'))
+  assert.equal(gil.ask('play', { day, kind: 'look', from: 0, actions: looking(today, 9) }).from, 0)
+  for (const from of [1, 3, -1, '2', null, true])
+    assert.throws(
+      () => ada.ask('play', { day, kind: 'look', from, actions: [] }),
+      code('invalid'),
+      String(from),
+    )
 })
 
 test('a look is two balls of that half, once, and counts for nothing', () => {
@@ -503,6 +573,7 @@ test('a look is two balls of that half, once, and counts for nothing', () => {
   const { seed, rules } = vault(secret, today)
   ada.look(looking(today))
   const mine = looking(today, 5, 2)
+  assert.deepEqual(bo.look([]), { kind: 'look', from: 2, playing: [] })
   assert.deepEqual(bo.look(mine.slice(0, 1)), { kind: 'look', from: 2, playing: mine.slice(0, 1) })
   assert.equal(bo.ask('daily', { day }).stage, 'look')
   assert.deepEqual(bo.ask('daily', { day }).playing, { kind: 'look', actions: mine.slice(0, 1) })
@@ -768,7 +839,7 @@ test('the figures on the glass are the ones measured for the chalk that is on it
   assert.ok(alone.friends.open > alone.now, JSON.stringify(alone))
   assert.deepEqual(ada.ask('glass', { day }).odds, alone, 'the same glass has the same figures')
   // Bo thinks before he throws, so his chalk is of some use.
-  bo.look(throwing(...lock.look(2, 8, dice(5))))
+  bo.look(latter(throwing(...lock.look(2, 8, dice(7)))))
   const two = check()
   assert.ok(two.now > alone.now + 0.05, `${alone.now} and ${two.now}`)
   assert.equal(two.friends.friends, 2, 'no more is promised than there are to come')
@@ -1001,12 +1072,12 @@ test('the news can say what a friend was the first to light, once a player has l
   }
   // Ada's two light nothing at all, so whatever Bo's light he was the first to.
   const none = [0, 1].map((ball) => throwing(shots.findIndex((_, shot) => !lock.lights[ball][shot]))[0])
-  const some = throwing(...lock.look(2, 40, dice(1)))
+  const some = latter(throwing(...lock.look(2, 40, dice(1))))
   ada.look(none)
+  const hers = ada.ask('glass', { day }).lines.filter((x) => !x.id)
   bo.look(some)
   assert.ok(lit(2, some).length)
   const [seen] = ada.ask('daily', { day }).looks
-  const hers = ada.ask('glass', { day }).lines.filter((x) => !x.id)
   const known = new Set(hers.flatMap((x) => x.lit))
   // Mabel rang Ada before Bo looked. What she had brought was no find of his.
   assert.deepEqual(
@@ -1269,7 +1340,21 @@ test('the first paper of a week says how the last one ended', () => {
   }
   l.set(noon(today))
   const { last, members } = ada.ask('week', { day, crew })
-  assert.deepEqual(last, [{ id: ada.id, name: ADA, you: true, played: 2, opened: 1, balls: 2 }])
+  const chance = [sunday - 1, sunday].reduce(
+    (sum, n) => sum + ada.ask('daily', { day: dayName(n) }).crack.chance,
+    0,
+  )
+  assert.deepEqual(last, [
+    {
+      id: ada.id,
+      name: ADA,
+      you: true,
+      played: 2,
+      opened: 1,
+      balls: 2,
+      chance: Math.round(10 * chance) / 10,
+    },
+  ])
   assert.deepEqual(
     members.map((m) => m.played),
     [0, 0],
@@ -1352,7 +1437,7 @@ test('a run says whose chalk it went down, and chalk nobody threw is nobody\u201
   // Bo has shown ball 3 of this run and another ball 4. Ada threw its first ball herself.
   const spare = [0, 1, 2, 3, 4].find((lane) => balls.every((a) => a.lane !== lane))
   ada.look([balls[0], { ...balls[1], lane: spare }])
-  bo.look([balls[2], { ...balls[3], lane: spare }])
+  bo.look(latter([balls[2], { ...balls[3], lane: spare }]))
   const { lines, mabel } = ada.ask('glass', { day })
   // The other two go where nobody has been, and light nothing.
   const lock = lockOf(vault(secret, today).seed, vault(secret, today).rules)
@@ -1400,7 +1485,7 @@ test('results are sealed until one\u2019s own is in, and open to all once the da
     const by = [a, b][i].actions.map(
       (x, ball) => lines.find((l) => l.ball === ball && shotAt(l) === shotAt(x))?.id ?? null,
     )
-    return { by, on: { friends, mabel: !!mabel?.rung }, sure: odds.sure }
+    return { by, on: { friends, mabel: !!mabel?.rung }, sure: odds.sure, chance: odds.now }
   })
   ada.crack(a.actions)
   const table = (who) => who.ask('table', { day, crew })
@@ -1471,6 +1556,85 @@ test('nobody reads a crew\u2019s glass and is gone without a trace', () => {
   // Whoever comes back is who they were.
   spy.ask('join', { code: crew })
   assert.equal(row(ada.ask('table', { day, crew }), bo).gone, undefined)
+})
+
+test('leaving a crew unreads nothing of its chalk', () => {
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  const crew = l.crew(OWLS, ada, bo, cy)
+  const opens = run(today, 3).actions
+  const spare = [0, 1, 2, 3, 4].find((lane) => opens.every((a) => a.lane !== lane))
+  ada.look(opens.slice(0, 2))
+  bo.look(latter([opens[2], { ...opens[2], lane: spare }]))
+  cy.look(looking(today, 1))
+  const read = cy.ask('glass', { day })
+  assert.deepEqual([read.friends, read.odds.sure > 0], [2, true])
+  // Out of the crew just before the first ball, and back in after the last.
+  cy.ask('leave', { crew })
+  assert.deepEqual(cy.ask('glass', { day }).lines, read.lines)
+  l.reopen()
+  assert.equal(cy.crack(opens).ball, 3)
+  cy.ask('join', { code: crew })
+  ada.crack(run(today, 0).actions)
+  const { ball, by, on, sure } = row(ada.ask('table', { day, crew }), cy)
+  assert.deepEqual([ball, by, on.friends, sure], [3, [ada.id, ada.id, bo.id], 2, read.odds.sure])
+  // Whoever comes to look once they are out is no friend of theirs.
+  const [di, eve] = l.old(DI, EVE)
+  l.crew(HATS, di, eve)
+  di.look(looking(today, 2))
+  eve.ask('leave', { crew: di.ask('me').crews[0].code })
+  eve.look(looking(today, 3))
+  assert.equal(eve.ask('glass', { day }).friends, 0)
+})
+
+test('nor by saying that tonight\u2019s paper is an old one', () => {
+  const l = league()
+  const [ada, bo, spy] = l.old(ADA, BO, CY)
+  const crew = l.crew(OWLS, ada, bo)
+  ada.look(looking(today))
+  bo.look(looking(today, 1, 2))
+  bo.crack(run(today, 3).actions)
+  // By noon it is tomorrow somewhere, so a page with its clock put forward gets this far.
+  spy.look(looking(today, 2), day, true)
+  spy.ask('join', { code: crew })
+  assert.equal(spy.ask('glass', { day }).friends, 2)
+  assert.equal(spy.crack(run(today, 0).actions, day, true).ball, 0)
+  // Now they can read what Ada cannot: how it went for Bo, and with which shots.
+  assert.equal(row(spy.ask('table', { day, crew }), bo).ball, 3)
+  assert.ok(spy.ask('glass', { day, late: true }).lines.some((x) => x.id === bo.id && x.ball === 0))
+  // And Ada can read who has been, while they sit there and once they have left.
+  const seen = () => {
+    const { looked, cracked, gone } = row(ada.ask('table', { day, crew }), spy)
+    const { looks, seen } = ada.ask('daily', { day })
+    const chalk = ada.ask('glass', { day }).lines.filter((x) => x.id === spy.id).length
+    return [looked, cracked, gone, looks.some((x) => x.id === spy.id), seen, chalk]
+  }
+  assert.deepEqual(seen(), [true, true, undefined, true, [1, 1], 2])
+  spy.ask('leave', { crew })
+  assert.deepEqual(seen(), [true, true, true, true, [1, 1], 2])
+
+  // What a late go came to stays between them and the paper, and it counts in no week.
+  ada.crack(run(today, 4).actions)
+  const { ball, late } = row(ada.ask('table', { day, crew }), spy)
+  assert.deepEqual([ball, late], [null, true])
+  const week = ada.ask('week', { day, crew })
+  assert.deepEqual(
+    week.days[0].rows.map((r) => [r.id, r.ball, r.late]),
+    [
+      [ada.id, 4, undefined],
+      [bo.id, 3, undefined],
+      [spy.id, null, true],
+    ],
+  )
+  assert.deepEqual(
+    week.members.map((m) => [m.name, m.played, m.gone]),
+    [
+      [ADA, 1, undefined],
+      [BO, 1, undefined],
+      [CY, 0, true],
+    ],
+  )
+  assert.ok(ada.ask('openings', { day }).runs.every((r) => r.id !== spy.id))
 })
 
 test('a crew sees what a new member brings on a day that can still be played', () => {
@@ -1567,7 +1731,10 @@ test('a day that is over can be played for a week, and touches nobody\u2019s tab
   cy.look(looking(today - 1, 3), yesterday, true)
   cy.crack(run(today - 1, 0).actions, yesterday, true)
   assert.equal(cy.ask('daily', { day: yesterday }).crack.late, true)
-  assert.equal(bo.ask('table', { day: yesterday, crew }).rows.filter((r) => r.looked).length, 0)
+  // It is not over for everybody, so the rest see that Cy has been, and read the chalk.
+  const before = row(bo.ask('table', { day: yesterday, crew }), cy)
+  assert.deepEqual([before.looked, before.cracked], [true, true])
+  assert.deepEqual(bo.ask('daily', { day: yesterday }).seen, [1, 0])
   // And a run begun in time is in time, however late its last ball lands.
   bo.look(looking(today - 1, 4, bo.look([], yesterday).from), yesterday)
   const slow = run(today - 1, 4).actions
@@ -1641,6 +1808,52 @@ test('the week counts the first four nights each of them played: locks opened, t
     { id: ada.id, cracked: true },
     { id: bo.id, cracked: false },
   ])
+})
+
+test('the week says what the chalk was good for, whatever hour or night somebody went in', () => {
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  const crew = l.crew(OWLS, ada, bo, cy)
+  const figures = new Map([ada, bo].map((who) => [who.id, []]))
+  const goIn = (who, n, ball) => {
+    figures.get(who.id).push(who.ask('glass', { day: dayName(n) }).odds.now)
+    who.crack(run(n, ball).actions, dayName(n))
+  }
+  const [monday, balls] = [today, [3, 2, 2, 4, 2, 3]]
+  for (const [i, ball] of balls.entries()) {
+    const [n, on] = [monday + i, dayName(monday + i)]
+    l.set(n * dayLong + 8 * hour)
+    // Ada goes in at once, on her own two balls and Mabel's. Bo comes when the rest have
+    // been, and on the second night he reads the glass and leaves it at that.
+    ada.look(looking(n, i, ada.look([], on).from), on)
+    goIn(ada, n, ball)
+    l.wind(8 * hour)
+    for (const [k, who] of [cy, bo].entries()) who.look(looking(n, 10 * k + i, who.look([], on).from), on)
+    l.wind(hour)
+    if (i !== 1) goIn(bo, n, ball)
+  }
+  l.set(noon(monday + 6))
+  const { members, days } = ada.ask('week', { day: dayName(monday + 6), crew })
+  for (const who of [ada, bo]) {
+    const [list, sums] = [figures.get(who.id), members.find((m) => m.id === who.id)]
+    const first = list.slice(0, 4)
+    assert.equal(sums.played, 4)
+    assert.equal(sums.chance, Math.round(10 * first.reduce((a, b) => a + b)) / 10, who.name)
+    // Every part of it stands in the table of its night, as the glass had it.
+    assert.deepEqual(
+      days.flatMap(({ rows }) => rows.find((r) => r.id === who.id).chance ?? []),
+      list,
+    )
+  }
+  // A night that was only looked at is neither won nor lost.
+  assert.deepEqual([members[2].played, members[2].chance], [0, 0])
+  // What a run from before it was taken down came to is all that is known of it.
+  l.rewrite((record) => {
+    for (const d of Object.values(record.days)) delete d.runs[ada.id]?.crack?.chance
+  })
+  l.reopen()
+  const old = ada.ask('week', { day: dayName(monday + 6), crew }).members[0]
+  assert.deepEqual([old.opened, old.chance], [4, 4])
 })
 
 test('the front page is for everybody, and an invitation says how many have looked', () => {
@@ -1773,6 +1986,8 @@ test('half a record is refused before anything is saved over the other half', ()
     'a run under way on chalk by nobody': (r) =>
       (mine(r).log = { kind: 'crack', actions: [], on: { friends: 0 }, glass: [[{ shot: 1 }], [], [], []] }),
     'a result without credits': (r) => delete mine(r).crack.by,
+    'a chance that is none': (r) => (mine(r).crack.chance = 7),
+    'chalk that nobody can have read': (r) => (mine(r).read = ['Nell']),
     'a late result that is none': (r) => (mine(r).paid = { ball: 2 }),
     'somebody paid by name': (r) => (r.players[ada.id].paid = ['Ottoline']),
     'chalk of a shot there is not': (r) => (mine(r).mabel.lines[2] = [30]),
@@ -1970,6 +2185,29 @@ test('stand-ins are flagged in every view, and one call takes them all away', ()
   assert.deepEqual(Object.keys(record.days[day].runs), [String(ada.id)])
   // Asked back, they are new players with nothing to their names.
   assert.notEqual(side.standin('Nell').id, nell.id)
+})
+
+test('a run that is under way outlives the stand-ins who chalked for it', () => {
+  const l = league()
+  const [ada] = l.old(ADA)
+  const crew = l.crew(OWLS, ada)
+  const nell = l.doors().standin('Nell')
+  const as = (op, body) => l.call(op, { token: nell.token, ...body })
+  as('join', { code: crew })
+  as('play', { day, kind: 'look', from: 2, actions: looking(today, 1, 2) })
+  ada.look(looking(today))
+  const opens = run(today, 3).actions
+  ada.crack(opens.slice(0, 1))
+  const { lines } = ada.ask('glass', { day })
+  assert.equal(lines.filter((x) => x.id === nell.id).length, 2)
+  assert.equal(l.doors().dismiss(), 1)
+  l.reopen()
+  // The glass stays as it was at the first ball. Only the name is gone.
+  assert.deepEqual(
+    ada.ask('glass', { day }).lines,
+    lines.map((x) => (x.id === nell.id ? { ...x, name: 'Somebody' } : x)),
+  )
+  assert.equal(ada.crack(opens).ball, 3)
 })
 
 // ─────────────── over HTTP
@@ -2461,6 +2699,12 @@ test('where the league is kept and how long Mabel takes come from the environmen
   assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '0' }), 0)
   assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '180' }), 3 * hour)
   assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '0.5' }), 30 * 1000)
+  // A record holds whole milliseconds. With a part of one in it, it would never open again.
+  for (const [part, wait] of [
+    ['0.33333', 20 * 1000],
+    ['0.016666', 1000],
+  ])
+    assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: part }), wait)
   for (const bad of ['-1', 'soon', '1e9', 'NaN', 'Infinity'])
     assert.throws(() => mabelWait({ LEAGUE_MABEL_MINUTES: bad }), /LEAGUE_MABEL_MINUTES/, bad)
 

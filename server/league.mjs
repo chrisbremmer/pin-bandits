@@ -87,7 +87,7 @@ const fields = {
   join: ['token', 'code'],
   leave: ['token', 'crew'],
   daily: ['token', 'day', 'crew'],
-  play: ['token', 'day', 'kind', 'late', 'air', 'actions'],
+  play: ['token', 'day', 'kind', 'from', 'late', 'air', 'actions'],
   glass: ['token', 'day', 'late'],
   openings: ['token', 'day'],
   ring: ['token', 'day'],
@@ -132,18 +132,35 @@ const fair = Object.entries(found.fair).flatMap(([house, text]) =>
   }),
 )
 
-/** Nights this close never have the same picture at the same place: three weeks. */
-const span = 21
-/** How much a lock looks like one dealt `far` nights before it. A million is too much:
- * the same picture at the same place, or a neighbour with either of them or with the
- * same second rule. Besides, what has been away longest should come first, and a
- * second rule every other night. */
+/** Nights this close never have the same picture at the same place: two weeks. */
+const span = 14
+/** Nights this close never have the same board: as far back as anybody can still play.
+ * Every shot runs there as it did then, so the old glass would be tonight's as well.
+ * The two are the dates that are today somewhere besides a player's own. */
+const reach = limits.back + 2
+/** Nights the dealer looks ahead. With fewer, one now and then would have nothing to deal. */
+const sight = 4
+/** Whether a lock may not come `far` nights after another: the same picture at the same
+ * place, a board that is still in the drawer, or a neighbour with the same picture, place
+ * or second rule. */
+function clash(lock, other, far) {
+  const picture = lock.picture === other.picture
+  const place = lock.board % 5 === other.board % 5
+  const rule = lock.ruled && lock.house === other.house
+  return (
+    (picture && place) ||
+    (lock.board === other.board && far <= reach) ||
+    (far < 2 && (picture || place || rule))
+  )
+}
+/** How much it looks like that other. A million is too much. Besides, what has been away
+ * longest should come first, and a second rule every other night. */
 function alike(lock, other, far) {
   const picture = lock.picture === other.picture
   const place = lock.board % 5 === other.board % 5
   const rule = lock.ruled && lock.house === other.house
-  if ((picture && place) || (far < 2 && (picture || place || rule))) return 1e6
   return (
+    (clash(lock, other, far) ? 1e6 : 0) +
     (picture ? (far < 8 ? 400 : 0) + 10 * (span + 1 - far) : 0) +
     (place && far < 5 ? 100 - 20 * far : 0) +
     (far < 2 && lock.ruled === other.ruled ? 200 : 0) +
@@ -151,22 +168,27 @@ function alike(lock, other, far) {
     (lock.board === other.board ? 30 : 0)
   )
 }
-const likeness = (lock, before) =>
-  before.reduce((sum, other, i) => sum + alike(lock, other, before.length - i), 0)
-/** The lock of night `n` after those of the three weeks before it, latest last. One that
- * would leave the night after it nothing to deal is passed over. */
+/** Whether that many nights more can be dealt after these. */
+const goesOn = (before, nights) =>
+  !nights ||
+  fair.some(
+    (lock) =>
+      !before.some((other, i) => clash(lock, other, before.length - i)) &&
+      goesOn([...before.slice(1 - span), lock], nights - 1),
+  )
+/** The lock of night `n` after those of the two weeks before it, latest last. One that
+ * would soon leave a night nothing to deal is passed over. */
 function deal(secret, n, before) {
   const R = dice(draw(secret, 'lock', n, 2 ** 31))
   const list = fair
-    .map((lock) => ({ lock, alike: likeness(lock, before), rank: R(2 ** 31) }))
+    .map((lock) => ({
+      lock,
+      alike: before.reduce((sum, other, i) => sum + alike(lock, other, before.length - i), 0),
+      rank: R(2 ** 31),
+    }))
     .sort((a, b) => a.alike - b.alike || a.rank - b.rank)
     .map(({ lock }) => lock)
-  return (
-    list.find((lock) => {
-      const next = [...before.slice(1 - span), lock]
-      return fair.some((other) => likeness(other, next) < 1e6)
-    }) ?? list[0]
-  )
+  return list.find((lock) => goesOn([...before.slice(1 - span), lock], sight)) ?? list[0]
 }
 /** Nights are dealt one after another, so the count has to begin somewhere: on 1 December
  * 2026, and afresh every eleven years, or a clock gone wrong could ask for a million. */
@@ -221,7 +243,14 @@ function whole({ v, version, secret, serial, players, crews, days }) {
   const inputs = (log) => !log || log.every((a) => a.type === 'drop')
   const run = (x) => !x || (count(x.at, x.n) && x.crews.every((c) => text(c)) && inputs(x.actions))
   const met = (x) => count(x.on.friends)
-  const result = (x) => !x || (run(x) && x.ball >= 0 && x.ball <= 4 && Array.isArray(x.by) && met(x))
+  const result = (x) =>
+    !x ||
+    (run(x) &&
+      x.ball >= 0 &&
+      x.ball <= 4 &&
+      Array.isArray(x.by) &&
+      met(x) &&
+      (x.chance === undefined || (x.chance >= 0 && x.chance <= 1)))
   const line = (l) => count(l.who) && shots[l.shot] && (!l.also || count(...l.also))
   const log = (x) =>
     kinds.includes(x.kind) &&
@@ -261,6 +290,7 @@ function whole({ v, version, secret, serial, players, crews, days }) {
             result(r.crack) &&
             result(r.paid) &&
             (!r.mabel || (count(r.mabel.at) && r.mabel.lines.every((l) => l.every((shot) => shots[shot])))) &&
+            (!r.read || count(...r.read)) &&
             (!r.log || log(r.log)),
         ),
     )
@@ -360,9 +390,10 @@ export function createLeague({
   }
   /** A player, and in a crew what crewmates should know about them. Stand-ins
    * are flagged in every view. So is whoever left the crew, and the second
-   * player to go by one name has a number behind it. */
+   * player to go by one name has a number behind it. Only stand-ins are ever taken off
+   * the record, and a run that is under way still has their chalk. */
   const face = (id, c) => {
-    const p = state.players[id]
+    const p = own(state.players, id) ?? { name: 'Somebody', standin: true }
     const number = own(c?.numbers, id)
     return {
       id,
@@ -406,23 +437,31 @@ export function createLeague({
     return lock
   }
 
-  /** The runs of one kind that a crew may look at: every one of its members', and
-   * from whoever left the ones they played or brought while they sat there. Else
-   * a second enrolment could join, read the glass and be gone without a trace.
-   * One played after its day was over is nobody's but the player's. */
+  /** Whether a run is for a crew to see: every one of its members', and from whoever
+   * left the ones they played or brought while they sat there. Else a second enrolment
+   * could join, read the glass and be gone without a trace. A page may call its paper an
+   * old one while others still have that night before them, and that hides nothing from
+   * them. Only a run on a night that is over everywhere is nobody's but the player's. */
+  const seenBy = (c, id, run) => run.crews.includes(c.code) || (!run.late && c.members.includes(id))
   const runsOf = (c, d, kind) =>
     Object.entries(d?.runs ?? {}).flatMap(([id, theirs]) => {
       const run = theirs[kind]
-      if (!run || run.late || !(run.crews.includes(c.code) || c.members.includes(Number(id)))) return []
-      return [{ id: Number(id), from: theirs.from, ...run }]
+      return run && seenBy(c, Number(id), run) ? [{ id: Number(id), from: theirs.from, ...run }] : []
     })
   /** Who else has been at a day's vault, to look or to crack it, in any crew of this
-   * player's, first come first. */
+   * player's, first come first. What came of a late go is between them and the paper. */
   function friends(id, d, kind = 'look') {
     const seen = new Map()
     for (const c of crewsOf(id))
       for (const run of runsOf(c, d, kind))
-        if (run.id !== id) seen.set(run.id, { ...run, face: face(run.id, c) })
+        if (run.id !== id && !(kind === 'crack' && run.late))
+          seen.set(run.id, { ...run, face: face(run.id, c) })
+    // And whose chalk they had read when they left a crew that night. They still know it.
+    for (const who of (kind === 'look' && own(d.runs, id)?.read) || []) {
+      const run = own(d.runs, who)
+      if (run?.look && !seen.has(who))
+        seen.set(who, { id: who, from: run.from, ...run.look, face: face(who) })
+    }
     return [...seen.values()].sort((a, b) => a.n - b.n)
   }
   /** A glass for one player, ball by ball, and what writes a run on it from some ball
@@ -549,8 +588,8 @@ export function createLeague({
       const token = randomBytes(32).toString('hex')
       return { id: admit(data.name, token).id, token, name: data.name }
     }
-    // Today's paper is for everybody. A first look needs no name either: it is
-    // always balls 1 and 2, and it is handed in when the player signs.
+    // Today's paper is for everybody. A first look needs no name either. The paper says
+    // which half it is, and the page says so again when the player signs and hands it in.
     if (op === 'daily' && data.token === undefined) return paper(data, now)
 
     const me =
@@ -594,6 +633,11 @@ export function createLeague({
     const c = named ? crewAt(data.crew) : undefined
     verify(!named || c?.members.includes(me.id), 'You are not in that crew.', 'crew', 403)
     if (op === 'leave') {
+      for (const day of openDays(now)) {
+        const d = own(state.days, day)
+        const theirs = own(d?.runs, me.id)
+        if (theirs?.look && !theirs.crack) theirs.read = friends(me.id, d).map((run) => run.id)
+      }
       c.members = c.members.filter((id) => id !== me.id)
       if (!c.members.length) delete state.crews[c.code]
       keep()
@@ -609,13 +653,14 @@ export function createLeague({
     const c = data.crew === undefined ? undefined : crewAt(data.crew)
     verify(c || data.crew === undefined, 'No crew has that code.', 'crew', 404)
     const looks = c ? runsOf(c, d, 'look') : []
+    const from = halfFor(c ? [c] : [], d)
     return {
       ...front(n, d, now),
       stage: 'look',
-      from: 0,
+      from,
       seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
       looks: [],
-      ...jobOf(d, 0, looks),
+      ...jobOf(d, from, looks),
       ...(c ? { crew: { code: c.code, name: c.name } } : {}),
     }
   }
@@ -650,8 +695,13 @@ export function createLeague({
     /** Results are sealed to whoever has yet to play. Once a day is over there is
      * nothing left to spoil, and the whole crew reads the same table. */
     const sealedOn = (at, on) => at >= first && !own(on?.runs, me.id)?.crack
-    /** A counted run as others see it. */
-    const shown = (run, sealed) => (sealed ? { cracked: !!run } : run ? resultOf(run) : { ball: null })
+    /** A counted run as others see it. Of a late one they hear that there was one. */
+    const shown = (run, sealed) =>
+      sealed
+        ? { cracked: !!run }
+        : run && !run.late
+          ? resultOf(run)
+          : { ball: null, ...(run ? { late: true } : {}) }
     const row = (id) => ({ ...face(id, c), you: id === me.id })
     const seat = c ?? { code: '', members: [me.id] }
 
@@ -689,16 +739,22 @@ export function createLeague({
           days.flatMap(({ runs }) => runs),
         )
         const members = ids.map((id) => {
-          const balls = days
+          const theirs = days
             .filter(({ sealed }) => !sealed)
-            .flatMap(({ runs }) => find(runs, id)?.ball ?? [])
+            .flatMap(({ runs }) => find(runs, id) ?? [])
+            .filter((run) => !run.late)
             .slice(0, 4)
-          const opened = balls.filter((ball) => ball > 0)
+          const opened = theirs.filter((run) => run.ball)
+          const sum = (list, of) => list.reduce((all, run) => all + of(run), 0)
           return {
             ...row(id),
-            played: balls.length,
+            played: theirs.length,
             opened: opened.length,
-            balls: opened.reduce((sum, ball) => sum + ball, 0),
+            balls: sum(opened, (run) => run.ball),
+            // How many the chalk alone was good for. Whoever goes in late, or only on nights
+            // when the glass is full, has more of it, and opening more is no wonder then. A
+            // run from before it was taken down did as well as it did.
+            chance: Math.round(10 * sum(theirs, (run) => run.chance ?? (run.ball ? 1 : 0))) / 10,
           }
         })
         return { days, ids, members }
@@ -738,7 +794,7 @@ export function createLeague({
       return {
         ...front(n, d, now),
         stage: stageOf(mine),
-        from: mine?.from ?? halfFor(me, d),
+        from: mine?.from ?? halfFor(crewsOf(me.id), d, me.id),
         seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
         looks: looks.map(({ id, face, from, at }) => ({
           ...face,
@@ -748,7 +804,7 @@ export function createLeague({
         })),
         ...(mine?.look
           ? { look: mine.look.actions ?? [], found: found.get(me.id), ...mabelOf(d, me.id) }
-          : jobOf(d, mine?.from ?? halfFor(me, d), looks)),
+          : jobOf(d, mine?.from ?? halfFor(crewsOf(me.id), d, me.id), looks)),
         ...(mine?.crack
           ? {
               crack: {
@@ -790,7 +846,13 @@ export function createLeague({
     return play(data, me, n, d, now)
   }
   /** What a run came to, and nothing of how it was thrown. */
-  const resultOf = ({ ball, by, on, sure }) => ({ ball, by, on, ...(sure === undefined ? {} : { sure }) })
+  const resultOf = ({ ball, by, on, sure, chance }) => ({
+    ball,
+    by,
+    on,
+    ...(sure === undefined ? {} : { sure }),
+    ...(chance === undefined ? {} : { chance }),
+  })
   /** The wanted symbols one look lights, as a number, and such a number as symbols. */
   const litBy = (d, { from, actions = [] }) =>
     balls(actions).reduce((m, shot, i) => m | lockAt(d).lights[from + i][shot], 0)
@@ -835,15 +897,16 @@ export function createLeague({
   const teaser = (d) => ({ place: d.seed % 5, blurb: d.rules.blurb })
   const stageOf = (run) => (!run?.look ? 'look' : run.crack ? 'done' : 'glass')
 
-  /** The half a player looks at: the one fewer of their friends have been given,
-   * and balls 1 and 2 when it is all one. A first look ever is always balls 1
-   * and 2, the order anybody expects. It is settled when the look begins. */
-  function halfFor(me, d) {
-    if (!me.looked) return 0
-    const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
+  /** The half a player looks at: the one that fewer have been given in these crews, and
+   * balls 1 and 2 when it is all one. A newcomer is no exception, or a new crew would
+   * have all its chalk on the same two balls. It is settled when the look begins. */
+  function halfFor(crews, d, id) {
     const given = (from) =>
       Object.entries(d.runs).filter(
-        ([id, run]) => Number(id) !== me.id && mates.has(Number(id)) && run.from === from && !run.look?.late,
+        ([who, run]) =>
+          Number(who) !== id &&
+          run.from === from &&
+          crews.some((c) => seenBy(c, Number(who), run.look ?? { crews: [] })),
       ).length
     return given(2) < given(0) ? 2 : 0
   }
@@ -929,6 +992,7 @@ export function createLeague({
     const { kind } = data
     const over = n < open(now)[0]
     verify(kinds.includes(kind) && (data.air === undefined || data.air === true))
+    verify(data.from === undefined || (kind === 'look' && (data.from === 0 || data.from === 2)))
     verify(Array.isArray(data.actions), 'That move is not valid.', 'illegal')
     verify(data.actions.length <= limits.actions, 'That run is too long.', 'illegal')
     const actions = data.actions.map(input)
@@ -960,16 +1024,19 @@ export function createLeague({
     const kept = log?.actions ?? []
     const nudged = (a, b) => b.type === 'drop' && a.lane === b.lane && a.rail === b.rail && !a.nudge
     verify(
-      kept.every(
-        (a, i) =>
-          i >= actions.length ||
-          JSON.stringify(a) === JSON.stringify(actions[i]) ||
-          (log.air && i === kept.length - 1 && nudged(a, actions[i])),
-      ),
+      (!theirs || (data.from ?? theirs.from) === theirs.from) &&
+        kept.every(
+          (a, i) =>
+            i >= actions.length ||
+            JSON.stringify(a) === JSON.stringify(actions[i]) ||
+            (log.air && i === kept.length - 1 && nudged(a, actions[i])),
+        ),
       'That run has moved on. Pick it up where it was.',
       'diverged',
     )
-    const from = theirs?.from ?? halfFor(me, d)
+    // A page asks which half it is before the first ball. Only a look from before its player
+    // had a name comes in one piece, and it says which balls they threw, or it was 1 and 2.
+    const from = theirs?.from ?? data.from ?? (actions.length ? 0 : halfFor(crewsOf(me.id), d, me.id))
     // Nobody has gone in before a ball is thrown.
     if (kind === 'crack' && !log && !actions.length) return { kind, from, playing: [] }
     // The game is built here and the inputs are replayed, so a result can be
@@ -991,18 +1058,19 @@ export function createLeague({
     if (log && (actions.length < kept.length || (actions.length === kept.length && !log.air)))
       return answer(theirs)
     const run = (d.runs[me.id] ??= { from })
-    // Whether a run counts for the crew is settled with its first ball. A page
-    // may say its paper is an old one: that only ever costs the player.
+    // Whether a run counts is settled with its first ball. A page may say its paper is an
+    // old one: that only ever costs the player, and the crew sees that they have been.
     run.log ??= { kind, ...(over || data.late ? { late: true } : {}), ...(again ? { again } : {}) }
     if (kind === 'crack' && !run.log.glass) {
       // What there was to go by when they went, for the table, and for whose chalk it was.
       const lines = glassOf(me.id, d, again)
       run.log.on ??= { friends: friends(me.id, d).length, mabel: !!run.mabel }
       run.log.sure = lockAt(d).sure(only(lines))
+      run.log.chance = lockAt(d).run(only(lines), 'casual').open
       run.log.glass = lines
     }
     run.log.actions = actions
-    const { late, on, sure, glass: lines } = run.log
+    const { late, on, sure, chance, glass: lines } = run.log
     delete run.log.air
     if (data.air && actions.length) run.log.air = true
     else if (g.phase === 'done') {
@@ -1010,7 +1078,7 @@ export function createLeague({
       const taken = {
         at: now,
         n: ++d.count,
-        crews: late ? [] : crewsOf(me.id).map((c) => c.code),
+        crews: late && over ? [] : crewsOf(me.id).map((c) => c.code),
         ...(late ? { late } : {}),
         actions,
       }
@@ -1024,8 +1092,8 @@ export function createLeague({
         /** Whose chalk each ball went down: a player's id, 0 for Mabel's, null where nobody had been. */
         const by = balls(actions).map((shot, i) => lines[i].find((l) => l.shot === shot)?.who ?? null)
         // Going back for a vault that holds again leaves nothing, so it can be tried until it opens.
-        if (!again) run.crack = { ...taken, ball, on, sure, by }
-        else if (ball) run.paid = { ...taken, ball, on, sure, by }
+        if (!again) run.crack = { ...taken, ball, on, sure, chance, by }
+        else if (ball) run.paid = { ...taken, ball, on, sure, chance, by }
         if (ball) pay(me, n)
       }
     }
