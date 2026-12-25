@@ -62,6 +62,7 @@ import {
   spoilt,
   wanted,
   word,
+  yours,
   type Aim,
   type Plan,
 } from './glass'
@@ -532,19 +533,33 @@ export function createToday(house: House, ticket: HTMLElement) {
     /** The plan as far as it can be followed, and the line for the ball about to go. */
     const plan = (g: Game) => live(g, looking ? [] : planOf(on))
     const next = (g: Game) => plan(g)[g.step]
-    /** Whether another ball of the plan comes after the one that is falling. */
-    const goesOn = (g: Game) =>
-      !!plan(g)[g.step + 1] && !want.every((id) => g.tags.includes(id) || s.on?.lit.includes(id))
+    /** Whether another ball of the plan comes after the one that is falling, by what anybody
+     * can know of that one: the chute it took, and what its chalk lights. */
+    function goesOn(g: Game) {
+      const a = s.run!.actions[g.step]
+      if (a?.type !== 'drop') return false
+      const down: Game = {
+        ...g,
+        step: g.step + 1,
+        actions: [...g.actions, a],
+        chutes: [...g.chutes, a.lane],
+        nudged: g.nudged + (a.nudge ? 1 : 0),
+        tags: [...g.tags, ...(s.on?.lit ?? [])],
+      }
+      return !!next(down) && !spoilt(down, planOf(on)) && !want.every((id) => down.tags.includes(id))
+    }
     /** Where the run that counts stands, and what is about to happen by itself. */
     function going(g: Game) {
+      const own = !g.step && yours(g, lines(on))
       const ball = `Ball ${g.step + 1} of 4`
       const goes = ball + '. Your plan plays itself. Hold stops it.'
       if (s.beat) return goes
       if (s.run!.air) return !goesOn(g) ? ball + '.' : s.held ? ball + '. The next one waits for you.' : goes
       const why = spoilt(g, planOf(on))
-      return why
-        ? `${ball} waits: ${why}.`
-        : ball + (g.step ? '.' : '. Once it drops, no new chalk comes in.')
+      if (why) return `${ball} waits: ${why}.`
+      // There is no line for it, so a plan that starts right after it says that it waits.
+      if (own && plan(g)[1]) return ball + ' is your own. Then your plan plays itself.'
+      return ball + (own ? ' is your own.' : '.') + (g.step ? '' : ' Once it drops, no new chalk comes in.')
     }
     const frame: Frame = {
       ...bare(on, rules),
@@ -601,7 +616,7 @@ export function createToday(house: House, ticket: HTMLElement) {
             ? 'Looking round. Nothing counts.'
             : s.going
               ? going(g)
-              : 'Numbers: the balls that have lit it. ?: nobody yet.'
+              : 'Numbers: the balls that have lit it. ?: no chalk yet.'
         const cells = plate(g, read ? lines(on) : [], read ? planOf(on) : [])
         return page.lockPlate(rules, cells, read, say, chalkedFirst(lines(on)))
       },
@@ -655,7 +670,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           beat: s.beat && { ms: s.beat.ms, gone: performance.now() - s.beat.from },
           needed: later?.ball,
           ...(!looking && {
-            own: s.hand || s.own === g.step ? 'hand' : 'lot',
+            own: s.hand || s.own === g.step ? 'hand' : !g.step && yours(g, lines(on)) ? 'yours' : 'lot',
             helps: lines(on).some((l) => l.ball === g.step && mayFollow(g, l) && adds(l)),
           }),
         })
@@ -691,8 +706,9 @@ export function createToday(house: House, ticket: HTMLElement) {
         house.react(g.tags.slice(tags.length).some((id) => want.includes(id)) ? 'tag' : 'idle')
         if (g.phase !== 'done') {
           // The end of a line is known, so watching it is all there is to do. Only where the
-          // last ball has changed what the next line is good for, that one waits.
-          if (next(g) && !s.held && !spoilt(g, planOf(on))) burn(s, 900)
+          // last ball has changed what the plan is good for, the next one waits. And what a ball
+          // without chalk has lit is news, so there is time to read it and to press Hold.
+          if (next(g) && !s.held && !spoilt(g, planOf(on))) burn(s, s.on ? 900 : 2000)
           s.held = false
           return
         }
@@ -795,6 +811,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           runs: shown()?.runs,
           shot: all().find((l) => l.ball === s.at && word(l) === s.pick),
           opened: !!ball,
+          own: daily.rules.own,
         }),
       results: () => '',
       on: { exit: () => void visit(on) },
@@ -1182,7 +1199,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           goHome()
           break
         case 'odds':
-          house.pop(page.measuredPanel(s?.day ?? on, nights.get(s?.day ?? on)?.daily.rules.own), 'odds')
+          if (g) house.pop(page.measuredPanel(s.day, yours(g, lines(s.day))), 'odds')
           break
         case 'sign':
           await sign(arg)

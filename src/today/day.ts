@@ -109,21 +109,23 @@ const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 /** What came of a run, in a headline's words. */
 export const outcome = (ball: number) => (ball ? 'Cracked on ball ' + ball : 'The vault held')
 /** Whose chalk my balls went down: "Two balls on Dot's chalk, one on your own and one
- * where nobody had been." Where ball 1 is everybody's `own` others have been and may not
- * tell, so there it only says that there was no chalk. */
+ * where nobody had been." Where ball 1 is everybody's `own` it had no chalk to go down, and
+ * is told by itself. */
 export function credit(by: Result['by'], me: number, crew: (Face & { you?: boolean })[], own = false) {
+  const mine = own && by[0] === null
   const sum = new Map<number | null, number>()
-  for (const id of by) sum.set(id, (sum.get(id) ?? 0) + 1)
+  for (const id of mine ? by.slice(1) : by) sum.set(id, (sum.get(id) ?? 0) + 1)
   const who = (id: number | null) => {
-    if (id === null) return own ? 'where there was no chalk' : 'where nobody had been'
-    if (id === me) return 'on your own'
+    if (id === null) return 'where nobody had been'
+    if (id === me) return 'on your own' + (mine ? ' chalk' : '')
     const friend = id ? (crew.find((r) => r.id === id) ?? { name: 'a friend' }) : { name: 'Mabel' }
     return 'on ' + named({ ...friend, name: friend.name + '’s chalk' })
   }
   const parts = [...sum]
     .sort(([a, n], [b, m]) => Number(a === null) - Number(b === null) || m - n)
     .map(([id, n], i) => (i ? low(n) : count(n) + (n === 1 ? ' ball' : ' balls')) + ' ' + who(id))
-  return list(parts) + '.'
+  if (mine && !parts.length) return 'Ball 1 was your own, and it was all you needed.'
+  return (mine ? 'Ball 1 was your own. ' : '') + list(parts) + '.'
 }
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {

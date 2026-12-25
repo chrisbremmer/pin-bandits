@@ -539,6 +539,28 @@ test('a look is two balls of that half, once, and counts for nothing', () => {
   assert.ok(!bo.ask('table', { day, crew }).rows.some((r) => r.cracked))
 })
 
+/** Somebody who only presses Drop, played by hand and many times over: down the chalk that lights
+ * the most, the first in the row first, or else where nobody has been. It opens as often as `said`. */
+function pressing(lock, glass, said) {
+  const R = dice(9)
+  let open = 0
+  for (let i = 0; i < 20000; i++) {
+    let at = 0
+    for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
+      const may = lock.free(at)
+      const more = (shot) =>
+        may[shot] ? lock.want.filter((_, i) => lock.lights[ball][shot] & ~at & (1 << i)).length : 0
+      const [best] = glass[ball].filter(more).sort((a, b) => more(b) - more(a))
+      const any = shots.flatMap((s, shot) =>
+        may[shot] && !s.nudge && !glass[ball].includes(shot) ? [shot] : [],
+      )
+      at = lock.after(at, ball, best ?? any[R(any.length)])
+    }
+    if ((at & lock.whole) === lock.whole) open++
+  }
+  assert.ok(Math.abs(open / 20000 - said) < 0.015, `${open / 20000} and ${said}`)
+}
+
 /** The first night from today on when ball 1 is everybody's own. */
 const theirOwn = Array.from({ length: 21 }, (_, i) => today + i).find((n) => vault(secret, n).rules.own)
 
@@ -597,6 +619,8 @@ test('nobody gets a line for a ball that is their own before their run is over, 
   const lock = lockOf(vault(secret, theirOwn).seed, vault(secret, theirOwn).rules)
   const glass = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball).map(shotAt))
   assert.deepEqual([from, glass[0], odds.now], [1, [], lock.run(glass, 'button').open])
+  // Whoever only presses Drop throws that ball too, anywhere at all, and the figure is theirs.
+  pressing(lock, glass, odds.now)
   assert.equal(odds.sure, lock.sure(glass))
 
   // Three have been in, and nothing of how they threw is anywhere in what the last can read.
@@ -847,25 +871,7 @@ test('the figures on the glass are the ones measured for the chalk that is on it
     const { lines, odds } = ada.ask('glass', { day })
     const glass = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball).map(shotAt))
     assert.equal(odds.now, lock.run(glass, 'button').open)
-    // Played by hand, many times over, as somebody who only presses Drop: down the chalk
-    // that lights the most, the first in the row first, or else where nobody has been.
-    const R = dice(9)
-    let open = 0
-    for (let i = 0; i < 20000; i++) {
-      let at = 0
-      for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
-        const may = lock.free(at)
-        const more = (shot) =>
-          may[shot] ? lock.want.filter((_, i) => lock.lights[ball][shot] & ~at & (1 << i)).length : 0
-        const [best] = glass[ball].filter(more).sort((a, b) => more(b) - more(a))
-        const any = shots.flatMap((s, shot) =>
-          may[shot] && !s.nudge && !glass[ball].includes(shot) ? [shot] : [],
-        )
-        at = lock.after(at, ball, best ?? any[R(any.length)])
-      }
-      if ((at & lock.whole) === lock.whole) open++
-    }
-    assert.ok(Math.abs(open / 20000 - odds.now) < 0.015, `${open / 20000} and ${odds.now}`)
+    pressing(lock, glass, odds.now)
     return odds
   }
   const alone = check()

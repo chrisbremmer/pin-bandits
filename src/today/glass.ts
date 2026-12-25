@@ -12,6 +12,9 @@ export type Plan = (Chalk | undefined)[]
 export const word = (l: Pick<Chalk, 'ball' | 'lane' | 'rail' | 'nudge'>) =>
   [l.ball, l.lane, l.rail, l.nudge].join('/')
 export const wanted = (g: Pick<Game, 'twist'>) => (g.twist?.job?.kind === 'picture' ? g.twist.job.want : [])
+/** Whether ball 1 is this player's own tonight. Whoever goes back for a vault finds chalk
+ * on it, and then it is a ball like the others. */
+export const yours = (g: Pick<Game, 'twist'>, lines: Chalk[]) => !!g.twist?.own && !lines.some((l) => !l.ball)
 
 /** Two lines the house would not let one player follow in one run. */
 export function clash(g: Game, a: Chalk, b: Chalk) {
@@ -93,7 +96,15 @@ export function spoilt(g: Game, plan: Plan) {
   if (!open(g, l)) return 'the one nudge is spent'
   const before = plan.slice(0, g.step).flatMap((k) => k?.lit ?? [])
   const adds = (lit: number[]) => l.lit.some((id) => !lit.includes(id))
-  return adds(before) && !adds(g.tags) ? 'what it lights is lit already' : ''
+  if (adds(before) && !adds(g.tags)) return 'what it lights is lit already'
+  // The last ball may have cost a later one its line. Where nothing else lights what that was
+  // there for, it is something to think about now, while there are balls to do it with.
+  const last = g.actions.at(-1)
+  if (last?.type !== 'drop') return ''
+  const then = { ...g, chutes: g.chutes.slice(0, -1), nudged: g.nudged - (last.nudge ? 1 : 0) }
+  const left = [...g.tags, ...live(g, plan).flatMap((k) => k?.lit ?? [])]
+  const lost = plan.find((k) => k && open(then, k) && !open(g, k) && k.lit.some((id) => !left.includes(id)))
+  return lost ? `ball ${lost.ball + 1} has lost its ${chuteShut(g, lost.lane) ? 'chute' : 'nudge'}` : ''
 }
 
 /** One of the nine places on the lock plate. */

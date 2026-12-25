@@ -46,7 +46,7 @@ import {
   type Seen,
   type Step,
 } from './day'
-import { open, wanted, word, type Cell, type Plan } from './glass'
+import { open, wanted, word, yours, type Cell, type Plan } from './glass'
 
 const kinds = ['Moon', 'Star', 'Zap'] as const
 export const symbol = (id: number) => icon(kinds[Math.floor(id / 3)])
@@ -91,7 +91,7 @@ export function lock(cells: Cell[], read = false) {
       : !read
         ? ''
         : c.state === 'blank'
-          ? ' not found yet'
+          ? ' not chalked yet'
           : c.state === 'pencil'
             ? ' pencilled in on ' + on(c.balls)
             : c.balls.length
@@ -153,7 +153,7 @@ export function tabs(o: {
         mine ? '' : 'off',
         line ? 'pencil' : '',
       ]
-      const own = !ball && o.game.twist?.own && !chalk.length
+      const own = !ball && yours(o.game, chalk)
       const says = does
         ? (line ? 'pencilled in to light ' : 'lit ') + (list(does.map(say)) || 'nothing new')
         : [own ? 'your own' : '', next ? 'next' : '', chalk.length ? 'chalk on it: ' + chalk.length : '']
@@ -191,10 +191,13 @@ export function chips(o: {
   const lines = o.lines.filter((l) => l.ball === o.at)
   if (!lines.length) {
     const own = !o.at && o.game.twist?.own
+    // Which chutes to stay out of is all that a plan has to say about a ball of one's own.
+    const taken = o.plan.flatMap((l) => (l ? [String(l.lane + 1)] : [])).sort()
+    const needs = `Your plan needs chute${taken.length > 1 ? 's' : ''} ${list(taken)}.`
     const says = own
       ? o.back
         ? 'This one was your own.'
-        : 'This one is your own. Leave the other balls their chutes.'
+        : `This one is your own. ${taken.length ? needs : 'Leave the other balls their chutes.'}`
       : o.back
         ? 'Nobody needed this ball.'
         : 'Nobody has tried this ball.'
@@ -228,10 +231,14 @@ const times = (p: number) =>
         : `about ${tenths(p)} times in 10`
 const others = (n: number) => `${low(n)} more ${n === 1 ? 'friend' : 'friends'}`
 /** The riddle, on a slip of paper over the names. It says how far the chalk goes, or what
- * nobody has found yet, and never which line to take. With four balls pencilled in, or a
- * plan that opens the lock, it is about that plan. */
+ * is not on it yet, and never which line to take. With every ball pencilled in that can be,
+ * or a plan that opens the lock, it is about that plan. */
 export function riddle(o: { game: Game; lines: Chalk[]; sure: number; plan: Plan; ends: number }) {
   const want = wanted(o.game)
+  // A ball 1 of one's own is not one that nobody has tried yet, and no plan has a line for it.
+  // Everything else holds as long as it leaves the other balls their chutes.
+  const own = yours(o.game, o.lines)
+  const balls = own ? [1, 2, 3] : [0, 1, 2, 3]
   const dark = (lines: (Chalk | undefined)[]) => want.filter((id) => !lines.some((l) => l?.lit.includes(id)))
   const names = (ids: number[]) =>
     ids.length === want.length
@@ -245,22 +252,23 @@ export function riddle(o: { game: Game; lines: Chalk[]; sure: number; plan: Plan
   const say = (text: string) => `<p class="riddle">${text}</p>`
   if (o.ends)
     return say(
-      `Your plan works${o.ends > o.sure ? `. The chalk has a shorter way, in ${low(o.sure)}.` : ', and the chalk has no shorter way.'}`,
+      `Your plan works${own ? ' as long as ball 1 stays out of its chutes' : ''}${o.ends > o.sure ? `. The chalk has a shorter way, in ${low(o.sure)}.` : ', and the chalk has no shorter way.'}`,
     )
-  if ([0, 1, 2, 3].every((ball) => o.plan[ball]))
+  if (balls.every((ball) => o.plan[ball]))
     return say(
-      `This plan does not light ${names(dark(o.plan))}. The chalk ${o.sure ? 'can open this lock in ' + low(o.sure) : 'has no sure way yet'}.`,
+      `This plan does not light ${names(dark(o.plan))}${own ? ', so ball 1 has to' : ''}. The chalk ${o.sure ? 'can open this lock in ' + low(o.sure) : 'has no sure way yet'}.`,
     )
   const missing = dark(o.lines)
-  const untried = [0, 1, 2, 3].filter((ball) => !o.lines.some((l) => l.ball === ball)).map((ball) => ball + 1)
-  const nobody = [
-    ...(missing.length ? ['lit ' + names(missing)] : []),
-    ...(untried.length ? [`tried ball${untried.length > 1 ? 's' : ''} ${list(untried.map(String))}`] : []),
-  ].join(missing.length === 2 ? ', or ' : ' or ')
+  const untried = balls.flatMap((ball) => (o.lines.some((l) => l.ball === ball) ? [] : [String(ball + 1)]))
+  // What friends have lit in runs of their own is sealed, so this is about the chalk.
+  const dim = missing.length ? 'no chalk lights ' + names(missing) : ''
+  const none = untried.length
+    ? `${dim ? ', and none' : 'no chalk'} is on ball${untried.length > 1 ? 's' : ''} ${list(untried)}`
+    : ''
   return say(
     (o.sure
-      ? `The chalk can open this lock in ${low(o.sure)}. It does not say with which lines.`
-      : `No sure way yet: ${nobody ? 'nobody has ' + nobody : 'every symbol has been lit, but not all in one go'}.`) +
+      ? `The chalk can open this lock in ${low(o.sure)}${own ? ' if ball 1 keeps out of its way' : ''}. It does not say with which lines.`
+      : `No sure way yet: ${dim + none || 'every symbol has been lit, but not all in one go'}.`) +
       ' Tap a name to use that shot.',
   )
 }
@@ -343,8 +351,8 @@ export function controls(o: {
   /** The next ball goes by itself, in so many milliseconds, of which some have gone. */
   beat?: { ms: number; gone: number }
   /** Without chalk: the player has set it by hand, or it was drawn by lot because none
-   * helps. A look round has no chalk to speak of. */
-  own?: 'hand' | 'lot'
+   * helps, or because the ball is `yours` and has none. A look round has no chalk to speak of. */
+  own?: 'hand' | 'lot' | 'yours'
   /** There is chalk that would, down a chute or with a nudge that the plan needs. */
   helps?: boolean
   /** A later ball of the plan that needs the chute this one would shut. */
@@ -364,9 +372,11 @@ export function controls(o: {
     ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
     : o.own === 'hand'
       ? needs || 'a shot of your own'
-      : o.own
-        ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
-        : ''
+      : o.own === 'yours'
+        ? 'this ball is your own: aim it'
+        : o.own
+          ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
+          : ''
   // A fuse goes on burning where it was when the glass is printed again.
   const fuse = o.beat ? `style="--fuse:${o.beat.ms}ms;--gone:${-Math.round(o.beat.gone)}ms"` : ''
   return `<div class="tilt">${o.beat ? hold() : `${side(-1)}<span>Tilt</span>${side(1)}`}</div>
@@ -389,6 +399,8 @@ export function lookBack(o: {
   shot?: Chalk
   /** Whether this player opened it. */
   opened: boolean
+  /** Ball 1 was everybody's own, so nobody could have chalked it. */
+  own?: boolean
 }) {
   const by = (who: (Face & { you?: true })[]) => {
     const others = who.filter((p) => !p.you)
@@ -401,7 +413,7 @@ export function lookBack(o: {
     return all.length ? [`on ball ${ball} ${by(all)}`] : []
   })
   const says = o.shot
-    ? `Thrown ${by([o.shot, ...(o.shot.also ?? [])])}.${o.shot.own ? ' Nobody had chalked it.' : ''}`
+    ? `Thrown ${by([o.shot, ...(o.shot.also ?? [])])}.${o.shot.own && !(o.own && !o.shot.ball) ? ' Nobody had chalked it.' : ''}`
     : balls.length
       ? `Opened ${balls.join(', ')}.`
       : o.opened
@@ -415,7 +427,7 @@ export function measuredPanel(day: string, own = false) {
   <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
   <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the glass says in how many balls. It does not say with which lines. That is for you to find out.</p>
   ${own ? '<p>None of those lines is on ball 1, which is your own. The way works whatever your ball lights, as long as it goes down a chute that the others do not need.</p>' : ''}
-  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown. The figure is the chance of exactly that, with your own lines wherever you have pencilled some in. Plan all four balls and you can often do better.</p>
+  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown.${own ? ' Ball 1 is set on any shot at all that stays out of the chutes of your plan.' : ''} The figure is the chance of exactly that, with your own lines wherever you have pencilled some in. Plan ${own ? 'balls 2 to 4' : 'all four balls'} and you can often do better.</p>
   <p>Nobody knows yet what friends and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: the line that lights the most now can take the chute that a later ball needs.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }
@@ -424,15 +436,15 @@ const how = (own = false) => `<ol class="how"><li><b>Look round.</b> Two free ba
     ? '2 and 3, or 3 and 4. Nobody gets to see ball 1.'
     : '1 and 2, or 3 and 4. Somebody in your crew gets the other two.'
 }</li>
-  <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. The same shot on the same ball always runs the same way. Plan your four balls.</li>
+  <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. The same shot on the same ball always runs the same way. ${own ? 'Ball 1 is yours to try. Plan the other three.' : 'Plan your four balls.'}</li>
   <li><b>Crack it.</b> One go, four balls, and each chute works once. Light the whole picture and the vault opens. The fewer balls, the better.</li></ol>`
 /** What the question mark explains while this is on the table. */
 export const guidePanel = (day: string, own?: boolean) => `${mast(day)}<h2>How it goes</h2>${how(own)}
   <ul class="hints"><li>Tap a ball to see its chalk, and a name to pencil that line in. Your plan plays itself, nudges and all, until you press Hold.</li>
   <li>A ball without a line is set on the one that lights the most of what is missing. You can always aim it somewhere else.</li>
-  <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet.</li>
+  <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol that no chalk lights yet.</li>
   <li>The pins stand a little differently for every ball and every night. A line on ball 1 is no use on ball 2.</li>
-  <li>On some nights ball 1 is your own: nobody’s chalk is on it before you have had your go.</li>
+  <li>On some nights ball 1 is your own: nobody’s chalk is on it before you have had your go. Your plan waits for that ball, and plays itself after it if it left the plan its chutes.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
   <li>Mabel works at the telephone exchange. She rings with a few real shots, picked at random. They are not advice.</li>
   <li>Once your first ball drops, no new chalk comes in. The run is played on the glass as it is then.</li></ul>

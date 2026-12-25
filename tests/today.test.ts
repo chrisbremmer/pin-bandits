@@ -251,13 +251,15 @@ test('a plan says on which ball it opens the lock, and thrown for real it does',
   assert.ok(some > 40, String(some))
 })
 
-/** The glass of one night, dealt at random: `size` lines on every ball that has any. */
+/** The glass of one night, dealt at random: `size` lines on every ball that has any. Where
+ * ball 1 is everybody's own there are none on it. */
 function dealt(night: number, R: (n: number) => number, size = (_ball: number) => 3) {
   const { seed, rules } = vault('today-test', 20800 + night)
   const lock = lockOf(seed, rules)
   const lines = [0, 1, 2, 3].flatMap((ball) => {
     const some = new Set<number>()
-    while (some.size < size(ball)) {
+    const many = rules.own && !ball ? 0 : size(ball)
+    while (some.size < many) {
       const shot = R(shots.length)
       if (lock.free(0)[shot]) some.add(shot)
     }
@@ -275,10 +277,10 @@ test('whoever only presses Drop opens the lock as often as the button says', (t)
   supply(reader(shotTable.shots))
   t.after(() => supply(shoot))
   const R = dice(11)
-  const sum = { said: 0, open: 0, blind: 0 }
-  const nights = 40
+  // The nights on which ball 1 is everybody's own by themselves, and all the others.
+  const sums = [0, 1].map(() => ({ nights: 0, said: 0, open: 0, blind: 0 }))
   const times = 400
-  for (let night = 0; night < nights; night++) {
+  for (let night = 0; night < 60; night++) {
     // On some nights nobody has been at one of the balls.
     const { g: first, lock, lines, glass } = dealt(night, R, (ball) => (ball === night % 7 ? 0 : 1 + R(3)))
     // Every other night a line or two is pencilled in.
@@ -310,12 +312,58 @@ test('whoever only presses Drop opens the lock as often as the button says', (t)
       if (ball) assert.deepEqual([opened, g.landed.length], [true, ball], 'and on the ball it says')
     }
     assert.ok(Math.abs(open - said) < 0.1, `night ${night}: ${open} and ${said}`)
-    sum.said += said / nights
-    sum.open += open / nights
+    const sum = sums[Number(!!first.twist!.own)]
+    sum.nights++
+    sum.said += said
+    sum.open += open
     if (said > 0.01 && said < 0.99) sum.blind++
   }
-  assert.ok(sum.blind > 9, 'some of them had to throw a ball of their own')
-  assert.ok(Math.abs(sum.said - sum.open) < 0.01, `${sum.said} and ${sum.open}`)
+  for (const { nights, said, open, blind } of sums) {
+    assert.ok(nights > 14 && blind > 9, 'some of them had to throw a ball of their own')
+    assert.ok(Math.abs(said - open) / nights < 0.01, `${said / nights} and ${open / nights}`)
+  }
+})
+
+test('a ball 1 of your own is set on no line and in no chute of the plan, and the plan holds', (t) => {
+  supply(reader(shotTable.shots))
+  t.after(() => supply(shoot))
+  const R = dice(7)
+  let [works, lost] = [0, 0]
+  for (let night = 0; night < 60; night++) {
+    const { g, lock, lines } = dealt(night, R, () => 5)
+    if (!g.twist!.own) continue
+    for (let k = 0; k < 40; k++) {
+      let plan: Plan = []
+      for (let n = 0; n < 6; n++) {
+        const l = lines[R(lines.length)]
+        if (plan[l.ball] !== l) plan = pencil(g, plan, l)
+      }
+      const taken = plan.flatMap((l) => (l ? [l.lane] : []))
+      const free = shots.filter((s) => !s.nudge && lock.free(0)[shotAt(s)] && !taken.includes(s.lane))
+      // Drawn by lot from every shot that is left for it, and none of them is anybody's.
+      const [first, any] = [() => 0, R].map((lot) =>
+        aimed(g, lines, plan, (n) => (assert.equal(n, free.length), lot(n))),
+      )
+      assert.deepEqual(first, { ...free[0], line: undefined })
+      assert.equal(any.line, undefined)
+      // Whatever it lights, the plan opens the lock on the ball it said or sooner.
+      const ball = ends(g, plan)
+      if (!ball) continue
+      works++
+      const past = advance(g, drop(any))
+      assert.ok(ends(past, plan) && ends(past, plan) <= ball)
+      assert.doesNotMatch(spoilt(past, plan), /lost/)
+      // Pointed down a chute that a line needs, it stops the plan before that line is next,
+      // unless it has done the work of one of them.
+      const later = plan.find((l) => l && l.ball > 1)
+      if (!plan[1] || !later) continue
+      const shut = advance(g, drop({ ...later, nudge: 0 }))
+      if (ends(shut, plan)) continue
+      assert.match(spoilt(shut, plan), /^ball [34] has lost its chute$|^what it lights is lit already$/)
+      lost++
+    }
+  }
+  assert.ok(works > 50 && lost > 20, `${works} and ${lost}`)
 })
 
 test('a ball that nobody pencilled in is set on the line that lights the most', () => {
@@ -368,10 +416,31 @@ test('a plan stops where a ball of another kind has changed what its next line i
   assert.equal(spoilt(advance(g, drop(moon)), [moon]), '', 'and nothing is asked of a ball without one')
   const nudge = begin('nudge')
   const pushed = chalk(3, 1, { lane: 4, rail: 1, nudge: 1 })
+  const spent = drop({ lane: 0, rail: 1, nudge: -1 })
+  assert.equal(spoilt(advance(nudge, spent), [undefined, pushed]), 'the one nudge is spent')
+  // A line further on that the last ball has cost its chute or the nudge stops the plan as well,
+  // while there are balls left to do something about it.
+  const again = chalk(3, 1, lights(1, [0]))
+  const [left, right] = [3, 4].map((lane) => chalk(4, 3, lights(3, [6], down(lane))))
+  const shuts = drop(lights(0, [3], down(3)))
+  assert.equal(spoilt(advance(g, shuts), [undefined, again, undefined, left]), 'ball 4 has lost its chute')
+  assert.equal(spoilt(advance(g, drop(lights(0, []))), [undefined, again, undefined, left]), '')
   assert.equal(
-    spoilt(advance(nudge, drop({ lane: 0, rail: 1, nudge: -1 })), [undefined, pushed]),
-    'the one nudge is spent',
+    spoilt(advance(nudge, drop({ ...lights(0, []), nudge: 1 })), [
+      undefined,
+      again,
+      undefined,
+      { ...left, nudge: 1 },
+    ]),
+    'ball 4 has lost its nudge',
   )
+  // That is said once, and the next ball after it goes by itself.
+  const third = chalk(5, 2, { lane: 4, rail: 1, nudge: 0 })
+  assert.equal(spoilt([shuts, drop(again)].reduce(advance, g), [undefined, again, third, left]), '')
+  // It is no loss where that ball has lit what the line was for, or where another line does.
+  assert.equal(spoilt(advance(g, drop(lights(0, [6], down(4)))), [undefined, again, undefined, right]), '')
+  const both = { ...again, lit: [0, 6] }
+  assert.equal(spoilt(advance(g, shuts), [undefined, both, undefined, left]), '')
 })
 
 test('the four tabs say what each ball adds, and never the same symbol twice', () => {
@@ -415,6 +484,12 @@ test('where ball 1 is your own its tab, its glass, the plate and the help say so
   const under = (game: Game, more: Partial<Parameters<typeof chips>[0]> = {}) =>
     text(chips({ game, lines, plan: [], crew: [2], at: 0, ...more }))
   assert.equal(under(own), 'This one is your own. Leave the other balls their chutes.')
+  const [two, three] = [1, 3].map((lane, i) => chalk(2, i + 1, { lane, rail: 1, nudge: 0 }))
+  assert.equal(under(own, { plan: [undefined, two] }), 'This one is your own. Your plan needs chute 2.')
+  assert.equal(
+    under(own, { plan: [undefined, two, three] }),
+    'This one is your own. Your plan needs chutes 2 and 4.',
+  )
   assert.equal(under(begin()), 'Nobody has tried this ball.')
   assert.equal(under(own, { back: {} }), 'This one was your own.')
   // What anybody threw is shown once a run is over, and from then on it is chalk like any other.
@@ -431,7 +506,8 @@ test('where ball 1 is your own its tab, its glass, the plate and the help say so
   assert.match(text(page.guidePanel(day)), /Two free balls: 1 and 2, or 3 and 4\./)
   assert.match(text(page.guidePanel(day, true)), /Two free balls: 2 and 3, or 3 and 4\./)
   assert.match(text(page.measuredPanel(day, true)), /The way works whatever your ball lights, as long as/)
-  assert.doesNotMatch(text(page.measuredPanel(day)), /ball 1/)
+  assert.match(text(page.measuredPanel(day, true)), /Ball 1 is set on any shot .* Plan balls 2 to 4 and/)
+  assert.doesNotMatch(text(page.measuredPanel(day)), /ball 1/i)
 })
 
 test('a chip says who threw a shot and what it lights, and says no points', () => {
@@ -482,6 +558,7 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
   assert.equal(says({ own: 'hand', helps: true }), 'Tilt Drop a shot of your own')
   assert.equal(says({ own: 'lot' }), 'Tilt Drop no chalk helps: aim it yourself')
   assert.equal(says({ own: 'lot', helps: true }), 'Tilt Drop no chalk fits: aim it yourself')
+  assert.equal(says({ own: 'yours' }), 'Tilt Drop this ball is your own: aim it')
   // It says so as well when it is in the way of the plan.
   assert.equal(says({ own: 'hand', needed: 2 }), 'Tilt Drop ball 3 needs this chute')
   assert.equal(says({ follow: l, needed: 2 }), 'Tilt Drop on Dot’s chalk, ball 3 needs this chute')
@@ -579,25 +656,20 @@ test('the riddle says how far the chalk goes and never which line to take', () =
   const [moon, star] = [chalk(2, 0, lights(0, [0])), chalk(3, 1, lights(1, [3]))]
   const bolt = chalk(4, 3, lights(3, [6]))
   const nothing = chalk(5, 2, lights(2, []))
-  const says = (lines: Chalk[], sure = 0, plan: Plan = [], ends = 0) =>
-    text(page.riddle({ game: g, lines, sure, plan, ends }))
+  const says = (lines: Chalk[], sure = 0, plan: Plan = [], ends = 0, game = g) =>
+    text(page.riddle({ game, lines, sure, plan, ends }))
   const tap = ' Tap a name to use that shot.'
   assert.equal(
     says([moon, star, bolt], 3),
     'The chalk can open this lock in three. It does not say with which lines.' + tap,
   )
   // Without a certain way: what is missing, and where nobody has been.
-  assert.equal(says([moon, star]), 'No sure way yet: nobody has lit the bolt or tried balls 3 and 4.' + tap)
-  assert.equal(
-    says([moon]),
-    'No sure way yet: nobody has lit the star or the bolt, or tried balls 2, 3 and 4.' + tap,
-  )
-  assert.equal(
-    says([moon, star, nothing, chalk(4, 3, lights(3, []))]),
-    'No sure way yet: nobody has lit the bolt.' + tap,
-  )
-  assert.equal(says([moon, star, bolt]), 'No sure way yet: nobody has tried ball 3.' + tap)
-  assert.equal(says([nothing]), 'No sure way yet: nobody has lit any of it or tried balls 1, 2 and 4.' + tap)
+  const not = 'No sure way yet: no chalk '
+  assert.equal(says([moon, star]), not + 'lights the bolt, and none is on balls 3 and 4.' + tap)
+  assert.equal(says([moon]), not + 'lights the star or the bolt, and none is on balls 2, 3 and 4.' + tap)
+  assert.equal(says([moon, star, nothing, chalk(4, 3, lights(3, []))]), not + 'lights the bolt.' + tap)
+  assert.equal(says([moon, star, bolt]), not + 'is on ball 3.' + tap)
+  assert.equal(says([nothing]), not + 'lights any of it, and none is on balls 1, 2 and 4.' + tap)
   assert.equal(
     says([moon, star, nothing, bolt]),
     'No sure way yet: every symbol has been lit, but not all in one go.' + tap,
@@ -610,6 +682,32 @@ test('the riddle says how far the chalk goes and never which line to take', () =
   const four = [moon, star, nothing, nothing]
   assert.equal(says(all, 4, four), 'This plan does not light the bolt. The chalk can open this lock in four.')
   assert.equal(says(all, 0, four), 'This plan does not light the bolt. The chalk has no sure way yet.')
+
+  // Where ball 1 is the player's own nobody is missing on it, and three lines are a whole plan.
+  const theirs = (lines: Chalk[], sure = 0, plan: Plan = [], ends = 0) =>
+    says(lines, sure, plan, ends, begin('own'))
+  const more = chalk(2, 2, lights(2, [0]))
+  assert.equal(
+    theirs([star, more, bolt], 4),
+    'The chalk can open this lock in four if ball 1 keeps out of its way. It does not say with which lines.' +
+      tap,
+  )
+  assert.equal(theirs([star, nothing, bolt]), not + 'lights the moon.' + tap)
+  assert.equal(theirs([star, more]), not + 'lights the bolt, and none is on ball 4.' + tap)
+  assert.equal(
+    theirs([star, more, bolt], 4, [undefined, star, more, bolt], 4),
+    'Your plan works as long as ball 1 stays out of its chutes, and the chalk has no shorter way.',
+  )
+  assert.equal(
+    theirs([star, nothing, bolt], 0, [undefined, star, nothing, bolt]),
+    'This plan does not light the moon, so ball 1 has to. The chalk has no sure way yet.',
+  )
+  assert.equal(
+    theirs([star, nothing, bolt], 0, [undefined, star, undefined, bolt]),
+    not + 'lights the moon.' + tap,
+  )
+  // Whoever goes back for that vault finds chalk on ball 1, and it is a ball like the others.
+  assert.equal(says([moon, star], 0, [], 0, begin('own')), says([moon, star]))
 })
 
 // ---- The day ----------------------------------------------------------------------
@@ -774,11 +872,15 @@ test('it says whose chalk a run went down', () => {
   assert.equal(credit([0], 1, rows), 'One ball on Mabel’s chalk.')
   assert.equal(credit([null, null], 1, rows), 'Two balls where nobody had been.')
   assert.equal(credit([9], 1, rows), 'One ball on a friend’s chalk.')
-  // Where ball 1 is everybody's own a friend may have thrown it before, and nobody says so.
+  // Where ball 1 is everybody's own it is told by itself, and what follows is about the others.
   assert.equal(
-    credit([null, 2, 2], 1, rows, true),
-    'Two balls on Dot’s chalk (stand-in) and one where there was no chalk.',
+    credit([null, 2, 2, null], 1, rows, true),
+    'Ball 1 was your own. Two balls on Dot’s chalk (stand-in) and one where nobody had been.',
   )
+  assert.equal(credit([null, 1], 1, rows, true), 'Ball 1 was your own. One ball on your own chalk.')
+  assert.equal(credit([null], 1, rows, true), 'Ball 1 was your own, and it was all you needed.')
+  // Whoever went back for it went down everybody's ball 1.
+  assert.equal(credit([2, 1], 1, rows, true), credit([2, 1], 1, rows))
 })
 
 test('what beat the glass is said on the card, in the table and in the copied line', () => {
@@ -1192,6 +1294,12 @@ test('the glass of a night that is done says by whom it was opened, and to whom 
     says({ runs, shot, opened: true }),
     'Thrown by you, and by Dot (stand-in). Nobody had chalked it.',
   )
+  // Nobody could have, where ball 1 was everybody's own. The plate over it says that.
+  assert.equal(
+    says({ runs, shot: { ...shot, ball: 0 }, opened: true, own: true }),
+    'Thrown by you, and by Dot (stand-in).',
+  )
+  assert.equal(says({ runs, shot, opened: true, own: true }), says({ runs, shot, opened: true }))
   const g = begin()
   const back = { game: g, crew: [2], plan: [], back: {} }
   assert.match(text(chips({ ...back, lines: [{ ...shot, also: undefined }], at: 1 })), /Dot’s own stand-in/)
