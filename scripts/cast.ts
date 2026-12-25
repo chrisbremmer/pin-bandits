@@ -83,10 +83,11 @@ export function comers(crowd: StandIn[], n: number) {
 export function look(ask: Ask, who: StandIn, day: string) {
   const at = { token: who.token, day }
   const d = ask('daily', at)
-  if (d.stage !== 'look') return
-  const { from } = ask('play', { ...at, kind: 'look', actions: [] })
-  const thrown = lockOf(d.seed, d.rules).look(from, who.thoughts, luck(d, who, 0))
-  ask('play', { ...at, kind: 'look', actions: thrown.map(drop) })
+  if (d.stage === 'look') {
+    const { from } = ask('play', { ...at, kind: 'look', actions: [] })
+    const thrown = lockOf(d.seed, d.rules).look(from, who.thoughts, luck(d, who, 0))
+    ask('play', { ...at, kind: 'look', actions: thrown.map(drop) })
+  }
   if (who.way === 'Hasty') crack(ask, who, day)
 }
 /** The run that counts, by the chalk on their glass. */
@@ -101,7 +102,7 @@ export function crack(ask: Ask, who: StandIn, day: string) {
     [0, 1, 2, 3].map((ball) => some.filter((l) => l.ball === ball).map(shotAt))
   // Nobody takes in a whole glass. Three in ten of other people's lines go past them.
   const glass = chalk(lines.filter((l) => l.you || R(10) < 7))
-  // The friend is a real player if there is one, and else whoever came first.
+  // The friend is a real player if there is one, and else the first on the glass.
   const friends = lines.filter((l) => l.id && !l.you)
   const mate = friends.find((l) => !l.standin) ?? friends[0]
   const friend = chalk(friends.filter((l) => l.id === mate.id))
