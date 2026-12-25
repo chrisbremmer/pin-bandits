@@ -1276,6 +1276,8 @@ export function hardware(
     cups?: number[]
     percent?: number
     shut?: number[]
+    /** A picture to light. Nothing else is lit then, and no cup has a price. */
+    want?: number[]
   },
   omit: Set<number>,
 ) {
@@ -1284,14 +1286,16 @@ export function hardware(
   for (const p of fit(venue, o.step)) {
     if (omit.has(p.n)) continue
     if (p.bar) ledge(c, p, venue)
-    else if (p.id >= 0) put(c, target(p.id, o.tags.includes(p.id), o.hits.includes(p.id), venue), p.x, p.y)
-    else if (!p.kind) put(c, nail(venue, p.n), p.x, p.y)
+    else if (p.id >= 0) {
+      const lit = o.tags.includes(p.id) && (o.want ?? o.tags).includes(p.id)
+      put(c, target(p.id, lit, o.hits.includes(p.id), venue), p.x, p.y)
+    } else if (!p.kind) put(c, nail(venue, p.n), p.x, p.y)
   }
   rail(c, o.rail)
   deflect(c, o.delta, o.preview)
   chutes(c, o.lanes, o.delta, l, o.queued, o.shut ?? [])
   const paid = (n: number) => Math.floor((n * (o.percent ?? 100)) / 100)
-  wells(c, l, o.gold, (o.cups ?? cups).map(paid))
+  wells(c, l, o.gold, o.want ? undefined : (o.cups ?? cups).map(paid))
 }
 function ledge(c: Ctx, p: Part, venue: number) {
   const { half, turn } = p.bar!
@@ -1449,7 +1453,7 @@ function chutes(
   }
 }
 export const well = width / 7
-function plate(c: Ctx, i: number, hot: boolean, value: number) {
+function plate(c: Ctx, i: number, hot: boolean, value?: number) {
   const x = i * well
   box(c, x + 3, 663, well - 6, 53, 6, linear(c, 0, 663, 0, 53, brass), '#200e09', 2)
   box(
@@ -1470,13 +1474,13 @@ function plate(c: Ctx, i: number, hot: boolean, value: number) {
     '#291106',
     2,
   )
-  label(c, String(value), x + well / 2, 691, 31, '#20120d')
+  if (value !== undefined) label(c, String(value), x + well / 2, 691, 31, '#20120d')
 }
-function wells(c: Ctx, l: Look, gold: number, values: number[]) {
+function wells(c: Ctx, l: Look, gold: number, values?: number[]) {
   box(c, 0, 633, 600, 87, 0, linear(c, 0, 633, 0, 87, l.well))
   for (let i = 0; i < 7; i++) {
     glow(c, (i + 0.5) * well, 675, 54, i === gold ? '#fff644' : l.cup)
-    plate(c, i, i === gold, values[i])
+    plate(c, i, i === gold, values?.[i])
   }
   for (let i = 1; i < 7; i++) {
     const x = i * well

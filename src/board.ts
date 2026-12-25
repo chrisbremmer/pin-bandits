@@ -57,7 +57,9 @@ export interface BoardView {
   shut?: number[]
   /** Setup ends with this drop, so no next deflector is previewed. */
   last?: boolean
-  /** The symbols of a picture to light. They wear a brass ring and the rest are dimmed. */
+  /** The symbols of a picture to light. They wear a brass ring and the rest are dimmed.
+   * Nothing on the glass has a price then: what a ball touches is as it was, but only
+   * the picture lights up, and no number goes by. */
   want?: number[]
   /** Shots somebody has thrown, chalked on the glass as they went. */
   chalk?: Chalk[]
@@ -220,16 +222,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const moved = !view || view.seed !== o.seed || view.theme !== o.theme
     view = { ...o, lanes: [...o.lanes], tags: [...o.tags], hits: [...o.hits] }
     venue = site(o.seed)
+    const aim =
+      ' Chute ' + o.lanes.map((i) => i + 1).join(', ') + ', rail ' + (o.rail === 1 ? 'right' : 'left')
+    const done = o.want
+      ? o.want.filter((id) => o.tags.includes(id)).length + ' of ' + o.want.length + ' lit.'
+      : o.tags.length + ' tags.'
     canvas.setAttribute(
       'aria-label',
-      venues[venue].name +
-        ' board. Chute ' +
-        o.lanes.map((i) => i + 1).join(', ') +
-        ', rail ' +
-        (o.rail === 1 ? 'right' : 'left') +
-        ', ' +
-        o.tags.length +
-        ' tags.',
+      venues[venue].name + ' board.' + (o.lanes.length ? aim + ', ' : ' ') + done,
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -330,7 +330,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     return [x + ((pin.x - x) / d) * radius, y + ((pin.y - y) / d) * radius]
   }
   function perform(cue: Cue, onHit: (id: number) => void) {
-    const { kind, x, y, points, impact, pin } = cue
+    const { x, y, impact, pin } = cue
+    // A symbol outside the picture is a pin like any other, and a cup is a cup.
+    const kind = cue.kind === 'tag' && view.want && !view.want.includes(pin!.id) ? 'peg' : cue.kind
+    const points = view.want ? 0 : cue.points
     const busy = !view.reduced && !cue.skipped
     const l = look(venue, view.theme)
     const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
@@ -385,7 +388,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         if (cue.doubled) note('×2', cx, 596, 26, l.accent)
       }
       if (busy) {
-        halo(cx, 664, points >= 100 ? 90 : 56, cue.gilded || cue.doubled ? l.accent : '#ffd264', 0.5)
+        const more = !view.want && (cue.gilded || cue.doubled)
+        halo(cx, 664, points >= 100 ? 90 : 56, more ? l.accent : '#ffd264', 0.5)
         for (let k = 0; k < 4 + points / 9; k++)
           mote(
             'spark',
@@ -575,7 +579,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         put(c, machine(p, venue), 0, 0, 1, -turn)
         c.restore()
       } else put(c, machine(p, venue), p.x, p.y, 1 + 0.16 * kick, turn)
-      if (p.lives) {
+      if (p.lives && !view.want) {
         const left = p.lives - (alone() ? (strikes.get(p.n) ?? 0) : 0)
         for (let k = 0; k < p.lives; k++)
           circle(c, p.x + (k - 1) * 11, p.y + p.r + 9, 3.4, k < left ? '#fff3a8' : '#3a1238', '#150a08', 1.4)
@@ -672,7 +676,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   }
   /** The neon marker sits on the cup the scoring clock says it does. */
   function marker(t: number) {
-    if (venue !== 1) return
+    if (venue !== 1 || view.want) return
     const tick = Math.max(0, Math.ceil(t - 0.0001)),
       cup = multiplier(view.step, tick),
       next = multiplier(view.step, tick + sweep),
