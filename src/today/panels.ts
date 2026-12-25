@@ -2,20 +2,7 @@
 // chalk's chips under it, and the cards between them. Plain strings, like every
 // other panel. Nothing here asks the league or remembers anything.
 import type { Game, Twist } from '../rules'
-import type {
-  Chalk,
-  Crew,
-  Daily,
-  Demo,
-  Face,
-  Glass,
-  Later,
-  Odds,
-  Openings,
-  Result,
-  Table,
-  Week,
-} from '../league'
+import type { Chalk, Crew, Daily, Demo, Face, Glass, Odds, Openings, Result, Table, Week } from '../league'
 import { button, icon, scenes } from '../panels'
 import { cupY, type Path } from '../physics'
 import { shoot } from '../shot'
@@ -206,21 +193,16 @@ const times = (p: number) =>
         : `about ${tenths(p)} times in 10`
 const others = (n: number) => `${low(n)} more ${n === 1 ? 'friend' : 'friends'}`
 /** What there is to wait for, up or down, and nothing that has not been measured. */
-function waiting({ now, sure, mabel, friends }: Odds) {
-  const most = friends ?? mabel
+function waiting({ now, sure, friends }: Odds) {
+  const keeps = 'the chalk will still be here'
+  if (!friends) return keeps
   if (sure)
-    return most && tenths(most.shorter) >= 3
-      ? `${friends ? 'with ' + others(friends.friends) : 'once Mabel rings'}, a shorter way ${times(most.shorter)}`
-      : 'the chalk will still be here'
-  const then = (later: Later | undefined, when: string) =>
-    later && tenths(later.open) !== tenths(now)
-      ? [(tenths(later.open) > 9 ? 'nearly always ' : tenths(later.open) + ' ') + when]
-      : []
-  const all = [
-    ...then(mabel, 'once Mabel rings'),
-    ...then(friends, friends ? `with ${others(friends.friends)} in` : ''),
-  ].join(', ')
-  return all ? (/^\d/.test(all) ? 'about ' : '') + all : 'the chalk will still be here'
+    return tenths(friends.shorter) >= 3
+      ? `with ${others(friends.friends)}, a shorter way ${times(friends.shorter)}`
+      : keeps
+  const then = tenths(friends.open)
+  if (then === tenths(now)) return keeps
+  return `${then > 9 ? 'nearly always' : 'about ' + then} with ${others(friends.friends)} in`
 }
 /** Now or later, side by side. The figures are the reason for either. `plan` is the
  * ball the player's own plan opens it on. */
@@ -310,7 +292,7 @@ export function measuredPanel(day: string) {
   <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
   <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the card says in how many balls. It does not say with which lines.</p>
   <p>Where it cannot, the card says how often a casual player opens the lock. They follow any chalk that lights something still missing. Where there is none they drop a ball anywhere. Plan your four balls and you can do better.</p>
-  <p>Nobody knows yet what friends and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: there is more to choose from, and a casual player picks the wrong line.</p>
+  <p>Nobody knows yet what friends will bring, so their figures are typical ones. New chalk can lower a figure: there is more to choose from, and a casual player picks the wrong line.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }
 const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 3 and 4. Somebody in your crew gets the other two.</li>
@@ -322,7 +304,7 @@ export const guidePanel = (day: string) => `${mast(day)}<h2>How it goes</h2>${ho
   <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet.</li>
   <li>The pins stand a little differently for every ball and every night. A line on ball 1 is no use on ball 2.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
-  <li>Mabel works at the telephone exchange. She rings with a few real shots, picked at random. They are not advice.</li>
+  <li>Mabel works at the telephone exchange. She rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots are real ones, picked at random. They are not advice.</li>
   <li>The chalk stays as it is from your first ball on.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 
@@ -505,17 +487,12 @@ export function frontPage(o: Paper) {
 }
 /** What the chalk is good for, in the words of the buttons over the board. */
 const good = (at: Pick<Odds, 'now' | 'sure'>) => (at.sure ? 'in ' + low(at.sure) : times(at.now))
-function odds(o: Paper, { odds: at, mabel }: Glass) {
+function odds(o: Paper, { odds: at }: Glass) {
   const now = at.sure
     ? `The chalk can open this lock <b>${good(at)}</b>. It does not say with which lines.`
     : `With the chalk on the glass now, this lock opens <b>${good(at)}</b>.`
   const was = o.was && good(o.was) !== good(at) ? ` It was ${good(o.was)} when you left.` : ''
-  const then =
-    !at.sure && at.mabel && tenths(at.mabel.open) !== tenths(at.now)
-      ? `, and then it is ${times(at.mabel.open)}`
-      : ''
-  const ring = mabel && !mabel.rung ? ` Mabel rings in ${ticking(mabel.at, o.now)}${then}.` : ''
-  return `<p class="seen">${now}${was}${ring}</p>`
+  return `<p class="seen">${now}${was}</p>`
 }
 const leaveIt = button('today:home', 'Leave it for now. It keeps.', 'plain')
 const lost = (o: Paper) =>

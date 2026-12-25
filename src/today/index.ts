@@ -266,9 +266,6 @@ export function createToday(house: House, ticket: HTMLElement) {
     }
     paint()
   }
-  /** Mabel's hour can be told without asking. */
-  const rang = (n?: Night) =>
-    n?.daily.stage === 'glass' && n.glass?.mabel?.rung === false && now() >= n.glass.mabel.at
   function hear() {
     unread = news(kept.seen, nights.get(today())!, me(), hour)
   }
@@ -336,7 +333,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           ? [all.find((l) => word(l) === word({ ...a, ball, nudge: a.nudge ?? 0 }))?.id ?? null]
           : [],
       ),
-      on: { friends: n.glass?.friends ?? 0, mabel: !!n.glass?.mabel?.rung },
+      on: { friends: n.glass?.friends ?? 0, mabel: !!n.glass?.mabel },
       ...(n.glass ? { sure: n.glass.odds.sure } : {}),
     }
   }
@@ -767,7 +764,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     ticket.hidden = !open
     const on = today()
     const at = nights.has(on) ? stepOf(on) : 'look'
-    const count = unread.length || Number(rang(nights.get(on)))
+    const count = unread.length
     ticket.innerHTML = `<small>Today’s vault</small><b>${orderOf(on)}</b>${count ? `<i>${count} new</i>` : ''}`
     ticket.classList.toggle('done', at === 'done' && !count)
     ticket.setAttribute('aria-label', `Today’s vault: ${orderOf(on)}${count ? `, ${count} new` : ''}`)
@@ -888,7 +885,11 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (!nights.get(on)?.glass) await refresh(on)
     const n = known(on)
     if (!n?.glass) return void visit(on)
-    if (on === today()) caught()
+    if (on === today()) {
+      // Mabel rings as the look ends, so her chalk hangs there already. She is heard once.
+      if (n.glass.mabel && !(kept.seen?.day === on && kept.seen.mabel)) sound('phone')
+      caught()
+    }
     const { stage, seed, from, crack, paid } = n.daily
     // A vault that held can be gone back for once its night is over.
     const again = on !== today() && crack?.ball === 0 && !paid
@@ -1248,13 +1249,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (document.hidden || asking || post.busy() || house.shut()) return
     if (signed() && post.waiting() && Date.now() - tried > 10000)
       return void (seat?.run && find(own(), seat.run) ? hand(seat) : catchUp())
-    if (rang(nights.get(today()))) paint()
     const paperOpen = house.modal() === 'paper'
     if (!paperOpen && !reading()) return
-    const on = paperOpen ? day() : seat!.day
-    const n = nights.get(on)
-    const rings = rang(n) && asked < (n!.glass!.mabel?.at ?? 0)
-    if (now() - asked > (demo ? 8 : 60) * 1000 || rings) void poll(on)
+    if (now() - asked > (demo ? 8 : 60) * 1000) void poll(paperOpen ? day() : seat!.day)
   }
   async function poll(on: string) {
     const kind = house.modal()
@@ -1264,7 +1261,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (kind === 'paper') return day() === on ? paper(true) : undefined
     if (!reading() || !unread.length) return
     const latest = unread.at(-1)!
-    sound(unread.some((x) => x.startsWith('Mabel')) ? 'phone' : 'chalk')
+    sound('chalk')
     house.toast(latest.split(/(?<=\.) (?=\D)/)[0])
     caught()
     reprint()

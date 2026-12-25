@@ -326,10 +326,6 @@ test('both buttons say what the glass can do, and nothing that was not measured'
     'opens about 4 times in 10',
     'about 8 with three more friends in',
   ])
-  assert.deepEqual(says({ now: 0.42, sure: 0, mabel: { ...more, open: 0.61 }, friends: more }), [
-    'opens about 4 times in 10',
-    'about 6 once Mabel rings, 8 with three more friends in',
-  ])
   assert.deepEqual(says({ now: 0.8, sure: 0, friends: more }), ['opens about 8 times in 10', keeps])
   assert.equal(
     says({ now: 0.7, sure: 0, friends: { ...more, open: 0.97 } })[1],
@@ -344,10 +340,6 @@ test('both buttons say what the glass can do, and nothing that was not measured'
   ])
   assert.equal(says({ now: 0.7, sure: 3, friends: { ...more, shorter: 0.24 } })[1], keeps)
   assert.equal(says({ now: 0.7, sure: 2 })[1], keeps)
-  assert.equal(
-    says({ now: 0.7, sure: 3, mabel: { ...more, friends: 0 } })[1],
-    'once Mabel rings, a shorter way about 4 times in 10',
-  )
   // A player's own plan goes before either.
   assert.equal(says({ now: 0.7, sure: 3, friends: more }, 4)[0], 'your plan opens it on ball 4')
 })
@@ -444,9 +436,9 @@ test('the paper tells what changed since it was read, chalk before the run and r
 
 test('Mabel is news once, before the run, and with what she really brought', () => {
   const ring = (lines: number[], more: Partial<Daily> = {}) => ({
-    daily: daily({ mabel: { rung: true, at: 0, lines }, ...more }),
+    daily: daily({ mabel: { lines }, ...more }),
   })
-  const seen = look({ daily: daily({ mabel: { rung: false, at: 9 } }) })
+  const seen = look({ daily: daily() })
   const says = (lines: number[]) => news(seen, ring(lines), 1, hour).map((x) => x.replaceAll('\u00a0', ' '))
   assert.deepEqual(says([0, 0, 2, 1]), [
     'Mabel has rung from the telephone exchange, with two shots for ball 3 and one for ball 4. She picks them at random.',

@@ -38,10 +38,8 @@ const oClock = (n, hour) => {
 /** How many have looked before a real player gets there, night by night, so that
  * player is sometimes the first and sometimes sees the other half. */
 const early = [1, 1, 0, 3, 2]
-/** When the others come in after that player's look, in Mabel's waits: the first, half a
- * minute after it, and the last of them. She rings before anybody else can bring what
- * she would have, so that a wait for her is seen to end. */
-const arrivals = [1.2, 8.6]
+/** When the others come in after that player's look: the first and the last of them. */
+const arrivals = [0.5 * minute, 3.6 * minute]
 const nights = 10
 const lines = new Set(pictures.slice(0, 6).map((p) => String(p.want)))
 
@@ -63,7 +61,7 @@ export function goodSecret(first) {
 
 /** What the party server needs: `record` for createLeague, and `wrap` for the
  * league it makes. `file` is a store of its own, never the real league's. */
-export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false } = {}) {
+export function demo(file, { clock = Date.now, fresh = false } = {}) {
   // Skipping a night deals the next one there and then, so shots are looked up.
   supply(reader(table.shots))
   const kept = file.load()
@@ -146,7 +144,7 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
       if (came === undefined) return
       const [first, last] = arrivals
       for (const [i, act] of rest.entries()) {
-        const due = came + wait * (first + ((last - first) * i) / (rest.length - 1))
+        const due = came + first + ((last - first) * i) / (rest.length - 1)
         if (time >= due) at(due, act)
       }
     }
@@ -200,7 +198,6 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
         keep()
       },
       ...(state.league ? {} : { secret: goodSecret(state.first) }),
-      wait,
     },
     wrap,
   }

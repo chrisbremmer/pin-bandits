@@ -2,7 +2,7 @@
 // glass. The dealer picks locks by these figures and the league prints them, so
 // they come from the shots the game really has. For a given glass a chance is
 // exact: every ball is followed down every way it can go. Only chalk that is not
-// there yet, a friend's or Mabel's, is thrown at random, many times over.
+// there yet, a friend's, is thrown at random, many times over.
 //
 // Two players stand in for everybody. The casual one follows any chalk that
 // lights something still missing and compares nothing. The careful one follows
@@ -37,7 +37,7 @@ const friend = (R: Dice) => [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 
 
 const ones = (m: number): number => (m ? 1 + ones(m & (m - 1)) : 0)
 /** Lines Mabel brings a ball up to, when you have not looked at it yourself. */
-export const phoned = 2
+const phoned = 2
 
 export type Lock = ReturnType<typeof lockOf>
 /** One night's lock, with what each shot lights of its picture. A run on it is one
@@ -164,11 +164,11 @@ export function lockOf(seed: number, rules: Twist) {
       return hers
     })
   }
-  /** What the glass is like once `friends` more have looked and Mabel has rung, on
-   * average over many tries: how often the lock opens, and how often there is a
-   * certain way in fewer balls than there is now, or one where there was none.
-   * `looked` counts who has seen each half so far, and the next friend is given the
-   * half fewer have, as the league does it. */
+  /** What the glass is like once `friends` more have looked, on average over many
+   * tries: how often the lock opens, and how often there is a certain way in fewer
+   * balls than there is now, or one where there was none. `looked` counts who has
+   * seen each half so far, and the next friend is given the half fewer have, as the
+   * league does it. */
   function later(
     glass: Glass,
     own: number,
@@ -187,7 +187,6 @@ export function lockOf(seed: number, rules: Twist) {
         looked[from / 2]++
         chalk(next, from, look(from, friend(R), R))
       }
-      for (const [ball, hers] of ring(next, own, R).entries()) next[ball].push(...hers)
       sum.open += run(next, o.player ?? 'casual').open / times
       sum.shorter += (sure(next) || 5) < most ? 1 / times : 0
     }

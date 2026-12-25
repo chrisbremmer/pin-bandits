@@ -65,7 +65,7 @@ test('on the first evening one of the crew has been, and the others come once a 
   assert.equal(me.from().length, 1, 'and nobody else turns up until I have been')
   me.look()
   const { lines, mabel, odds } = me.glass()
-  assert.equal(mabel.rung, true, 'Mabel has rung on a first evening')
+  assert.ok(mabel, 'Mabel rings on a first evening')
   assert.ok(
     lines.filter((l) => l.ball < 2 && l.id === me.id).length === 2 &&
       lines.some((l) => l.ball > 1 && l.standin),
@@ -135,7 +135,7 @@ test('an evening that starts late leaves the player time to play it', () => {
   }
 })
 
-test('tomorrow is another lock, and Mabel rings half a minute after a look', () => {
+test('tomorrow is another lock, and Mabel leaves what nobody has seen to the crew', () => {
   const d = living()
   const me = sitDown(d)
   me.look()
@@ -150,21 +150,20 @@ test('tomorrow is another lock, and Mabel rings half a minute after a look', () 
   assert.ok(me.table(day).rows.filter((r) => r.standin && r.ball !== null).length >= 3)
   assert.equal(me.week(next).members.find((m) => m.you).played, 1)
 
-  // She does not wait where half of the vault is dark or the chalk is poor. On a night that
-  // is neither she takes her time, and is there before the first friend.
-  let waited = 0
+  // The crew is in every night, so she is silent. Half of the vault is dark for whoever
+  // comes first, and the next of them to look round has that half.
+  let lone = 0
   for (let k = 0, on = next; k < 8; k++, on = d.ask('tomorrow', me.key).day) {
     me.look(on)
-    const quiet = me.glass(on)
-    if (quiet.mabel?.rung !== false) continue
-    waited++
-    assert.equal(quiet.mabel.at - d.ask('hello').demo.now, 25 * 1000)
-    assert.ok(!quiet.lines.some((l) => l.id === 0))
-    d.wait(25 * 1000)
-    assert.equal(me.glass(on).mabel.rung, true)
-    assert.equal(me.glass(on).friends, quiet.friends)
+    const dark = () => [0, 1, 2, 3].filter((ball) => !me.glass(on).lines.some((l) => l.ball === ball))
+    assert.equal('mabel' in me.glass(on), false)
+    if (me.glass(on).friends) continue
+    lone++
+    assert.deepEqual(dark(), [2, 3])
+    d.wait(0.5 * minute)
+    assert.deepEqual([me.glass(on).friends, dark()], [1, []])
   }
-  assert.ok(waited)
+  assert.ok(lone)
 })
 
 test('ten nights are ten pictures on ten boards, the first of them an easy one', () => {

@@ -75,7 +75,7 @@ Read from Cloudflare’s [Workers](https://developers.cloudflare.com/workers/pla
 | A way in | `worker/index.mjs` passes on `/api/party` only, and only there does it tell a signed-out page in JSON that the password ran out. `src/league.ts` would also have to reload the page then, as the party’s client does |
 | A place to live | A Durable Object of its own, with a binding and a migration in `wrangler.jsonc` |
 | A record in parts | The league saves its whole record after every change. Cloudflare keeps up to 8 MB in one value, and about 400 people playing every day would fill that. The league takes 500 |
-| Room to compute | The free plan allows 10 ms of computing for a request. Reading the glass takes up to 6 ms on a new Mac, nearly all of it for what Mabel and three more friends might still bring. That would be worked out once a night and kept |
+| Room to compute | The free plan allows 10 ms of computing for a request. Reading the glass takes up to 6 ms on a new Mac, nearly all of it for what more friends might still bring. That would be worked out once a night and kept |
 | Limits at the door | How often one address may ask, enrol or join is counted in `server/party.mjs`, not in the rules |
 | Stand-ins | `scripts/standins.ts` works on the local file |
 

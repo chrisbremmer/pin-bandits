@@ -4,12 +4,11 @@
 // It answers this computer only. To invite phones on the same trusted network:
 //   HOST=0.0.0.0 npm run party -- --port 4174
 // A tunnel or reverse proxy needs its public name listed: PARTY_HOSTS=game.example
-// The league file is data.nosync/league.json unless LEAGUE_DATA names another,
-// and Mabel rings LEAGUE_MABEL_MINUTES after a look (180, or 0 for no wait).
+// The league file is data.nosync/league.json unless LEAGUE_DATA names another.
 //   npm run today
-// is this server with --demo: a house crew of stand-ins, a Mabel who rings
-// after a minute and a way to turn the day, on a file of its own. See
-// server/demo.mjs. Add -- --fresh to start that file over.
+// is this server with --demo: a house crew of stand-ins and a way to turn the
+// day, on a file of its own. See server/demo.mjs. Add -- --fresh to start that
+// file over.
 //   npm run pb3
 // is all of the 3.0 prototypes: that demo on another file of its own, with --preview.
 import { createServer } from 'node:http'
@@ -23,7 +22,7 @@ import { createLobby, PartyError } from './lobby.mjs'
 import { meter } from './meter.mjs'
 import { policy } from './policy.mjs'
 import { site } from './site.mjs'
-import { fileStore, leaguePath, mabelWait, Taken } from './store.mjs'
+import { fileStore, leaguePath, Taken } from './store.mjs'
 
 export { createLobby } from './lobby.mjs'
 
@@ -221,13 +220,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const demoing = preview || process.argv.includes('--demo')
   // A file each, so that both demos and a real crew can be open at the same time.
   const path = leaguePath(process.env, preview ? 'pb3' : demoing ? 'demo' : 'league')
-  let wait
-  try {
-    wait = mabelWait()
-  } catch (error) {
-    console.error(error.message)
-    process.exit(1)
-  }
   let file, league, wrap
   try {
     // The demo keeps more than a league in its file, and looks it over by itself.
@@ -235,12 +227,12 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     // Read now, while a file nobody can use still costs only the league. It is
     // left as it is: without a league, nothing is ever saved over it.
     if (demoing) {
-      const { record, wrap: around } = demo(file, { wait, fresh: process.argv.includes('--fresh') })
+      const { record, wrap: around } = demo(file, { fresh: process.argv.includes('--fresh') })
       league = record
       wrap = around
     } else {
       const record = file.load()
-      league = { load: () => record, save: file.save, wait }
+      league = { load: () => record, save: file.save }
     }
   } catch (error) {
     // Two servers on one file would each write over the other. Parties need no file.

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { createLeague, LeagueError, limits, openDays, vault } from './league.mjs'
 import { PartyError } from './lobby.mjs'
 import { partyServer } from './party.mjs'
-import { fileStore, leaguePath, mabelWait, Taken } from './store.mjs'
+import { fileStore, leaguePath, Taken } from './store.mjs'
 import * as page from '../src/league.ts'
 import { initPhysics, shoot } from '../src/physics.ts'
 import { supply } from '../src/shot.ts'
@@ -81,7 +81,6 @@ function league({ at = noon(today), ...options } = {}) {
     createLeague({
       now: () => now,
       secret,
-      wait: hour,
       load: () => (disk === undefined ? undefined : JSON.parse(disk)),
       save: (state) => (disk = JSON.stringify(state)),
       ...options,
@@ -108,6 +107,14 @@ function league({ at = noon(today), ...options } = {}) {
         who.look(looking(today - 6), dayName(today - 6), true)
         return who
       }),
+    /** These have looked round the day before, so whoever sits in a crew with one of them
+     * has somebody to wait for, and Mabel does not ring. */
+    around(...all) {
+      const [was, on] = [now, dayName(today - 1)]
+      now = noon(today - 1)
+      for (const who of all) who.look(looking(today - 1, 0, who.look([], on).from), on)
+      now = was
+    },
     /** A crew of these players. The first one founds it. */
     crew(name, founder, ...others) {
       const { code } = founder.ask('crew', { name })
@@ -531,6 +538,7 @@ test('a look is two balls of that half, once, and counts for nothing', () => {
 test('chalk is sealed until a player has looked, and then says who and which symbols', () => {
   const l = league()
   const [ada, bo, cy] = l.old(ADA, BO, CY)
+  l.around(ada, bo, cy)
   const crew = l.crew(OWLS, ada, bo, cy)
   const { rules, seed } = vault(secret, today)
   const [a, b] = [looking(today, 1), looking(today, 2, 2)]
@@ -609,34 +617,130 @@ test('a shot is on the glass once, under the name of whoever threw it first, and
       assert.ok(on(who, ball).filter((l) => !l.you && l.id).length <= limits.chalk)
 })
 
-/** Two crewmates, the first of whom has looked at balls 1 and 2 with a helping hand,
- * so that whoever has seen balls 3 and 4 can wait for Mabel. */
-function waiting(options) {
-  const l = league(options)
-  const [ada, bo] = l.old(ADA, BO)
-  l.crew(OWLS, ada, bo)
-  const { seed, rules } = vault(secret, today)
-  ada.look(throwing(...lockOf(seed, rules).look(0, 40, dice(1))))
-  return { l, ada, bo }
-}
+test('Mabel rings right after a look where there is nobody to wait for, and else not at all that day', () => {
+  /** Whether she rings the player whom `ready` answers, as they look at today's vault. */
+  const rings = (ready) => {
+    const l = league()
+    const who = ready(l)
+    who.look(looking(today, 0, who.look([]).from))
+    const rung = () => {
+      const at = 'mabel' in who.ask('daily', { day })
+      assert.equal('mabel' in who.ask('glass', { day }), at)
+      assert.equal(
+        who.ask('glass', { day }).lines.some((x) => !x.id),
+        at,
+      )
+      return at
+    }
+    const said = rung()
+    // It is settled there and then. No hour of the day changes it, nor anybody who leaves.
+    for (const { code } of who.ask('me').crews) who.ask('leave', { crew: code })
+    l.wind(11 * hour)
+    l.reopen()
+    assert.equal(rung(), said)
+    return said
+  }
+  /** Two who were in yesterday, in one crew. */
+  const pair = (l) => {
+    const [ada, bo] = l.old(ADA, BO)
+    l.around(ada, bo)
+    return { ada, bo, crew: l.crew(OWLS, ada, bo) }
+  }
+  assert.equal(
+    rings((l) => pair(l).ada),
+    false,
+  )
+  // On a first night she rings, whoever is about.
+  const fresh = (l) => {
+    const { crew } = pair(l)
+    const cy = l.enroll(CY)
+    cy.ask('join', { code: crew })
+    return cy
+  }
+  assert.equal(rings(fresh), true)
+  // So she does with no crew, and in one with nobody else in it.
+  const single = (l) => {
+    const [ada] = l.old(ADA)
+    l.around(ada)
+    return ada
+  }
+  assert.equal(rings(single), true)
+  const last = (l) => {
+    const { ada, bo, crew } = pair(l)
+    bo.ask('leave', { crew })
+    return ada
+  }
+  assert.equal(rings(last), true, 'whoever has left is nobody to wait for')
+  // And where nobody else was in yesterday. The player's own look is no company.
+  const quiet = (l) => {
+    const [ada, bo] = l.old(ADA, BO)
+    l.around(ada)
+    l.crew(OWLS, ada, bo)
+    return ada
+  }
+  assert.equal(rings(quiet), true)
+  const late = (l) => {
+    const ada = quiet(l)
+    const [cy] = l.old(CY)
+    cy.ask('join', { code: ada.ask('me').crews[0].code })
+    cy.look(looking(today - 1), dayName(today - 1))
+    return ada
+  }
+  assert.equal(rings(late), true, 'one who looks at an old paper today was not in yesterday')
+  // One friend in any crew of theirs is enough, whenever they sat down there.
+  const second = (l) => {
+    const ada = quiet(l)
+    const [cy, di] = l.old(CY, DI)
+    l.around(di)
+    l.crew(HATS, cy, ada, di)
+    return ada
+  }
+  assert.equal(rings(second), false)
+})
 
-test('Mabel rings when the wait is over, and makes up two lines on the balls of the other half', () => {
-  const { l, ada, bo } = waiting()
-  l.wind(hour)
+test('after two vaults in a row that held Mabel rings whoever is about, until one opens', () => {
+  const l = league()
+  const [ada, bo] = l.old(ADA, BO)
+  l.around(bo)
+  l.crew(OWLS, ada, bo)
+  /** Bo is in every night, so nothing but how Ada fares can make her ring. */
+  const night = (n, ball) => {
+    const on = dayName(today + n)
+    l.set(noon(today + n))
+    for (const who of ball === null ? [bo] : [bo, ada])
+      who.look(looking(today + n, 0, who.look([], on).from), on)
+    if (typeof ball === 'number') ada.crack(run(today + n, ball).actions, on)
+    return ball !== null && 'mabel' in ada.ask('daily', { day: on })
+  }
+  assert.deepEqual([night(0, 0), night(1, 0)], [false, false])
+  assert.equal(night(2, 0), true)
+  // One that opens sets the count to nothing.
+  assert.deepEqual([night(3, 3), night(4, 0)], [true, false])
+  // A night without a run changes nothing, and neither does one that was missed.
+  assert.deepEqual([night(5), night(6, null), night(7, 0), night(8)], [false, false, false, true])
+  // Neither does a run on an old paper, whatever comes of it: that night is over.
+  const [again, missed] = [dayName(today + 7), dayName(today + 6)]
+  assert.equal(ada.crack(run(today + 7, 2).actions, again).ball, 2)
+  assert.equal(night(9, 2), true, 'going back for one that held')
+  ada.look(looking(today + 6, 0, ada.look([], missed).from), missed)
+  assert.equal(ada.crack(run(today + 6, 0).actions, missed).ball, 0)
+  assert.deepEqual([night(10, 0), night(11), night(12, 0), night(13)], [false, false, false, true])
+})
+
+test('Mabel makes up two lines on the balls of the other half, and they stay', () => {
+  // Nobody was in yesterday, so she rings for both of them.
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  l.crew(OWLS, ada, bo, cy)
+  ada.look(looking(today))
+  assert.deepEqual(ada.ask('daily', { day }).mabel, { lines: [0, 0, 2, 2] })
   bo.look(looking(today, 8, 2))
+  // Ada's chalk is on balls 1 and 2 by then, so she brings one more to each.
   const glass = () => bo.ask('glass', { day })
-  const hers = (view = glass()) => view.lines.filter((x) => !x.id)
-  // Ada's chalk is on balls 1 and 2, so she would bring one more to each.
-  assert.deepEqual(glass().mabel, { rung: false, at: noon(today) + 2 * hour })
-  assert.deepEqual([hers(), Object.keys(glass().odds).sort()], [[], ['mabel', 'now', 'sure']])
-  l.wind(hour - 1)
-  assert.equal(glass().mabel.rung, false)
-  l.wind(1)
   const rung = glass()
-  assert.deepEqual(rung.mabel, { rung: true, at: noon(today) + 2 * hour, lines: [1, 1, 0, 0] })
-  assert.deepEqual(Object.keys(rung.odds).sort(), ['now', 'sure'])
+  assert.deepEqual(rung.mabel, { lines: [1, 1, 0, 0] })
   assert.deepEqual(
-    hers().map((x) => [x.ball, x.name]),
+    rung.lines.filter((x) => !x.id).map((x) => [x.ball, x.name]),
     [0, 1].map((ball) => [ball, 'Mabel']),
   )
   // They are shots nobody had thrown. She says the same after a restart, and a friend
@@ -645,47 +749,12 @@ test('Mabel rings when the wait is over, and makes up two lines on the balls of 
   assert.equal(new Set(drawn(rung)).size, 6)
   l.reopen()
   assert.deepEqual(glass(), rung)
-  const [cy] = l.old(CY)
-  cy.ask('join', { code: ada.ask('me').crews[0].code })
   cy.look(looking(today, 3, cy.look([]).from))
   for (const line of drawn(rung)) assert.ok(drawn(glass()).includes(line), line)
   assert.equal(glass().friends, 2)
-  assert.notEqual(
-    ada.ask('glass', { day }).mabel.at,
-    rung.mabel.at,
-    'one player\u2019s call is not another\u2019s',
-  )
 })
 
-test('Mabel does not wait where nobody has been, nor while the chalk makes a near miss likelier than a win', () => {
-  // Alone, or before anybody else, half of the vault is dark: she rings at the look.
-  const l = league()
-  const [ada, bo, cy] = l.old(ADA, BO, CY)
-  l.crew(OWLS, ada, bo)
-  for (const who of [ada, cy]) {
-    who.look(looking(today))
-    assert.deepEqual(who.ask('daily', { day }).mabel, { rung: true, at: noon(today), lines: [0, 0, 2, 2] })
-  }
-  // With a friend's chalk on every ball she waits, unless it is the kind that ends one
-  // symbol short more often than it opens. Nobody ever goes in on that without her.
-  const lock = lockOf(vault(secret, today).seed, vault(secret, today).rules)
-  const waited = { yes: 0, no: 0 }
-  for (let k = 0; k < 40; k++) {
-    const l = league()
-    const [di, eve] = l.old(DI, EVE)
-    l.crew(OWLS, di, eve)
-    di.look(looking(today, k))
-    eve.look(looking(today, 50 + k, 2))
-    const { lines, mabel } = eve.ask('glass', { day })
-    const without = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball && x.id).map(shotAt))
-    const { open, short } = lock.run(without, 'casual')
-    assert.equal(mabel.rung, short > open, `opens ${open}, one short ${short}`)
-    waited[mabel.rung ? 'no' : 'yes']++
-  }
-  assert.ok(waited.yes > 4 && waited.no > 4, JSON.stringify(waited))
-})
-
-test('with nothing to bring Mabel does not ring, and nobody is told to wait for her', () => {
+test('with nothing to bring Mabel does not ring, and she can be made to where she has', () => {
   const l = league()
   const [ada, bo, cy] = l.old(ADA, BO, CY)
   l.crew(OWLS, ada, bo, cy)
@@ -701,36 +770,22 @@ test('with nothing to bring Mabel does not ring, and nobody is told to wait for 
   assert.equal(view.stage, 'glass')
   assert.equal('mabel' in view, false)
   assert.deepEqual(bo.ask('ring', { day }), { mabel: null })
-  l.wind(5 * hour)
-  assert.equal('mabel' in bo.ask('daily', { day }), false, 'nor later')
-  const { lines, odds } = bo.ask('glass', { day })
-  assert.ok(lines.every((x) => x.id))
-  assert.equal('mabel' in odds, false)
-})
+  assert.ok(bo.ask('glass', { day }).lines.every((x) => x.id))
 
-test('on a first evening and on an old paper Mabel has rung already, and she can be made to', () => {
-  const l = league()
-  const ada = l.enroll(ADA)
-  ada.look(looking(today))
-  assert.deepEqual(ada.ask('daily', { day }).mabel, { rung: true, at: noon(today), lines: [0, 0, 2, 2] })
-  assert.equal(ada.ask('glass', { day }).lines.filter((x) => !x.id).length, 4)
-  ada.look(looking(today - 3), dayName(today - 3))
-  assert.equal(ada.ask('daily', { day: dayName(today - 3) }).mabel.rung, true)
   // Another part of the game may have earned her call.
-  const { l: other, bo } = waiting()
-  assert.throws(() => bo.ask('ring', { day }), code('sealed', 403))
-  bo.look(looking(today, 8, 2))
-  assert.equal(bo.ask('daily', { day }).mabel.rung, false)
-  other.wind(1000)
-  const rung = { mabel: { rung: true, at: noon(today) + 1000, lines: [1, 1, 0, 0] } }
-  assert.deepEqual(bo.ask('ring', { day }), rung)
-  const { lines } = bo.ask('glass', { day })
-  assert.deepEqual(bo.ask('ring', { day }), rung, 'once a day')
-  assert.deepEqual(bo.ask('glass', { day }).lines, lines)
-  // No wait at all is a wait that is over.
-  const { bo: quick } = waiting({ wait: 0 })
-  quick.look(looking(today, 8, 2))
-  assert.equal(quick.ask('daily', { day }).mabel.rung, true)
+  const other = league()
+  const [di, eve] = other.old(DI, EVE)
+  other.around(di, eve)
+  other.crew(OWLS, di, eve)
+  assert.throws(() => di.ask('ring', { day }), code('sealed', 403))
+  di.look(looking(today))
+  assert.equal('mabel' in di.ask('daily', { day }), false)
+  const rung = { mabel: { lines: [0, 0, 2, 2] } }
+  assert.deepEqual(di.ask('ring', { day }), rung)
+  const { lines } = di.ask('glass', { day })
+  assert.equal(lines.filter((x) => !x.id).length, 4)
+  assert.deepEqual(di.ask('ring', { day }), rung, 'once a day')
+  assert.deepEqual(di.ask('glass', { day }).lines, lines)
 })
 
 test('the figures on the glass are the ones measured for the chalk that is on it', () => {
@@ -1107,6 +1162,7 @@ test('the shots that opened a vault are for whoever has opened it, signed, each 
   // An hour into the day, and nobody on Earth has the next paper.
   const l = league({ at: today * dayLong + hour })
   const [ada, bo, cy, di, eve] = l.old(ADA, BO, CY, DI, EVE)
+  l.around(ada, bo, cy, di, eve)
   l.crew(OWLS, ada, bo, cy, di, eve)
   const { lock } = lights(today)
   for (const [i, who] of [ada, bo, cy, di, eve].entries()) who.look(looking(today, 30 + i, who.look([]).from))
@@ -1368,7 +1424,7 @@ test('a run says whose chalk it went down, and chalk nobody threw is nobody\u201
   const { crack } = ada.ask('daily', { day })
   assert.deepEqual(
     [crack.ball, crack.by, crack.on],
-    [0, [ada.id, null, bo.id, null], { friends: 1, mabel: !!mabel?.rung }],
+    [0, [ada.id, null, bo.id, null], { friends: 1, mabel: !!mabel }],
   )
   // Mabel's chalk is hers, and what there was to go by is what there was when the run began.
   const [cy] = l.old(CY)
@@ -1400,7 +1456,7 @@ test('results are sealed until one\u2019s own is in, and open to all once the da
     const by = [a, b][i].actions.map(
       (x, ball) => lines.find((l) => l.ball === ball && shotAt(l) === shotAt(x))?.id ?? null,
     )
-    return { by, on: { friends, mabel: !!mabel?.rung }, sure: odds.sure }
+    return { by, on: { friends, mabel: !!mabel }, sure: odds.sure }
   })
   ada.crack(a.actions)
   const table = (who) => who.ask('table', { day, crew })
@@ -2070,11 +2126,7 @@ test('the browser client enrols, forms a crew, looks round and plays a verified 
   assert.deepEqual(await play('look', []), { kind: 'look', from: 0, playing: [] })
   assert.deepEqual(await play('look', look), { kind: 'look', from: 0 })
   assert.equal((await page.mine('glass', { day })).lines.filter((l) => l.you).length, 2)
-  assert.deepEqual((await page.mine('ring', { day })).mabel, {
-    rung: true,
-    at: noon(today),
-    lines: [0, 0, 2, 2],
-  })
+  assert.deepEqual((await page.mine('ring', { day })).mabel, { lines: [0, 0, 2, 2] })
   assert.deepEqual(await play('crack', opens.actions.slice(0, 1)), {
     kind: 'crack',
     from: 0,
@@ -2450,19 +2502,12 @@ test('one process owns the league file at a time', async (t) => {
   }
 })
 
-test('where the league is kept and how long Mabel takes come from the environment only', async (t) => {
+test('where the league is kept comes from the environment only', async (t) => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   assert.equal(leaguePath({}), join(root, 'data.nosync', 'league.json'))
   assert.equal(leaguePath({ LEAGUE_DATA: '' }), join(root, 'data.nosync', 'league.json'))
   assert.equal(leaguePath({ LEAGUE_DATA: '/somewhere/else.json' }), '/somewhere/else.json')
   assert.match(readFileSync(join(root, '.gitignore'), 'utf8'), /^\*\.nosync$/m, 'and git never sees it')
-  assert.equal(mabelWait({}), undefined)
-  assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '' }), undefined)
-  assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '0' }), 0)
-  assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '180' }), 3 * hour)
-  assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '0.5' }), 30 * 1000)
-  for (const bad of ['-1', 'soon', '1e9', 'NaN', 'Infinity'])
-    assert.throws(() => mabelWait({ LEAGUE_MABEL_MINUTES: bad }), /LEAGUE_MABEL_MINUTES/, bad)
 
   // Nothing a request says moves the file: whatever is sent, one file and its lock are all there is.
   const dir = await folder(t)
@@ -2522,7 +2567,7 @@ async function command(t, env) {
 test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t) => {
   const dir = await folder(t)
   const path = join(dir, 'kept', 'league.json')
-  const serve = () => command(t, { LEAGUE_DATA: path, LEAGUE_MABEL_MINUTES: '0', PARTY_DIST: dir })
+  const serve = () => command(t, { LEAGUE_DATA: path, PARTY_DIST: dir })
   const read = () => JSON.parse(readFileSync(path, 'utf8'))
   const first = await serve()
   // It deals the vaults ahead by itself, before anybody has asked for one.
@@ -2567,7 +2612,7 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const back = await mine(again, 'daily')
   assert.deepEqual([back.seed, back.rules, back.stage], [daily.seed, daily.rules, 'done'])
   assert.deepEqual([back.crack.ball, back.look], [done.ball, look])
-  assert.equal(back.mabel.rung, true)
+  assert.deepEqual(back.mabel, { lines: [0, 0, 2, 2] })
   // So it does when it is told to stop, or its window is closed, right after a change.
   await again.post('enroll', { name: BO })
   await again.stop('SIGTERM')
@@ -2610,11 +2655,6 @@ test('a league file that cannot be used costs the league and never the party', a
   )
   assert.deepEqual(readdirSync(dir).sort(), Object.keys(kept).sort(), 'no lock is left behind')
   for (const [name, text] of Object.entries(kept)) assert.equal(readFileSync(join(dir, name), 'utf8'), text)
-  // A setting nobody can read is a slip at the keyboard, so that one stops the server and says why.
-  await assert.rejects(
-    command(t, { LEAGUE_DATA: join(dir, 'new.json'), LEAGUE_MABEL_MINUTES: 'soon' }),
-    /The party server stopped: LEAGUE_MABEL_MINUTES is a number of minutes[^\n]+\n$/,
-  )
 })
 
 /** The stand-ins script at a given time, on a file of its own. */

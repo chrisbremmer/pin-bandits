@@ -51,18 +51,12 @@ test.afterEach(async () => {
   expect(errors).toEqual([])
 })
 
-/** A server of its own for one test. `wait` is Mabel's, in minutes. One after another can have
- * its port, and its file as well. */
-async function serve({ wait = '0', demo = true, port = '0', dir = '' } = {}): Promise<Place> {
+/** A server of its own for one test. One after another can have its port, and its file as well. */
+async function serve({ demo = true, port = '0', dir = '' } = {}): Promise<Place> {
   dir ||= mkdtempSync(join(tmpdir(), 'pb-today-'))
   const args = ['--import', 'tsx', 'server/party.mjs', ...(demo ? ['--demo'] : []), '--port', port]
   const server = spawn(process.execPath, args, {
-    env: {
-      ...process.env,
-      HOST: '127.0.0.1',
-      LEAGUE_DATA: join(dir, 'league.json'),
-      LEAGUE_MABEL_MINUTES: wait,
-    },
+    env: { ...process.env, HOST: '127.0.0.1', LEAGUE_DATA: join(dir, 'league.json') },
   })
   const place = { base: '', server, dir }
   running.push(place)
@@ -356,7 +350,7 @@ test.describe('with a league', () => {
   test('whoever comes back later finds more chalk, and two tabs throw each ball once', async ({
     browser,
   }) => {
-    const { base } = await serve({ wait: '1' })
+    const { base } = await serve()
     // Straight from a link, never having seen the game.
     const page = await visit(browser, base + '/#today', {
       viewport: { width: 1280, height: 800 },
@@ -422,7 +416,7 @@ test.describe('with a league', () => {
   test('a vault that held is told quietly, and can be opened after all from the next day on', async ({
     browser,
   }) => {
-    const { base } = await serve({ wait: '1' })
+    const { base } = await serve()
     const page = await visit(browser, base + '/#today')
     // Whatever is loud: the gold picture, the door and the ribbon.
     await page.evaluate(() =>
@@ -765,7 +759,7 @@ test.describe('with a league', () => {
   })
 
   test('the ticket counts what is new, and only that', async ({ browser }) => {
-    const { base } = await serve({ wait: '0.2' })
+    const { base } = await serve()
     const page = await visit(browser, base + '/#today')
     const ticket = command(page, 'today:open')
     await look(page)
@@ -782,9 +776,6 @@ test.describe('with a league', () => {
     expect(rows.length).toBeGreaterThan(1)
     await command(page, 'today:home').click()
     if (await command(page, 'close').isVisible()) await command(page, 'close').click()
-    await expect(ticket).toHaveText(/Done for today$/)
-    // Mabel's time comes and goes. She has nothing for somebody who is done.
-    await page.waitForTimeout(13000)
     await expect(ticket).toHaveText(/Done for today$/)
 
     // On the next night the player goes first, and everybody else is news.

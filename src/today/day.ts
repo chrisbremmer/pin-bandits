@@ -165,7 +165,7 @@ const went = (table?: Table) =>
 export const look = ({ daily, table, glass }: Now): Seen => ({
   day: daily.day,
   looks: daily.looks.map((l) => l.id),
-  mabel: !!daily.mabel?.rung,
+  mabel: !!daily.mabel,
   cracks: went(table),
   ...(glass ? { odds: { now: glass.odds.now, sure: glass.odds.sure } } : {}),
 })
@@ -203,7 +203,7 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
         `${everybody(late)} ${looked} at ${half(from)}${finds.length ? ', and ' + list(finds) : ''}. ${time(at)}.`,
       )
     }
-    if (daily.mabel?.rung && !seen.mabel)
+    if (daily.mabel && !seen.mabel)
       out.push(
         `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. She picks them at random.`,
       )
