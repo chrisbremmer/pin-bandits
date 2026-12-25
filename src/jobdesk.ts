@@ -270,7 +270,7 @@ export function jobDesk(host: Host) {
     const d = desk!,
       before = d.sheet!
     d.sheet = after
-    // A night's five have their turn from the first ball on. An own job's have had it since it was taken on.
+    // A night's names have their turn from the first ball on. An own job's have had it since it was taken on.
     if (!before.inputs.length) d.books = tin.sign(d.books, d.crew)
     if (after.log.length > before.log.length) {
       const e = after.log.at(-1)!
@@ -602,7 +602,7 @@ export function jobDesk(host: Host) {
     `<span class="stamp ${cls}"><b>${name}</b><small>${note}</small></span>`
   const out = (cls = 'minor') =>
     button('job:home', desk!.practice ? 'Stop practising' : mine() ? 'Park the job' : 'Not now', cls)
-  /** The job and the five on the start card: the night's, the same for everybody, or the player's own. */
+  /** The job and the names on the start card: the night's, the same for everybody, or the player's own. */
   const dealt = () => (desk!.night ? night.seed(desk!.night) : desk!.draft!)
   const five = () => (desk!.night ? night.crew(desk!.night) : tin.next(desk!.books, job.stops, nights.seen()))
   const inTin = () => `The tin holds ${n(desk!.books.tin)} of ${n(tin.full)}.`
@@ -640,7 +640,7 @@ export function jobDesk(host: Host) {
       .join('')}</ol></div>
     ${
       first
-        ? '<div class="howto"><p>Five vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Do what it says and both marks on the board pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>'
+        ? `<div class="howto"><p>${count(plan.length)} vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Do what it says and both marks on the board pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>`
         : `<details class="howto"><summary>How it works</summary>${steps}</details>`
     }
     <div class="scales" role="group" aria-label="How hard"${job.tiers[tier] ? '' : ' hidden'}>${job.tiers
@@ -776,7 +776,7 @@ export function jobDesk(host: Host) {
     const g = job.heist(s, cased),
       lost = s.actions.length > 0 && job.sure(g) < plan[s.stop].target,
       third = s.alarms + 1 === job.alarms
-    return `<div class="paper docket"><header><small>${nights.dated() || 'Pin Vault Works · night shift'}</small><h2>Job sheet</h2><small>${job.tiers[s.tier].name}</small></header>
+    return `<div class="paper docket"><header><small>${nights.dated() || 'Pin Vault Works · night shift'}</small><h2>Job sheet</h2><small>${job.scales[s.tier].name}</small></header>
     ${d.jobs === 1 ? `<p class="note">“${lines[plan[s.stop].venue]}” <i>Dot</i></p>` : ''}
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
@@ -789,7 +789,7 @@ export function jobDesk(host: Host) {
         ? `<details class="quit"><summary>Call ${which} off</summary><p>It rings alarm ${s.alarms + 1} of ${job.alarms}, as falling short would. ${third ? 'That is the third, and it ends the job.' : 'The vault is dealt again at once.'}</p>${button('job:quit', 'Call it off')}</details>`
         : ''
     }
-    ${d.night ? nights.unset() : `<details class="quit"><summary>Give up this job</summary><p>It cannot be picked up again. A new job is free.</p>${button('job:new', 'Give it up')}</details>`}${nights.ways()}`
+    ${d.night ? '' : `<details class="quit"><summary>Give up this job</summary><p>It cannot be picked up again. A new job is free.</p>${button('job:new', 'Give it up')}</details>`}${nights.ways()}`
   }
 
   /** The front page a job ends on, cleared or not. Every figure on it is from the job's own record. */
@@ -917,9 +917,9 @@ export function jobDesk(host: Host) {
   /** The card a new job starts from, with a seed of its own from the moment it is shown. */
   function begin() {
     const d = desk!
-    // To try a night's job by hand: `npm run dev`, and ?night before the #job of the address.
-    if (import.meta.env.DEV && location.search === '?night') chosen = job.tonight
-    chosen ??= Math.max(d.tier, d.cleared[0] || host.regular() ? 1 : 0)
+    // A night's has one scale for everybody. One's own opens on the one last picked.
+    if (d.night) chosen = job.tonight
+    else if (!job.tiers[chosen!]) chosen = Math.max(d.tier, d.cleared[0] || host.regular() ? 1 : 0)
     if (!d.draft) {
       // Never 0, so that a missing draft and a real one cannot be mistaken.
       d.draft = 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 0xffffffff)
@@ -927,7 +927,7 @@ export function jobDesk(host: Host) {
     }
     show()
     nights.watch()
-    if (!d.jobs) warm(job.vault(job.open(dealt(), 0), cased).seed)
+    if (!d.jobs) warm(job.vault(job.open(dealt(), chosen!), cased).seed)
   }
   /** Back to the vault, or to the card, exactly as it was left. */
   function resume() {
@@ -952,7 +952,7 @@ export function jobDesk(host: Host) {
     const at = s.stop + (s.state === 'offer' ? 1 : 0)
     return button(
       'job:resume',
-      `<span><b>${nights.title(desk.night)} waits</b><small>Vault ${at + 1} of ${job.stops}, for ${desk.crew[at]}</small></span>${icon('Play')}`,
+      `<span><b>${nights.title(desk.night)} waits</b><small>Vault ${at + 1} of ${job.stopsOn(s.tier)}, for ${desk.crew[at]}</small></span>${icon('Play')}`,
       'parked',
     )
   }
@@ -974,7 +974,7 @@ export function jobDesk(host: Host) {
       s = d.sheet
     switch (verb) {
       case 'tier': {
-        if (s || !job.tiers[Number(arg)]) return resume()
+        if (s || d.night || !job.tiers[Number(arg)]) return resume()
         chosen = Number(arg)
         const dialog = document.querySelector('dialog')!,
           at = dialog.scrollTop
@@ -990,7 +990,8 @@ export function jobDesk(host: Host) {
         if (!d.night) d.books = tin.sign(d.books, d.crew)
         d.also = []
         d.sheet = job.open(dealt(), chosen)
-        d.tier = chosen
+        // The next start card opens on the scale last picked there. Nobody picks a night's.
+        if (!d.night) d.tier = chosen
         if (!d.night) d.draft = undefined
         chosen = undefined
         d.jobs++
@@ -1036,7 +1037,6 @@ export function jobDesk(host: Host) {
         return mine() ? host.home() : host.close()
       case 'turn':
       case 'again':
-      case 'scale':
       case 'send':
         return nights.go(verb, arg)
       default:

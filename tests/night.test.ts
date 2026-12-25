@@ -72,8 +72,8 @@ function input(g: Game, roll: Roll, steady: number): Action {
 }
 /** A night's job from the first ball to the front page. A vault may be left as soon as its
  * target falls, or called off once it is under way. */
-function played(day: string, tier: number, roll: Roll, steady = 80): job.Sheet {
-  let s = job.open(night.seed(day), tier)
+function played(day: string, roll: Roll, steady = 80): job.Sheet {
+  let s = job.open(night.seed(day), job.tonight)
   while (s.state === 'vault' || s.state === 'offer') {
     if (s.state === 'offer') {
       const cards = job.offer(s)
@@ -96,11 +96,11 @@ function played(day: string, tier: number, roll: Roll, steady = 80): job.Sheet {
   return s
 }
 const name = 'Smoky Pigeon'
-/** Whole jobs over sixty nights, on every scale, by hands of every kind. */
+/** Whole jobs over sixty nights, by hands of every kind. */
 const goes: night.Go[] = nights('2026-12-25', 60).map((day, i) => ({
   day,
   name: `${first[i % first.length]} ${second[(7 * i) % second.length]}`,
-  sheet: played(day, i % 3, dice(i + 1), [95, 80, 40][Math.floor(i / 3) % 3]),
+  sheet: played(day, dice(i + 1), [95, 80, 40][i % 3]),
 }))
 const ended = (state: string) => goes.filter((g) => g.sheet.state === state)
 
@@ -114,8 +114,8 @@ test('two devices on one date have the same job, whatever else is on them, and a
   try {
     const seen = zones.map((zone) => {
       process.env.TZ = zone
-      const s = job.open(night.seed('2026-12-25'), 1)
-      return JSON.stringify([s, job.vault(s, cased), job.tour(s.seed, 1), night.crew('2026-12-25')])
+      const s = job.open(night.seed('2026-12-25'), job.tonight)
+      return JSON.stringify([s, job.vault(s, cased), job.tour(s.seed, s.tier), night.crew('2026-12-25')])
     })
     assert.equal(new Set(seen).size, 1)
   } finally {
@@ -130,18 +130,21 @@ test('two devices on one date have the same job, whatever else is on them, and a
   assert.ok(easy.target < hard.target)
 })
 
-test('five names a night, from five shops, and all thirty in six nights', () => {
-  const week = nights('2026-12-25', 6).map(night.crew)
-  for (const five of week) assert.equal(new Set(five.map((n) => worker(n).shop)).size, job.stops)
-  assert.deepEqual(week.flat().sort(), shift.map((w) => w.name).sort())
-  assert.deepEqual(night.crew('2026-12-31'), week[0])
+test('three names a night, from three shops, and all thirty in ten nights', () => {
+  const round = nights('2026-12-25', 10).map(night.crew)
+  for (const three of round) assert.equal(new Set(three.map((n) => worker(n).shop)).size, 3)
+  assert.deepEqual(round.flat().sort(), shift.map((w) => w.name).sort())
+  assert.deepEqual(night.crew('2027-01-04'), round[0])
 })
 
 test('every vault of the nights to come can be dealt, after an alarm or two as well', () => {
   for (const day of nights('2026-12-25', 120))
-    for (let stop = 0; stop < job.stops; stop++)
+    for (let stop = 0; stop < job.stopsOn(job.tonight); stop++)
       for (let attempt = 0; attempt < job.alarms; attempt++)
-        assert.equal(job.deal(night.seed(day), 0, stop, attempt, [], cased).twist.marks!.length > 0, true)
+        assert.equal(
+          job.deal(night.seed(day), job.tonight, stop, attempt, [], cased).twist.marks!.length > 0,
+          true,
+        )
 })
 
 test('a day is a date of the calendar and nothing else', () => {
@@ -191,6 +194,12 @@ test('a link from another edition says so, and an unfinished job or a name of on
   assert.equal(night.ours(link.replace(job.edition, 'pb3-job1')), false)
   assert.throws(() => night.pack({ ...go, sheet: job.open(night.seed(go.day), 0) }))
   assert.throws(() => night.pack({ ...go, name: 'My Own Name' }))
+  // Nor does a job on a scale that is not the night's, though a night dealt it.
+  let own = job.open(night.seed(go.day), 0)
+  const v = job.vault(own, cased)
+  for (let i = 0; i < job.alarms; i++)
+    own = job.settle(own, { ...start(job.vault(own, cased).seed, undefined, v.twist), phase: 'done' }, cased)
+  assert.throws(() => night.unpack(night.pack({ ...go, sheet: own }), cased), { message: night.broken })
   // The sheet of one night does not go out under another's date.
   assert.throws(() => night.pack({ ...go, day: '2026-12-26' }))
 })
@@ -212,7 +221,7 @@ test('the line for the chat says how it went, and never how many points somebody
     for (const tonight of [true, false]) {
       const line = night.line({ day, sheet }, tonight)
       assert.ok(line.startsWith((tonight ? 'Tonight’s job, ' : 'The job of ') + night.date(day) + ': '), line)
-      assert.match(line, /\. The same five vaults are waiting for you:$/)
+      assert.match(line, /\. The same three vaults are waiting for you:$/)
       assert.deepEqual(figures(line), night.paid(sheet) ? [n(job.take(sheet))] : [], line)
       for (const e of sheet.log.filter((e) => !job.cracked(e)))
         for (const points of [e.score, e.target - e.score])
@@ -223,24 +232,24 @@ test('the line for the chat says how it went, and never how many points somebody
     night.line({ day: '2026-12-25', sheet: sheet as job.Sheet }, true)
   const log = (...scores: number[]) => scores.map((score, stop) => ({ stop, score, target: 1000, lines: [] }))
   assert.equal(
-    told({ tier: 2, alarms: 1, state: 'done', log: log(1000, 2000, 2000, 2000, 2460) }),
-    'Tonight’s job, 25 December: all five paid, 9,460, one alarm, on the hardest scale. The same five vaults are waiting for you:',
+    told({ alarms: 1, state: 'done', log: log(1000, 2000, 3460) }),
+    'Tonight’s job, 25 December: all three paid, 6,460, one alarm. The same three vaults are waiting for you:',
   )
   assert.equal(
-    told({ tier: 1, alarms: 3, state: 'off', log: log(1000, 2000, 900, 800, 700) }),
-    'Tonight’s job, 25 December: two of five paid, 3,000, and then the third alarm, on the middle scale. The same five vaults are waiting for you:',
+    told({ alarms: 3, state: 'off', log: log(1000, 2000, 900, 800, 700) }),
+    'Tonight’s job, 25 December: two of three paid, 3,000, and then the third alarm. The same three vaults are waiting for you:',
   )
   assert.equal(
-    told({ tier: 0, alarms: 3, state: 'off', log: log(900, 800, 700) }),
-    'Tonight’s job, 25 December: three alarms before anybody was paid, on the first scale. The same five vaults are waiting for you:',
+    told({ alarms: 3, state: 'off', log: log(900, 800, 700) }),
+    'Tonight’s job, 25 December: three alarms before anybody was paid. The same three vaults are waiting for you:',
   )
 })
 
 /** A go made of what its vaults took. 0 is a vault that held, for the third alarm. */
 const took = (...takes: number[]) =>
   ({
-    tier: 1,
-    state: takes.length === job.stops && takes.every(Boolean) ? 'done' : 'off',
+    tier: job.tonight,
+    state: takes.length === 3 && takes.every(Boolean) ? 'done' : 'off',
     log: takes.flatMap((score, stop) =>
       score
         ? [{ stop, score, target: 100, lines: [] }]
@@ -249,38 +258,31 @@ const took = (...takes: number[]) =>
   }) as unknown as job.Sheet
 
 test('a friend’s go is told by how it came out, and set beside one’s own without scorn', () => {
-  const five = took(1000, 1500, 2000, 2200, 2760),
-    more = took(1000, 1500, 2000, 2200, 3370),
-    three = took(1000, 1500, 2000, 0),
+  const three = took(1000, 2000, 3460),
+    more = took(1000, 2000, 4070),
+    two = took(1000, 2000, 0),
     none = took(0)
-  assert.equal(night.heard({ name, sheet: five }), 'Smoky Pigeon has done this job: all five paid, 9,460.')
-  assert.equal(
-    night.heard({ name, sheet: three }),
-    'Smoky Pigeon has done this job: three of five paid, 4,500.',
-  )
+  assert.equal(night.heard({ name, sheet: three }), 'Smoky Pigeon has done this job: all three paid, 6,460.')
+  assert.equal(night.heard({ name, sheet: two }), 'Smoky Pigeon has done this job: two of three paid, 3,000.')
   assert.equal(
     night.heard({ name, sheet: none }),
     'Smoky Pigeon has done this job, and the bells rang before anybody was paid.',
   )
   const beside = (mine: job.Sheet, sheet: job.Sheet) => night.sum(mine, [{ name, sheet }])
-  assert.equal(beside(five, more), 'Both paid all five. Smoky Pigeon took 610 more.')
-  assert.equal(beside(more, five), 'Both paid all five. You took 610 more.')
-  assert.equal(beside(five, five), 'Both paid all five. You took the same, to the point.')
-  assert.equal(beside(three, five), 'Smoky Pigeon paid all five, and you paid three.')
-  assert.equal(beside(five, none), 'You paid all five, and Smoky Pigeon paid nobody yet.')
-  assert.equal(beside(none, none), 'The five are still owed, by both of you.')
-  assert.equal(
-    beside({ ...five, tier: 2 }, more),
-    'Both paid all five, you on the hardest scale and Smoky Pigeon on the middle. Smoky Pigeon took 610 more.',
-  )
+  assert.equal(beside(three, more), 'Both paid all three. Smoky Pigeon took 610 more.')
+  assert.equal(beside(more, three), 'Both paid all three. You took 610 more.')
+  assert.equal(beside(three, three), 'Both paid all three. You took the same, to the point.')
+  assert.equal(beside(two, three), 'Smoky Pigeon paid all three, and you paid two.')
+  assert.equal(beside(three, none), 'You paid all three, and Smoky Pigeon paid nobody yet.')
+  assert.equal(beside(none, none), 'The three are still owed, by both of you.')
   // Several at one table have one line between them.
   const others = [
-    { name, sheet: three },
+    { name, sheet: two },
     { name: 'Rusty Fox', sheet: more },
   ]
   assert.equal(
-    night.sum(five, others),
-    'Three of you have done this job, and two paid all five. Rusty Fox took the most, 10,070.',
+    night.sum(three, others),
+    'Three of you have done this job, and two paid all three. Rusty Fox took the most, 7,070.',
   )
   assert.equal(
     night.sum(none, [
@@ -289,11 +291,9 @@ test('a friend’s go is told by how it came out, and set beside one’s own wit
     ]),
     'Three of you have done this job.',
   )
-  assert.deepEqual(night.vaults(three), [
+  assert.deepEqual(night.vaults(two), [
     { took: 1000, rang: 0 },
-    { took: 1500, rang: 0 },
     { took: 2000, rang: 0 },
     { took: undefined, rang: 3 },
-    { took: undefined, rang: 0 },
   ])
 })

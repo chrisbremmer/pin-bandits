@@ -68,7 +68,7 @@ const best = (g: Game) =>
     .reduce((a, b) => (job.sure(b) > job.sure(a) ? b : a))
 /** A night on its last vault, whose wage is on the table already: one press from the front page.
  * Where the best four balls fall short, another gadget is tried, and then an alarm. */
-function nearly(day: string, tier = 0) {
+function nearly(day: string) {
   const from = (s: job.Sheet): job.Sheet | undefined => {
     if (s.state === 'off') return
     if (s.state === 'offer') {
@@ -83,9 +83,9 @@ function nearly(day: string, tier = 0) {
     while (g.phase === 'setup' && job.sure(g) < v.target) g = best(g)
     const there = job.settle(s, g, cased)
     if (job.sure(g) < v.target) return from(job.quit(there, cased))
-    return s.stop === job.stops - 1 ? there : from(job.go(there, cased))
+    return s.stop === job.stopsOn(s.tier) - 1 ? there : from(job.go(there, cased))
   }
-  const end = from(job.open(night.seed(day), tier))
+  const end = from(job.open(night.seed(day), job.tonight))
   if (!end) throw Error('This night needs a better player: ' + day)
   return end
 }
@@ -98,8 +98,8 @@ const inHand = (s: job.Sheet, day?: string, crew = day ? night.crew(day) : tin.n
   jobs: 1,
   tier: s.tier,
   books: tin.sign(tin.blank(), crew),
-  cleared: [0, 0, 0],
-  best: [null, null, null],
+  cleared: [0, 0, 0, 0],
+  best: [null, null, null, null],
   met: [],
 })
 /** One ball, and then the vault is called off. It costs an alarm, as falling short would. */
@@ -118,11 +118,11 @@ test('a night is played, sent, opened on another device, played there, and the t
   browser,
 }) => {
   test.setTimeout(150000)
-  const whole = job.go(nearly(today, 2), cased)
+  const whole = job.go(nearly(today), cased)
 
   // One of them is a press away from the front page.
   const a = await player(browser, {
-    desk: inHand(nearly(today, 2), today),
+    desk: inHand(nearly(today), today),
     size: { width: 1366, height: 768 },
     shares: true,
   })
@@ -139,44 +139,42 @@ test('a night is played, sent, opened on another device, played there, and the t
   await expect.poll(async () => (await sent(a.page)).length).toBe(1)
   const [{ text, url }] = await sent(a.page)
   expect(text).toBe(night.line({ day: today, sheet: whole }, true))
-  expect(text).toContain('Tonight’s job, 25 December: all five paid, ' + n(job.take(whole)))
+  expect(text).toContain('Tonight’s job, 25 December: all three paid, ' + n(job.take(whole)))
   const link = new URL(url!)
   expect(link.hash).toBe(night.pack({ day: today, name, sheet: whole }))
   expect(link.hash.length).toBeLessThan(200)
 
-  // The other opens it. The same five vaults wait, and how they were done is not said.
+  // The other opens it. The same three vaults wait, and how they were done is not said.
   const b = await player(browser)
   await visit(b.page, '/' + link.hash)
   const card = dialog(b.page)
   await expect(card.locator('.letter p')).toHaveText(
-    `${name} has done this job: all five paid, ${n(job.take(whole))}.`,
+    `${name} has done this job: all three paid, ${n(job.take(whole))}.`,
   )
   await expect(card.locator('.letter')).toContainText('sealed until your own go is over')
   await expect(card.locator('.owed b')).toHaveText(night.crew(today))
   expect(new URL(b.page.url()).hash).toBe('#job')
-  await tap(b.page, 'job:tier:0')
+  await expect(card.locator('.scale').first()).toBeHidden()
   await tap(b.page, 'job:start')
   const s = (await record(b.page)).sheet
-  expect([s.seed, s.tier]).toEqual([whole.seed, 0])
+  expect([s.seed, s.tier]).toEqual([whole.seed, job.tonight])
   for (let i = 0; i < 3; i++) await callOff(b.page)
 
   const rows = card.locator('.beside tbody')
   await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('You')
   await expect(rows.last().locator('th')).toHaveText(name)
-  await expect(rows.last().locator('td').nth(5)).toHaveText(n(job.take(whole)))
-  await expect(card.locator('.beside > p')).toHaveText(
-    `${name} paid all five, and you paid nobody yet, you on the first scale and ${name} on the hardest.`,
-  )
+  await expect(rows.last().locator('td').nth(3)).toHaveText(n(job.take(whole)))
+  await expect(card.locator('.beside > p')).toHaveText(`${name} paid all three, and you paid nobody yet.`)
 
   // Back it goes, over the clipboard this time, and there it shows at once.
   await tap(b.page, 'job:send')
   await expect(command(b.page, 'job:send')).toContainText('copied')
   const answer = await b.page.evaluate(() => navigator.clipboard.readText())
-  expect(answer).toMatch(/^Tonight’s job, 25 December: three alarms before anybody was paid, on the first/)
+  expect(answer).toMatch(/^Tonight’s job, 25 December: three alarms before anybody was paid\. The same/)
   await a.page.evaluate((hash) => (location.hash = hash), new URL(answer.split(' ').at(-1)!).hash)
   await expect(dialog(a.page).locator('.beside tbody')).toHaveCount(2)
-  await expect(dialog(a.page).locator('.beside > p')).toContainText('You paid all five')
+  await expect(dialog(a.page).locator('.beside > p')).toContainText('You paid all three')
   expect(new URL(a.page.url()).hash).toBe('#job')
 
   // The go that counts has been. A practice changes neither it nor the books.
@@ -207,7 +205,11 @@ test('a job in hand from before is kept, and a night can be put down and picked 
     own = job.settle(own, { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target }, cased)
     own = job.pick(own, job.offer(own)[0])
   }
-  const before = { ...inHand(own), best: [null, { take: 9000, alarms: 1 }, null], cleared: [0, 1, 0] }
+  const before = {
+    ...inHand(own),
+    best: [null, { take: 9000, alarms: 1 }, null, null],
+    cleared: [0, 1, 0, 0],
+  }
   const { page, errors, context } = await player(browser, { desk: before })
   await visit(page)
   await expect(plate(page)).toHaveText('Vault 3 of 5')
@@ -223,7 +225,7 @@ test('a job in hand from before is kept, and a night can be put down and picked 
   await expect(dialog(page).locator('.wire header')).toContainText('Tonight, 25 December')
   await expect(dialog(page).locator('[data-cmd="job:turn:own"]')).toContainText('Vault 3 of 5')
   await tap(page, 'job:start')
-  await expect(plate(page)).toHaveText('Vault 1 of 5')
+  await expect(plate(page)).toHaveText('Vault 1 of 3')
   await command(page, 'drop').click()
   await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
   const ball = (await record(page)).sheet.inputs
@@ -234,7 +236,7 @@ test('a job in hand from before is kept, and a night can be put down and picked 
   await tap(page, 'job:turn:' + tomorrow)
   await expect(dialog(page).locator('.owed b')).toHaveText(night.crew(tomorrow))
   await tap(page, 'job:turn:' + today)
-  await expect(plate(page)).toHaveText('Vault 1 of 5')
+  await expect(plate(page)).toHaveText('Vault 1 of 3')
   expect(await record(page)).toMatchObject({ night: today, sheet: { inputs: ball } })
   await command(page, 'job:sheet').first().click()
   await expect(dialog(page)).toContainText('The night of 25 December')

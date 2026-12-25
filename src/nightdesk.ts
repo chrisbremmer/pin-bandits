@@ -63,7 +63,7 @@ const over = (s?: job.Sheet) => !!s && !busy(s)
 /** The vault a job stands at: the next one, while a gadget is owed. */
 const at = (s: job.Sheet) => s.stop + Number(s.state === 'offer')
 const stood = ({ sheet, crew }: Pick<Hand, 'sheet' | 'crew'>) =>
-  `Vault ${at(sheet) + 1} of ${job.stops}, for ${crew[at(sheet)]}`
+  `Vault ${at(sheet) + 1} of ${job.stopsOn(sheet.tier)}, for ${crew[at(sheet)]}`
 
 /** The nights on file, without whatever makes no sense or belongs to another edition. A
  * practice that could not be picked up again leaves the books as they were before it. */
@@ -212,15 +212,6 @@ export function nightDesk(bench: Bench) {
     }
     bench.resume()
   }
-  /** No ball has left yet, so the scale does not stand either. */
-  function rescale() {
-    const d = desk()
-    if (d.night && !d.practice && d.sheet && !d.sheet.inputs.length) {
-      d.jobs--
-      bench.take({ night: d.night })
-    }
-    bench.resume()
-  }
 
   // ─────────────── the letters
 
@@ -325,8 +316,8 @@ export function nightDesk(bench: Bench) {
             `<td>${took ? n(took) : rang ? 'held' : '–'}${rang ? `<small>${plural(rang, 'alarm')}</small>` : ''}</td>`,
         )
         .join('')}<td><b>${n(job.take(s))}</b></td></tr>
-      <tr><td colspan="7">${job.tiers[s.tier].name}. ${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
-    return `<section class="beside"><h3>The same five vaults</h3><p>${night.sum(sheet!, all)}</p>
+      <tr><td colspan="${job.stopsOn(s.tier) + 2}">${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
+    return `<section class="beside"><h3>The same three vaults</h3><p>${night.sum(sheet!, all)}</p>
     <table><thead><tr><td></td>${night
       .vaults(sheet!)
       .map((_, i) => `<th scope="col" aria-label="Vault ${i + 1}">${i + 1}</th>`)
@@ -435,14 +426,8 @@ export function nightDesk(bench: Bench) {
       // Five have to be left, however many nights are in the works.
       return on.flatMap(night.crew).slice(0, 25)
     },
-    /** The scale stands once the first ball is dropped, and not before. */
-    unset: () => {
-      const { practice, sheet } = desk()
-      return practice || sheet!.inputs.length ? '' : button('job:scale', 'Pick another scale', 'minor')
-    },
     go(verb: string, arg: string) {
       if (verb === 'again') return again()
-      if (verb === 'scale') return rescale()
       if (verb === 'send') return void send()
       if (arg === own || night.isDay(arg)) turn(arg)
       bench.resume()

@@ -1,4 +1,4 @@
-// Tonight's job: the same five vaults and the same five names for everybody who
+// Tonight's job: the same three vaults and the same three names for everybody who
 // opens the Job on one date, a link that carries what somebody did there, and the
 // words for it. No server stands behind any of this. The date makes the job, and a
 // link is played through again before a word of it is believed. Nothing in this file
@@ -24,10 +24,12 @@ export const isDay = (day: unknown): day is string =>
 export const seed = (day: string) => draw(nth(day), 'tonight', 0, 0, 0x100000000)
 /** The night shift in the order the tin has them, before anybody has had a turn. */
 const order = tin.next(tin.blank(), shift.length)
-/** The five a date is for, the same for everybody. All thirty come by in six nights. */
+/** A night has a scale of its own, which says how many vaults there are. */
+const stops = job.stopsOn(job.tonight)
+/** The three a date is for, the same for everybody. All thirty come by in ten nights. */
 export function crew(day: string) {
-  const at = (nth(day) * job.stops) % order.length
-  return order.slice(at, at + job.stops)
+  const at = (nth(day) * stops) % order.length
+  return order.slice(at, at + stops)
 }
 /** "25 December" */
 export const date = (day: string) => dateline(day).replace(/^\S+ /, '')
@@ -101,6 +103,8 @@ export function unpack(hash: string, shots: Shoot = shoot): Go {
       dealt = seed(day),
       [tier, a, b] = [...body.slice(0, 3)].map((c) => alphabet.indexOf(c)),
       log = body.slice(3, -4)
+    // A night has one scale. A job of one's own is nobody else's business.
+    if (tier !== job.tonight) throw Error()
     const inputs: job.Input[] = [],
       kit: string[] = []
     for (let i = 0; i < log.length; i++) {
@@ -125,13 +129,11 @@ export function unpack(hash: string, shots: Shoot = shoot): Go {
 // ─────────────── the words
 
 const figure = (n: number) => n.toLocaleString('en-US')
-/** The three scales for somebody who has never heard their names. */
-export const scales = ['first', 'middle', 'hardest']
 export const paid = (s: job.Sheet) => s.log.filter(job.cracked).length
-const all = (n: number) => (n === job.stops ? 'all five' : low(n))
-/** How far a go got: "all five paid, 9,460". */
+const all = (n: number) => (n === stops ? 'all ' + low(stops) : low(n))
+/** How far a go got: "all three paid, 6,460". */
 const outcome = (s: job.Sheet) =>
-  `${paid(s) === job.stops ? 'all five' : low(paid(s)) + ' of five'} paid, ${figure(job.take(s))}`
+  `${paid(s) === stops ? all(stops) : low(paid(s)) + ' of ' + low(stops)} paid, ${figure(job.take(s))}`
 
 /** What a friend's go came to, for somebody whose own is still to come. */
 export const heard = ({ name, sheet }: Pick<Go, 'name' | 'sheet'>) =>
@@ -146,12 +148,12 @@ export function line({ day, sheet }: Pick<Go, 'day' | 'sheet'>, tonight: boolean
   const how = paid(sheet)
     ? `${outcome(sheet)}, ${sheet.state === 'off' ? 'and then the third alarm' : rang}`
     : 'three alarms before anybody was paid'
-  return `${tonight ? 'Tonight’s job,' : 'The job of'} ${date(day)}: ${how}, on the ${scales[sheet.tier]} scale. The same five vaults are waiting for you:`
+  return `${tonight ? 'Tonight’s job,' : 'The job of'} ${date(day)}: ${how}. The same ${low(stops)} vaults are waiting for you:`
 }
 
 /** One vault of a go: what it took, or nothing where it held or nobody got to it, and the alarms it rang. */
 export const vaults = (s: job.Sheet) =>
-  Array.from({ length: job.stops }, (_, stop) => {
+  Array.from({ length: stops }, (_, stop) => {
     const here = s.log.filter((e) => e.stop === stop)
     return { took: here.find(job.cracked)?.score, rang: here.filter((e) => !job.cracked(e)).length }
   })
@@ -160,22 +162,19 @@ export const vaults = (s: job.Sheet) =>
 export function sum(mine: job.Sheet, friends: Pick<Go, 'name' | 'sheet'>[]) {
   const goes = [{ name: 'You', sheet: mine }, ...friends]
   if (goes.length > 2) {
-    const full = goes.filter((g) => paid(g.sheet) === job.stops).length,
+    const full = goes.filter((g) => paid(g.sheet) === stops).length,
       most = Math.max(...goes.map((g) => job.take(g.sheet))),
       top = goes.filter((g) => job.take(g.sheet) === most).map((g) => g.name)
-    const far = full === goes.length ? ' and paid all five' : full ? `, and ${low(full)} paid all five` : ''
+    const far =
+      full === goes.length ? ` and paid ${all(stops)}` : full ? `, and ${low(full)} paid ${all(stops)}` : ''
     return `${count(goes.length)} of you have done this job${far}.${most ? ` ${list(top)} took the most, ${figure(most)}.` : ''}`
   }
   const [{ name, sheet }] = friends,
     [a, b] = [paid(mine), paid(sheet)],
     more = job.take(mine) - job.take(sheet)
-  const scale =
-    mine.tier === sheet.tier
-      ? ''
-      : `, you on the ${scales[mine.tier]} scale and ${name} on the ${scales[sheet.tier]}`
   const did = (who: string, n: number) => `${who} paid ${n ? all(n) : 'nobody yet'}`
   if (a !== b)
-    return `${a > b ? `${did('You', a)}, and ${did(name, b)}` : `${did(name, b)}, and ${did('you', a)}`}${scale}.`
-  if (!a) return `The five are still owed, by both of you${scale}.`
-  return `Both paid ${all(a)}${scale}. ${more ? `${more > 0 ? 'You' : name} took ${figure(Math.abs(more))} more.` : 'You took the same, to the point.'}`
+    return `${a > b ? `${did('You', a)}, and ${did(name, b)}` : `${did(name, b)}, and ${did('you', a)}`}.`
+  if (!a) return `The ${low(stops)} are still owed, by both of you.`
+  return `Both paid ${all(a)}. ${more ? `${more > 0 ? 'You' : name} took ${figure(Math.abs(more))} more.` : 'You took the same, to the point.'}`
 }

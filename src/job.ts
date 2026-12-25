@@ -70,7 +70,7 @@ export const scales: Tier[] = [
     blurb: 'Three vaults, and the same sums for everybody.',
     stamp: 'Paid\u00a0by morning',
     // Set with `npm run nights -- fit`, with the aim line on, as a job starts.
-    targets: [1150, 2100, 3150],
+    targets: [1250, 1850, 2750],
   },
 ]
 /** The place of the night's. */

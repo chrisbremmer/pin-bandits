@@ -5,6 +5,7 @@ import { advance, start, type Action, type Game } from '../src/rules'
 import { allows } from '../src/games/twist'
 import { venues } from '../src/tricks'
 import * as job from '../src/job'
+import * as night from '../src/night'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
 
@@ -44,13 +45,13 @@ function finish(s: job.Sheet, over: number) {
 const next = (s: job.Sheet) => job.pick(s, job.offer(s)[0])
 
 /** Opens the page on this desk, or puts it in the hands of a page that is open. */
-async function open(page: Page, hand: object, address = '/#job') {
+async function open(page: Page, hand: object) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   if (page.url() === 'about:blank') await page.goto('/')
   await page.evaluate((raw) => localStorage.setItem('pb-job', raw), JSON.stringify(hand))
   await page.goto('about:blank')
-  await page.goto(address)
+  await page.goto('/#job')
   await expect(page.locator('dialog[open] h2, #app[data-phase]:not(.flight) .jobplate').first()).toBeVisible({
     timeout: 30000,
   })
@@ -78,10 +79,15 @@ async function counted(page: Page) {
 test('the start card of a night’s job has three names, what each is owed, and no scale to pick', async ({
   page,
 }) => {
+  const day = '2026-12-25',
+    seed = night.seed(day),
+    crew = night.crew(day),
+    plan = job.tour(seed, job.tonight)
+  await page.clock.setFixedTime(new Date(day + 'T20:00:00'))
   // The wire of a later night first, and then that of the very first.
-  await open(page, { draft: seed, jobs: 1 }, '/?night#job')
+  await open(page, { jobs: 1 })
   await counted(page)
-  await open(page, { draft: seed, tier: 1 }, '/?night#job')
+  await open(page, { tier: 1 })
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
   await expect(dialog(page).locator('.owed li')).toHaveText(
     crew.map((name, i) => `${full(name)}is owed ${n(plan[i].target)}`),
