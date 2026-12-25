@@ -287,10 +287,7 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.match(text(rung), /Mabel at random/)
   assert.match(rung, /aria-label="Mabel, at random: lights top moon"/)
   const help = text(page.guidePanel(day))
-  assert.match(
-    help,
-    /Mabel, at the telephone exchange, .* picked at random, so they are no advice, except on/,
-  )
+  assert.match(help, /picked at random and no advice, unless the glass says that she looked them up/)
   // When she rings and what she brings takes two sentences to tell, and no more.
   const rule = /Mabel, at .*?(?= The chalk stays)/.exec(help)![0]
   assert.equal(rule.match(/[.!?](?= |$)/g)?.length, 2)
@@ -301,7 +298,7 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
     [known.match(/<small class="si">1 of 2 works</g)?.length, /random/.test(known)],
     [2, false],
   )
-  assert.match(rule, /three that held: then she looks them up .* one of her two on each ball works\.$/)
+  assert.match(rule, /which she tries on your first night and after three that held\.$/)
   // Whoever threw the very same shot after them is on it as well.
   const both = { ...again, also: [{ id: 1, name: 'Me', you: true as const }] }
   const two = chips({ game: g, lines: [both], plan: [], crew: [2, 3], at: 2 })

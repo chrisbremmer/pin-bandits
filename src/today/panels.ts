@@ -342,7 +342,7 @@ export const guidePanel = (day: string) => `${mast(day)}<h2>How it goes</h2>${ho
   <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet.</li>
   <li>The pins stand a little differently for every ball and every night. A line on ball 1 is no use on ball 2.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
-  <li>Mabel, at the telephone exchange, rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots are real but picked at random, so they are no advice, except on your first night and after three that held: then she looks them up where she can, and the glass says that one of her two on each ball works.</li>
+  <li>Mabel, at the telephone exchange, rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots are picked at random and no advice, unless the glass says that she looked them up, which she tries on your first night and after three that held.</li>
   <li>The chalk stays as it is from your first ball on.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 
