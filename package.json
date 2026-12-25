@@ -15,6 +15,7 @@
     "economy": "node --import tsx scripts/economy.ts",
     "twists": "node --import tsx scripts/twists.ts",
     "job": "node --import tsx scripts/job.ts",
+    "doors": "node --import tsx scripts/doors.ts",
     "physics": "node --import tsx scripts/physics.ts",
     "format": "prettier --write src scripts tests playwright.config.ts tsconfig.json",
     "party": "node --import tsx server/party.mjs",

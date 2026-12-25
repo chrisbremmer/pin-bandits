@@ -3,12 +3,14 @@
 // A job's targets and its gadgets' pay are set from this report, not by feel.
 // It plays whole jobs on every tier as a newcomer, a regular and a sharp
 // player, the same people as the bankroll report, and prints how many jobs
-// each finishes, what the vaults score stop by stop, what the kit adds, and
-// what every gadget pays and how often a sensible player takes it.
+// each finishes, how many people the tin pays, where a vault is cracked, what
+// the vaults score stop by stop, what the kit adds, and what every gadget pays
+// and how often a sensible player takes it.
 import { initPhysics } from '../src/physics'
 import { advance, atTunnels, start, type Action, type Game, type Mode } from '../src/rules'
 import { counts } from '../src/games/setup'
 import { gadgets } from '../src/games/kit'
+import { venues } from '../src/tricks'
 import {
   chuteShut,
   jobMet,
@@ -17,9 +19,11 @@ import {
   openDoors,
   rate,
   setupDrops,
+  twistById,
   type Twist,
 } from '../src/games/twist'
 import {
+  contracts,
   cracked,
   offer,
   open,
@@ -33,6 +37,8 @@ import {
   type Sheet,
   type Vault,
 } from '../src/job'
+import { chance, half } from '../src/odds'
+import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 await initPhysics()
@@ -46,21 +52,15 @@ function R(n: number) {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
   return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
 }
-// The player of scripts/twists.ts: casual bonus means from BALANCE.md, the
-// best open door by tonight's rate, and a checkpoint read as points banked
-// plus 25 a tag and 20 an open door.
-const mean: Record<Mode, number> = {
-  motherlode: 1512,
-  reels: 662,
-  diamond: 654,
-  dynamite: 639,
-  wheel: 524,
-  getaway: 439,
-}
+// The player of scripts/twists.ts: a checkpoint read as points banked plus 25 a
+// tag and 20 an open door. At the doors they read what is printed there: the
+// one likeliest to pay what the vault still needs, and once it is cracked the
+// one that pays the most half of the time.
 const behind: Mode[] = ['reels', 'diamond', 'dynamite']
-const doorWorth = (t: Twist | null, m: Mode) => (mean[m] * rate(t, m)) / 100
-const door = (g: Game) =>
-  openDoors(g.tags, g.twist).reduce((a, b) => (doorWorth(g.twist, b) > doorWorth(g.twist, a) ? b : a))
+function door(g: Game, venue: number, need: number) {
+  const promise = (m: Mode) => (need > 0 ? chance(m, venue, g.twist, need) : half(m, venue, g.twist))
+  return openDoors(g.tags, g.twist).reduce((a, b) => (promise(b) > promise(a) ? b : a))
+}
 function worth(h: Game) {
   const t = h.twist
   const tags = counts(h.tags).reduce(
@@ -102,7 +102,7 @@ function next(g: Game): Action {
  * down a chute not yet used. The shots told apart are drawn from what the
  * habit leaves, so keeping it costs this player nothing. A real sharp player
  * gives up reach for it, and these two cards flatter that column. */
-function heist(seed: number, twist: Twist, skill: number) {
+function heist({ seed, twist, venue, target }: Vault, skill: number) {
   const steady = twist.kit?.includes('gloves'),
     planned = twist.kit?.includes('plan')
   let g = start(seed, undefined, twist)
@@ -121,7 +121,11 @@ function heist(seed: number, twist: Twist, skill: number) {
   }
   const doors = openDoors(g.tags, g.twist)
   // Newcomers take a random open door half of the time.
-  g = advance(g, { type: 'choose', mode: skill === 1 && R(2) ? doors[R(doors.length)] : door(g) })
+  const blindly = skill === 1 && R(2)
+  g = advance(g, {
+    type: 'choose',
+    mode: blindly ? doors[R(doors.length)] : door(g, venue, target - g.setup),
+  })
   if (g.mode === 'getaway' && R(2)) g = advance(g, { type: 'chase' })
   while (g.phase !== 'done') g = advance(g, next(g))
   return g
@@ -129,14 +133,20 @@ function heist(seed: number, twist: Twist, skill: number) {
 
 const people = { Newcomer: 1, Regular: 2, Sharp: 4 }
 const names = Object.keys(people) as (keyof typeof people)[]
+const score = (h: Played) => h.g.setup + h.g.bonus
 const paidBy = (g: Game, label: string) =>
   g.events.filter((e) => e.label === label).reduce((n, e) => n + e.points, 0)
-type Played = { stop: number; venue: number; contract: string; kit: string[]; g: Game }
+type Played = { stop: number; venue: number; contract: string; kit: string[]; target: number; g: Game }
 /** Which of the three cards to take, with the vault just cracked still in hand. */
 type Taste = (sheet: Sheet, v: Vault, g: Game) => string
-/** One whole job, with every heist it took. */
+/** The books of the player on the table. The tin carries from job to job. */
+let books = tin.blank()
+/** One whole job, with every heist it took and everybody the tin paid. */
 function job(tier: number, skill: number, taste: Taste) {
   let sheet = open(R(2 ** 32), tier)
+  const crew = tin.next(books, stops)
+  books = tin.sign(books, crew)
+  const also: number[] = []
   const heists: Played[] = []
   const offers: { shown: string[]; took: string }[] = []
   let last: [Vault, Game] | undefined
@@ -148,16 +158,23 @@ function job(tier: number, skill: number, taste: Taste) {
       continue
     }
     const v = vault(sheet, cased)
-    const g = heist(v.seed, v.twist, skill)
-    heists.push({ stop: sheet.stop, venue: v.venue, contract: v.contract?.id ?? '', kit: sheet.kit, g })
+    const g = heist(v, skill)
+    const { stop, kit } = sheet
+    heists.push({ stop, venue: v.venue, contract: v.contract?.id ?? '', kit, target: v.target, g })
     last = [v, g]
     sheet = settle(sheet, g, cased)
+    const e = sheet.log.at(-1)!
+    if (!cracked(e)) continue
+    const paid = tin.pay(books, crew, crew[stop], e.score - e.target)
+    books = paid.books
+    also.push(paid.also.length)
   }
-  return { sheet, heists, offers }
+  return { sheet, heists, offers, also }
 }
 
 const jobs = Number(process.env.PB_JOBS ?? 2000)
-const avg = (list: number[]) => list.reduce((a, b) => a + b, 0) / (list.length || 1)
+const avg = (list: number[]) => sum(list) / (list.length || 1)
+const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
 const pct = (n: number) => Math.round(100 * n) + '%'
 
 // First what each gadget pays, measured on kits picked blind, so that a
@@ -214,17 +231,20 @@ const sensible =
   }
 
 console.log(
-  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. Everybody takes the gadget they value most, two parts what it has paid people like them over the stops still ahead and one part what the card says it would have paid on the vault just cracked (no evidence for a card that pays a habit), and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
+  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. Nobody leaves early: the rest goes in the tin, and every full ${tin.full.toLocaleString('en-US')} pays one more person. Everybody takes the gadget they value most, two parts what it has paid people like them over the stops still ahead and one part what the card says it would have paid on the vault just cracked (no evidence for a card that pays a habit), and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
 )
-console.log('| Tier | Targets | Player | Jobs finished | Alarms a job | Heists a job | Take when finished |')
-console.log('|---|---|---|---:|---:|---:|---:|')
+console.log(
+  '| Tier | Targets | Player | Jobs finished | Alarms a job | Heists a job | Take when finished | Paid from the tin, a job |',
+)
+console.log('|---|---|---|---:|---:|---:|---:|---:|')
 const played = tiers.map((tier, t) =>
   names.map((name) => {
     s = 20261224
+    books = tin.blank()
     const runs = Array.from({ length: jobs }, () => job(t, people[name], sensible(name)))
     const done = runs.filter((r) => r.sheet.state === 'done')
     console.log(
-      `| ${tier.name} | ${tier.targets.join(', ')} | ${name} | ${pct(done.length / jobs)} | ${avg(runs.map((r) => r.sheet.alarms)).toFixed(2)} | ${avg(runs.map((r) => r.heists.length)).toFixed(1)} | ${Math.round(avg(done.map((r) => r.sheet.log.filter(cracked).reduce((n, e) => n + e.score, 0))))} |`,
+      `| ${tier.name} | ${tier.targets.join(', ')} | ${name} | ${pct(done.length / jobs)} | ${avg(runs.map((r) => r.sheet.alarms)).toFixed(2)} | ${avg(runs.map((r) => r.heists.length)).toFixed(1)} | ${Math.round(avg(done.map((r) => r.sheet.log.filter(cracked).reduce((n, e) => n + e.score, 0))))} | ${avg(runs.map((r) => sum(r.also))).toFixed(1)} |`,
     )
     return runs
   }),
@@ -243,9 +263,56 @@ for (const [t, tier] of tiers.entries())
     console.log(`| ${tier.name} | ${name} | ${missed.map(pct).join(' | ')} |`)
   }
 
+console.log(
+  '\nWhere a vault is cracked: the share of deals whose target falls on the setup drops, the share that a room cracks, and how often a room does it when it still has to.\n',
+)
+console.log('| Tier | Player | On the drops | In the room | Rooms that make it |')
+console.log('|---|---|---:|---:|---:|')
+for (const [t, tier] of tiers.entries())
+  for (const [i, name] of names.entries()) {
+    const deals = played[t][i].flatMap((r) => r.heists)
+    const early = deals.filter((h) => h.g.setup >= h.target).length,
+      late = deals.filter((h) => h.g.setup < h.target && score(h) >= h.target).length
+    console.log(
+      `| ${tier.name} | ${name} | ${pct(early / deals.length)} | ${pct(late / deals.length)} | ${pct(late / (deals.length - early))} |`,
+    )
+  }
+
+// The scale each kind of player is at home on.
+const home = names.map((_, i) => played[i][i])
+console.log(
+  `\nHow many more people one cracked vault pays from a tin of ${tin.full.toLocaleString('en-US')}, each player on the scale they are at home on.\n`,
+)
+console.log('| Player | Nobody | One | Two | Three or more |')
+console.log('|---|---:|---:|---:|---:|')
+for (const [i, name] of names.entries()) {
+  const vaults = home[i].flatMap((r) => r.also)
+  const share = (is: (n: number) => boolean) => pct(vaults.filter(is).length / vaults.length)
+  console.log(
+    `| ${name}, ${tiers[i].name} | ${[0, 1, 2].map((k) => share((n) => n === k)).join(' | ')} | ${share((n) => n > 2)} |`,
+  )
+}
+
+console.log(
+  '\nWhether a contract or a location makes a vault the easy draw: the share of deals that miss, each player on the scale they are at home on.\n',
+)
+console.log('| Vaults | ' + names.map((name, i) => `${name}, ${tiers[i].name}`).join(' | ') + ' |')
+console.log('|---|' + '---:|'.repeat(names.length))
+const misses = (label: string, which: (h: Played) => boolean) => {
+  const missed = home.map((runs) =>
+    runs.flatMap((r) => r.heists.filter(which)).map((h) => Number(score(h) < h.target)),
+  )
+  // Dead Centre is never the last vault's contract.
+  if (missed[0].length) console.log(`| ${label} | ${missed.map((all) => pct(avg(all))).join(' | ')} |`)
+}
+for (const stop of [2, 4])
+  for (const id of contracts)
+    misses(`Stop ${stop + 1}, ${twistById(id)!.name}`, (h) => h.stop === stop && h.contract === id)
+for (const [i, { name }] of venues.entries())
+  misses(name + ', no contract', (h) => h.venue === i && !h.contract)
+
 const kitPaid = (h: Played) => h.kit.reduce((n, id) => n + paidBy(h.g, named(id)), 0)
 const marksPaid = (h: Played) => paidBy(h.g, 'Marked symbol') + paidBy(h.g, 'Marked cup')
-const score = (h: Played) => h.g.setup + h.g.bonus
 const at = (q: number, sorted: number[]) => sorted[Math.floor(q * sorted.length)] ?? 0
 console.log(
   `\nWhat a vault scores at each stop on ${tiers[1].name}, every deal counted: 10th / 25th / 50th percentile, then what the marks and the kit put into the average vault.\n`,
