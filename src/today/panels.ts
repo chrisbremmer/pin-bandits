@@ -114,12 +114,12 @@ export function lock(cells: Cell[], read = false) {
     })
     .join('')}</span>`
 }
-/** The lock with nothing said of it, or with the whole picture lit. */
-export const bare = (rules: Twist, state: 'blank' | 'lit' = 'blank'): Cell[] =>
+/** The lock with nothing said of it but what is `lit`. */
+export const bare = (rules: Twist, lit: number[] = []): Cell[] =>
   Array.from({ length: 9 }, (_, id) => ({
     id,
     want: wanted({ twist: rules }).includes(id),
-    state,
+    state: lit.includes(id) ? 'lit' : 'blank',
     balls: [],
     taken: [],
   }))
@@ -220,6 +220,8 @@ export function chips(o: {
   }
   const chosen = o.on ?? o.plan[o.at]
   const pick = o.back ? o.back.pick : chosen && word(chosen)
+  // Where the player has thrown one of the two themselves, it hangs under their name.
+  const pair = lines.filter((l) => !l.id).length > 1
   return `<div class="chips" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
     .map((l) => {
       const does = l.lit.filter((id) => !o.game.tags.includes(id))
@@ -228,7 +230,7 @@ export function chips(o: {
       // Mabel's are nobody's advice, and whoever reads them should know. Where she has looked
       // them up both say the same: which of the two it is, is for the player to find out.
       // It was so of the glass before the first ball. After that the way may be shut.
-      const hers = !o.works ? 'at random' : o.game.step ? 'looked up' : '1 of 2 works'
+      const hers = !o.works ? 'at random' : o.game.step || !pair ? 'looked up' : '1 of 2 works'
       const kind = (p: Face) => (p.standin ? 'stand-in' : p.id ? '' : hers)
       const called = [l, ...others].map((p) => (p.you ? 'You' : [p.name, kind(p)].filter(Boolean).join(', ')))
       // The same chute without it is another ball, and on some nights there is only one.

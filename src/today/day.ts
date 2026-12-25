@@ -258,6 +258,8 @@ export const shotsFor = (lines: number[]) =>
 export function news(seen: Seen | undefined, now: Now, me: number, time: (at: number) => string): string[] {
   const { daily, table } = now
   if (seen?.day !== daily.day) return []
+  // Where ball 1 is everybody's own, ball 3 is in both halves, and this player has been there.
+  const mine = (from: number) => !!daily.rules.own || daily.from === from
   const want = wanted({ twist: daily.rules })
   const out: string[] = []
   // Chalk matters until a player has gone in, and results from then on.
@@ -268,8 +270,7 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       .sort((a, b) => a.at(-1)!.at - b.at(-1)!.at)
     for (const late of halves) {
       const { from, at } = late.at(-1)!
-      const first =
-        !daily.looks.some((l) => l.from === from && seen.looks.includes(l.id)) && daily.from !== from
+      const first = !daily.looks.some((l) => l.from === from && seen.looks.includes(l.id)) && !mine(from)
       const looked = first ? `${late.length > 1 ? 'were' : 'was'} the first to look` : 'looked'
       const finds = late
         .filter((l) => l.found?.length)
@@ -306,7 +307,8 @@ function yours({ ball, by }: Pick<Result, 'ball' | 'by'>, me: number) {
 /** What became of the last night a player was here for once they had left, for the first
  * paper of a new day: who opened it, whoever went down the player's line first, and that
  * the player's own can still be opened. Of a friend's vault that held it says only that
- * they have been, and only to somebody who may see what they threw. `mine` is how the
+ * they have been, and only to somebody who may see what they threw. Whoever has not had
+ * their go at that night still can, and hears no more than who has been. `mine` is how the
  * player left that night, and `who` the friend whose run the glass would open on. */
 export function overnight(
   seen: Seen,
@@ -314,7 +316,15 @@ export function overnight(
   me: number,
   mine?: Pick<Week['back'][number], 'stage' | 'ball' | 'paid'>,
 ) {
-  const opened = !!(mine?.ball || mine?.paid)
+  if (mine?.stage !== 'done') {
+    // The league keeps nothing back once a day is over everywhere. The paper has promised to.
+    const been = (table?.rows ?? []).filter(
+      (r) => !r.you && !seen.cracks.includes(r.id) && ('cracked' in r ? r.cracked : r.ball !== null),
+    )
+    const lines = been.length ? [`${everybody(been)} ${have(been)} been in. ${sealed}`] : []
+    return { lines, friends: been.length, who: 0 }
+  }
+  const opened = !!(mine.ball || mine.paid)
   const known = seen.sealed ? [] : seen.cracks
   const lent = ({ ball, by }: Result) => (by[ball - 1] === me ? 2 : Number(by.includes(me)))
   const all = (table && !table.sealed ? table.rows : [])
@@ -328,8 +338,7 @@ export function overnight(
       : `${named(r)} has been in too. Their four balls are on the glass.`,
   )
   if (more.length) lines.push(`${everybody(more)} have been in too.`)
-  if (mine?.stage === 'done' && !opened)
-    lines.push(`${all.length ? 'Yours' : 'The vault'} is still shut, and you can go back for it.`)
+  if (!opened) lines.push(`${all.length ? 'Yours' : 'The vault'} is still shut, and you can go back for it.`)
   return { lines, friends: all.length, who: opened ? (all[0]?.id ?? 0) : 0 }
 }
 

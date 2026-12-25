@@ -609,6 +609,10 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
     [known.match(/<small class="si">1 of 2 works</g)?.length, /random/.test(known)],
     [2, false],
   )
+  // One that the player has thrown as well hangs under their name, and may be the one that works.
+  const one = chips({ game: g, lines: [hers], plan: [], crew: [], at: 1, works: true })
+  assert.match(one, /<small class="si">looked up</)
+  assert.doesNotMatch(one, /1 of 2/)
   // A ball that went another way may have shut that way, so from then on neither is promised.
   const during = { ...g, step: 1 }
   const later = chips({ game: during, lines: pair, plan: [], crew: [], at: 1, works: true })
@@ -869,8 +873,9 @@ test('the paper tells what changed since it was read, chalk before the run and r
   // Where ball 1 is everybody's own the looks start at balls 2 and 3.
   const second = { ...looks[0], from: 1 as const }
   const theirs = daily({ rules: rules('own'), looks: [second], seen: [1, 0], from: 2 })
+  // This player has had ball 3 as well, whichever two they were.
   assert.deepEqual(news(before, { daily: theirs }, 1, hour), [
-    'Dot (stand-in) was the first to look at balls 2 and\u00a03. 2:10 pm.',
+    'Dot (stand-in) looked at balls 2 and\u00a03. 2:10 pm.',
   ])
   // What a friend found is the reason to come back. It goes by symbol, never by ball.
   const finds = [{ ...looks[0], found: [0, 6] }, both]
@@ -994,9 +999,25 @@ test('the next morning tells what came of last night once the player had left, i
     cracked: !you,
   }))
   const before = look({ daily: daily(), table: { day, crew, sealed: true, rows: [me, ...rest] } })
-  assert.deepEqual(overnight(before, table([[dot, went(2)]]), 1, { stage: 'glass' }).lines, [
+  assert.deepEqual(overnight(before, table([[dot, went(2)]]), 1, open).lines, [
     'Dot (stand-in) opened it on ball 2.',
   ])
+  // Whoever has not had their go can still have it. They were promised not to hear how it went.
+  const been: Parameters<typeof table>[0] = [
+    [dot, went(2)],
+    [moth, went(3)],
+    [nell, went(0)],
+    [lefty, undefined],
+  ]
+  for (const mine of [{ stage: 'glass' as const }, { stage: 'look' as const }, undefined]) {
+    assert.deepEqual(overnight(before, table(been, { ball: null }), 1, mine), {
+      lines: ['Velvet Moth and Nell have been in. How it went stays sealed until you have had your go.'],
+      friends: 2,
+      who: 0,
+    })
+    assert.deepEqual(overnight(before, table([[dot, went(2)]], { ball: null }), 1, mine).lines, [])
+    assert.deepEqual(overnight(before, undefined, 1, mine).lines, [])
+  }
   // The paper prints it over everything else, and calls a night before last by its day.
   const eve = { day: '2026-12-27', ...says([[moth, went(3)]]) }
   assert.match(
@@ -1820,6 +1841,9 @@ test('a friend is picked out on the glass by name, whoever else threw that shot'
   assert.deepEqual(theirs.also, [me, moth])
   assert.equal(word(theirs), word(both))
   assert.equal(led(both, 1), both)
+  // A lock that did not open is not shown lit. It has what the balls lit, and no more.
+  const lit = (ids: number[]) => page.bare(rules(), ids).filter((c) => c.want && c.state === 'lit').length
+  assert.deepEqual([[], [0], [0, 3, 6]].map(lit), [0, 1, 3])
   const g = begin()
   const chip = chips({ game: g, crew: [2, 3], plan: [], lines: [theirs], at: 1, back: { pick: word(both) } })
   assert.match(text(chip), /^Dot \+2 stand-in/)

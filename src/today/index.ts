@@ -929,6 +929,14 @@ export function createToday(house: House, ticket: HTMLElement) {
     }
     const want = wanted({ twist: daily.rules })
     const { ball } = daily.paid ?? daily.crack!
+    /** What is lit on it: the whole picture, or where a friend's vault held what their four
+     * balls lit of it. */
+    const lit = () => {
+      const f = friend()
+      if (!f || f.ball) return shown() ? want : []
+      const theirs = [0, 1, 2, 3].flatMap((ball) => shotOf(thrown(on), ball, f.id)?.lit ?? [])
+      return want.filter((id) => theirs.includes(id))
+    }
     const frame: Frame = {
       ...bare(on, daily.rules),
       label: 'Today’s Vault',
@@ -937,7 +945,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         s.drawn = chalked(thrown(on))
         return {
           want,
-          tags: s.before ?? (shown() ? want : []),
+          tags: s.before ?? lit(),
           chalk: hung(on, g.seed, all(), s.at, s.pick),
           step: s.at,
           lanes: [],
@@ -948,9 +956,9 @@ export function createToday(house: House, ticket: HTMLElement) {
         const how = !f ? 'How it was opened' : f.ball ? `How ${named(f)} opened it` : `What ${named(f)} threw`
         return page.lockPlate(
           daily.rules,
-          page.bare(daily.rules, shown() ? 'lit' : 'blank'),
+          page.bare(daily.rules, lit()),
           false,
-          shown() ? how + ', ball by ball.' : outcome(ball) + '.',
+          shown() ? how + ', ball by ball.' + (f && !f.ball ? ' The vault held.' : '') : outcome(ball) + '.',
           chalkedFirst(all()),
         )
       },
@@ -1450,6 +1458,8 @@ export function createToday(house: House, ticket: HTMLElement) {
           if (s?.run) sit(find(own(), s.run) ?? s.run)
           break
         case 'glass': {
+          // The card of a run is about that run's night, whatever the date is by now.
+          const on = (house.modal() === 'results' && s?.day) || day()
           // A glass that was only there to look at is not the one to go back for it with, and
           // a friend's run is seen on another one than the player's own.
           const there = !arg && s?.day === on && (s.run ? s.run.kind !== 'look' : !heldOver(on))
@@ -1711,6 +1721,10 @@ export function createToday(house: House, ticket: HTMLElement) {
       dated = today()
       unread = []
       scoop = undefined
+      // Whatever the paper had printed, or meant to compare with, was about last night's lock.
+      printed = []
+      about = visitor = 0
+      just = was = undefined
       if (house.modal() === 'paper' && !issue) return void visit()
       paint()
       if (seat && !house.modal() && !house.shut()) reprint()
@@ -1779,8 +1793,11 @@ export function createToday(house: House, ticket: HTMLElement) {
   document.addEventListener('visibilitychange', () => {
     if (!open || document.hidden) return
     // What was printed while nobody looked is read now. What is new since is asked for at once.
-    if (house.modal() === 'paper') paper(true)
-    else if (ending()) recard(seat!)
+    // After a night away the paper has to turn first, and nothing is known of the new day yet.
+    if (dated === today()) {
+      if (house.modal() === 'paper') paper(true)
+      else if (ending()) recard(seat!)
+    }
     tick(true)
   })
   addEventListener('storage', (e) => {
