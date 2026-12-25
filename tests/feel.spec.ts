@@ -1,8 +1,8 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import * as bank from '../src/bank'
-import { aim } from '../src/aim'
-import { hover, lead } from '../src/flight'
-import { gateY, initPhysics, shoot, type Path } from '../src/physics'
+import { aim, aimY, saveAimY } from '../src/aim'
+import { lead } from '../src/flight'
+import { cups, gateY, initPhysics, saveGate, shoot, type Path } from '../src/physics'
 import { advance, start, type Game } from '../src/rules'
 import { twistById, twists } from '../src/games/twist'
 
@@ -23,23 +23,23 @@ const books = (page: Page) => page.evaluate(() => JSON.stringify(Object.entries(
 const chalk = (g: Game, lane: number, rail = 1) =>
   [
     lane + 1,
-    ...aim(shoot(seed, g.step, lane, rail, 0, g.physics))
+    ...aim(shoot(seed, g.step, lane, rail, 0, g.physics), g.physics ? saveAimY : aimY)
       .pins.map((p) => p.id)
       .filter((id) => !g.tags.includes(id)),
   ].join(' ')
 const rings = (said: string) => said.split(' ').length - 1
-/** How high and how low a ball is while its push is on offer. */
-function offered(p: Path, window: number) {
-  const ys = p.frames.slice(p.gate - window, p.gate + 1).map((f) => f.y)
+/** How high and how low a ball is while today's push is on offer. */
+function offered(p: Path) {
+  const ys = p.frames.slice(p.gate - lead, p.gate + 1).map((f) => f.y)
   return [Math.floor(Math.min(...ys)), Math.ceil(Math.max(...ys))]
 }
 
 test.beforeAll(() => initPhysics())
 
-async function open(page: Page, reducedMotion: 'reduce' | 'no-preference' = 'reduce') {
+async function open(page: Page, reducedMotion: 'reduce' | 'no-preference' = 'reduce', size = phone) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.setViewportSize(phone)
+  await page.setViewportSize(size)
   await page.emulateMedia({ reducedMotion })
   await page.addInitScript(
     ([raw, vault]) => {
@@ -66,18 +66,23 @@ async function perform(page: Page, control: Locator) {
   })
   await settled(page)
 }
-/** Drop, and hold the page's clock at the moment the arrows come up, so a busy
- * computer cannot miss the window. Returns how low the ball hangs there. */
-async function hang(page: Page) {
+/** Hold the page's clock, so a busy computer cannot miss a window. */
+const hold = async (page: Page) =>
   // Paused a few seconds on, so that a slow round trip never asks for the past.
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
-  await command(page, 'drop').click()
-  let low = 0
-  for (let i = 0; i < 500 && !low; i++) {
+  page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
+/** Run a held clock until the arrows are up. Returns how low the ball hangs there. */
+async function hanging(page: Page) {
+  for (let i = 0; i < 500; i++) {
     await page.clock.runFor(20)
-    low = Number(await canvas(page).getAttribute('data-nudge'))
+    const low = Number(await canvas(page).getAttribute('data-nudge'))
+    if (low) return low
   }
-  return low
+  throw Error('The arrows never came up')
+}
+async function hang(page: Page) {
+  await hold(page)
+  await command(page, 'drop').click()
+  return hanging(page)
 }
 /** Let the clock go and the ball land. One push a drop: the offer is over once it is taken. */
 async function land(page: Page) {
@@ -93,6 +98,11 @@ async function push(page: Page, way: -1 | 1) {
   await expect(command(page, 'nudge:' + way)).toHaveClass(/hit/)
   await land(page)
   return low
+}
+/** Tap the glass over a cup. */
+async function tap(page: Page, cup: number) {
+  const glass = (await canvas(page).boundingBox())!
+  await page.mouse.click(glass.x + (glass.width * (cup + 0.5)) / 7, glass.y + glass.height * 0.95)
 }
 /** The glass showed the ball the rules scored: the same cup and the same points. */
 async function agrees(page: Page, g: Game) {
@@ -124,9 +134,19 @@ async function getaway(page: Page, g: Game) {
   return done
 }
 
-test('the readable drop: chalk to aim by, a save above the cups, and the books untouched', async ({
+/** The rest of a Lab heist, dropping down one chute, to its results. */
+async function finish(page: Page, g: Game, lane = 2) {
+  while (g.phase === 'setup') {
+    await perform(page, command(page, 'drop'))
+    g = advance(g, { type: 'drop', lane, rail: 1 })
+  }
+  return getaway(page, g)
+}
+
+test('the readable drop: chalk to aim by, two saves above the cups, and the books untouched', async ({
   page,
 }) => {
+  test.setTimeout(120000)
   const errors = await open(page)
   const before = await books(page)
   const { chips, heists } = await saved(page)
@@ -140,51 +160,81 @@ test('the readable drop: chalk to aim by, a save above the cups, and the books u
   await command(page, 'lab:readable').click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(page.locator('#best')).toHaveText('Lab · the save')
-  await expect(page.locator('#tracker .goal')).toContainText('Your nudge waits above the cups.')
   await expect(page.locator('#score')).toHaveText('0000')
   await expect(page.locator('#app')).toHaveAttribute('data-venue', String(seed % 5))
   await expect(page.locator('#tracker .twist')).toHaveCount(0)
   await expect(page.locator('.stake')).toHaveCount(0)
   for (const el of [page.locator('#board'), command(page, 'drop')])
     await expect(el).toBeInViewport({ ratio: 1 })
+  // What to do here is said under the Drop button, ahead of the menu.
+  const hint = page.locator('#tracker .goal')
+  await expect(hint).toHaveText('Chalk shows the first bounces. Two saves move a ball one cup over.')
+  await expect(hint).toBeInViewport({ ratio: 1 })
+  const [said, menu] = [(await hint.boundingBox())!, (await page.locator('nav').boundingBox())!]
+  expect(said.y + said.height).toBeLessThanOrEqual(menu.y + 1)
 
   // The chalk. Each chute's line is the shot a drop will ask for, and the
   // chosen chute says which symbols its first bounces tag.
   let g = start(seed, undefined, null, 'save')
-  const said = [0, 1, 2, 3, 4].map((lane) => chalk(g, lane))
-  expect(said.some((s) => rings(s) > 0)).toBe(true)
+  const lines = [0, 1, 2, 3, 4].map((lane) => chalk(g, lane))
+  expect(lines.some((s) => rings(s) > 0)).toBe(true)
   for (const lane of [0, 1, 3, 4, 2]) {
     await chutes(page).nth(lane).click()
-    await expect(canvas(page)).toHaveAttribute('data-aim', said[lane])
+    await expect(canvas(page)).toHaveAttribute('data-aim', lines[lane])
     await expect(canvas(page)).toHaveAttribute(
       'aria-label',
-      new RegExp('The chalk line from this chute tags ' + rings(said[lane]) + ' more\\.$'),
+      new RegExp(`The chalk line from this chute tags ${rings(lines[lane])} more\\. Saves left: 2\\.$`),
     )
   }
   // The rail is below the line. Tilting it rubs nothing out.
   await command(page, 'left').click()
-  await expect(canvas(page)).toHaveAttribute('data-aim', said[2])
+  await expect(canvas(page)).toHaveAttribute('data-aim', lines[2])
   await command(page, 'right').click()
   await expect(command(page, 'right')).toHaveAttribute('aria-pressed', 'true')
 
-  // The save. On this vault chute 3 comes down a cup right of the richer one,
-  // near enough to the divider for a push to carry it over.
-  const free = shoot(seed, 0, 2, 1, 0, 'save')
-  const pushed = advance(g, { type: 'drop', lane: 2, rail: 1, nudge: -1 })
-  const untouched = advance(g, { type: 'drop', lane: 2, rail: 1 })
-  expect(pushed.paths[0].cup).toBe(untouched.paths[0].cup - 1)
-  const low = await push(page, -1)
-  // The arrows come up where the cup is decided, long past the printed gate.
-  const [top, bottom] = offered(free, hover.lead)
-  expect(top).toBeGreaterThan(gateY + 150)
-  expect(low).toBeGreaterThanOrEqual(top)
-  expect(low).toBeLessThanOrEqual(bottom)
-  await agrees(page, pushed)
-  expect(pushed.setup).not.toBe(untouched.setup)
-  g = pushed
+  // The first save. A press on the way down finds both buttons dark and spends nothing.
+  const [left, right] = [command(page, 'nudge:-1'), command(page, 'nudge:1')]
+  const count = page.locator('.saves span')
+  await hold(page)
+  await command(page, 'drop').click()
+  await page.clock.runFor(400)
+  for (const button of [left, right]) await expect(button).toBeDisabled()
+  await page.keyboard.press('ArrowLeft')
+  await expect(left).not.toHaveClass(/hit/)
+  await expect(count).toContainText('2 saves')
+  // The arrows come up in the mouth of a cup, long past the printed gate, and
+  // each button names what its cup pays.
+  const low = await hanging(page)
+  expect(low).toBeGreaterThan(saveGate.y - 30)
+  expect(low).toBeLessThan(saveGate.y + 10)
+  const [stays, moved, other] = [0, -1, 1].map((nudge) =>
+    advance(g, { type: 'drop', lane: 2, rail: 1, nudge }),
+  )
+  await expect(left).toHaveText(String(moved.paths[0].value))
+  await expect(right).toHaveText(String(other.paths[0].value))
+  await expect(command(page, 'skip')).toContainText('Keep ' + stays.paths[0].value)
+  await left.click()
+  await expect(left).toHaveClass(/hit/)
+  await expect(count).toContainText('1 save')
+  await land(page)
+  await agrees(page, moved)
+  expect(moved.paths[0].cup).toBe(stays.paths[0].cup - 1)
+  expect(moved.setup).not.toBe(stays.setup)
+  expect(moved.tags).toEqual(stays.tags)
+  g = moved
 
-  // Follow the line for the rest: the chute that rings most. Each board is
-  // chalked afresh, and the score stays the pure rules' to the point.
+  // The second is asked for on the glass, by tapping the cup next door.
+  const free = shoot(seed, 1, 2, 1, 0, 'save')
+  const way = cups[free.cup + 1] === undefined ? -1 : 1
+  await hang(page)
+  await tap(page, free.cup + way)
+  await expect(count).toContainText('0 saves')
+  await land(page)
+  g = advance(g, { type: 'drop', lane: 2, rail: 1, nudge: way })
+  await agrees(page, g)
+
+  // Two is all. The third ball comes down without stopping, and the chalk is
+  // still there to follow: whatever it rings is tagged.
   while (g.phase === 'setup') {
     let best = 0
     for (const lane of [0, 1, 2, 3, 4]) {
@@ -194,9 +244,16 @@ test('the readable drop: chalk to aim by, a save above the cups, and the books u
     }
     await chutes(page).nth(best).click()
     const ringed = chalk(g, best).split(' ').slice(1).map(Number)
-    await perform(page, command(page, 'drop'))
+    await hold(page)
+    await command(page, 'drop').click()
+    await expect(page.locator('.nudges')).toHaveCount(0)
+    for (let ms = 0; ms < 6000 && (await page.locator('#app.flight').count()); ms += 100) {
+      await page.clock.runFor(100)
+      await expect(canvas(page)).not.toHaveAttribute('data-nudge')
+    }
+    await page.clock.resume()
+    await settled(page)
     g = advance(g, { type: 'drop', lane: best, rail: 1 })
-    // What was ringed is tagged.
     for (const id of ringed) expect(g.tags).toContain(id)
     await agrees(page, g)
   }
@@ -205,8 +262,7 @@ test('the readable drop: chalk to aim by, a save above the cups, and the books u
   expect(g.physics).toBe('save')
 
   // Its own buttons, with the way to the same vault on today's drop.
-  const results = dialog(page)
-  await expect(results.locator('button')).toHaveCount(4)
+  await expect(dialog(page).locator('button')).toHaveCount(4)
   for (const name of ['again', 'other', 'pick', 'back'])
     await expect(command(page, 'frame:' + name)).toBeVisible()
   await expect(command(page, 'frame:other')).toContainText('Same vault, other feel')
@@ -214,6 +270,7 @@ test('the readable drop: chalk to aim by, a save above the cups, and the books u
     'Played with the aim line and the save. Next: today’s drop.',
   )
   await expect(command(page, 'frame:pick')).toHaveText('Pick a twist')
+  const readable = g.setup + g.bonus
 
   // Nothing was staked and nothing is kept.
   expect(await saved(page)).toMatchObject({ chips, heists, ride: null })
@@ -229,11 +286,22 @@ test('the readable drop: chalk to aim by, a save above the cups, and the books u
   await expect(canvas(page)).not.toHaveAttribute('data-aim')
   await expect(page.locator('#tracker .goal')).toHaveText('Tag symbols. Choose your bonus after four drops.')
   const high = await push(page, -1)
-  const [above, gate] = offered(shoot(seed, 0, 2, 1), lead)
+  const [above, gate] = offered(shoot(seed, 0, 2, 1))
   expect(gate).toBeLessThan(gateY + 12)
   expect(high).toBeGreaterThanOrEqual(above)
   expect(high).toBeLessThanOrEqual(gate)
-  await agrees(page, advance(start(seed), { type: 'drop', lane: 2, rail: 1, nudge: -1 }))
+  g = advance(start(seed), { type: 'drop', lane: 2, rail: 1, nudge: -1 })
+  await agrees(page, g)
+
+  // Its result says what the vault paid the other way, and Again goes back to
+  // the feel being tried out instead of staying on today's.
+  await finish(page, g)
+  await expect(dialog(page).locator('.before')).toHaveText(
+    `The same vault paid ${readable} with the aim line and the save.`,
+  )
+  await expect(command(page, 'frame:again')).toContainText('Line + save')
+  await command(page, 'frame:again').click()
+  await expect(page.locator('#best')).toHaveText('Lab · the save')
 
   await command(page, 'options').click()
   await command(page, 'leave').click()
@@ -243,8 +311,9 @@ test('the readable drop: chalk to aim by, a save above the cups, and the books u
   expect(errors).toEqual([])
 })
 
-test('the Lab switch sets the feel of every twist, and one vault plays both ways', async ({ page }) => {
-  // Full motion here: the line is drawn in, and the ball glides into its hover.
+test('the Lab switch sets the feel of every heist, and one vault plays both ways', async ({ page }) => {
+  test.setTimeout(120000)
+  // Full motion here: the line is drawn in, and the ball hops.
   const errors = await open(page, 'no-preference')
   const before = await books(page)
   await lab(page)
@@ -253,6 +322,12 @@ test('the Lab switch sets the feel of every twist, and one vault plays both ways
   await expect(feel).toHaveText(['Today’s', 'Aim line', 'Line + save'])
   await expect(on).toHaveText('Today’s')
   await expect(dialog(page).locator('.feel')).toBeInViewport({ ratio: 1 })
+  // The big button is ready for a keyboard, and moves the switch with it.
+  await expect(command(page, 'lab:readable')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#best')).toHaveText('Lab · the save')
+  await lab(page)
+  await expect(on).toHaveText('Line + save')
 
   // Aim line only: chalk on the glass, and today's physics under it.
   await command(page, 'lab:feel-line').click()
@@ -271,13 +346,7 @@ test('the Lab switch sets the feel of every twist, and one vault plays both ways
   const first = advance(g, { type: 'drop', lane: 2, rail: 1, nudge: 1 })
   expect(await push(page, 1)).toBeLessThan(gateY + 12)
   await agrees(page, first)
-  g = first
-  while (g.phase === 'setup') {
-    await expect(canvas(page)).toHaveAttribute('data-aim', chalk(g, 2))
-    await perform(page, command(page, 'drop'))
-    g = advance(g, { type: 'drop', lane: 2, rail: 1 })
-  }
-  const line = await getaway(page, g)
+  const line = await finish(page, first)
   await expect(dialog(page).locator('.twist b')).toHaveText(twist.name)
   await expect(command(page, 'frame:other')).toContainText('Played with the aim line. Next: today’s drop.')
   await expect(command(page, 'frame:pick')).toHaveText('Another twist')
@@ -290,11 +359,11 @@ test('the Lab switch sets the feel of every twist, and one vault plays both ways
   await expect(canvas(page)).not.toHaveAttribute('data-aim')
   expect(await push(page, 1)).toBeLessThan(gateY + 12)
   await agrees(page, first)
-  for (let i = 1; i < 3; i++) await perform(page, command(page, 'drop'))
-  const today = await getaway(page, g)
+  const today = await finish(page, first)
   expect(today.setup + today.bonus).toBe(line.setup + line.bonus)
   // And the way back to the feel it was compared with.
   await expect(command(page, 'frame:other')).toContainText('Played with today’s drop. Next: the aim line.')
+  await expect(command(page, 'frame:again')).toContainText('Aim line')
 
   // The switch is still where it was put, and the save rides along with a twist.
   await command(page, 'frame:pick').click()
@@ -308,18 +377,13 @@ test('the Lab switch sets the feel of every twist, and one vault plays both ways
   g = start(seed, undefined, bridges, 'save')
   await chutes(page).nth(4).click()
   await expect(canvas(page)).toHaveAttribute('data-aim', chalk(g, 4))
-  // This ball hangs right of the middle of the glass with an arrow either
-  // side. A tap on the left arrow pushes left: it is read against the arrows.
   const free = shoot(seed, 0, 4, 1, 0, 'save')
-  const arrow = free.frames[free.gate - hover.lead].x - 56
-  expect(arrow).toBeGreaterThan(330)
-  const low = await hang(page)
-  expect(low).toBeGreaterThan(gateY + 150)
-  const glass = (await canvas(page).boundingBox())!
-  await page.mouse.click(glass.x + (glass.width * arrow) / 600, glass.y + (glass.height * low) / 720)
+  const way = cups[free.cup - 1] === undefined ? 1 : -1
+  await hang(page)
+  await tap(page, free.cup + way)
   await land(page)
-  g = advance(g, { type: 'drop', lane: 4, rail: 1, nudge: -1 })
-  expect(g.paths[0].cup).toBe(free.cup - 1)
+  g = advance(g, { type: 'drop', lane: 4, rail: 1, nudge: way })
+  expect(g.paths[0].cup).toBe(free.cup + way)
   await agrees(page, g)
   // The chute just used is boarded up. The chalk moves to the one now picked.
   await expect(chutes(page).nth(4)).toBeDisabled()
@@ -337,6 +401,18 @@ test('the Lab switch sets the feel of every twist, and one vault plays both ways
   await expect(page.locator('#best')).toHaveText('Lab heist')
   await expect(canvas(page)).not.toHaveAttribute('data-aim')
 
+  // A heist without a twist takes the switch too, so today's drop can go first
+  // and the readable one second, on one vault.
+  await lab(page)
+  await command(page, 'lab:plain').click()
+  await expect(page.locator('#best')).toHaveText('Lab heist')
+  await expect(page.locator('#tracker .twist')).toHaveCount(0)
+  await finish(page, start(seed))
+  await expect(command(page, 'frame:other')).toContainText('Next: the aim line and the save.')
+  await command(page, 'frame:other').click()
+  await expect(page.locator('#best')).toHaveText('Lab · the save')
+  await expect(canvas(page)).toHaveAttribute('data-aim', chalk(start(seed, undefined, null, 'save'), 2))
+
   await command(page, 'options').click()
   await command(page, 'leave').click()
   await expect(page.locator('#tracker .twist')).toHaveCount(0)
@@ -344,4 +420,104 @@ test('the Lab switch sets the feel of every twist, and one vault plays both ways
   expect(await saved(page)).toMatchObject({ chips: 1000, heists: 0, ride: null })
   expect(await books(page)).toBe(before)
   expect(errors).toEqual([])
+})
+
+for (const [width, height, id] of [
+  [390, 664, 'readable'],
+  [360, 640, 'steady-hands'],
+  [844, 390, 'readable'],
+  [1366, 768, 'crooked-floor'],
+] as const)
+  test(`the save shows its prices and its count at ${width} by ${height}, ${id}`, async ({ page }) => {
+    const errors = await open(page, 'reduce', { width, height })
+    await lab(page)
+    await command(page, 'lab:feel-save').click()
+    await command(page, 'lab:' + id).click()
+    const twist = twistById(id) ?? null
+    const g = start(seed, undefined, twist, 'save')
+    // The count is chalked on the glass before the drop, whatever else has to go.
+    await expect(canvas(page)).toHaveAttribute(
+      'aria-label',
+      new RegExp(`Saves left: ${twist?.nudges ?? 2}\\.$`),
+    )
+    await hang(page)
+    const buttons = [command(page, 'nudge:-1'), command(page, 'nudge:1'), command(page, 'skip')]
+    const pays = [-1, 1, 0].map((nudge) => {
+      const p = advance(g, { type: 'drop', lane: 2, rail: 1, nudge }).paths[0]
+      return ((twist?.cups ?? cups)[p.cup] * p.value) / cups[p.cup]
+    })
+    const boxes = []
+    for (const [i, button] of buttons.entries()) {
+      await expect(button).toContainText(String(pays[i]))
+      await expect(button).toBeInViewport({ ratio: 1 })
+      const { scrolls, box } = await button.evaluate((el) => ({
+        scrolls: el.scrollWidth > el.clientWidth + 1,
+        box: el.getBoundingClientRect().toJSON() as DOMRect,
+      }))
+      expect(scrolls, 'the price fits its button').toBe(false)
+      expect(box.height).toBeGreaterThanOrEqual(34)
+      boxes.push(box)
+    }
+    // Three things to press, side by side or stacked, never on top of each other.
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1).toBe(true)
+    // Letting it go drops the ball where it hangs, and spends nothing.
+    await buttons[2].click()
+    await land(page)
+    await agrees(page, advance(g, { type: 'drop', lane: 2, rail: 1 }))
+    await expect(canvas(page)).toHaveAttribute(
+      'aria-label',
+      new RegExp(`Saves left: ${twist?.nudges ?? 2}\\.$`),
+    )
+    expect(errors).toEqual([])
+  })
+
+test('a double tap on Drop does not skip the ride, and a tap on the glass is not taken back', async ({
+  page,
+}) => {
+  // The ordinary game, chips and all.
+  await open(page)
+  await hold(page)
+  await command(page, 'drop').click()
+  const thumb = (await command(page, 'skip').boundingBox())!
+  const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2]
+  await page.clock.runFor(180)
+  await page.mouse.click(x, y)
+  await page.clock.runFor(180)
+  await page.mouse.click(x, y)
+  await page.clock.runFor(60)
+  await expect(page.locator('#app')).toHaveClass(/flight/)
+  await expect(canvas(page)).not.toHaveAttribute('data-cup')
+  // The nudge is still there to be used. This one is asked for on the glass.
+  await hanging(page)
+  await tap(page, 1)
+  await expect(command(page, 'nudge:-1')).toHaveClass(/hit/)
+  // The page goes away before the ball is down. The push has been written down.
+  await page.reload()
+  const pushed = advance(start(seed), { type: 'drop', lane: 2, rail: 1, nudge: -1 })
+  expect(pushed.setup).not.toBe(advance(start(seed), { type: 'drop', lane: 2, rail: 1 }).setup)
+  await expect.poll(() => score(page), { timeout: 30000 }).toBe(pushed.setup)
+  // A moment later Skip is Skip.
+  await hold(page)
+  await command(page, 'drop').click()
+  await page.clock.runFor(450)
+  await command(page, 'skip').click()
+  await expect(canvas(page)).toHaveAttribute('data-cup', /\d/)
+})
+
+test('an arrow key that comes too late for a save does not tilt the rail', async ({ page }) => {
+  await open(page)
+  await lab(page)
+  await command(page, 'lab:readable').click()
+  await hang(page)
+  // Left alone, the ball is in its cup and the board handed back before half a second is out.
+  let ms = 0
+  for (; await page.locator('#app.flight').count(); ms += 20) await page.clock.runFor(20)
+  expect(ms).toBeLessThan(2100)
+  await page.keyboard.press('ArrowLeft')
+  await expect(command(page, 'right')).toHaveAttribute('aria-pressed', 'true')
+  await page.clock.runFor(700)
+  await page.keyboard.press('ArrowLeft')
+  await expect(command(page, 'left')).toHaveAttribute('aria-pressed', 'true')
 })

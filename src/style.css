@@ -1216,15 +1216,21 @@ nav .crew {
   .nudges.saves button {
     width: 60px;
   }
+  .saves button {
+    gap: 0;
+  }
   .saves button b {
-    font-size: 21px;
+    font-size: 19px;
   }
   .saves button svg {
-    width: 20px;
+    width: 19px;
   }
   .saves + .skip {
     min-width: 0;
     padding-inline: 9px;
+  }
+  .saves + .skip :is(kbd, svg) {
+    display: none;
   }
 }
 kbd {
