@@ -317,7 +317,7 @@ function told({ day, sheet, name }: Teller, shots?: Shoot): string {
     ? `${at} with ${spare > 1 ? low(spare) + ' balls' : 'a ball'} to spare`
     : turn(ways, day, name)
   if (tense) return spare ? 'two alarms and still through' : `two alarms, then ${how}`
-  return sheet.alarms ? how : turn(['not one alarm', `no alarm, and ${how}`], day, name)
+  return sheet.alarms ? how : turn(['not one alarm', `no alarm, ${how}`], day, name)
 }
 /** Where a vault of a job is. */
 const where = ({ seed, tier }: job.Sheet, stop: number) => venues[job.tour(seed, tier)[stop].venue].name
@@ -371,7 +371,7 @@ export function line(go: Teller, tonight: boolean, shots?: Shoot) {
     `Now you, same ${three} vaults, one go counts:`,
     `The same ${three} vaults are yours, one go counts:`,
     `You get the same ${three} vaults, one go counts:`,
-    `Your turn at the same ${three} vaults, one go counts:`,
+    `Your turn, same ${three} vaults, one go counts:`,
     `${capital(three)} vaults, the same for you, one go counts:`,
     `Same vaults for you, all ${three}, one go counts:`,
   ]

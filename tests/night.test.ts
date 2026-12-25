@@ -268,7 +268,8 @@ test('the line for the chat names the game, says how it went in true numbers and
       long += tonight ? line.length / goes.length : 0
       assert.ok(line.length < 175, line)
     }
-  assert.ok(long < 140, String(long))
+  // With the link after it, a line still fits on a phone without a tap for more.
+  assert.ok(long < 145, String(long))
 })
 
 test('nobody sends the same sentence two nights running, and two friends are not in step', () => {
