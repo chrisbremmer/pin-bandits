@@ -185,10 +185,12 @@ export function chips(o: {
       const does = l.lit.filter((id) => !o.game.tags.includes(id))
       const others = l.also ?? []
       const name = l.own ? (l.you ? 'Your own' : l.name + '’s own') : l.you ? 'You' : l.name
-      const called = [l, ...others].map((p) => (p.you ? 'You' : p.name + (p.standin ? ', stand-in' : '')))
+      // Mabel's are nobody's advice, and whoever reads them should know.
+      const kind = (p: Face) => (p.standin ? 'stand-in' : p.id ? '' : 'at random')
+      const called = [l, ...others].map((p) => (p.you ? 'You' : [p.name, kind(p)].filter(Boolean).join(', ')))
       // On a night with one nudge a line that needs it has a price.
       const nudge = l.nudge && o.game.twist?.nudges !== undefined ? 'nudge' : ''
-      const tags = [l.standin ? 'stand-in' : '', nudge].filter(Boolean).join(', ')
+      const tags = [kind(l), nudge].filter(Boolean).join(', ')
       return `<button type="button" class="chip" style="--c:${colour(l, o.crew)}" data-cmd="today:chalk:${word(l)}" aria-pressed="${pick === word(l)}" aria-label="${list(called)}: lights ${list(l.lit.map(say)) || 'nothing wanted'}${nudge && ', with the nudge'}" ${open(o.game, l) ? '' : 'disabled'}><i></i><span><b>${name}${others.length ? ` <small>+${others.length}</small>` : ''}</b>${tags ? `<small class="si">${tags}</small>` : ''}</span><em>${l.lit.map((id) => (does.includes(id) ? stood(id) : `<s>${stood(id)}</s>`)).join('') || '–'}</em></button>`
     })
     .join('')}</div>`
@@ -320,6 +322,7 @@ export const guidePanel = (day: string) => `${mast(day)}<h2>How it goes</h2>${ho
   <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet.</li>
   <li>The pins stand a little differently for every ball and every night. A line on ball 1 is no use on ball 2.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
+  <li>Mabel works at the telephone exchange. She rings with a few real shots, picked at random. They are not advice.</li>
   <li>The chalk stays as it is from your first ball on.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 

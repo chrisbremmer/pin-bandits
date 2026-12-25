@@ -266,6 +266,12 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
     text(chips({ game: g, lines: [moon], plan: [], crew: [2], at: 3 })),
     /Nobody has seen this ball/,
   )
+  // Mabel's are nobody's advice. The glass says so, and so does the question mark.
+  const hers = chalk(0, 1, lights(1, [0]), 'Mabel')
+  const rung = chips({ game: g, lines: [hers], plan: [], crew: [], at: 1 })
+  assert.match(text(rung), /Mabel at random/)
+  assert.match(rung, /aria-label="Mabel, at random: lights top moon"/)
+  assert.match(text(page.guidePanel(day)), /Mabel works at .* picked at random\. They are not advice\./)
   // Whoever threw the very same shot after them is on it as well.
   const both = { ...again, also: [{ id: 1, name: 'Me', you: true as const }] }
   const two = chips({ game: g, lines: [both], plan: [], crew: [2, 3], at: 2 })
