@@ -222,9 +222,17 @@ function pop(html: string, kind: string, closable = true) {
   if (!closable && !busy) dialog.insertAdjacentHTML('beforeend', preview.ticket())
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
-  if (!dialog.open) dialog.showModal()
+  let first = dialog.querySelector<HTMLElement>('[autofocus]')
+  if (!dialog.open) {
+    // The browser would focus a button by itself and scroll down to it, Safari only once the card
+    // is on the screen. It finds none to focus, and the card opens at its top.
+    dialog.inert = true
+    dialog.showModal()
+    dialog.inert = false
+    first ??= dialog.querySelector('button:enabled, summary, input, video')
+  }
   // A card printed over another one would leave the keyboard nowhere.
-  else dialog.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
+  first?.focus({ preventScroll: true })
   dialog.scrollTop = 0
 }
 function close() {

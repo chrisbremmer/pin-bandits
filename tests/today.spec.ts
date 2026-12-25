@@ -72,6 +72,17 @@ async function serve({ demo = true, port = '0', dir = '' } = {}): Promise<Place>
   })
   return place
 }
+/** Safari brings what showModal() has given the focus to into view only once the card is on the
+ * screen, whatever the page has said about it by then. A browser that does so at once would
+ * hide a card that opens half way down, and Chromium is all there is on the test machines. */
+const asSafari = () => {
+  const { showModal } = HTMLDialogElement.prototype
+  HTMLDialogElement.prototype.showModal = function () {
+    showModal.call(this)
+    if (this.contains(document.activeElement))
+      setTimeout(() => document.activeElement?.scrollIntoView({ block: 'nearest' }))
+  }
+}
 /** Somebody with a browser of their own. */
 async function visit(browser: Browser, url: string, options: BrowserContextOptions = {}) {
   const context = await browser.newContext({
@@ -80,7 +91,15 @@ async function visit(browser: Browser, url: string, options: BrowserContextOptio
     reducedMotion: 'reduce',
     ...options,
   })
+  await context.addInitScript(asSafari)
   return tab(context, url)
+}
+/** A card opens at its top, also where the button that the keyboard starts on is far below. */
+async function fromTheTop(page: Page, start: string) {
+  await expect(command(page, start)).toBeFocused()
+  await expect(command(page, start)).not.toBeInViewport()
+  await expect(dialog(page).locator('.verdict')).toBeInViewport({ ratio: 1 })
+  expect(await dialog(page).evaluate((d) => d.scrollTop)).toBe(0)
 }
 async function tab(context: BrowserContext, url: string) {
   const page = await context.newPage()
@@ -410,6 +429,7 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball ' + plan.length)
     await expect(dialog(page).locator('.telegram')).toContainText('weeks, paid')
     await expect(dialog(page).locator('.telegram')).toContainText('One of the thirty paid so far.')
+    await fromTheTop(page, 'today:home')
     // Points count for nothing here, so the raccoon has not winced at a single ball.
     expect(await page.evaluate(() => sessionStorage.getItem('said') ?? '')).not.toMatch(/Rats|Yikes/)
 
@@ -648,6 +668,7 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.verdict')).toHaveText('The vault held')
     await expect(dialog(page).locator('.waits')).toContainText(/is still owed .* Tomorrow you can go back/)
     await expect(dialog(page).locator('.telegram')).toHaveCount(0)
+    await fromTheTop(page, 'today:home')
     expect(await page.evaluate(() => document.documentElement.dataset.party)).toBeUndefined()
 
     // Whoever would like another has one older vault to go to, right from the card.
@@ -700,6 +721,7 @@ test.describe('with a league', () => {
     await through(page, plan)
     await expect(dialog(page).locator('.verdict.late')).toHaveText('Cracked on ball ' + plan.length)
     await expect(dialog(page).locator('.telegram')).toContainText('weeks, paid')
+    await fromTheTop(page, 'today:front')
     await expect(dialog(page)).toContainText('Paid late. Your week stays as it was.')
     await expect(dialog(page).locator('.crew .you')).toContainText('Held')
     await expect(dialog(page).locator('#line')).toContainText(/, late, with .+\. Night Shift\./)
