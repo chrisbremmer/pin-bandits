@@ -1981,9 +1981,11 @@ test('a gadget that was awake says why it paid nothing, once the last ball is in
     await expect(none).toHaveCount(lane === 3 && !struck ? 1 : 0)
     if (await none.count()) await expect(none).toHaveAttribute('data-none', 'No mark struck')
     // Every one of these balls paid something. No gold flies over the words that say it was no mark.
-    await settled(page)
-    const gold = await page.evaluate(() => (window as unknown as { seen: { gold: number } }).seen.gold)
-    expect(gold > 0).toBe(!(lane === 3 && !struck))
+    const gold = () => page.evaluate(() => (window as unknown as { seen: { gold: number } }).seen.gold)
+    if (lane === 3 && !struck) {
+      await page.waitForTimeout(700)
+      expect(await gold()).toBe(0)
+    } else await expect.poll(gold).toBeGreaterThan(0)
   }
   expect(errors).toEqual([])
 })

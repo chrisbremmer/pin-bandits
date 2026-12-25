@@ -98,6 +98,7 @@
   font-size: calc(var(--cell, 34px) * 0.44);
   line-height: 1;
   letter-spacing: 0;
+  word-spacing: 0.22em;
   white-space: normal;
   text-align: left;
 }
@@ -144,6 +145,10 @@
 /* ---- Over and under the board ---- */
 #app:has(.lockplate) :is(.roundname, .meters, .openlist, .goal, .scorebox) {
   display: none;
+}
+/* News of the crew passes between two rows of symbols, so that it covers none that is wanted. */
+#app:has(.lockplate) #toast {
+  top: 38%;
 }
 .lockplate {
   --cell: clamp(26px, 13cqw, 44px);

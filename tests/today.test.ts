@@ -1224,14 +1224,17 @@ test('after a look the line for the chat asks for what the night still wants', (
       { daily: daily({ looks: [], ...more }), glass: { ...glass(), lines }, table: rows },
       { me, crew: 'Quiet Owls', fresh, url: '#today' },
     )
-  assert.equal(says(mine), 'Copper Fox has the moon and the star. Nobody has shown a way to the bolt. #today')
+  assert.equal(
+    says(mine),
+    'Copper Fox has the moon and the star. None of us has shown a way to the bolt. #today',
+  )
   assert.equal(
     says([chalk(1, 0, lights(0, []))]),
-    'Copper Fox has looked. Nobody has shown a way to any of it. #today',
+    'Copper Fox has looked. None of us has shown a way to any of it. #today',
   )
   // Whoever had it first has it, and what two of them threw is chalked once for both.
   const also = [{ ...chalk(moth.id, 0, moon), also: [me] }, chalk(1, 1, star)]
-  const dark = ' Nobody has shown a way to the bolt. #today'
+  const dark = ' None of us has shown a way to the bolt. #today'
   assert.equal(
     says(also, { looks: [moths], at: 5 }, false),
     'Velvet Moth has the moon, and Copper Fox the star.' + dark,
@@ -1239,12 +1242,12 @@ test('after a look the line for the chat asks for what the night still wants', (
   assert.equal(says(also, { looks: [moths], at: 1 }), 'Copper Fox has the moon and the star.' + dark)
   assert.equal(
     says([mine[0], chalk(magpie.id, 3, lights(3, [6]))], { looks: [magpie] }),
-    'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has shown a way to the star. #today',
+    'Copper Fox has the moon, and Dapper Magpie the bolt. None of us has shown a way to the star. #today',
   )
   // Not every line of a big crew hangs, and it is no less found for that.
   assert.equal(
     says([mine[0]], { looks: [{ ...magpie, found: [6] }] }),
-    'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has shown a way to the star. #today',
+    'Copper Fox has the moon, and Dapper Magpie the bolt. None of us has shown a way to the star. #today',
   )
   // What Mabel rang in is on nobody else's glass, so a friend would look for it in vain.
   const hers = { ...chalk(0, 3, lights(3, [6])), name: 'Mabel' }
@@ -1254,7 +1257,7 @@ test('after a look the line for the chat asks for what the night still wants', (
   assert.equal(says(all, { looks: [moths], found: [3] }), 'Found your star, Velvet Moth. Copper Fox. #today')
   assert.equal(
     says(mine, { looks: [moths, magpie], found: [0, 3] }),
-    'Found your moon and star, Velvet Moth and Dapper Magpie. Nobody has shown a way to the bolt. Copper Fox. #today',
+    'Found your moon and star, Velvet Moth and Dapper Magpie. None of us has shown a way to the bolt. Copper Fox. #today',
   )
   assert.match(
     says(all, { looks: [moths, magpie, daily().looks[0]], found: [3] }),
@@ -1447,6 +1450,13 @@ test('the front page says what the chalk can do in the words of the glass, and w
   assert.match(
     says({ glass: glass({ sure: 3 }) }),
     /The chalk can open this lock in three balls\. It does not say with which lines\. Just dropping opens it about 4 times in 10\./,
+  )
+  // Where all of it is known, the paper says so as flatly as the button over the glass.
+  assert.match(says({ glass: glass({ sure: 4, now: 1 }) }), /which lines\. Just dropping opens it\./)
+  assert.match(says({ glass: glass({ sure: 4, now: 0 }) }), /which lines\. Just dropping leaves it shut\./)
+  assert.match(
+    says({ glass: glass({ sure: 4, now: 0.97 }) }),
+    /which lines\. Just dropping opens it nearly every time\./,
   )
   assert.match(
     says({ glass: glass({ sure: 3 }), was: { now: 0.4, sure: 0 } }),

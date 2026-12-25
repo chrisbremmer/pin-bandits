@@ -79,6 +79,8 @@ const order = [0, 3, 6, 1, 4, 7, 2, 5, 8]
 /** The nine symbols in their real places. `read` prints what the chalk says of
  * the ones still missing. */
 export function lock(cells: Cell[], read = false) {
+  // Three numbers or four stand in twos, where a comma at the end of a line looks like a slip.
+  const many = (c: Cell) => read && c.balls.length + c.taken.length > 2
   const note = (c: Cell) =>
     c.state === 'lit' || !read
       ? ''
@@ -87,7 +89,7 @@ export function lock(cells: Cell[], read = false) {
         : [...c.balls, ...c.taken]
             .sort()
             .map((b) => (c.taken.includes(b) ? `<s>${b + 1}</s>` : b + 1))
-            .join(', ')
+            .join(many(c) ? ' ' : ', ')
   const on = (balls: number[]) => 'ball ' + balls.map((b) => b + 1).join(' ')
   const speak = (c: Cell) =>
     say(c.id) +
@@ -109,7 +111,7 @@ export function lock(cells: Cell[], read = false) {
     .map((id) => {
       const c = cells[id]
       return c.want
-        ? `<span class="want ${read || c.state === 'lit' ? c.state : ''}${read && c.balls.length + c.taken.length > 2 ? ' many' : ''}" data-id="${id}">${symbol(id)}<b>${note(c)}</b></span>`
+        ? `<span class="want ${read || c.state === 'lit' ? c.state : ''}${many(c) ? ' many' : ''}" data-id="${id}">${symbol(id)}<b>${note(c)}</b></span>`
         : `<span data-id="${id}">${symbol(id)}</span>`
     })
     .join('')}</span>`
@@ -753,6 +755,10 @@ export function frontPage(o: Paper) {
   }
   return `<div class="racket">${lead(o)}${first && daily.stage === 'look' ? story : ''}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${left(o)}${lost(o)}</div>${first ? `<h3>How it goes</h3>${how(daily.rules.own)}<p class="fine">Nobody in with you yet? On your first night Mabel, at the telephone exchange, rings with two shots for ${unseen(daily.rules)}.</p><p class="fine">Free to play. No chips in, none out. Four nights a week count, so there is no need to come every day.</p>` : ''}${rest(o)}`
 }
+/** What comes of only pressing Drop, as the button over the glass says it: where all of it is
+ * known there is no "nearly". */
+const dropping = (p: number) =>
+  'Just dropping ' + (p > 1 - 1e-9 ? 'opens it' : p < 1e-9 ? 'leaves it shut' : 'opens it ' + times(p))
 /** What the chalk is good for, in the words of the buttons over the board. */
 const good = (at: Pick<Odds, 'now' | 'sure'>) => (at.sure ? 'in ' + balls(at.sure) : times(at.now))
 /** That the glass holds a better plan than this one. Which, is the player's to find. */
@@ -766,7 +772,7 @@ function odds(o: Paper, glass: Glass) {
   const now = o.plan
     ? `Your plan opens this lock <b>${own ? 'by' : 'on'} ball ${o.plan}</b>${own ? ' if ball 1 keeps out of its way' : ''}${better(at, o.plan)}.`
     : at.sure
-      ? `The chalk can open this lock <b>${good(at)}</b>${own ? ' if ball 1 keeps out of its way' : ''}. It does not say with which lines. Just dropping opens it ${times(at.now)}.`
+      ? `The chalk can open this lock <b>${good(at)}</b>${own ? ' if ball 1 keeps out of its way' : ''}. It does not say with which lines. ${dropping(at.now)}.`
       : `With the chalk on the glass now, just dropping opens this lock <b>${good(at)}</b>${then.back ? ', and ' + then.says : ''}.`
   const was = o.was && good(o.was) !== good(at) ? ` It was ${good(o.was)} when you left.` : ''
   return `<p class="seen">${now}${was}</p>`

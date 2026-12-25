@@ -54,10 +54,11 @@ export interface Slip extends Spot {
   at?: number
   signs?: Sign[]
 }
-/** A figure of the board's type is at most 0.62 of its size wide, and the ring with the
- * sign in it 0.9. */
+/** A figure of the board's type is at most 0.62 of its size wide, a comma half of that, and
+ * the ring with the sign in it 0.9. */
 export const ringed = 0.9
-const spread = (text: string) => (text ? ringed + 0.62 * (text.length - 1) : 0)
+const spread = (text: string) =>
+  text ? ringed + [...text.slice(1)].reduce((wide, c) => wide + (c === ',' ? 0.31 : 0.62), 0) : 0
 const fits = (text: string, room: number) => (text ? Math.min(24, Math.floor(room / spread(text))) : 0)
 /** No sum is printed smaller than a smaller one beside it: each has the size of the
  * tightest slip that says as much or more. */
@@ -100,7 +101,7 @@ export function chuteSlips({ pays, lines, lit, ringed, shut = [], chosen }: Chan
       ids = lines[lane].filter((id) => id === ringed || !lit.includes(id))
     if (!text && !ids.length) return []
     // Two symbols share the paper a little closer, so that the figure beside them stays readable.
-    const each = ids.length > 1 ? 19 : 24
+    const each = ids.length < 2 ? 24 : lift > 999 ? 18 : 19
     return [{ lane, lift, text, ids, each, size: fits(text, 88 - each * ids.length) }]
   })
   return sized(said).map(({ lane, text, ids, each, size }) => {

@@ -85,8 +85,8 @@ export const half = (from: number) => `balls ${from + 1} and\u00a0${from + 2}`
 const halves = (from: number) => half(from).replace('b', 'B')
 // A friend may have lit it on the way to an open lock, and that is sealed until this player
 // has been. What nobody has shown is what is missing on the glass.
-const nobody = (ids: number[], want: number[], yet = ' yet') =>
-  `Nobody has shown a way to ${
+const nobody = (ids: number[], want: number[], who = 'Nobody', yet = ' yet') =>
+  `${who} has shown a way to ${
     ids.length === want.length
       ? 'any of it'
       : list(
@@ -441,7 +441,8 @@ export function plea(
     ? ''
     : dark
       ? `${halves(next)} may light ${list(names(left), 'or')}. Who throws them?`
-      : nobody(left, want, '')
+      : // The chalk that Mabel rang in may have one, and she is none of the friends this goes to.
+        nobody(left, want, 'None of us', '')
   const found = (o.fresh && daily.found) || []
   const say = () => {
     if (found.length) {

@@ -65,11 +65,13 @@ function hint(g: Game) {
   const owned = t.tools.map((n) => `<i>${icon(d.tools[n].id)}</i>`).join('')
   return `<div>${owned}<b>1 in ${d.chance(t)}</b> per socket · <b>${d.maxRespins - t.respins}</b> of ${d.maxRespins} spins left</div>
     <div>${
-      t.magpie
-        ? 'The magpie is watching the next diamond.'
-        : at
-          ? `Next upgrade at <b>${at}</b> diamonds`
-          : 'A new diamond resets you to 3.'
+      g.phase === 'done'
+        ? 'That was the last spin.'
+        : t.magpie
+          ? 'The magpie is watching the next diamond.'
+          : at
+            ? `Next upgrade at <b>${at}</b> diamonds`
+            : 'A new diamond resets you to 3.'
     } · Full <b>+${worth(g, d.fullBonus[Number(d.has(t, 'wings'))])}</b></div>`
 }
 

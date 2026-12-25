@@ -258,15 +258,18 @@ test('the arrows of a nudge never cover the ball, along a wall and under the chu
 })
 
 test('the most a kit can pay fits on its slip, and no sum is printed smaller than a smaller one', () => {
+  const said = (text: string) => Number(text.slice(1).replace(',', ''))
   const read = (slips: Slip[], where: string) => {
     for (const { text, size, type, w } of slips) {
       if (!text) continue
-      // The widest figure of the type is 0.62 of its size, the ring 0.9, and the edge takes 3.
-      assert.ok(type >= size * (0.9 + 0.62 * (text.length - 1)) - 1e-9 && type <= w - 3, where)
+      // The widest figure of the type is 0.62 of its size, a comma 0.31, the ring 0.9, and the edge takes 3.
+      const figures = text.replace(/\D/g, '').length,
+        commas = text.split(',').length - 1
+      assert.ok(type >= size * (0.9 + 0.62 * figures + 0.31 * commas) - 1e-9 && type <= w - 3, where)
       assert.ok(size >= 14, `${where}: ${text} at ${size}`)
-      const points = Number(text.slice(1))
+      const points = said(text)
       for (const other of slips)
-        if (other.text && Number(other.text.slice(1)) < points)
+        if (other.text && said(other.text) < points)
           assert.ok(other.size <= size, `${where}: ${text} at ${size}, ${other.text} at ${other.size}`)
     }
   }

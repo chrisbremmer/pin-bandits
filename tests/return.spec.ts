@@ -589,7 +589,7 @@ test('a look and a run each leave something to send', async ({ browser }) => {
   await expect(line).toContainText('Found your ', { timeout: 30000 })
   const asks = (await line.textContent())!
   expect(asks).toMatch(
-    /^Found your [\w ]+, Dapper Magpie\. (Nobody has shown a way to .+\. )?Copper Fox\. \S+$/,
+    /^Found your [\w ]+, Dapper Magpie\. (None of us has shown a way to .+\. )?Copper Fox\. \S+$/,
   )
   expect(asks.endsWith(link)).toBe(true)
   await command(page, 'today:copy').click()
@@ -599,7 +599,7 @@ test('a look and a run each leave something to send', async ({ browser }) => {
   // The paper still has something to ask for, and no longer what is old news by then.
   await command(page, 'frame:glass').click()
   await command(page, 'today:later').click()
-  await expect(line).toHaveText(/(Nobody has shown a way to .+\.|Who opens it first\?) \S+$/)
+  await expect(line).toHaveText(/(None of us has shown a way to .+\.|Who opens it first\?) \S+$/)
   await expect(line).not.toContainText('Found your')
 
   // Down a friend's first line, and the rest of the way alone. Whose chalk that was is told to
