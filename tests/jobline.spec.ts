@@ -4,8 +4,9 @@ import { aim, aimY } from '../src/aim'
 import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { asks } from '../src/games/hints'
-import { kitPays } from '../src/games/kit'
+import { halves, kitPays } from '../src/games/kit'
 import { allows } from '../src/games/twist'
+import { figure } from '../src/slips'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
@@ -25,25 +26,25 @@ const ringed = (g: Game, lane: number) =>
 const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 /** The first job that offers these gadgets one after the other, at the vault after
- * them, once this drop has been made there. The watchman sits at none of these chutes,
+ * them, once these drops have been made there. The watchman sits at none of these chutes,
  * and where a next drop is named, it does not crack the vault. */
-function holding(kit: string[], drop: Action, open: number[], next?: Action) {
+function holding(kit: string[], drops: Action[], open: number[], next?: Action, tier = 0) {
   const offers = (seed: number) =>
     kit.every((id, stop) => job.offer({ seed, stop, kit: kit.slice(0, stop) }).includes(id))
   for (let dealt = 1; ; dealt++) {
     if (
       open.includes(job.watched(dealt, kit.length)!) ||
-      job.tour(dealt, 0)[kit.length].contract?.id === 'steady-hands' ||
+      job.tour(dealt, tier)[kit.length].contract?.id === 'steady-hands' ||
       !offers(dealt)
     )
       continue
-    let s = job.open(dealt, 0)
+    let s = job.open(dealt, tier)
     for (const id of kit) {
       const v = job.vault(s, cased),
         done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target } as Game
       s = job.pick(job.settle(s, done, cased), id)
     }
-    s = job.act(s, [drop], cased)
+    s = job.act(s, drops, cased)
     if (next && job.sure(advance(job.heist(s, cased), next)) >= job.vault(s, cased).target) continue
     return s
   }
@@ -137,14 +138,14 @@ test('a vault of the job is aimed by its own line, played on the printed drop, a
 })
 
 for (const feel of ['line', 'save', 'today'])
-  test(`one slip a chute says what the kit pays and what the line lights, and the drop keeps its word: ${feel}`, async ({
+  test(`one slip a chute says how far the kit raises the marks and what the line lights, and the drop keeps its word: ${feel}`, async ({
     page,
   }) => {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const kit = ['pair-of-gloves', 'hand-mirror', 'dance-card']
-    const sheet = holding(kit, { type: 'drop', lane: 4, rail: 1 }, [4])
+    const sheet = holding(kit, [{ type: 'drop', lane: 4, rail: 1 }], [4])
     let g = job.heist(sheet, cased)
     await open(page, sheet, feel)
     // The job sheet says what a slip is, where there are lines to speak of.
@@ -156,21 +157,19 @@ for (const feel of ['line', 'save', 'today'])
       const [ring] = g.twist!.marks![g.step]
       const open = [0, 1, 2, 3, 4].filter((lane) => allows(g, lane, 0))
       const said = (rail: number, held: number) => {
-        const { chutes } = asks(g, { lane: held, rail })
-        // Where they all pay the same, the one that holds the ball says it for them.
+        const chutes = asks(g, { lane: held, rail }).chutes.map(figure)
+        // Where they all say the same, the one that holds the ball says it for them.
         const apart = open.some((lane) => chutes[lane] !== chutes[held])
         return [0, 1, 2, 3, 4].map((lane) => {
           // Nothing is said about the chute where the watchman sits.
           if (!open.includes(lane)) return ''
-          const points = apart || lane === held ? chutes[lane] : 0
+          const says = apart || lane === held ? chutes[lane] : ''
           // Without the lines there is nothing to say about a symbol.
           const reach = feel === 'today' ? [] : aim(shoot(g.seed, g.step, lane, rail, 0), aimY).pins
           const signs = reach.filter((p) => p.id === ring || !g.tags.includes(p.id))
-          if (points && signs.length) both++
+          if (says && signs.length) both++
           const words = signs.map((p) => p.id + (p.id === ring ? 'o' : ''))
-          return points || signs.length
-            ? [lane + 1, points ? '+' + points : '', ...words].join(' ').replace('  ', ' ')
-            : ''
+          return says || signs.length ? [lane + 1, says, ...words].filter(Boolean).join(' ') : ''
         })
       }
       for (const rail of [-1, 1]) {
@@ -182,20 +181,22 @@ for (const feel of ['line', 'save', 'today'])
           else await expect(canvas(page)).not.toHaveAttribute('data-slips')
         }
       }
-      // The drop pays what its slip said, to the point, and lights what it named.
+      // The drop raises the marks as far as its slip said, and lights what it named.
       const best = open.reduce((at, lane) =>
         said(1, lane)[lane].length > said(1, at)[at].length ? lane : at,
       )
       await page.keyboard.press(String(best + 1))
       const slip = said(1, best)[best].split(' ').slice(1)
       const next = advance(g, { type: 'drop', lane: best, rail: 1 })
-      const paid = kitPays(g, { lane: best, rail: 1, nudge: 0 }).reduce((a, b) => a + b)
-      expect(slip.find((s) => s.startsWith('+')) ?? '+0').toBe('+' + paid)
-      for (const id of slip.filter((s) => !s.startsWith('+'))) expect(next.tags).toContain(parseInt(id))
+      const says = figure(halves(kit, kitPays(g, { lane: best, rail: 1, nudge: 0 })))
+      if (/[↑+]/.test(slip.join())) expect(slip[0]).toBe(says)
+      for (const id of slip.filter((s) => !/[↑+]/.test(s))) expect(next.tags).toContain(parseInt(id))
       await command(page, 'drop').click()
       await expect(canvas(page)).not.toHaveAttribute('data-slips')
       await expect(page.locator('#score')).toHaveText(String(next.setup).padStart(4, '0'), { timeout: 20000 })
       await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible()
+      // For a moment the table takes a press for the second half of a double tap.
+      await page.waitForTimeout(200)
       g = next
     }
     if (feel !== 'today') expect(both).toBeGreaterThan(0)
@@ -204,16 +205,19 @@ for (const feel of ['line', 'save', 'today'])
     expect(errors).toEqual([])
   })
 
-test.describe('while the kit is counted up', () => {
+test.describe('while a sum for the whole vault is counted up', () => {
   test.use({ hasTouch: true })
-  /** Drops a ball that all four gadgets pay for, and holds the clock on the first one. */
+  /** Drops the last ball of a vault that a gadget pays for, and holds the clock on its token. */
   async function counting(page: Page) {
-    const kit = ['side-step', 'right-boot', 'knee-pads', 'dance-card']
     await page.clock.install()
-    const [first, second] = [0, 1].map((lane) => ({ type: 'drop', lane, rail: 1 }) as const)
+    const [last, ...before] = [3, 0, 1, 2].map((lane) => ({ type: 'drop', lane, rail: 1 }) as const)
     // A cracked vault would hold the table for its own moment.
-    await open(page, holding(kit, first, [0, 1, 4], second), 'line')
-    await page.keyboard.press('2')
+    await open(page, holding(['floor-plan'], before, [0, 1, 2, 3], last, 2), 'line')
+    // The first moment on the table may be deaf to a key.
+    await expect(async () => {
+      await page.keyboard.press('4')
+      await expect(chutes(page).nth(3)).toHaveAttribute('aria-pressed', 'true', { timeout: 500 })
+    }).toPass()
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
     await command(page, 'drop').click()
     const skip = (await command(page, 'skip').boundingBox())!
@@ -222,34 +226,18 @@ test.describe('while the kit is counted up', () => {
     await expect(page.locator('#app')).toHaveClass(/flight/)
     return { x: skip.x + skip.width / 2, y: skip.y + skip.height / 2 }
   }
-  const aimed = (page: Page) => page.locator('#board button[aria-pressed="true"]')
-
   for (const [how, press] of [
     ['mouse', (page: Page, x: number, y: number) => page.mouse.click(x, y)],
     ['finger', (page: Page, x: number, y: number) => page.touchscreen.tap(x, y)],
   ] as const)
-    test(`the chute pressed with a ${how} is the next one`, async ({ page }) => {
-      await counting(page)
-      await expect(aimed(page)).toHaveAttribute('aria-keyshortcuts', '2')
-      const chute = (await chutes(page).nth(4).boundingBox())!
-      await press(page, chute.x + chute.width / 2, chute.y + 8)
-      await expect(page.locator('#app')).not.toHaveClass(/flight/)
-      await expect(aimed(page)).toHaveAttribute('aria-keyshortcuts', '5')
-      await expect(command(page, 'drop')).toContainText('chute 5')
+    test(`a press with a ${how} hurries it along, and picks none of the doors that come up under it`, async ({
+      page,
+    }) => {
+      const at = await counting(page)
+      await press(page, at.x, at.y)
+      await expect(page.locator('.token.hop')).toHaveCount(0)
+      await page.clock.resume()
+      await expect(dialog(page).locator('h2')).toHaveText('Pick a door')
+      await expect(page.locator('#app')).toHaveAttribute('data-phase', 'doors')
     })
-
-  test('a slow press on Skip hurries the count along and does not let the next ball go', async ({ page }) => {
-    const at = await counting(page)
-    const touch = await page.context().newCDPSession(page)
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
-    await expect(command(page, 'drop')).toBeVisible()
-    await page.clock.runFor(400)
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await page.clock.runFor(100)
-    await expect(page.locator('#app')).not.toHaveClass(/flight/)
-    await expect(page.locator('.balls .full')).toHaveCount(2)
-    // A press of its own on Drop is a drop.
-    await page.touchscreen.tap(at.x, at.y)
-    await expect(page.locator('#app')).toHaveClass(/flight/)
-  })
 })
