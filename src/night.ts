@@ -72,13 +72,11 @@ function sign(move: number | job.Input) {
   if (typeof move === 'number') return 'card ' + move
   return move.type === 'go' || move.type === 'quit' || move.type === 'gadget' ? move.type : code(move)
 }
-/** Four letters over everything before them. The modulus is a prime, so that one changed
- * character never leaves them as they were. */
-function seal(text: string) {
-  let n = 7
-  for (const c of text) n = (n * 131 + c.charCodeAt(0)) % 14776331
-  return [62 ** 3, 62 ** 2, 62, 1].map((unit) => letters[Math.floor(n / unit) % 62]).join('')
-}
+/** A number for a text. The modulus is a prime, so that one changed character never leaves it as it was. */
+const mark = (text: string) => [...text].reduce((n, c) => (n * 131 + c.charCodeAt(0)) % 14776331, 7)
+/** Four letters over everything before them. */
+const seal = (text: string) =>
+  [62 ** 3, 62 ** 2, 62, 1].map((unit) => letters[Math.floor(mark(text) / unit) % 62]).join('')
 const over = (s: job.Sheet) => s.state === 'done' || s.state === 'off'
 
 /** What a player did on a job, a letter or two an input. */
@@ -260,16 +258,20 @@ export const heard = ({ name, sheet }: Pick<Go, 'name' | 'sheet'>) =>
     ? `${name} has done this job: ${outcome(sheet)}.`
     : `${name} has done this job, and the bells rang before anybody was paid.`
 
-/** One of several ways to say a thing, by the date and the name under the go. Their number is a prime,
- * so nobody says the same thing in the same way two nights running, and each name goes round them in
- * steps of its own, so two friends are not in step for long. The `other` way round is for a second
- * list in the same line. */
-const turn = (ways: string[], day: string, name = '', other = false) => {
-  const places = [first, second].map((all, i) => all.indexOf(name.split(' ')[i]) + 1),
-    [step, from] = other ? places.reverse() : places
+/** One of several ways to say a thing, by the date and a name. Their number is a prime, so nobody is
+ * spoken of in the same way two nights running, and each name goes round them in steps of its own. */
+const turn = (ways: string[], day: string, name = '') => {
+  const [step, from] = [first, second].map((all, i) => all.indexOf(name.split(' ')[i]) + 1)
   return ways[(nth(day) * (1 + (step % (ways.length - 1))) + from) % ways.length]
 }
-/** A go, and the name under it where there is one. */
+/** The same for a chat, where the line before may be anybody's. A night has half of the ways, and which
+ * of them a go gets is up to its `key`. The night after has only others, so nothing is said in the
+ * same way two nights running, whoever sends it. */
+const anew = (ways: string[], day: string, key: number) => {
+  const half = ways.length >> 1
+  return ways[(nth(day) * half + (key % half)) % ways.length]
+}
+/** A go, told by whoever played it. The name under it may come along and changes nothing. */
 type Teller = Pick<Go, 'day' | 'sheet'> & { name?: string }
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
 /** Which of its balls opened a vault, or none and so the room after them, and what was still
@@ -284,7 +286,7 @@ function fell({ balls, target }: Deal) {
 }
 /** What stands out on a go that is over. A number that was missing is the true one, and nothing
  * else in the sentence goes by how large it is. */
-function told({ day, sheet, name }: Teller, shots?: Shoot): string {
+function told({ day, sheet }: Teller, shots?: Shoot): string {
   if (sheet.state === 'off') {
     const { stop, short } = stuck(sheet).at(-1)!
     return `${figure(short)} short at ${crew(day)[stop]}’s`
@@ -316,9 +318,9 @@ function told({ day, sheet, name }: Teller, shots?: Shoot): string {
       : [`${at} on the last ball`, 'down to the very last ball', `the last ${left} on the last ball`]
   const how = spare
     ? `${at} with ${spare > 1 ? low(spare) + ' balls' : 'a ball'} to spare`
-    : turn(ways, day, name)
+    : anew(ways, day, 0)
   if (tense) return spare ? 'two alarms and still through' : `two alarms, then ${how}`
-  return sheet.alarms ? how : turn(['not one alarm', `no alarm, ${how}`], day, name)
+  return sheet.alarms ? how : anew(['not one alarm', `no alarm, ${how}`], day, 0)
 }
 /** Where a vault of a job is. */
 const where = ({ seed, tier }: job.Sheet, stop: number) => venues[job.tour(seed, tier)[stop].venue].name
@@ -334,13 +336,15 @@ export function story(sheet: job.Sheet, shots?: Shoot): string {
 /** What goes in a chat ahead of the link, as whoever sends it would put it: the game by its name, because
  * a stranger may read it, how the job went, and that a friend has the same vaults and one go. */
 export function line(go: Teller, tonight: boolean, shots?: Shoot) {
-  const { day, sheet, name } = go,
+  const { day, sheet } = go,
     game = `Pin Bandits ${tonight ? 'tonight' : 'for ' + date(day)}`,
     points = figure(job.take(sheet)) + ' points',
     three = low(stops),
     done = low(paid(sheet)),
     what = told(go, shots),
-    at = where(sheet, sheet.stop)
+    at = where(sheet, sheet.stop),
+    key = mark(written(sheet))
+  // What sounds alike has the same place in the first two lists.
   const went =
     sheet.state === 'done'
       ? [
@@ -351,16 +355,24 @@ export function line(go: Teller, tonight: boolean, shots?: Shoot) {
           `${capital(three)} out of ${three} cracked in ${game}, ${what}. ${points}`,
           `${game}. ${capital(what)}. All ${three} cracked, ${points}`,
           `${game}, ${points}. All ${three} cracked, ${what}`,
+          `Got into all ${three} in ${game}, ${what}. Cracked for ${points}`,
+          `${points}, ${what}, and all ${three} cracked in ${game}`,
+          `All ${three} cracked, ${what}. ${game}, ${points}`,
+          `In ${game} I cracked all ${three}, ${points}. ${capital(what)}`,
         ]
       : paid(sheet)
         ? [
             `${game}: ${done} cracked, ${points}, then ${what}`,
             `Cracked ${done} in ${game}, then ended ${what}. ${points}`,
-            `${at} stopped me in ${game}, ${what.split(' at ')[0]}. ${capital(done)} cracked, ${points}`,
-            `${capital(done)} out of ${three} cracked in ${game}, ${points}, ${what}`,
             `${capital(what)}, and that was ${game}. ${capital(done)} cracked, ${points}`,
             `${points} in ${game}, ${done} cracked and ${what}`,
+            `${capital(done)} out of ${three} cracked in ${game}, ${points}, ${what}`,
+            `${at} stopped me in ${game}, ${what.split(' at ')[0]}. ${capital(done)} cracked, ${points}`,
             `${game}, ${points}. ${capital(done)} cracked, then ${what}`,
+            `Got into ${done} in ${game}, then ${what}. Cracked for ${points}`,
+            `The third alarm in ${game} found me ${what}. ${capital(done)} cracked, ${points}`,
+            `${capital(done)} cracked, then ${what}. ${game}, ${points}`,
+            `In ${game} I cracked ${done}, ${points}, and ended ${what}`,
           ]
         : [
             // Nothing else on such a line says what the number counts.
@@ -376,8 +388,12 @@ export function line(go: Teller, tonight: boolean, shots?: Shoot) {
     `Your turn, same ${three} vaults, one go counts:`,
     `${capital(three)} vaults, the same for you, one go counts:`,
     `Same vaults for you, all ${three}, one go counts:`,
+    `Here are the same ${three} vaults, one go counts:`,
+    `Over to you, same ${three} vaults, one go counts:`,
+    `These are the ${three} vaults, one go counts:`,
+    `The ${three} vaults are the same for you, one go counts:`,
   ]
-  return `${turn(went, day, name)}. ${turn(you, day, name, true)}`
+  return `${anew(went, day, key)}. ${anew(you, day, Math.floor(key / 5))}`
 }
 
 /** One vault of a go: what it took, or nothing where it held or nobody got to it, and the alarms it rang. */

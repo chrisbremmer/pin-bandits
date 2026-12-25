@@ -272,23 +272,34 @@ test('the line for the chat names the game, says how it went in true numbers and
   assert.ok(long < 145, String(long))
 })
 
-test('nobody sends the same sentence two nights running, and two friends are not in step', () => {
-  const [won] = ended('done'),
-    days = nights('2026-12-25', 60)
-  for (const { sheet } of [won, ...ended('off').slice(0, 9)]) {
-    const said = (day: string, name?: string) => bare(night.line({ day, sheet, name }, true, cased), day)
-    const halves = (text: string) => [
-      text.slice(0, text.lastIndexOf('. ')),
-      text.slice(text.lastIndexOf('. ')),
-    ]
-    for (const by of [undefined, name, 'Copper Magpie', 'Quiet Fox'])
-      for (const [i, day] of days.slice(1).entries()) {
-        const [a, b] = [days[i], day].map((day) => halves(said(day, by)))
-        assert.ok(a[0] !== b[0] && a[1] !== b[1], day)
+test('two nights running are never told in the same way, whoever sends them, and a name changes nothing', () => {
+  const goes = [...ended('done').slice(0, 6), ...ended('off').slice(0, 12)],
+    days = nights('2026-12-25', 40),
+    halves = (text: string) => [text.slice(0, text.lastIndexOf('. ')), text.slice(text.lastIndexOf('. '))],
+    said = days.map((day) =>
+      goes.map(({ sheet }) => {
+        const text = night.line({ day, sheet }, true, cased)
+        assert.equal(night.line({ day, sheet, name }, true, cased), text)
+        return halves(bare(text, day))
+      }),
+    )
+  for (const [i, before] of said.slice(0, -1).entries())
+    for (const a of before)
+      for (const b of said[i + 1]) assert.ok(a[0] !== b[0] && a[1] !== b[1], a.join('') + '\n' + b.join(''))
+  // On one night two friends may meet in a sentence now and then, and hardly ever in both.
+  let pairs = 0,
+    body = 0,
+    both = 0
+  for (const lines of said)
+    for (let i = 6; i < goes.length; i++)
+      for (let k = i + 1; k < goes.length; k++) {
+        if (night.paid(goes[i].sheet) !== night.paid(goes[k].sheet)) continue
+        const alike = lines[i].map((half, n) => half === lines[k][n])
+        pairs++
+        body += +alike[0]
+        both += +(alike[0] && alike[1])
       }
-    const together = days.filter((day) => said(day, 'Copper Magpie') === said(day, 'Quiet Fox'))
-    assert.ok(together.length < 10, String(together.length))
-  }
+  assert.ok(pairs > 200 && body / pairs < 0.4 && both / pairs < 0.15, [pairs, body, both].join())
 })
 
 test('a missing number is said the same way whatever it is', () => {
