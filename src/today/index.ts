@@ -218,7 +218,8 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** Set once the league has answered. Until then nothing of this is on screen. */
   let open = false
   let demo: Demo | undefined
-  let ahead = 0
+  // The page of a demo that has been moved on says so itself, before anybody has asked the league.
+  let ahead = Number(document.querySelector<HTMLMetaElement>('meta[name="ahead"]')?.content) || 0
   const now = () => Date.now() + ahead
   const today = () => dayOf(new Date(now()))
   const hour = (at: number) =>

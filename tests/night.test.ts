@@ -254,6 +254,7 @@ test('the line for the chat names the game, says how it went in true numbers and
       assert.match(line, /cracked/i, line)
       assert.match(line, /points/, line)
       assert.match(line, /\. .*vaults.*, one go counts:$/, line)
+      assert.match(line, /five minutes/i, line)
       // A stranger reads "paid" as a swindle, and nothing here is a near miss or a cry for attention.
       assert.doesNotMatch(
         line,

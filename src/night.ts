@@ -380,18 +380,19 @@ export function line(go: Teller, tonight: boolean, shots?: Shoot) {
             `Cracked nothing in ${game}. It ended ${what}`,
             `${at} stopped me in ${game}, ${what}. None cracked`,
           ].map((text) => text.replace(' short', ' points short'))
+  // How long it takes is what a stranger asks first, and the whole has to stay short.
   const you = [
-    `Same ${three} vaults for you, one go counts:`,
-    `Now you, same ${three} vaults, one go counts:`,
-    `The same ${three} vaults are yours, one go counts:`,
-    `You get the same ${three} vaults, one go counts:`,
-    `Your turn, same ${three} vaults, one go counts:`,
-    `${capital(three)} vaults, the same for you, one go counts:`,
-    `Same vaults for you, all ${three}, one go counts:`,
-    `Here are the same ${three} vaults, one go counts:`,
-    `Over to you, same ${three} vaults, one go counts:`,
-    `These are the ${three} vaults, one go counts:`,
-    `The ${three} vaults are the same for you, one go counts:`,
+    'Same vaults, five minutes, one go counts:',
+    `${capital(three)} vaults, five minutes, one go counts:`,
+    'The same vaults, five minutes, one go counts:',
+    'Your vaults too, five minutes, one go counts:',
+    'The vaults take five minutes, one go counts:',
+    `Same ${three} vaults, five minutes, one go counts:`,
+    `Five minutes, ${three} vaults, one go counts:`,
+    'Five minutes for the same vaults, one go counts:',
+    'Five minutes, the same vaults, one go counts:',
+    'These vaults, five minutes, one go counts:',
+    'Now you, same vaults, five minutes, one go counts:',
   ]
   return `${anew(went, day, key)}. ${anew(you, day, Math.floor(key / 5))}`
 }

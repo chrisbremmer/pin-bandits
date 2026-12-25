@@ -601,7 +601,12 @@ const desk = jobDesk({
   ...cabinet,
   show: (html) => pop(html, 'job', false),
   // "Not now" leads to a table somebody can play at. The result of a visit that is over is none.
-  close: () => (frame && game.phase === 'done' ? resumePractice() : go('close')),
+  close() {
+    if (frame && game.phase === 'done') return resumePractice()
+    go('close')
+    // The ticket there may be for another job by now.
+    if (staking(game)) HUD(game)
+  },
   toast,
   framed: () => frame,
   score: roll,
@@ -1145,7 +1150,7 @@ function go(id: string) {
       else if (game.phase === 'doors') present(game)
       else {
         // Whoever came for today's vault or a night's job has never seen the game that is under it.
-        const came = ['paper', 'wire', 'waits'].includes(modal) && !frame && !preview.visited()
+        const came = ['paper', 'wire', 'waits', 'job'].includes(modal) && !frame && !preview.visited()
         close()
         if (came) welcome()
       }
@@ -1572,10 +1577,12 @@ async function boot() {
   if (!location.hash && !riding() && game.phase !== 'done') visit?.()
   if (called) enter()
   if (location.hash === '#job') go('job:resume')
-  // A night's job put down half way is what somebody at the plain address has come back for.
+  // A night's job put down half way is what somebody at the plain address has come back for,
+  // and tonight's is for whoever has done one before.
   else if (!location.hash && !invite && !frame && !dialog.open && !vault.ride && !today.waiting()) {
     const left = desk.back()
     if (left) pop(left, 'waits', false)
+    else desk.meet()
   }
   party.init({
     launch(seed, actions) {

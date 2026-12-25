@@ -73,6 +73,33 @@ test('it says which address to open, has a crew for one, and starts again where 
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).league.secret, secret)
 })
 
+test('a clock that was moved on is in the page itself, and one that was not leaves the page alone', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pb3-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const page = '<head><title>Pin Bandits</title></head>'
+  writeFileSync(join(dir, 'index.html'), page)
+  const file = join(dir, 'preview.json'),
+    env = { LEAGUE_DATA: file, PARTY_DIST: dir }
+  const first = command(t, 0, env)
+  const plain = await fetch(await first.open)
+  assert.equal(await plain.text(), page)
+  await first.stop()
+
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), skipped: 2 }))
+  const again = command(t, 0, env)
+  const open = await again.open
+  // A browser that has the page from before asks with its tag, and is not told to keep it.
+  const moved = await fetch(open, { headers: { 'If-None-Match': plain.headers.get('etag') } })
+  assert.equal(moved.status, 200)
+  const ahead = Number(/<meta name="ahead" content="(\d+)"><\/head>/.exec(await moved.text())[1])
+  assert.equal(ahead, 2 * 24 * 60 * 60 * 1000)
+  const { demo } = await hello(open)
+  assert.ok(Math.abs(demo.now - Date.now() - ahead) < 5000)
+  const kept = await fetch(open, { headers: { 'If-None-Match': moved.headers.get('etag') } })
+  assert.equal(kept.status, 304)
+  assert.equal(await again.stop(), 0)
+})
+
 test('npm run today still gives the vault alone, by the same name of this computer', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'pb3-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

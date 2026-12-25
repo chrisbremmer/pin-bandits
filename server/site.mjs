@@ -44,7 +44,9 @@ export function range(header, size) {
   return { start: from, end: Math.min(to, size - 1) }
 }
 
-export function site(root) {
+/** `ahead` is how far the clock of a demo has been moved on. The page is told in its head, so
+ * that its first card is of the right day. Nobody else's page has a word of it. */
+export function site(root, ahead = () => 0) {
   const base = join(root, sep)
   const zipped = new Map()
   async function smaller(file, tag) {
@@ -73,7 +75,8 @@ export function site(root) {
     }
     const ext = extname(file)
     const { size } = details
-    const tag = `W/"${size.toString(36)}-${Math.trunc(details.mtimeMs).toString(36)}"`
+    const moved = ext === '.html' ? ahead() : 0
+    const tag = `W/"${size.toString(36)}-${Math.trunc(details.mtimeMs).toString(36)}${moved ? '-' + moved : ''}"`
     res.setHeader('Content-Type', types[ext] ?? 'application/octet-stream')
     // Vite puts a content hash in every name under /assets.
     res.setHeader(
@@ -84,6 +87,12 @@ export function site(root) {
     if (req.headers['if-none-match'] === tag) {
       res.writeHead(304)
       return res.end()
+    }
+    if (moved) {
+      const told = `<meta name="ahead" content="${moved}"></head>`
+      const page = Buffer.from((await readFile(file, 'utf8')).replace('</head>', told))
+      res.writeHead(200, { 'Content-Length': page.length })
+      return res.end(req.method === 'HEAD' ? undefined : page)
     }
     if (packed.includes(ext)) {
       res.setHeader('Vary', 'Accept-Encoding')
