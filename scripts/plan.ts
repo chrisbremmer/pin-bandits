@@ -31,7 +31,7 @@ export function planner(lock: Lock, glass: Glass, worth = quick) {
   }
   /** What the grabber's next ball is worth to a planner. */
   function grabbed(at: number, ball: number) {
-    const next = lock.choices(at, ball, glass[ball], 'careful')
+    const next = lock.choices(at, ball, glass, 'careful')
     return mean(next.map((shot) => value(lock.after(at, ball, shot), ball + 1)))
   }
   return { value, blind, chalked, next, grabbed }

@@ -41,11 +41,11 @@ This is needed once. New versions only need `npm run cloud:deploy`. Browsers tre
 
 Read from Cloudflare’s [Workers](https://developers.cloudflare.com/workers/platform/limits/) and [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) pages in December 2026.
 
-| Limit | Free each day | About as much as |
-| --- | --- | --- |
-| Requests | 100,000 | 5 hours of a full eight-player room, or 20 hours of duels |
-| Active room time | 13,000 GB-s | 28 hours of one open room |
-| Computing per request | 10 ms | A move needs a table lookup, not physics |
+| Limit                 | Free each day | About as much as                                          |
+| --------------------- | ------------- | --------------------------------------------------------- |
+| Requests              | 100,000       | 5 hours of a full eight-player room, or 20 hours of duels |
+| Active room time      | 13,000 GB-s   | 28 hours of one open room                                 |
+| Computing per request | 10 ms         | A move needs a table lookup, not physics                  |
 
 - Past a limit, Cloudflare refuses requests until midnight UTC. The free plan has no overage bill. Because the password guards every file, nobody could open the game until then. A solo game that is already open keeps going.
 - The account’s other workers share the same daily limits.
@@ -59,25 +59,25 @@ Read from Cloudflare’s [Workers](https://developers.cloudflare.com/workers/pla
 
 ## Later
 
-| To | Do |
-| --- | --- |
-| Put out a new version | `npm run cloud:deploy` |
+| To                                        | Do                                       |
+| ----------------------------------------- | ---------------------------------------- |
+| Put out a new version                     | `npm run cloud:deploy`                   |
 | Change the password and sign everyone out | `npx wrangler secret put PARTY_PASSWORD` |
-| See errors as they happen | `npx wrangler tail` |
-| Take it offline for good | `npx wrangler delete` |
+| See errors as they happen                 | `npx wrangler tail`                      |
+| Take it offline for good                  | `npx wrangler delete`                    |
 
 ## The league is not hosted
 
 `npm run party` runs the league (`server/league.mjs`). The hosted copy does not, and answers no request for it. The rules are ready to move: the shot table says enough about each shot to know what it lights, and the league tests deal and check every night from it alone. Still missing:
 
-| Missing | Why |
-| --- | --- |
-| A way in | `worker/index.mjs` passes on `/api/party` only, and only there does it tell a signed-out page in JSON that the password ran out. `src/league.ts` would also have to reload the page then, as the party’s client does |
-| A place to live | A Durable Object of its own, with a binding and a migration in `wrangler.jsonc` |
-| A record in parts | The league saves its whole record after every change. Cloudflare keeps up to 8 MB in one value, and about 400 people playing every day would fill that. The league takes 500 |
-| Room to compute | The free plan allows 10 ms of computing for a request. Reading the glass takes up to 6 ms on a new Mac, nearly all of it for what Mabel and three more friends might still bring. That would be worked out once a night and kept |
-| Limits at the door | How often one address may ask, enrol or join is counted in `server/party.mjs`, not in the rules |
-| Stand-ins | `scripts/standins.ts` works on the local file |
+| Missing            | Why                                                                                                                                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A way in           | `worker/index.mjs` passes on `/api/party` only, and only there does it tell a signed-out page in JSON that the password ran out. `src/league.ts` would also have to reload the page then, as the party’s client does                   |
+| A place to live    | A Durable Object of its own, with a binding and a migration in `wrangler.jsonc`                                                                                                                                                        |
+| A record in parts  | The league saves its whole record after every change. Cloudflare keeps up to 8 MB in one value, and about 400 people playing every day would fill that. The league takes 500                                                           |
+| Room to compute    | The free plan allows 10 ms of computing for a request. Reading the glass takes up to 10 ms on a new Mac, nearly all of it for what one more friend and three of them might still bring. That would be worked out once a night and kept |
+| Limits at the door | How often one address may ask, enrol or join is counted in `server/party.mjs`, not in the rules                                                                                                                                        |
+| Stand-ins          | `scripts/standins.ts` works on the local file                                                                                                                                                                                          |
 
 ## How it works
 

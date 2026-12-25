@@ -299,6 +299,7 @@ test('a vault of the Job and a run of Today’s Vault each come back as they wer
   await expect.poll(() => table(page)).toEqual(run)
   await ball(page, { lane: 3, rail: 1 })
   await command(page, 'today:sign:alone').click()
+  await command(page, 'frame:glass').click()
   await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
   await settled(page)
   await command(page, 'today:later').click()
@@ -575,6 +576,11 @@ test('nothing points at a chute that is crossed out, and a tap on the glass leav
   await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
   await settled(page)
   await expect(chutes(page).nth(0)).toBeDisabled()
+  // On some nights there is chalk that helps on ball 2, and Drop is set on it. A tap pencils that
+  // in and another rubs it out, and then the ball is for its player to point.
+  const on = page.locator('.chip[aria-pressed="true"]')
+  for (let i = 0; i < 2 && (await on.count()); i++) await on.click()
+  await expect(on).toHaveCount(0)
   const at = await chutes(page).evaluateAll((all) => all.findIndex((b) => b.ariaPressed === 'true'))
   expect(at).toBeGreaterThan(0)
   await expect(page.locator('.pickone')).toHaveText('Four ways down. Tap under a chute to pick it.')

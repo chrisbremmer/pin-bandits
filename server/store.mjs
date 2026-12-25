@@ -21,18 +21,6 @@ import { fileURLToPath } from 'node:url'
 export const leaguePath = (env = process.env, name = 'league') =>
   env.LEAGUE_DATA || fileURLToPath(new URL(`../data.nosync/${name}.json`, import.meta.url))
 
-/** LEAGUE_MABEL_MINUTES in milliseconds: how long after a player's look Mabel
- * rings. Unset leaves the league's own three hours, and 0 means at once. */
-export function mabelWait(env = process.env) {
-  const text = env.LEAGUE_MABEL_MINUTES
-  if (text === undefined || text === '') return undefined
-  const minutes = Number(text)
-  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 7 * 24 * 60)
-    throw new Error('LEAGUE_MABEL_MINUTES is a number of minutes, for example 180. Use 0 for no wait.')
-  // The league keeps its times in whole milliseconds and takes no others back.
-  return Math.round(minutes * 60 * 1000)
-}
-
 /** Another process has this league open. Its message says which. */
 export class Taken extends Error {}
 

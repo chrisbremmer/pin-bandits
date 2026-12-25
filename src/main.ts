@@ -385,10 +385,12 @@ function HUD(g: Game) {
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${ways(g)}</button>` : ''}
   <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
+  $('#vault .riddle')?.remove()
+  if (setup) $('#vault').insertAdjacentHTML('beforeend', frame?.riddle?.(g) ?? '')
   $('#controls').innerHTML =
     brief +
     (busy
-      ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${btn('skip', skipLabel, 'skip')}</div>`
+      ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${(setup && frame?.wait?.(g)) || ''}${btn('skip', skipLabel, 'skip')}</div>`
       : !moving
         ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
         : (own ??
@@ -416,7 +418,8 @@ function HUD(g: Game) {
   else if (!exit) $('nav').insertAdjacentHTML('afterbegin', btn('frame:exit', frame.exit, 'crew'))
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
-  choice(app, !!frame && !volley && !busy && !picked && aiming() && !pencilled())
+  const set = pencilled() || !!document.querySelector('.launch.follow')
+  choice(app, !!frame && !volley && !busy && !picked && aiming() && !set)
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
   sound.mood(g.phase, site(g.seed))
 }
@@ -507,10 +510,9 @@ function sight(g: Game) {
 }
 function fresh(g: Game, outside?: Frame, aim?: Aim) {
   epoch++
-  if (busy) {
-    board.skip()
-    skipRoom($('#room'))
-  }
+  // Whatever is in the air belongs to the heist that goes.
+  board.skip()
+  if (busy) skipRoom($('#room'))
   close()
   board.resume()
   if (!document.hidden) sound.resume()
@@ -662,6 +664,8 @@ const today = createToday(
       if (modal === 'results') present(game)
       else if (physical(game)) display(game)
     },
+    calm: () => (settling = { at: spot, until: performance.now() + 400 }),
+    rerun: (path) => animate(game, { ...game, paths: [path] }).then(() => {}),
     freeze: () => board.pause(),
     thaw() {
       board.resume()
@@ -763,7 +767,10 @@ const lost = (g: Game) => g.phase === 'done' && riding() && bank.quote(vault.rid
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0,
   dropped = 0,
-  pressed = 0
+  pressed = 0,
+  spot = { x: 0, y: 0 },
+  // A button that has just gone, and until when a press there may have been meant for it.
+  settling = { at: spot, until: 0 }
 // The ball in the air, where a heist is kept for a refresh. A nudge is written down the moment it lands.
 let pending:
   | { book: (actions: Action[]) => void; actions: Action[]; drop: Extract<Action, { type: 'drop' }> }
@@ -1115,7 +1122,10 @@ function go(id: string) {
     if (live) board.nudge(id.endsWith('-1') ? -1 : 1)
     return
   }
-  if (busy) return
+  // A plan that plays itself can be held while a ball falls.
+  if (busy && id !== 'today:hold') return
+  // A ball that only runs again to be looked at keeps nobody waiting.
+  if (!busy) board?.skip()
   // A press that came just too late for a save was not meant for the rail of the next drop.
   if ((id === 'left' || id === 'right') && performance.now() - gone < 700) return
   if (id !== 'drop') sound.play('click')
@@ -1422,6 +1432,9 @@ app.addEventListener('click', (e) => {
   if (el.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
   // Drop and the rail come back under a finger that was only hurrying the kit's count along.
   if (frame && e.detail && pressed <= lastInput && el.matches('.launch, .tilt *')) return
+  // And where Crack it now or Hold was. A double tap keeps to its spot.
+  const off = Math.hypot(e.clientX - settling.at.x, e.clientY - settling.at.y)
+  if (e.detail && performance.now() < settling.until && off < 24) return
   go(el.dataset.cmd!)
 })
 // Nudges answer on press. The matching click arrives after the one nudge is spent.
@@ -1431,7 +1444,14 @@ app.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('pb-sound', (e) => sound.play((e as CustomEvent<string>).detail))
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), { capture: true })
-addEventListener('pointerdown', () => (pressed = performance.now()), { capture: true })
+addEventListener(
+  'pointerdown',
+  ({ clientX: x, clientY: y }) => {
+    pressed = performance.now()
+    spot = { x, y }
+  },
+  { capture: true },
+)
 dialog.oncancel = (e) => {
   e.preventDefault()
   const out = dialog.querySelector<HTMLElement>('.close, [data-cancel]')

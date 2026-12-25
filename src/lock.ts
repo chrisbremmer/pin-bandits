@@ -40,13 +40,14 @@ export const pictures: { name: string; want: number[] }[] = [
   { name: 'bottom right elbow', want: [5, 7, 8] },
 ]
 
-/** A second house rule, for some nights. It changes what can be thrown, and never
- * what anything pays or how many balls there are. */
+/** A second house rule, for some nights. It changes what can be thrown or what is known
+ * of it, and never what anything pays or how many balls there are. */
 export const houses = {
   none: { line: '', rules: {} },
   nudge: { line: 'One nudge in all.', rules: { nudges: 1 } },
   left: { line: 'The rail is stuck left.', rules: { rail: -1 } },
   right: { line: 'The rail is stuck right.', rules: { rail: 1 } },
+  own: { line: 'Ball 1 is your own: no chalk on it.', rules: { own: true } },
 } satisfies Record<string, { line: string; rules: Partial<Twist> }>
 export type House = keyof typeof houses
 
