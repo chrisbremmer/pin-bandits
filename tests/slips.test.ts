@@ -1,6 +1,16 @@
 import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
-import { deflectors, gateY, initPhysics, lanes, radius, schedules, shoot } from '../src/physics'
+import {
+  deflectors,
+  gateY,
+  initPhysics,
+  lanes,
+  radius,
+  schedules,
+  shoot,
+  type Path,
+  type Point,
+} from '../src/physics'
 import { fit } from '../src/tricks'
 import { advance, start } from '../src/rules'
 import { aim, aimY, saveAimY } from '../src/aim'
@@ -12,6 +22,7 @@ import {
   cupTag,
   figure,
   nudgeSlips,
+  rim,
   type Chances,
   type Slip,
   type Spot,
@@ -68,7 +79,7 @@ const clear = (a: Box, b: Box, where: string) =>
     a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
     `${where}: ${a.what} covers ${b.what}`,
   )
-/** A mark as src/board.ts chalks it: the ring at its widest, and the tag over it. */
+/** A mark as src/board.ts chalks it: the ring with some air round it, and the tag over it. */
 const ringed = (at: Spot) => [
   round('the ring', at, 28),
   paper('the tag over the ring', { x: at.x, y: at.y - 60, w: 78, h: 32 }),
@@ -97,6 +108,44 @@ const drops: Partial<Chances>[] = [none, lanes.map((_, i) => [i]), lanes.map((_,
     { lines, ringed: 2 },
   ],
 )
+
+/** How near the middle of a ball comes to a point, drawn from tick to tick as the board does.
+ * A portal is a jump and no way past anything. */
+const nearest = (frames: Point[], at: Point) =>
+  frames.slice(1).reduce((least, b, i) => {
+    const a = frames[i],
+      [dx, dy] = [b.x - a.x, b.y - a.y],
+      long = dx * dx + dy * dy
+    if (long > 3600) return least
+    const k = long && Math.min(1, Math.max(0, ((at.x - a.x) * dx + (at.y - a.y) * dy) / long))
+    return Math.min(least, Math.hypot(a.x + dx * k - at.x, a.y + dy * k - at.y))
+  }, Infinity)
+
+test('a ball whose edge touches the ring round a mark has struck it, and one that stays clear has not', () => {
+  let struck = 0,
+    close = 0
+  // Every shot of four drops on a board of each location, past every symbol the ring can hang on.
+  for (let seed = 0; seed < 5; seed++)
+    for (let step = 0; step < 4; step++)
+      for (const lane of [0, 1, 2, 3, 4])
+        for (const rail of [-1, 1])
+          for (const nudge of [0, -1, 1]) {
+            const shot: Path = shoot(seed, step, lane, rail, nudge)
+            for (const pin of fit(seed, step).filter((p) => p.id >= 0)) {
+              const gap = Math.min(...[shot, ...shot.branches].map((b) => nearest(b.frames, pin))) - radius,
+                where = `board ${seed}, drop ${step + 1}, chute ${lane + 1}, ${rail}, ${nudge}, symbol ${pin.id}`
+              if (shot.hits.includes(pin.id)) {
+                struck++
+                // An eighth of a unit is a tenth of a pixel on a phone.
+                assert.ok(gap <= rim(pin) + 0.125, `${where} is struck from ${gap - rim(pin)} off the ring`)
+              } else {
+                close += Number(gap < rim(pin) + 6)
+                assert.ok(gap > rim(pin), `${where} is on the ring by ${rim(pin) - gap} and pays nothing`)
+              }
+            }
+          }
+  assert.ok(struck > 800 && close > 100, `${struck} struck, ${close} went close by`)
+})
 
 test('on all five locations the slips stay off the numbers, the ball, the gold pins, the marks and each other', () => {
   const pins = schedules

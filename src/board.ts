@@ -19,7 +19,17 @@ import { breath, cues, Flight, hover, type Cue, type FX, type Run } from './flig
 import { aim, aimY, saveAimY, type Aim } from './aim'
 import { circled, lean, saves, stroke } from './chalk'
 import { markPay } from './games/kit'
-import { arrowSpots, chuteSlips, cupTag, figure, nudgeSlips, type Asks, type Sign, type Slip } from './slips'
+import {
+  arrowSpots,
+  chuteSlips,
+  cupTag,
+  figure,
+  nudgeSlips,
+  rim,
+  type Asks,
+  type Sign,
+  type Slip,
+} from './slips'
 import {
   arc,
   box,
@@ -951,13 +961,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       now = Math.round(price.from + (more - price.from) * (1 - (1 - roll) ** 3)),
       pop = 1 + (more > price.from ? 0.45 : 0.12) * Math.sin(Math.PI * roll)
     const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
-    const dashed = (trace: () => void, solid = false) => {
+    const dashed = (trace: (w: number) => void, edge: number, solid = false) => {
       for (const [w, color] of [
-        [9, '#1a0d08'],
+        [edge, '#1a0d08'],
         [4.5, chalk],
       ] as const) {
         c.beginPath()
-        trace()
+        trace(w)
         c.setLineDash(solid || w > 5 ? [] : [15, 9])
         c.lineDashOffset = view.reduced ? 0 : -clock * 22
         c.lineWidth = w
@@ -998,13 +1008,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       put(c, light('#ffffff'), pin.x, pin.y, 0.85)
       c.globalAlpha = 1
       c.globalCompositeOperation = 'source-over'
-      // On the rim itself: a ball that passes outside the ring has not touched the symbol.
-      dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
+      // Nothing of it is drawn past where a ball touches the symbol, so that no ball is
+      // ever seen on the ring and gets nothing for it.
+      dashed((w) => c.arc(pin.x, pin.y, rim(pin) - w / 2, 0, round), 7, struck)
       // What a mark has paid goes up over it. The price is off the glass by then.
       if (!struck) tag(markPay.symbol + now, clamp(pin.x, 42, width - 42), pin.y - 60)
     }
     const x = cup * well
-    dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
+    dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7), 9)
     const at = cupTag(cup, venue === 1 && multiplier(view.step, neon(t)) === cup)
     if (!framed) tag(markPay.cup + now, at.x, at.y, at.lean)
   }
@@ -1213,9 +1224,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       c.globalAlpha = 1
     }
     for (const { at, id, pose } of spots) ball(c, id, at.x, at.y, pose)
-    // Colour bands tell split and volley balls apart without a legend.
+    // Colour bands tell split and volley balls apart without a legend. With a mark on the
+    // board they stay inside the ball, whose own edge is what strikes it.
     if (crowd > 1)
-      for (const { at, tint, pose } of spots) ring(c, at.x, at.y, radius * (pose.size ?? 1) + 1.5, tint, 2)
+      for (const { at, tint, pose } of spots)
+        ring(c, at.x, at.y, radius * (pose.size ?? 1) + (view.mark ? -1 : 1.5), tint, 2)
     return spots[0]?.at
   }
 

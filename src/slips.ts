@@ -2,8 +2,13 @@
 // board's own 600 by 720 units.
 // Plain arithmetic and no drawing, so that a test can hold every slip against
 // the numbers, the ball, the gold pins and the marks.
-import { gateY, lanes } from './physics'
+import { gateY, lanes, type Pin } from './physics'
 import type { Worth } from './games/kit'
+
+/** How far the ring round a marked symbol is drawn, line and all, from the middle of the
+ * symbol: as far as the edge of a ball that has just touched it. The engine calls it a
+ * touch from half a unit off the pin. A ball that stays clear of the ring has missed. */
+export const rim = (mark: Pin) => mark.r + 0.5
 
 /** What a kit makes of this drop: from each chute, and what a nudge to the left
  * and one to the right would add to it or take away. See `asks` in games/hints. */
