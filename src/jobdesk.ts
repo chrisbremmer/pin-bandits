@@ -7,12 +7,12 @@ import { button, icon, rooms } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
-import { asks, awake, fights, food, kitPaid, lost, slipped } from './games/hints'
+import { asks, awake, fights, food, kitPaid, lost, slipped, woken } from './games/hints'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
-import { countUp, families, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
+import { countUp, kind, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
 import { count, low } from './today/day'
@@ -115,8 +115,8 @@ const bellLines = [
   'Bells are only bells. Find the ring on the new board first, then pick the chute that gets there.',
   'Knock the ball. A nudge costs nothing, or Vanderhoard would have docked it.',
   'The Getaway is a fifth ball. Three bolts light a second way out.',
-  'Let the brass slips pick two chutes and the marks pick between them.',
-  'A gadget that pays lifts both marks. That is the ball to aim with.',
+  'Let the slips pick two chutes and the marks pick between them.',
+  'A gadget awake makes both marks pay more. That is the ball to aim with.',
 ]
 /** The scales in the words of somebody who has not met them. */
 const plain = ['First job', 'A proper night’s work', 'Only if you mean it']
@@ -125,7 +125,7 @@ const steps = `<ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and
 <li><b>Nudge.</b> Time slows once a drop. Knock the ball left or right, or let it ride.</li>
 <li><b>Hit the marks.</b> The ringed symbol pays ${markPay.symbol} more, lit or not, and the framed cup ${markPay.cup}. Every drop has two of its own.</li>
 <li><b>Crack it.</b> Four drops have to make what the name is owed. If they are short, a throw in the Getaway can make the rest, or a safe in Dynamite with three bolts lit. If not, an alarm rings. The third ends the job.</li>
-<li><b>Pick a gadget.</b> Every cracked vault adds one to your kit. It pays for what your thumb does, and a brass slip says how much before you drop. Each one that pays lifts both marks by ${markPay.raise} for that ball.</li></ol>`
+<li><b>Pick a gadget.</b> Every cracked vault adds one to your kit. Do what its card says and it wakes: both marks pay more for that ball, and only a mark pays it out.</li></ol>`
 
 export function jobDesk(host: Host) {
   let desk: Desk | undefined
@@ -405,7 +405,8 @@ export function jobDesk(host: Host) {
         }
         const g = actions.reduce(advance, start(v.seed, undefined, v.twist))
         const last = actions.at(-1)
-        if (last?.type === 'drop' && last.nudge) relight(kitPaid(g))
+        // A nudge may have woken a gadget. That is told, and never whether the ball will strike.
+        if (last?.type === 'drop' && last.nudge) relight(woken(g))
         over = g.phase === 'done'
         line.settled = job.sure(g)
         line.setup = g.setup
@@ -513,9 +514,9 @@ export function jobDesk(host: Host) {
     if (desk!.jobs > 1 || g.phase !== 'setup') return ''
     if (v.stop === 1) {
       const card = gadget(v.twist.kit![0])!
-      // Beside a number a slip may have the symbols of its line, and one with no number has only those.
-      return slip
-        ? `A number on a slip is certain pay, and it lifts both marks by ${markPay.raise}.`
+      // A card for the whole vault says all there is to say. Its slip has a plus and is certain.
+      return slip && !card.whole
+        ? 'An arrow up on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
         : `<em>${card.name}</em>. ${card.text}`
     }
     if (v.stop) return ''
@@ -610,7 +611,7 @@ export function jobDesk(host: Host) {
       .join('')}</ol></div>
     ${
       first
-        ? `<div class="howto"><p>${count(plan.length)} vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Fall short and an alarm rings. The third ends the job.</p></div>`
+        ? `<div class="howto"><p>${count(plan.length)} vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Do what it says and both marks on the board pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>`
         : `<details class="howto"><summary>How it works</summary>${steps}</details>`
     }
     <div class="scales" role="group" aria-label="How hard"${job.tiers[tier] ? '' : ' hidden'}>${job.tiers
@@ -694,7 +695,7 @@ export function jobDesk(host: Host) {
       .map((g) =>
         button(
           'job:take:' + g.id,
-          `${token(g)}<b>${g.name}</b><small>${families[g.family]}</small><span>${g.text}${reads(g, s.kit)}${clashes(g, s)}</span>`,
+          `${token(g)}<b>${g.name}</b><small>${kind(g)}</small><span>${g.text}${reads(g, s.kit)}${clashes(g, s)}</span>`,
           'gadget',
         ),
       )
@@ -705,7 +706,7 @@ export function jobDesk(host: Host) {
             .map((id) => gadget(id)!)
             .map((g) => `<span>${token(g)}${g.name}</span>`)
             .join(' ')}</p>`
-        : `<p class="fine">It stays in your kit. Whenever one pays, both marks pay ${markPay.raise} more for that ball.</p>`
+        : '<p class="fine">It stays in your kit. What it adds to the marks is paid only when a ball strikes one.</p>'
     }<div class="foot">${out()}${ledger(e)}</div>`
   }
 
@@ -751,7 +752,7 @@ export function jobDesk(host: Host) {
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
     ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
-    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and what your kit pays there.</p>' : ''}
+    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, with an arrow up, how much more both marks pay from there.</p>' : ''}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red')}${out()}
     ${

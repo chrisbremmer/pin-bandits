@@ -106,7 +106,7 @@ test('marks, a kit, a watchman and a rate for the Getaway are checked like every
 })
 
 test('a mark pays its printed bonus on the drop it stands on, each on a line of its own', () => {
-  assert.deepEqual(markPay, { symbol: 150, cup: 200, raise: 100 })
+  assert.deepEqual(markPay, { symbol: 150, cup: 200 })
   const marks = [
     [4, 2],
     [4, 2],
@@ -179,10 +179,10 @@ test('any ball of a drop takes the framed cup, the one that split off like the o
   )
   // Boards where only the ball that split off finds the frame, with the real physics.
   for (const [seed, tier, stop, lane, rail, nudge] of [
-    [316969044, 0, 0, 1, 1, 0],
-    [2390701457, 0, 0, 2, -1, 0],
-    [7, 0, 0, 0, -1, 0],
-    [11, 0, 0, 1, -1, 1],
+    [2, 0, 0, 2, -1, 0],
+    [7, 0, 0, 1, 1, 0],
+    [15, 0, 0, 1, -1, 1],
+    [16, 0, 0, 3, 1, 0],
   ]) {
     const v = job.deal(seed, tier, stop, 0, [], cased)
     const g = advance(start(v.seed, undefined, v.twist), drop(lane, rail, nudge))
@@ -267,9 +267,9 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   assert.deepEqual(
     job.tiers.map((t) => t.targets),
     [
-      [600, 950, 1350, 1700, 2050],
-      [800, 1200, 1700, 2300, 2950],
-      [1250, 1900, 2500, 3100, 3650],
+      [750, 900, 1000, 1150, 1400],
+      [900, 1300, 1550, 1800, 2150],
+      [1250, 1800, 2000, 2300, 2800],
     ],
   )
   assert.deepEqual(job.pitch, [3, -9, -1, 2, 5])
@@ -475,6 +475,67 @@ test('over a thousand dealt vaults, every mark can be hit by a legal shot whatev
       assert.ok(sure.cups.every((cup) => open.cups.includes(cup)) && sure.cups.length >= 1)
       assert.ok(sure.symbols.every((id) => open.symbols.includes(id)) && sure.symbols.length >= 1)
     }
+})
+
+test('on all five boards a mark hangs where aiming decides, and never where a gadget’s own chute strikes it anyway', () => {
+  const kits: [kit: string[], chutes: number[]][] = [
+    [[], []],
+    [['pair-of-gloves'], [0, 4]],
+    [['knee-pads'], [1, 3]],
+    [['plumb-bob'], [2]],
+    [
+      ['plumb-bob', 'right-boot', 'knee-pads', 'oil-can'],
+      [1, 2, 3],
+    ],
+  ]
+  let hung = 0,
+    known = 0
+  const common: number[] = []
+  for (let seed = 0; seed < 30; seed++)
+    for (let step = 0; step < 4; step++)
+      for (const watch of [undefined, 0, 1, 2, 3, 4])
+        for (const [kit, chutes] of kits) {
+          const open = [0, 1, 2, 3, 4].filter((lane) => lane !== watch)
+          const at = job.spots(seed, step, twist({ watch }), kit, cased),
+            all = job.reach(seed, step, twist({ watch }), cased)
+          for (const what of ['symbols', 'cups'] as const) {
+            assert.ok(at[what].length)
+            for (const id of at[what]) {
+              // How many of a chute's six shots find it, here or on another layout of the place.
+              const shots = (board: number, lane: number) =>
+                [-1, 1].flatMap((rail) =>
+                  [0, -1, 1].map((nudge) => {
+                    const { hits, cup } = cased(board, step, lane, rail, nudge)
+                    return Number(what === 'cups' ? cup === id : hits.includes(id))
+                  }),
+                )
+              const each = open.map((lane) => shots(seed, lane).reduce((n, one) => n + one, 0))
+              const found = each.reduce((n, one) => n + one, 0)
+              // Some legal shot finds it, and it is not one that nobody has to look for.
+              assert.ok(found > 0 && all[what].includes(id))
+              for (const lane of chutes)
+                if (lane !== watch)
+                  assert.ok(each[open.indexOf(lane)] < 5, `board ${seed}, drop ${step + 1}, ${what} ${id}`)
+              if (!kit.length) {
+                common.push(found / (6 * open.length))
+                hung++
+                known += Number(
+                  [0, 1, 2, 3, 4].some((lane) =>
+                    [0, 1, 2, 3, 4, 5].some(
+                      (grip) =>
+                        [0, 1, 2, 3, 4, 5].filter((n) => shots((seed % 5) + 5 * n, lane)[grip]).length > 2,
+                    ),
+                  ),
+                )
+              }
+            }
+          }
+        }
+  // On average fewer than one ball in five finds a given mark by chance.
+  assert.ok(common.reduce((a, b) => a + b, 0) / common.length < 0.2)
+  assert.ok(Math.max(...common) < 0.5, 'the commonest of them: ' + Math.max(...common))
+  // Nearly all of them can be aimed at by somebody who knows the place.
+  assert.ok(known / hung > 0.9, known / hung + ' of them')
 })
 
 // ─────────────── a job, played
@@ -896,13 +957,26 @@ test('taking it early and calling it off are part of the record, and a job of bo
 
 test('contracts and the kit together: the contract prices the board, and the marks and gadgets add to it', () => {
   // Chutes 2, 4, 1 and 3 with the rail to the right, and a nudge to the right on the second.
-  for (const [stop, id, kit, lifts] of [
-    [2, 'dead-centre', ['plumb-bob', 'skipping-rope'], [0, 1, 0, 2]],
-    [4, 'steady-hands', ['long-rope', 'door-shim', 'rubber-mallet', 'strong-arm'], [0, 2, 1, 2]],
+  for (const [stop, id, kit] of [
+    [2, 'dead-centre', ['plumb-bob', 'skipping-rope']],
+    [4, 'steady-hands', ['long-rope', 'door-shim', 'rubber-mallet', 'strong-arm']],
   ] as const) {
+    // Balls that no gadget had a hand in say nothing here, so the vault is one where a mark is struck.
+    const finds = ({ seed, twist }: job.Vault) =>
+      [1, 2, 3].some((step) => {
+        const { hits, cup } = cased(seed, step, [1, 3, 0, 2][step], 1, step === 1 ? 1 : 0),
+          [symbol, frame] = twist.marks![step]
+        return hits.includes(symbol) || cup === frame
+      })
+    const dealt = (seed: number) => job.deal(seed, 0, stop, 0, [...kit], cased)
     let seed = 0
-    while (job.tour(seed, 0)[stop].contract!.id !== id || job.watched(seed, stop) !== 4) seed++
-    const v = job.deal(seed, 0, stop, 0, [...kit], cased)
+    while (
+      job.tour(seed, 0)[stop].contract!.id !== id ||
+      job.watched(seed, stop) !== 4 ||
+      !finds(dealt(seed))
+    )
+      seed++
+    const v = dealt(seed)
     const contract = v.contract!
     const lines = (twist: Twist) => {
       let g = start(v.seed, undefined, twist)
@@ -926,19 +1000,24 @@ test('contracts and the kit together: the contract prices the board, and the mar
     // Each mark and each card, read back off the heist itself.
     const marks = v.twist.marks!
     const balls = marks.map((_, step) => shot(v, g, step))
-    // Every gadget that pays on a drop lifts both of its marks by 100.
-    const taken = (pay: number, hit: (step: number) => boolean) =>
-      lifts.reduce<number>((sum, lift, step) => sum + (hit(step) ? pay + 100 * lift : 0), 0)
+    const ring = balls.map(({ hits }, step) => Number(hits.includes(marks[step][0]))),
+      frame = balls.map(({ cups }, step) => Number(cups.includes(marks[step][1])))
+    /** A number for every mark struck on these drops, the first being 0. */
+    const on = (pay: number, ...steps: number[]) =>
+      steps.reduce((sum, step) => sum + pay * (ring[step] + frame[step]), 0)
+    const all = (pay: number, struck: number[]) => struck.reduce((sum, one) => sum + pay * one, 0)
     const want: Record<string, number> = {
-      'Marked symbol': taken(150, (step) => balls[step].hits.includes(marks[step][0])),
-      'Marked cup': taken(200, (step) => balls[step].cups.includes(marks[step][1])),
-      'Plumb Bob': 360,
-      'Skipping Rope': 190 + 190,
-      'Long Rope': 230,
-      'Door Shim': 90,
-      'Rubber Mallet': 530,
-      'Strong Arm': 60 + 60,
+      'Marked symbol': all(150, ring),
+      'Marked cup': all(200, frame),
+      'Plumb Bob': on(500, 3),
+      'Skipping Rope': on(310, 1, 3),
+      'Long Rope': on(370, 2),
+      'Door Shim': on(140, 1),
+      // One nudge in the vault, whatever the balls strike. No other gadget reads it.
+      'Rubber Mallet': 490,
+      'Strong Arm': on(100, 1),
     }
+    assert.ok(on(1, 1, 2, 3) > 0)
     for (const label of ['Marked symbol', 'Marked cup', ...kit.map((id) => gadget(id)!.name)])
       assert.equal(line(g, label), want[label], label + ' at stop ' + (stop + 1))
     if (stop === 2) {

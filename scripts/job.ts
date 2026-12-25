@@ -3,9 +3,8 @@
 // A job's targets, the tin and the gadgets' pay are set from this report, not by
 // feel. It plays whole jobs on every tier through the game's own rules, says
 // which of the goals the numbers meet, what the aim line changes, and then shows
-// where the alarms trip, where a vault is cracked, what pulls at a drop, what every
-// gadget is worth to somebody who reads it and to somebody who does not, and the
-// most a kit can pay.
+// where the alarms trip, where a vault is cracked, what pulls at a drop, and what
+// every gadget is worth to somebody who reads it and to somebody who does not.
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import type { Game } from '../src/rules'
 import { gadget, gadgets, type Gadget } from '../src/games/kit'
@@ -22,11 +21,10 @@ import {
   heedless,
   heist,
   hooded,
+  metronome,
   newcomer,
-  read,
   regular,
   sharp,
-  spot,
   take,
   thumb,
   trial,
@@ -36,7 +34,7 @@ import {
 
 const { cracked, stops, tiers } = desk
 const jobs = Number(process.env.PB_JOBS ?? 2000)
-const people = [newcomer, regular, sharp, heedless, hooded, thumb, counter]
+const people = [newcomer, regular, sharp, heedless, hooded, thumb, counter, metronome]
 /** The same with the aim line on, where it changes what they do. A job starts with it on. */
 const withLine: [without: Player, player: Player][] = [
   ...[newcomer, regular, sharp, heedless].map((p): [Player, Player] => [p, { ...p, line: true }]),
@@ -56,8 +54,8 @@ type Played = {
   score: number
   marks: number
   kit: number
-  /** The kit in hand could have paid the target by itself, down its best route. */
-  alone: boolean
+  /** What was certain before each ball was let go, all four together. */
+  sure: number
   pulls: Pull[]
 }
 /** One whole job, with every heist it took, every card it showed and everybody the
@@ -79,8 +77,7 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
     }
     const v = desk.vault(sheet, cased)
     const { stop, kit } = sheet
-    const { g, pulls } = heist(p, v, roll),
-      { nudges, watch } = spot(v)
+    const { g, pulls, known } = heist(p, v, roll)
     heists.push({
       stop,
       venue: v.venue,
@@ -90,7 +87,7 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
       score: g.setup + g.bonus,
       marks: paidBy(g, 'Marked symbol') + paidBy(g, 'Marked cup'),
       kit: sum(kit.map((id) => paidBy(g, gadget(id)!.name))),
-      alone: read(kit, nudges, watch).route(0, 0) >= v.target,
+      sure: sum(known.flat()),
       pulls,
     })
     sheet = desk.settle(sheet, g, cased)
@@ -114,10 +111,31 @@ type Runs = ReturnType<typeof runs>
 const avg = (list: number[]) => sum(list) / (list.length || 1)
 const share = <T>(list: T[], is: (one: T) => boolean) => avg(list.map((one) => Number(is(one))))
 const cleared = (all: Runs) => share(all, (r) => r.sheet.state === 'done')
-/** A tier for everybody, and what those who see the aim line finish there. */
+/** Of the vaults that were cracked, those still short when the last ball settled. */
+const inRoom = (runs: Runs) =>
+  share(
+    runs.flatMap((r) => r.heists.filter((h) => h.score >= h.target)),
+    (h) => h.setup < h.target,
+  )
+/** What the marks and the kit ask for on the balls of the third vault and the later ones,
+ * and how much of what a cracked vault scored was certain before its balls were let go. */
+function digest(all: Runs) {
+  const pulls = all.flatMap((r) => r.heists.filter((h) => h.stop > 1).flatMap((h) => h.pulls)),
+    apart = pulls.filter((x) => x !== 'quiet' && x !== 'agree'),
+    paid = all.flatMap((r) => r.heists.filter((h) => h.stop && h.score >= h.target))
+  return {
+    done: cleared(all),
+    apart: apart.length / pulls.length,
+    kit: share(apart, (x) => x === 'kit'),
+    marks: share(apart, (x) => x === 'marks'),
+    sure: sum(paid.map((h) => h.sure)) / sum(paid.map((h) => h.score)),
+    home: inRoom(all),
+  }
+}
+/** A tier for everybody, and how those who see the aim line do there. */
 const everybody = (tier: number) => ({
   plain: people.map((p) => runs(p, tier)),
-  lined: withLine.map(([, p]) => cleared(runs(p, tier))),
+  lined: withLine.map(([, p]) => digest(runs(p, tier))),
 })
 // This takes minutes, so each tier is played in a thread of its own while the gate is worked out in this one.
 if (!isMainThread) {
@@ -150,12 +168,6 @@ const every = (cells: (runs: Runs, p: Player, tier: number) => string[]) =>
 const heads = upTo(stops).map((i) => 'Vault ' + (i + 1))
 
 const finished = (tier: number, p: Player) => cleared(played[tier][people.indexOf(p)])
-/** Of the vaults that were cracked, those still short when the last ball settled. */
-const inRoom = (runs: Runs) =>
-  share(
-    runs.flatMap((r) => r.heists.filter((h) => h.score >= h.target)),
-    (h) => h.setup < h.target,
-  )
 /** How often a gadget is taken when it is one of the three shown. */
 const taken = (p: Player, id: string) =>
   share(
@@ -190,60 +202,37 @@ const gate = gadgets.map((g) => {
   return { g, ignored, aimed, accident: ignored / aimed, moved: adds({ ...planner, blind: 0 }, 'moved') }
 })
 
-/** The most that every kit of this many can pay on one vault, the least first, with
- * every nudge allowed or with the one that Steady Hands leaves. */
-function largest(size: number) {
-  const all: { top: number; kit: string[] }[] = []
-  const add = (from: number, kit: string[]) => {
-    if (kit.length === size)
-      all.push({ top: Math.max(...[4, 1].map((nudges) => read(kit, nudges).route(0, 0))), kit })
-    else for (let i = from; i < gadgets.length; i++) add(i + 1, [...kit, gadgets[i].id])
-  }
-  add(0, [])
-  return all.sort((a, b) => a.top - b.top)
-}
-/** The lowest target each vault can have on a tier. */
-const lowest = tiers.map((_, tier) => {
-  const tours = upTo(5000).map((seed) => desk.tour(seed, tier))
-  return upTo(stops).map((stop) => Math.min(...tours.map((plan) => plan[stop].target)))
-})
-const kits = upTo(stops - 1).map((i) => largest(i + 1)),
-  most = kits.map((all) => all.at(-1)!)
 const all = await playing,
   played = all.map((tier) => tier.plain),
   sighted = all.map((tier) => tier.lined)
-const [, regularSees, sharpSees] = sighted[2]
+/** Newcomer, regular, sharp and the regular who ignores the kit, all with the aim line on. */
+const [apprentice, journeyman, master] = sighted.map((tier) => tier.map((d) => d.done)),
+  reader = sighted[1][1]
 
 console.log(
-  `${n(jobs)} jobs a row, the same jobs for everybody, each vault as it is dealt: its contract, its watchman, and marks that pay more with every gadget that pays. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Four more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. One only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. The last presses the highest number: they know no location, and drop every ball through the chute whose slip promises the most. With the aim line on, as a job starts, people also see which symbols each chute is sure to light above the gate, and whoever went by the numbers alone then goes by the whole slip. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, whoever goes by the slips the one that pays them the most, and the others the one they reckon adds the most at the locations ahead.`,
+  `${n(jobs)} jobs a row, the same jobs for everybody, each vault as it is dealt: its contract, its watchman, and marks that pay more with every gadget that is awake. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Five more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. One only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. One presses the highest number: they know no location, and drop every ball through the chute whose slip raises the marks the most. The last is a metronome, who does whatever the slips ask for with the chute, the rail and the nudge, on every ball, and never looks at the marks. With the aim line on, as a job starts, people also see which symbols each chute is sure to light above the gate, and whoever went by the numbers alone then goes by the whole slip. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, whoever goes by the slips the one that pays them the most, and the others the one they reckon adds the most at the locations ahead.`,
 )
 
-say('The goals, in the order that counts when they fight. "About" is within seven points in a hundred.')
+say(
+  'The goals, in the order that counts when they fight, for people who play with the aim line on. "About" is within seven points in a hundred.',
+)
 const about = (x: number, goal: number) => Math.abs(x - goal) <= 0.07
-const [reads, ignores, blinkered] = [regular, heedless, hooded].map((p) => finished(1, p))
+const [starts, reads, , ignores] = journeyman,
+  blinkered = finished(1, hooded)
 const picks = gadgets.map((g) => taken(regular, g.id))
 const accidents = gate.map((g) => g.accident)
-const atHome = inRoom(played[1][1])
 const span = (list: number[]) => `${pct(Math.min(...list))} to ${pct(Math.max(...list))}`
 const goals: [string, string, boolean][] = [
-  [
-    'Apprentice: a newcomer finishes about 3 jobs in 4',
-    pct(finished(0, newcomer)),
-    about(finished(0, newcomer), 0.75),
-  ],
-  ['Apprentice: a regular nearly always', pct(finished(0, regular)), finished(0, regular) > 0.95],
+  ['Apprentice: a newcomer finishes about 3 jobs in 4', pct(apprentice[0]), about(apprentice[0], 0.75)],
+  ['Apprentice: a regular nearly always', pct(apprentice[1]), apprentice[1] > 0.95],
   ['Journeyman: a regular about 9 in 10', pct(reads), about(reads, 0.9)],
-  ['Journeyman: a newcomer about 1 in 4', pct(finished(1, newcomer)), about(finished(1, newcomer), 0.25)],
+  ['Journeyman: a newcomer about 1 in 4', pct(starts), about(starts, 0.25)],
   [
-    'Master, with the aim line on: a sharp player finishes 85 to 90 jobs in 100',
-    pct(sharpSees),
-    sharpSees > 0.845 && sharpSees < 0.905,
+    'Master: a sharp player finishes 85 to 90 jobs in 100',
+    pct(master[2]),
+    master[2] > 0.845 && master[2] < 0.905,
   ],
-  [
-    'Master, with the aim line on: a regular finishes 45 to 55',
-    pct(regularSees),
-    regularSees > 0.445 && regularSees < 0.555,
-  ],
+  ['Master: a regular finishes 45 to 55', pct(master[1]), master[1] > 0.445 && master[1] < 0.555],
   [
     'Reading matters: on Journeyman the regular who ignores the kit finishes at most half as many',
     `${pct(ignores)} against ${pct(reads)}`,
@@ -255,9 +244,19 @@ const goals: [string, string, boolean][] = [
     blinkered <= reads - 0.1,
   ],
   [
-    'The highest number is no plan for a Master job: always pressing it finishes at most half as many as a sharp player does',
-    `${pct(finished(2, counter))} against ${pct(sharpSees)}`,
-    finished(2, counter) <= sharpSees / 2,
+    'Doing what the slips say and never looking at the marks is no plan: on Journeyman it finishes fewer than half the jobs, and on Master hardly any',
+    `${pct(finished(1, metronome))} and ${pct(finished(2, metronome))}`,
+    finished(1, metronome) < 0.5 && finished(2, metronome) < 0.1,
+  ],
+  [
+    'There is a choice at the marks: from the third vault on, they and the kit ask for different chutes on at least 4 balls in 10',
+    `${pct(reader.apart)}; the kit was obeyed on ${pct(reader.kit)} of those and the marks on ${pct(reader.marks)}`,
+    reader.apart >= 0.395,
+  ],
+  [
+    'Little is certain before a ball is let go: at most 15 in 100 of what a cracked vault scores',
+    pct(reader.sure),
+    reader.sure <= 0.155,
   ],
   [
     'Apprentice: a thumb that only taps Drop fails most jobs',
@@ -271,13 +270,8 @@ const goals: [string, string, boolean][] = [
   ],
   [
     'The room matters: a quarter to a half of the vaults a regular cracks on Journeyman are cracked in it',
-    pct(atHome),
-    atHome >= 0.25 && atHome <= 0.5,
-  ],
-  [
-    'No kit reaches a Master target by itself where it can first be held',
-    `${n(most[3].top)} against ${n(lowest[2][4])} with four gadgets`,
-    most.every(({ top }, i) => top < lowest[2][i + 1]),
+    pct(reader.home),
+    reader.home >= 0.25 && reader.home <= 0.5,
   ],
   [
     'The gate: less than half of what a gadget is worth comes by accident',
@@ -292,14 +286,14 @@ table(
 )
 
 say(
-  'What the aim line changes: the jobs finished without it and with it. The targets of the first two tiers are set without it, for whoever has turned it off, and those of the last with it.',
+  'What the aim line changes: the jobs finished without it and with it. All the targets are set with it, as a job starts.',
 )
 table(
   1,
   ['Player', ...tiers.flatMap((t) => [t.name, 'with the line'])],
   withLine.map(([without, p], i) => [
     p === follower ? `${without.name}, or ${p.name.toLowerCase()}` : p.name,
-    ...tiers.flatMap((_, t) => [pct(finished(t, without)), pct(sighted[t][i])]),
+    ...tiers.flatMap((_, t) => [pct(finished(t, without)), pct(sighted[t][i].done)]),
   ]),
 )
 
@@ -377,11 +371,11 @@ table(
 )
 
 say(
-  `What pulls at a drop on ${tiers[1].name}. The kit may have no chute in mind, or want the one the board would have too. When they want different chutes, the last three columns say which was obeyed.`,
+  `What pulls at a drop on ${tiers[1].name}. The kit may have no chute in mind, or want the one the marks would have too. When they want different chutes, the last three columns say which was obeyed.`,
 )
 table(
   2,
-  ['Player', 'Vault', 'Kit is quiet', 'They agree', 'They differ', 'then the kit', 'the board', 'neither'],
+  ['Player', 'Vault', 'Kit is quiet', 'They agree', 'They differ', 'then the kit', 'the marks', 'neither'],
   [regular, sharp].flatMap((p) =>
     upTo(stops - 1).map((i) => {
       const pulls = played[1][people.indexOf(p)].flatMap((r) =>
@@ -396,7 +390,7 @@ table(
         of('agree'),
         pct(apart.length / pulls.length),
         of('kit', apart),
-        of('board', apart),
+        of('marks', apart),
         of('neither', apart),
       ]
     }),
@@ -428,45 +422,6 @@ table(
     pct(taken(regular, g.id)),
     pct(taken(sharp, g.id)),
   ]),
-)
-
-say(
-  'The most a kit can pay on one vault, over every kit, with every nudge allowed or only one, and how many of all kits could pay the lowest target of a tier by themselves where that many gadgets are first held.',
-)
-table(
-  2,
-  ['Gadgets', 'Kit', 'Most it can pay', ...tiers.map((t) => t.name)],
-  most.map(({ top, kit }, i) => [
-    String(i + 1),
-    kit.map((id) => gadget(id)!.name).join(', '),
-    n(top),
-    ...lowest.map((all) => `${pct(share(kits[i], (k) => k.top >= all[i + 1]))} reach ${n(all[i + 1])}`),
-  ]),
-)
-
-say(
-  'And in whole jobs: how many of the vaults on the table the kit in hand could have cracked by itself, with every drop made for it and not one point from the ball.',
-)
-table(
-  2,
-  ['Tier', 'Player', ...heads],
-  tiers.flatMap((tier, t) =>
-    [regular, sharp].map((p) => {
-      const heists = played[t][people.indexOf(p)].flatMap((r) => r.heists)
-      return [
-        tier.name,
-        p.name,
-        ...upTo(stops).map((stop) =>
-          pct(
-            share(
-              heists.filter((h) => h.stop === stop),
-              (h) => h.alone,
-            ),
-          ),
-        ),
-      ]
-    }),
-  ),
 )
 
 // The scale each kind of player is at home on.

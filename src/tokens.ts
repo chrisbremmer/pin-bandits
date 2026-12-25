@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   BicepsFlexed,
   ChevronsLeftRight,
   ChevronsRight,
@@ -18,8 +19,9 @@ import {
   RotateCcw,
   type IconNode,
 } from 'lucide'
-import { gadget, type Family, type Gadget } from './games/kit'
+import { gadget, type Family, type Gadget, type Worth } from './games/kit'
 import type { asks } from './games/hints'
+import { figure } from './slips'
 
 const drawn = (icon: IconNode) => createElement(icon).outerHTML
 /** One short sign a gadget. Drawn where a letter would change with the phone's own fonts. */
@@ -52,11 +54,13 @@ export const families: Record<Family, string> = {
   hand: 'Nudge',
   kit: 'Kit',
 }
+/** What a card is marked with. One that asks for the whole vault says so. */
+export const kind = (g: Gadget) => (g.whole ? 'Whole vault' : families[g.family])
 export const token = (g: Gadget, state = '') =>
   `<i class="token ${state}" aria-hidden="true">${signs[g.id]}</i>`
 
-/** The slot on the plate: one token a gadget, lit when it pays on the drop as it
- * is set, dark when it does not, ringed red when this very drop would be the end of
+/** The slot on the plate: one token a gadget, lit when it is awake on the drop as it
+ * is set, dark when it is not, ringed red when this very drop would be the end of
  * it, and crossed out when nothing can wake it on this vault. */
 export function slot(kit: string[], paid: number[], up: Gadget[], lost: Gadget[]) {
   const cards = kit.map((id) => gadget(id)!)
@@ -70,7 +74,9 @@ export const spoken = (kit: string[], paid: number[], up: Gadget[], lost: Gadget
     .map((id) => gadget(id)!)
     .map((g, i) =>
       paid[i]
-        ? `${g.name} pays ${paid[i]} on this drop. `
+        ? g.whole
+          ? `${g.name} pays ${paid[i]} on this drop. `
+          : `${g.name} is awake: both marks pay ${paid[i]} more. `
         : lost.includes(g)
           ? `${g.name} cannot pay on this vault any more after this drop. `
           : up.includes(g)
@@ -90,22 +96,23 @@ export function relight(paid: number[]) {
 /** Nothing is left to nudge for once one is called, or once the ball is past the gate. */
 export const unstick = () => document.querySelectorAll('.nudges .slip').forEach((slip) => slip.remove())
 
-/** Slips on the buttons that would change what the kit pays: the rail while the
- * drop is being set, the nudge while the ball falls. One that needs a nudge as
- * well shows which way. */
+/** Slips on the buttons that would wake a gadget: the rail while the drop is being
+ * set, the nudge while the ball falls. One that needs a nudge as well shows which way. */
 export function slipButtons({ rail, nudge }: ReturnType<typeof asks>) {
-  const stick = (id: string, points: number, then = 0) => {
-    const at = document.querySelector(`#controls [data-cmd="${id}"]`)
-    if (!points || !at || at.querySelector('.slip')) return
-    const slip = `${points < 0 ? '−' : '+'}${Math.abs(points)}${then ? drawn(then < 0 ? ArrowLeft : ArrowRight) : ''}`
-    at.insertAdjacentHTML('beforeend', `<em class="slip${points < 0 ? ' cost' : ''}">${slip}</em>`)
+  const stick = (id: string, worth: Worth, then = 0) => {
+    const at = document.querySelector(`#controls [data-cmd="${id}"]`),
+      says = figure(worth)
+    if (!says || !at || at.querySelector('.slip')) return
+    const slip = says.replace('↑', drawn(ArrowUp)) + (then ? drawn(then < 0 ? ArrowLeft : ArrowRight) : '')
+    const look = worth.sure < 0 ? ' cost' : worth.sure ? '' : ' raise'
+    at.insertAdjacentHTML('beforeend', `<em class="slip${look}">${slip}</em>`)
   }
-  for (const [i, id] of ['left', 'right'].entries()) stick(id, Math.max(0, rail[i].points), rail[i].nudge)
+  for (const [i, id] of ['left', 'right'].entries()) if (rail[i].sure >= 0) stick(id, rail[i], rail[i].nudge)
   for (const [i, id] of ['nudge:-1', 'nudge:1'].entries()) stick(id, nudge[i])
 }
 
-/** Every gadget that paid adds its share, one after the other: its token hops
- * and a slip says how much. Nothing blinks: a slip stays until the last is up,
+/** Every gadget that pays for the whole vault adds its sum, one after the other: its token
+ * hops and a slip says how much. Nothing blinks: a slip stays until the last is up,
  * and has no plus, so that four of them stand side by side.
  * Any tap or key, or reduced motion, counts the whole kit at once. */
 export function countUp(paid: number[], still: boolean, add: (points: number) => void) {

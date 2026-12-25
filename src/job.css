@@ -425,10 +425,19 @@ body:has(.jobplate) #toast {
 .slip.cost {
   background: #e9a48c;
 }
-.slip svg {
+/* It raises the marks and pays nothing by itself, so it is white like them. */
+.slip.raise {
+  background: #fff6df;
+}
+.slip svg,
+.nudges .slip svg {
   width: 0.95em;
   height: 0.95em;
   stroke-width: 4;
+}
+/* The way to nudge, after how far the marks go up. */
+.slip svg + svg {
+  margin-left: 4px;
 }
 /* Over the token, so that the bar under it can be watched as it climbs. */
 .token .slip {
