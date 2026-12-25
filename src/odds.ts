@@ -2,7 +2,7 @@
 // glass. The dealer picks locks by these figures and the league prints them, so
 // they come from the shots the game really has. For a given glass a chance is
 // exact: every ball is followed down every way it can go. Only chalk that is not
-// there yet, a friend's or Mabel's, is thrown at random, many times over.
+// there yet, a friend's, is thrown at random, many times over.
 //
 // Two players stand in for everybody. The casual one follows any chalk that
 // lights something still missing and compares nothing. The careful one follows
@@ -45,7 +45,7 @@ const friend = (R: Dice) => [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 
 
 const ones = (m: number): number => (m ? 1 + ones(m & (m - 1)) : 0)
 /** Lines Mabel brings a ball up to, when you have not looked at it yourself. */
-export const phoned = 2
+const phoned = 2
 
 export type Lock = ReturnType<typeof lockOf>
 /** What a shot lights of a lock's picture, a bit for every wanted symbol. */
@@ -228,12 +228,57 @@ export function lockOf(
       return hers
     })
   }
-  /** What the glass is like once `friends` more have looked and Mabel has rung, on
-   * average over many tries: how often the lock opens, and how often there is a
-   * certain way in fewer balls than there is now, or one where there was none.
-   * `looked` counts who has seen each half so far, and the next friend is given the
-   * half fewer have, as the league does it. `hers` counts the lines of Mabel's that are
-   * up. They hang last, whoever comes after her, and the button goes by the row. */
+  /** Whether some way through the chalk that lights the whole picture goes down `line` on
+   * `ball`, and would be short of it without. */
+  function leads(glass: Glass, ball: number, line: number) {
+    // A run so far, and what its other balls have lit.
+    let ways = [[0, 0]]
+    for (const [i, chalk] of glass.entries()) {
+      const next = i === ball ? [] : [...ways]
+      for (const [at, rest] of ways)
+        for (const shot of i === ball ? [line] : chalk)
+          if (free(at)[shot] && gain(at, i, shot))
+            next.push([after(at, i, shot), i === ball ? rest : rest | lights[i][shot]])
+      ways = next
+    }
+    return ways.some(([at, rest]) => (at & whole) === whole && rest !== whole)
+  }
+  /** Mabel rings, and this time she has looked them up. One of her two lines on each ball
+   * that the player has not looked at is on a way that opens the lock from this glass. The
+   * other is picked blind, and so is which comes first. No lines where there is no such way. */
+  function lookUp(glass: Glass, own: number, R: Dice) {
+    const may = free(0)
+    const some = glass.map((lines) => aimless.filter((shot) => may[shot] && !lines.includes(shot)))
+    // A ball 1 of the player's own is no more hers to bring than it is a friend's.
+    const dark = [0, 1, 2, 3].filter((ball) => ball !== own && ball !== own + 1 && ball >= halves[0])
+    // Every choice of one line for each of those balls, and of these the ones that all lead there.
+    const sets = dark.reduce<Glass>(
+      (all, ball) => {
+        const lit = [...new Set(some[ball])].filter((shot) => lights[ball][shot])
+        return all.flatMap((hers) => lit.map((shot) => [...hers, shot]))
+      },
+      [[]],
+    )
+    const good = sets.filter((hers) => {
+      const on = glass.map((lines, ball) => [...lines, ...hers.filter((_, i) => dark[i] === ball)])
+      return hers.every((shot, i) => leads(on, dark[i], shot))
+    })
+    if (!good.length) return
+    const works = good[R(good.length)]
+    return glass.map((_, ball) => {
+      const one = works[dark.indexOf(ball)]
+      if (one === undefined) return []
+      const others = some[ball].filter((shot) => shot !== one)
+      const other = others[R(others.length)]
+      return R(2) ? [one, other] : [other, one]
+    })
+  }
+  /** What the glass is like once `friends` more have looked, on average over many
+   * tries: how often the lock opens, and how often there is a certain way in fewer
+   * balls than there is now, or one where there was none. `looked` counts who has
+   * seen each half so far, and the next friend is given the half fewer have, as the
+   * league does it. `hers` counts the lines of Mabel's that are up. They hang last,
+   * whoever comes after her, and the button goes by the row. */
   function later(
     glass: Glass,
     own: number,
@@ -255,7 +300,6 @@ export function lockOf(
       }
       for (const [ball, lines] of glass.entries())
         for (const shot of lines) if (!next[ball].includes(shot)) next[ball].push(shot)
-      for (const [ball, hers] of ring(next, own, R).entries()) next[ball].push(...hers)
       sum.open += run(next, o.player ?? 'casual').open / times
       sum.shorter += (sure(next) || 5) < most ? 1 / times : 0
     }
@@ -278,6 +322,7 @@ export function lockOf(
     look,
     chalk,
     ring,
+    lookUp,
     later,
   }
 }

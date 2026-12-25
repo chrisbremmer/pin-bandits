@@ -57,9 +57,12 @@ export interface Face {
   /** Left the crew. What they played while they were in it stays. */
   gone?: true
 }
-/** Whether Mabel has rung this player, when she did or will, and how many lines she
- * brought to each ball. */
-export type Rung = { rung: false; at: number } | { rung: true; at: number; lines: number[] }
+/** What Mabel phoned in: how many lines for each ball. `works` where she looked them up:
+ * one of her two on each ball is on a way that opens this lock. */
+export interface Rung {
+  lines: number[]
+  works?: true
+}
 /** What a run came to. `ball` is the ball that opened the lock, or 0 where it held. */
 export interface Result {
   ball: number
@@ -79,7 +82,8 @@ export interface Daily extends Board {
   from: From
   /** Friends who have looked at each of the two halves. */
   seen: [number, number]
-  /** The same friends by name, first come first. Empty for somebody without a name.
+  /** The same friends by name, first come first. Without a name of one's own it takes an
+   * invitation to hear them.
    * `found` is what each was the first to light, once I may read the chalk. */
   looks: (Face & { from: From; at: number; found?: number[] })[]
   /** What my look could still do for them, before I have looked: light a symbol that
@@ -90,7 +94,9 @@ export interface Daily extends Board {
   look?: Action[]
   /** The wanted symbols I lit and nobody who had been before me did. */
   found?: number[]
-  /** Missing while there is nothing Mabel could bring. */
+  /** When I looked. */
+  at?: number
+  /** Missing where Mabel has not rung. She does it right after my look, or not at all. */
   mabel?: Rung
   /** My run, once the lock has opened or held. */
   crack?: Result & { late?: true; actions: Action[] }
@@ -130,9 +136,9 @@ export interface Chalk extends Face, Throw {
   /** In the openings: nobody had chalked it before. */
   own?: true
 }
-/** What the glass is typically like once this many more friends have looked and
- * Mabel has rung: how often the lock opens for whoever only presses Drop, and how
- * often a shorter certain way has turned up. */
+/** What the glass is typically like once this many more friends have looked: how often the
+ * lock opens for whoever only presses Drop, and how often a shorter certain way has turned
+ * up. */
 export interface Later {
   friends: number
   open: number
@@ -144,8 +150,9 @@ export interface Later {
 export interface Odds {
   now: number
   sure: number
-  mabel?: Later
-  friends?: Later
+  /** With one more friend in, and with three, or with as many as can still come today.
+   * Missing when nobody can. */
+  friends?: Later[]
 }
 export interface Glass {
   day: string
@@ -156,12 +163,15 @@ export interface Glass {
   mabel?: Rung
   /** How many friends have looked. */
   friends: number
+  /** The half that whoever looks round next will be given, where that is settled. */
+  next?: From
   odds: Odds
 }
 /** How a vault was opened, for whoever has opened it themselves. */
 export interface Openings {
   day: string
-  /** Me first, then my friends in the order they came, with the ball it opened on. */
+  /** Me first, then my friends in the order they came, with the ball it opened on, or 0
+   * where it held. */
   runs: (Face & { you?: true; ball: number })[]
   /** What those runs threw, each shot once. */
   lines: Chalk[]

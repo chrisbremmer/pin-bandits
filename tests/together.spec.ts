@@ -294,6 +294,7 @@ test('a vault of the Job and a run of Today’s Vault each come back as they wer
   await expect.poll(() => table(page)).toEqual(run)
   await ball(page, { lane: 3, rail: 1 })
   await command(page, 'today:sign:alone').click()
+  await command(page, 'frame:glass').click()
   await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
   await settled(page)
   await command(page, 'today:later').click()

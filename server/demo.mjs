@@ -38,10 +38,8 @@ const oClock = (n, hour) => {
 /** How many have looked before a real player gets there, night by night, so that
  * player is sometimes the first and sometimes sees the other half. */
 const early = [1, 1, 0, 3, 2]
-/** When the others come in after that player's look, in Mabel's waits: the first, half a
- * minute after it, and the last of them. She rings before anybody else can bring what
- * she would have, so that a wait for her is seen to end. */
-const arrivals = [1.2, 8.6]
+/** When the others come in after that player's look: the first and the last of them. */
+const arrivals = [0.5 * minute, 3.6 * minute]
 const nights = 10
 const lines = new Set(pictures.slice(0, 6).map((p) => String(p.want)))
 
@@ -65,18 +63,18 @@ export function goodSecret(first) {
 
 /** What the party server needs: `record` for createLeague, and `wrap` for the
  * league it makes. `file` is a store of its own, never the real league's. */
-export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false } = {}) {
+export function demo(file, { clock = Date.now, fresh = false } = {}) {
   // Skipping a night deals the next one there and then, so shots are looked up.
   supply(reader(table.shots))
   const kept = file.load()
   // LEAGUE_DATA may name a real league by mistake. Never play over, or empty, one of those.
   if (kept && !kept.demo) throw new Error('That league file is not a demo. Name another in LEAGUE_DATA.')
   // One from another form of the daily is of no more use.
-  const saved = fresh || kept?.demo !== 3 ? undefined : kept
+  const saved = fresh || kept?.demo !== 4 ? undefined : kept
   // Nights and hours skipped, the first night, the nights the stand-ins are done
   // with, and when a real player first looked on each.
   const state = {
-    demo: 3,
+    demo: 4,
     skipped: 0,
     later: 0,
     first: localDay(clock()),
@@ -146,7 +144,7 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
       if (came === undefined) return
       const [first, last] = arrivals
       for (const [i, act] of rest.entries()) {
-        const due = came + wait * (first + ((last - first) * i) / (rest.length - 1))
+        const due = came + first + ((last - first) * i) / (rest.length - 1)
         if (time >= due) at(due, act)
       }
     }
@@ -186,8 +184,14 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
         state.came[data.day] ??= now()
         keep()
       }
+      const day = dayName(localDay(now()))
+      const over = !!state.over[day]
+      // Whoever has not come by the end of the evening has the night off.
+      if (over && data.op === 'glass' && data.day === day) {
+        delete answer.next
+        delete answer.odds.friends
+      }
       if (data.op !== 'hello') return answer
-      const over = !!state.over[dayName(localDay(now()))]
       return { ...answer, demo: { now: now(), over, crew: { code, name: home } } }
     }, league)
   }
@@ -200,7 +204,6 @@ export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false }
         keep()
       },
       ...(state.league ? {} : { secret: goodSecret(state.first) }),
-      wait,
     },
     wrap,
   }

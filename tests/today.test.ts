@@ -22,8 +22,8 @@ import { supply } from '../src/shot'
 import { reader } from '../worker/shots'
 import shotTable from '../worker/shots.json'
 import {
-  aftermath,
   beat,
+  bid,
   brag,
   clock,
   credit,
@@ -31,18 +31,23 @@ import {
   errand,
   everybody,
   inside,
+  led,
   line,
   look,
   midnight,
   newest,
   news,
   orders,
+  overnight,
   owing,
   par,
+  plea,
   ranked,
+  shotOf,
   stamps,
   step,
   tally,
+  thanks,
   unfound,
 } from '../src/today/day'
 import {
@@ -533,7 +538,7 @@ test('where ball 1 is your own its tab, its glass, the plate and the help say so
     under(own, { plan: [undefined, two, three] }),
     'This one is your own. Your plan needs chutes 2 and 4.',
   )
-  assert.equal(under(begin()), 'Nobody has tried this ball.')
+  assert.equal(under(begin()), 'No chalk on this ball yet.')
   assert.equal(under(own, { back: {} }), 'This one was your own.')
   // What anybody threw is shown once a run is over, and from then on it is chalk like any other.
   const first = chalk(2, 0, lights(0, [0]))
@@ -561,16 +566,37 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.match(under, /aria-label="Dot, stand-in: lights top moon"/)
   assert.ok(!under.includes(word(again)), 'chalk hangs on its own ball')
   assert.doesNotMatch(text(under), /\d/, 'and says no points')
-  assert.match(
-    text(chips({ game: g, lines: [moon], plan: [], crew: [2], at: 3 })),
-    /Nobody has tried this ball/,
+  // A dark ball says who gets it, where that is settled, and else only that it is dark.
+  const dark = (at: number, more: Partial<Parameters<typeof chips>[0]> = {}) =>
+    text(chips({ game: g, lines: [moon], plan: [], crew: [2], at, ...more }))
+  const invited = 'No chalk on this ball yet. Whoever looks round next gets it.'
+  assert.deepEqual(
+    [2, 3].map((at) => dark(at, { next: 2 })),
+    [invited, invited],
   )
+  assert.equal(dark(3), 'No chalk on this ball yet.')
+  assert.equal(dark(3, { next: 0 }), 'No chalk on this ball yet.')
+  // Once a vault is done with that is no news of any use, but what became of it is.
+  assert.equal(dark(3, { back: { opened: true } }), 'Nobody needed this ball.')
+  assert.equal(dark(3, { back: {} }), 'Nobody looked at this ball.')
   // Mabel's are nobody's advice. The glass says so, and so does the question mark.
   const hers = chalk(0, 1, lights(1, [0]), 'Mabel')
   const rung = chips({ game: g, lines: [hers], plan: [], crew: [], at: 1 })
   assert.match(text(rung), /Mabel at random/)
   assert.match(rung, /aria-label="Mabel, at random: lights top moon"/)
-  assert.match(text(page.guidePanel(day)), /Mabel works at .* picked at random\. They are not advice\./)
+  const help = text(page.guidePanel(day))
+  assert.match(help, /picked at random and no advice, unless the glass says that she looked them up/)
+  // When she rings and what she brings takes two sentences to tell, and no more.
+  const rule = /Mabel, at .*?(?= Once your first)/.exec(help)![0]
+  assert.equal(rule.match(/[.!?](?= |$)/g)?.length, 2)
+  // On a night she has looked them up both of hers say so, and neither says which it is.
+  const pair = [hers, chalk(0, 1, lights(1, []), 'Mabel')]
+  const known = chips({ game: g, lines: pair, plan: [], crew: [], at: 1, works: true })
+  assert.deepEqual(
+    [known.match(/<small class="si">1 of 2 works</g)?.length, /random/.test(known)],
+    [2, false],
+  )
+  assert.match(rule, /which she tries on your first night and after three that held\.$/)
   // Whoever threw the very same shot after them is on it as well.
   const both = { ...again, also: [{ id: 1, name: 'Me', you: true as const }] }
   const two = chips({ game: g, lines: [both], plan: [], crew: [2, 3], at: 2 })
@@ -649,58 +675,54 @@ test('the big button says what comes of only pressing Drop, or what the plan doe
 })
 
 test('coming back later is for something, or the button is only the way out', () => {
-  const [now, night] = [Date.UTC(2026, 11, 28, 18), Date.UTC(2026, 11, 29)]
   const says = (
     odds: Partial<Glass['odds']>,
-    more: Partial<Glass> = {},
+    friends = 0,
     o: Partial<Parameters<typeof page.coming>[1]> = {},
   ) => {
-    const glass = { odds: { now: 0.42, sure: 0, ...odds }, friends: 2, ...more }
-    const then = page.coming(glass, { old: false, midnight: night, ...o })
+    const then = page.coming({ odds: { now: 0.42, sure: 0, ...odds }, friends }, { old: false, ...o })
     return under(offer({ drop: { open: 0.42, ball: 0 }, plan: [], ends: 0, then }))[1]
   }
   const later = 'Come back later: '
   const out = 'Back to the paper: '
-  const friends = { friends: 3, open: 0.8, shorter: 0.4 }
-  const mabel = { friends: 0, open: 0.61, shorter: 0.4 }
-  const rings = (at: number) => ({ mabel: { rung: false as const, at } })
+  /** With one friend in, and with three. */
+  const come = (one: number, three: number, shorter = 0.4) => ({
+    friends: [
+      { friends: 1, open: one, shorter: 0 },
+      { friends: 3, open: three, shorter },
+    ],
+  })
   // Measured the same way as what stands on the other button, up or down.
-  assert.equal(says({ friends }), later + 'with three more friends: about 8 times in 10')
-  assert.equal(says({ mabel }, rings(now)), later + 'once Mabel rings: about 6 times in 10')
-  assert.equal(says({ mabel, friends }, rings(now)), later + 'with three more friends: about 8 times in 10')
+  assert.equal(says(come(0.61, 0.74)), later + 'about 6 with one friend in, 7 with three')
+  assert.equal(says(come(0.61, 0.74), 1), later + 'about 6 with one more friend in, 7 with three')
   assert.equal(
-    says({ now: 0.92, friends: { ...friends, friends: 1 } }),
-    later + 'with one more friend: about 8 times in 10',
+    says({ now: 0.7, ...come(0.81, 0.97) }),
+    later + 'about 8 with one friend in, nearly always with three',
   )
-  // Where that stays as it is a shorter way may be worth the wait, if there is any.
-  assert.equal(
-    says({ now: 0.8, sure: 3, friends }),
-    later + 'with three more friends: a shorter way about 4 times in 10',
-  )
-  assert.equal(says({ now: 0.8, friends }), later + 'with three more friends: about the same')
-  // However small the figure is, it is the reason to wait or not to.
-  assert.equal(
-    says({ now: 0.8, sure: 3, friends: { ...friends, shorter: 0.2 } }),
-    later + 'with three more friends: a shorter way about 2 times in 10',
-  )
-  assert.equal(
-    says({ now: 0.8, sure: 2, friends: { ...friends, shorter: 0 } }),
-    later + 'with three more friends: a shorter way hardly ever',
+  // One night's friends can make the choice harder, and that is said as well.
+  assert.equal(says({ now: 0.92, ...come(0.8, 0.8) }), later + 'about 8 with one friend in')
+  // A figure that stays what it was is not said twice.
+  assert.equal(says(come(0.44, 0.61)), later + 'about 6 with three friends in')
+  assert.equal(says(come(0.61, 0.62)), later + 'about 6 with one friend in')
+  assert.equal(says(come(0.4, 0.44), 2), later + 'about the same with three more friends in')
+  const one = { friends: [{ friends: 1, open: 0.6, shorter: 0 }] }
+  assert.equal(says(one), later + 'about 6 with one friend in')
+  // Where it stays as it is a shorter way may be worth the wait, if there is any. However
+  // small the figure is, it is the reason to wait or not to.
+  const waits = (shorter: number) => says({ now: 0.8, sure: 3, ...come(0.8, 0.8, shorter) }, 1)
+  const shorter = later + 'with three more friends, a shorter way '
+  assert.deepEqual(
+    [0.4, 0.2, 0].map(waits),
+    ['about 4 times in 10', 'about 2 times in 10', 'hardly ever'].map((x) => shorter + x),
   )
   // Nobody is sent away to wait for nothing.
-  assert.equal(says({}), out + 'everybody has been')
-  assert.equal(says({}, { friends: 0 }), out + 'nobody else is coming')
-  assert.equal(says({ mabel }, rings(night)), out + 'Mabel would ring after midnight')
-  assert.equal(says({ mabel, friends }, rings(night)), later + 'three more friends may still look')
-  assert.equal(says({}, {}, { old: true }), out + 'no new chalk comes in here')
-  assert.equal(says({}, rings(night), { old: true }), later + 'Mabel has yet to ring')
+  assert.equal(says({}, 2), out + 'everybody has been')
+  assert.equal(says({}), out + 'nobody else is coming')
+  assert.equal(says({}, 2, { old: true }), out + 'no new chalk comes in here')
   // The evening of a demo has brought everybody who comes.
-  const demo = { now, over: true, crew: { code: 'ABCDEFGHJK', name: 'Night Shift' } }
-  assert.equal(says({ friends }, {}, { demo }), out + 'everybody has been')
-  assert.equal(
-    says({ friends }, {}, { demo: { ...demo, over: false } }),
-    later + 'with three more friends: about 8 times in 10',
-  )
+  const demo = { now: 0, over: true, crew: { code: 'ABCDEFGHJK', name: 'Night Shift' } }
+  assert.equal(says(one, 2, { demo }), out + 'everybody has been')
+  assert.equal(says(one, 2, { demo: { ...demo, over: false } }), later + 'about 6 with one more friend in')
 })
 
 test('the riddle says how far the chalk goes and never which line to take', () => {
@@ -846,25 +868,132 @@ test('the paper tells what changed since it was read, chalk before the run and r
     daily: done,
     table: table([
       [dot, went(2, [1, 1])],
-      [moth, went(0)],
-      [{ id: 5, name: 'Lefty', standin: true }, went(2, [1, 2])],
+      [moth, went(0, [1, null, null, null])],
+      [{ id: 5, name: 'Lefty', standin: true }, went(2, [2, 1])],
+      [{ id: 6, name: 'Nell' }, went(2, [1, 2])],
     ]),
   }
+  // The table says that a vault held. The news says that somebody has been, and where to see it.
   assert.deepEqual(news(seen, now, 1, hour), [
     'Dot (stand-in) cracked it on ball 2, with two balls on your chalk.',
+    'Velvet Moth has been in. How it went is in the table.',
     'Lefty (stand-in) cracked it on ball 2, down your line.',
+    'Nell cracked it on ball 2, with one ball on your chalk.',
   ])
   assert.deepEqual(news(look(now), now, 1, hour), [], 'and tells it once')
-  // Nobody is held up for a vault that held, least of all as the work of the reader's chalk.
-  const held = { daily: done, table: table([[moth, went(0, [1, 1, null, null])]]) }
-  assert.deepEqual(news(seen, held, 1, hour), [])
+  // The last line is about whoever came last, which is who the glass opens on.
+  const order = [1, 6, 5, moth.id, 2].map((id) => ({ id, name: '', ball: 0 }))
+  const openings = { day, runs: order, lines: [] }
+  assert.deepEqual(
+    news(seen, { ...now, openings }, 1, hour).map((x) => x.split(' ')[0]),
+    ['Nell', 'Lefty', 'Velvet', 'Dot'],
+  )
+  assert.match(news(seen, { ...now, openings }, 1, hour)[2], /been in\. Their four balls are on the glass\.$/)
+})
+
+test('a friend who goes in first is news, and how it went is not', () => {
+  const row = (who: { id: number; name: string }, cracked: boolean) => ({
+    ...who,
+    you: who.id === 1,
+    looked: true,
+    cracked,
+  })
+  const nell = { id: 4, name: 'Nell' }
+  const shut = (...been: number[]): Table => ({
+    day,
+    crew,
+    sealed: true,
+    rows: [{ id: 1, name: 'Me' }, dot, moth, nell].map((who) => row(who, been.includes(who.id))),
+  })
+  const { looks } = daily()
+  const at = (...been: number[]) => ({ daily: daily({ looks }), table: shut(...been) })
+  const until = ' How it went stays sealed until you have had your go.'
+  assert.deepEqual(news(look(at()), at(moth.id), 1, hour), ['Velvet Moth has been in.' + until])
+  assert.deepEqual(news(look(at(moth.id)), at(moth.id), 1, hour), [], 'and is told once')
+  assert.deepEqual(news(look(at(moth.id)), at(moth.id, dot.id, nell.id), 1, hour), [
+    'Dot (stand-in) and Nell have been in.' + until,
+  ])
+  // The front page goes on saying it, but never twice on one page.
+  const says = (o: Partial<Paper>) => text(frontPage(paper({ glass: glass(), table: shut(moth.id), ...o })))
+  const been = /Velvet Moth has been in\. How it went stays sealed until you have had your go\./g
+  assert.equal(says({}).match(been)?.length, 1)
+  assert.equal(says({ step: 'look', daily: daily({ stage: 'look' }) }).match(been)?.length, 1)
+  assert.equal(says({ news: news(look(at()), at(moth.id), 1, hour) }).match(been)?.length, 1)
+  assert.doesNotMatch(says({ table: shut() }), /been in/)
+  // Not a word of what came of it.
+  assert.doesNotMatch(says({}), /held|cracked|opened/i)
+  // Whoever was read about before the run is no news after it.
+  const done = daily({ stage: 'done', crack: { ...went(3), actions: [] } })
+  const after = { daily: done, table: table([[moth, went(2)]]) }
+  assert.deepEqual(news(look(at(moth.id)), after, 1, hour), [])
+})
+
+test('the next morning tells what came of last night once the player had left, in two lines', () => {
+  const nell = { id: 4, name: 'Nell' }
+  const lefty = { id: 5, name: 'Lefty' }
+  const open = { stage: 'done' as const, ball: 3 }
+  const shut = { stage: 'done' as const, ball: 0 }
+  const crack = { stage: 'done' as const, crack: { ...went(3), actions: [] } }
+  const seen = look({ daily: daily(crack), table: table([[dot, went(2)]]) })
+  const says = (rows: Parameters<typeof table>[0], mine: Parameters<typeof overnight>[3] = open) =>
+    overnight(seen, table([[dot, went(2)], ...rows]), 1, mine)
+  assert.deepEqual(says([]).lines, [], 'nothing happened, or they had read it')
+  assert.deepEqual(says([[moth, undefined]]).lines, [], 'and nobody is missed')
+  assert.deepEqual(says([[moth, went(3, [2, null, 1])]]), {
+    lines: ['Velvet Moth opened it on ball 3, down your line.'],
+    friends: 1,
+    who: moth.id,
+  })
+  // The player's own line first, and then the fewest balls.
+  const two: Parameters<typeof table>[0] = [
+    [moth, went(2)],
+    [nell, went(4, [1, 1, null, 2])],
+  ]
+  assert.deepEqual(says(two).lines, [
+    'Nell opened it on ball 4, with two balls on your chalk.',
+    'Velvet Moth opened it on ball 2.',
+  ])
+  assert.deepEqual(says([...two, [lefty, went(0)]]).lines, [
+    'Nell opened it on ball 4, with two balls on your chalk.',
+    'Velvet Moth and Lefty have been in too.',
+  ])
+  // A friend's vault that held is told as a visit, and only where it can be looked at.
+  assert.deepEqual(says([[moth, went(0)]]).lines, [
+    'Velvet Moth has been in too. Their four balls are on the glass.',
+  ])
+  assert.deepEqual(says([[moth, went(0)]], shut).lines, [
+    'The vault is still shut, and you can go back for it.',
+  ])
+  assert.deepEqual(says([[moth, went(3)]], shut), {
+    lines: ['Velvet Moth opened it on ball 3.', 'Yours is still shut, and you can go back for it.'],
+    friends: 1,
+    who: 0,
+  })
+  assert.deepEqual(says([], { ...shut, paid: 2 }).lines, [], 'nor is one that was opened late')
+  // Somebody who only read that a friend had been in is told how it went.
+  const [me, ...rest] = table([[dot, went(2)]]).rows.map(({ id, name, you, looked }) => ({
+    ...{ id, name, you, looked },
+    cracked: !you,
+  }))
+  const before = look({ daily: daily(), table: { day, crew, sealed: true, rows: [me, ...rest] } })
+  assert.deepEqual(overnight(before, table([[dot, went(2)]]), 1, { stage: 'glass' }).lines, [
+    'Dot (stand-in) opened it on ball 2.',
+  ])
+  // The paper prints it over everything else, and calls a night before last by its day.
+  const eve = { day: '2026-12-27', ...says([[moth, went(3)]]) }
+  assert.match(
+    text(frontPage(paper({ eve }))),
+    /^Sunday|The Evening Racket Last night Velvet Moth opened it on ball 3\. See it on the glass Today/,
+  )
+  assert.match(text(frontPage(paper({ eve: { ...eve, day: '2026-12-25' } }))), /Friday night Velvet Moth/)
+  assert.doesNotMatch(frontPage(paper({ eve: { ...eve, who: 0 } })), /today:eve/)
 })
 
 test('Mabel is news once, before the run, and with what she really brought', () => {
   const ring = (lines: number[], more: Partial<Daily> = {}) => ({
-    daily: daily({ mabel: { rung: true, at: 0, lines }, ...more }),
+    daily: daily({ mabel: { lines }, ...more }),
   })
-  const seen = look({ daily: daily({ mabel: { rung: false, at: 9 } }) })
+  const seen = look({ daily: daily() })
   const says = (lines: number[]) => news(seen, ring(lines), 1, hour).map((x) => x.replaceAll('\u00a0', ' '))
   assert.deepEqual(says([0, 0, 2, 1]), [
     'Mabel has rung from the telephone exchange, with two shots for ball 3 and one for ball 4. She picks them at random.',
@@ -872,46 +1001,82 @@ test('Mabel is news once, before the run, and with what she really brought', () 
   assert.deepEqual(says([0, 1, 0, 0]), [
     'Mabel has rung from the telephone exchange, with one shot for ball 2. She picks them at random.',
   ])
+  const found = { daily: daily({ mabel: { lines: [0, 0, 2, 2], works: true } }) }
+  assert.match(
+    news(seen, found, 1, hour)[0],
+    /two for ball.4\. She looked them up: one on each ball works\.$/,
+  )
   assert.deepEqual(news(seen, { daily: daily() }, 1, hour), [], 'nothing to bring is nothing to tell')
   assert.deepEqual(news(look(ring([2, 2, 0, 0])), ring([2, 2, 0, 0]), 1, hour), [])
   const done = { stage: 'done' as const, crack: { ...went(3), actions: [] } }
   assert.deepEqual(news(seen, ring([2, 2, 0, 0], done), 1, hour), [], 'her shots are no use any more')
 })
 
+test('on a night that Mabel leaves to friends no page has a word of her', () => {
+  const quiet = (more: Partial<Daily> = {}, next?: Glass['next']) => ({
+    daily: daily({ looks: [], ...more }),
+    glass: { ...glass({ friends: [{ friends: 1, open: 0.6, shorter: 0 }] }), next },
+  })
+  const [first, later] = [quiet({}, 2), quiet({ looks: daily().looks })]
+  const asks = (at: typeof first, fresh = false) =>
+    plea(at, { me: { id: 1, name: 'Me' }, crew: crew.name, fresh, url: '#today' })
+  const card = { day, thrown: [], found: [], name: 'Me', signed: true, state: 'in' as const, problem: '' }
+  const pages = [
+    leavePanel({ ...card, crew, daily: first.daily, line: asks(first, true) }),
+    chips({ game: begin(), lines: [], plan: [], crew: [], at: 2, next: 2 }),
+    offer({
+      drop: { open: 0.4, ball: 0 },
+      plan: [],
+      ends: 0,
+      then: page.coming(first.glass, { old: false }),
+    }),
+    frontPage(paper({ ...first, line: asks(first) })),
+    frontPage(paper({ ...later, news: news(look(first), later, 1, hour), line: asks(later) })),
+  ]
+  assert.match(text(pages[4]), /Since you left Dot \(stand-in\) was the first to look/)
+  for (const html of pages) assert.doesNotMatch(html, /Mabel|telephone/)
+  // Somebody back after weeks hears how it goes again, and it promises them no call.
+  const back = frontPage(
+    paper({ step: 'look', week: week({ back: [] }), daily: daily({ stage: 'look', looks: [] }) }),
+  )
+  assert.match(
+    text(back),
+    /You would be the first\..* On your first night Mabel, at the telephone exchange, rings/,
+  )
+})
+
 test('before a look the paper says what is still to be found, by symbol and never by ball', () => {
-  const says = (more: Partial<Daily>) => errand(daily({ looks: [], ...more }), 'the Owls')
-  assert.equal(says({ seen: [0, 0] }), 'Nobody has looked yet. You would be the first.')
+  const looks = [moth, { id: 4, name: 'Nell' }, dot, { id: 5, name: 'Lefty' }, { id: 6, name: 'Finch' }].map(
+    (who) => ({ ...who, from: 0 as const, at: 0 }),
+  )
+  const says = (n: number, job?: Daily['job']) => errand(daily({ looks: looks.slice(0, n), job }))
+  assert.equal(says(0), 'Nobody has looked yet. You would be the first.')
+  // It names them, or a crew of two would read that one of them has been.
+  assert.equal(says(1, { missing: [0] }), 'Velvet Moth has looked. Nobody has shown a way to the moon yet.')
   assert.equal(
-    says({ seen: [1, 0], job: { missing: [0] } }),
-    'One of the Owls has looked. Nobody has shown a way to the moon yet.',
+    says(3, { missing: [0, 6] }),
+    'Velvet Moth, Nell and Dot (stand-in) have looked. Nobody has shown a way to the moon or the bolt yet.',
   )
   assert.equal(
-    says({ seen: [2, 1], job: { missing: [0, 6] } }),
-    'Three of the Owls have looked. Nobody has shown a way to the moon or the bolt yet.',
+    says(5, { missing: [0, 3, 6] }),
+    'Velvet Moth, Nell, Dot (stand-in) and two more have looked. Nobody has shown a way to any of it yet.',
   )
   assert.equal(
-    says({ seen: [1, 0], job: { missing: [0, 3, 6] } }),
-    'One of the Owls has looked. Nobody has shown a way to any of it yet.',
+    says(2, { way: 'shorter' }),
+    'Velvet Moth and Nell have looked. Every symbol has been found. Nobody has shown a way in fewer balls yet.',
   )
   assert.equal(
-    says({ seen: [2, 2], job: { way: 'shorter' } }),
-    'Every symbol has been found. Nobody has shown a way in fewer balls yet.',
-  )
-  assert.equal(
-    says({ seen: [2, 2], job: { way: 'any' } }),
-    'Every symbol has been found. Nobody has shown a way to light them all yet.',
+    says(1, { way: 'any' }),
+    'Velvet Moth has looked. Every symbol has been found. Nobody has shown a way to light them all yet.',
   )
   // To somebody who has yet to see one, a way means nothing.
   assert.equal(
-    errand(daily({ seen: [2, 2], looks: [], job: { way: 'shorter' } }), 'the Owls', true),
-    'Four of the Owls have looked.',
+    errand(daily({ looks: looks.slice(0, 2), job: { way: 'shorter' } }), true),
+    'Velvet Moth and Nell have looked.',
   )
-  // Friends have names.
-  const looks = [dot, moth].map((who) => ({ ...who, from: 0 as const, at: 0 }))
-  assert.equal(says({ seen: [2, 0], looks }), 'Dot (stand-in) and Velvet Moth have looked.')
   // Nothing left to do is no reason to say that there is.
-  assert.equal(says({ seen: [2, 2], job: {} }), 'Four of the Owls have looked.')
-  assert.equal(says({ seen: [2, 2] }), 'Four of the Owls have looked.')
+  assert.equal(says(2, {}), 'Velvet Moth and Nell have looked.')
+  assert.equal(says(2), 'Velvet Moth and Nell have looked.')
   // During the look it follows what the player has just lit.
   const job = { missing: [0, 6] }
   assert.equal(unfound({ job, rules: rules() }, []), ' Nobody has shown a way to the moon or the bolt yet.')
@@ -980,17 +1145,126 @@ test('the copied line says how it went and gives nothing away', () => {
     'Pin Bandits, Mon 28 Dec: cracked on ball 3. Quiet Owls. https://game.example/#today',
   )
   assert.equal(line({ day, ball: 0, url }), 'Pin Bandits, Mon 28 Dec: held. https://game.example/#today')
+  // Friends hear whose chalk it was, and what is new to them is the player's own.
+  const rows = table([[dot, undefined]]).rows
+  const by = (ids: Result['by']) => thanks(ids, 1, rows)
+  assert.equal(
+    line({ day, ball: 3, thanks: by([2, null, 2]), crew: 'Quiet Owls', url }),
+    'Pin Bandits, Mon 28 Dec: cracked on ball 3, with two balls on Dot’s chalk (stand-in) and one of my own. Quiet Owls. https://game.example/#today',
+  )
+  assert.equal(by([0, 9]), 'with one ball on Mabel’s chalk and one on a friend’s chalk')
+  assert.equal(by([1, null, 2]), 'with one ball on Dot’s chalk (stand-in) and two of my own')
+  assert.equal(by([null]), 'with one ball of my own')
+  assert.match(line({ day, ball: 0, thanks: by([2, 2, 2, 2]), url }), /: held\. https/, 'nobody is blamed')
   // One played after its night was over cannot pass for that night's.
   assert.equal(
     line({ day, ball: 2, late: true, url }),
     'Pin Bandits, Mon 28 Dec: cracked on ball 2, late. https://game.example/#today',
   )
   // Not the picture, not a symbol and not a way in.
-  const words = [...pictures.map((p) => p.name), 'moon', 'star', 'bolt', 'chute', 'chalk', 'reels', 'wheel']
+  const words = [...pictures.map((p) => p.name), 'moon', 'star', 'bolt', 'chute', 'reels', 'wheel']
   for (const ball of [0, 1, 2, 3, 4])
     for (const sure of [undefined, 0, 2, 4])
       for (const word of words)
-        assert.ok(!line({ day, ball, sure, crew: 'Quiet Owls', url }).toLowerCase().includes(word), word)
+        assert.ok(
+          !line({ day, ball, sure, thanks: by([2, 1]), crew: 'Quiet Owls', url })
+            .toLowerCase()
+            .includes(word),
+          word,
+        )
+})
+
+test('after a look the line for the chat asks for what the night still wants', () => {
+  const me = { id: 1, name: 'Copper Fox' }
+  const [moon, star] = [lights(0, [0]), lights(1, [3])]
+  const mine = [chalk(1, 0, moon), chalk(1, 1, star)]
+  const bolt = chalk(moth.id, 3, lights(3, [6]))
+  const magpie = { id: 4, name: 'Dapper Magpie', from: 2 as const, at: 2 }
+  const moths = { ...moth, from: 2 as const, at: 3 }
+  const says = (lines: Chalk[], more: Partial<Daily> = {}, fresh = true, rows?: Table) =>
+    plea(
+      { daily: daily({ looks: [], ...more }), glass: { ...glass(), lines }, table: rows },
+      { me, crew: 'Quiet Owls', fresh, url: '#today' },
+    )
+  assert.equal(says(mine), 'Copper Fox has the moon and the star. Nobody has shown a way to the bolt. #today')
+  assert.equal(
+    says([chalk(1, 0, lights(0, []))]),
+    'Copper Fox has looked. Nobody has shown a way to any of it. #today',
+  )
+  // Whoever had it first has it, and what two of them threw is chalked once for both.
+  const also = [{ ...chalk(moth.id, 0, moon), also: [me] }, chalk(1, 1, star)]
+  const dark = ' Nobody has shown a way to the bolt. #today'
+  assert.equal(
+    says(also, { looks: [moths], at: 5 }, false),
+    'Velvet Moth has the moon, and Copper Fox the star.' + dark,
+  )
+  assert.equal(says(also, { looks: [moths], at: 1 }), 'Copper Fox has the moon and the star.' + dark)
+  assert.equal(
+    says([mine[0], chalk(magpie.id, 3, lights(3, [6]))], { looks: [magpie] }),
+    'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has shown a way to the star. #today',
+  )
+  // Not every line of a big crew hangs, and it is no less found for that.
+  assert.equal(
+    says([mine[0]], { looks: [{ ...magpie, found: [6] }] }),
+    'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has shown a way to the star. #today',
+  )
+  // What Mabel rang in is on nobody else's glass, so a friend would look for it in vain.
+  const hers = { ...chalk(0, 3, lights(3, [6])), name: 'Mabel' }
+  assert.equal(says([...mine, hers]), says(mine))
+  // What somebody had been missing goes to them, with a name under it.
+  const all = [...mine, bolt]
+  assert.equal(says(all, { looks: [moths], found: [3] }), 'Found your star, Velvet Moth. Copper Fox. #today')
+  assert.equal(
+    says(mine, { looks: [moths, magpie], found: [0, 3] }),
+    'Found your moon and star, Velvet Moth and Dapper Magpie. Nobody has shown a way to the bolt. Copper Fox. #today',
+  )
+  assert.match(
+    says(all, { looks: [moths, magpie, daily().looks[0]], found: [3] }),
+    /^Found your star, Quiet Owls\./,
+  )
+  // While whoever looks next gets two balls that nobody has thrown, it is about those.
+  const first = (lines: Chalk[], more: Partial<Daily> = {}, next: Glass['next'] = 2) =>
+    plea(
+      { daily: daily({ looks: [], ...more }), glass: { ...glass(), lines, next } },
+      { me, crew: 'Quiet Owls', fresh: true, url: '#today' },
+    ).replaceAll('\u00a0', ' ')
+  const may = 'Balls 3 and 4 may light the bolt. Who throws them?'
+  assert.equal(first(mine), `Copper Fox has the moon and the star. ${may} #today`)
+  assert.equal(first([...mine, hers]), first(mine))
+  assert.equal(
+    first([chalk(1, 0, lights(0, []))]),
+    'Copper Fox has looked. Balls 3 and 4 may light the moon, the star or the bolt. Who throws them? #today',
+  )
+  const early = { ...moth, from: 0 as const, at: 3 }
+  assert.equal(
+    first(mine, { looks: [early], found: [3] }),
+    `Found your star, Velvet Moth. ${may} Copper Fox. #today`,
+  )
+  // Not once somebody has thrown them, and not to a newcomer, who gets the first two.
+  assert.equal(first(mine, { looks: [moths] }), says(mine, { looks: [moths] }))
+  assert.equal(first(mine, {}, 0), says(mine))
+  // And they may: on the locks that are dealt either half can light every symbol.
+  for (let night = 0; night < 10; night++) {
+    const dealt = vault('today-test', 20800 + night)
+    const { want, lights: does, free, halves } = lockOf(dealt.seed, dealt.rules)
+    const may = free(0)
+    for (const half of halves)
+      for (const i of want.keys())
+        assert.ok(
+          [half, half + 1].some((ball) => does[ball].some((mask, shot) => may[shot] && mask & (1 << i))),
+        )
+  }
+  // Later on, and with nothing left to find, it is about the lock.
+  const lit = 'The whole picture is on the glass. '
+  assert.equal(says(all, { looks: [moths], found: [3] }, false), lit + 'Who opens it first? #today')
+  assert.equal(says(all, { looks: [moths] }), lit + 'Who opens it first? #today')
+  const rows = [{ ...moth, you: false, looked: true, cracked: true }]
+  assert.equal(
+    says(all, { looks: [moths] }, true, { day, crew, sealed: true, rows }),
+    lit + 'Who is next? #today',
+  )
+  // Never a ball that lights something, and never a chute.
+  assert.doesNotMatch(says(all) + says(mine), /ball|chute|\d/)
 })
 
 const week = (over: Partial<Week> = {}): Week => ({
@@ -1076,7 +1350,6 @@ const paper = (more: Partial<Paper> = {}): Paper => ({
   line: '',
   copied: false,
   invite: '',
-  founded: false,
   ...more,
 })
 const glass = (odds: Partial<Glass['odds']> = {}): Glass => ({
@@ -1094,6 +1367,7 @@ const done = (r: Result, more: Partial<Paper> = {}, day: Partial<Daily> = {}, en
       daily: daily({ stage: 'done', crack: { ...r, actions: [] }, ...day }),
       glass: glass(),
       table: table([[dot, went(2)]], r),
+      line: line({ ...r, day: daily().day, url: '#today' }),
       ...more,
     }),
     end,
@@ -1117,6 +1391,15 @@ test('a front page has one main button, and tells an old issue from today’s', 
 test('the front page says what the chalk can do in the words of the glass, and what it was before', () => {
   const says = (o: Partial<Paper>) => text(frontPage(paper(o)))
   assert.match(says({ glass: glass() }), /just dropping opens this lock about 4 times in 10\./)
+  // While friends may still come it says what for. Here one has been.
+  const friends = [
+    { friends: 1, open: 0.6, shorter: 0 },
+    { friends: 3, open: 0.7, shorter: 0 },
+  ]
+  assert.match(
+    says({ glass: glass({ friends }) }),
+    /opens this lock about 4 times in 10, and about 6 with one more friend in, 7 with three\./,
+  )
   assert.match(
     says({ glass: glass({ sure: 3 }) }),
     /The chalk can open this lock in three balls\. It does not say with which lines\. Just dropping opens it about 4 times in 10\./,
@@ -1139,12 +1422,6 @@ test('the front page says what the chalk can do in the words of the glass, and w
     /when you left/,
     'nothing has changed',
   )
-  // Mabel is worth a wait where it ends before the paper turns.
-  const [now, night] = [paper().now, paper().midnight]
-  const rings = (at: number) => ({ ...glass(), mabel: { rung: false as const, at } })
-  assert.match(says({ glass: rings(now + 90000) }), /times in 10\. Mabel rings in 1:30\./)
-  assert.match(says({ glass: rings(night) }), /times in 10\. Mabel would ring after midnight/)
-  assert.match(says({ glass: rings(night), old: true }), /Mabel rings in/)
 })
 
 test('a stranger is told once who is who, how it goes and what the rule is', () => {
@@ -1154,7 +1431,8 @@ test('a stranger is told once who is who, how it goes and what the rule is', () 
   assert.match(first, /The Pin Vault Works never paid its night shift/)
   assert.match(first, /each chute works once/)
   assert.match(first, /The same shot on the same ball always runs the same way/)
-  assert.match(first, /Mabel, at the telephone exchange/)
+  assert.match(first, /Mabel, at the telephone exchange, rings with two shots/)
+  assert.doesNotMatch(first, /random/, 'on a first night they are not')
   const back = [{ day: '2026-12-27', seed, rules: rules(), stage: 'done' as const, ball: 3 }]
   const later = text(
     frontPage(paper({ step: 'look', week: week({ back }), daily: daily({ stage: 'look' }) })),
@@ -1169,16 +1447,17 @@ test('a stranger is told once who is who, how it goes and what the rule is', () 
 test('the paper says who has looked, and that stand-ins are no friends', () => {
   const says = (o: Partial<Paper>, d: Partial<Daily> = {}) =>
     text(frontPage(paper({ step: 'look', ...o, daily: daily({ stage: 'look', seen: [1, 0], ...d }) })))
-  const seat = { crew: { code: crew.code, name: 'Night Shift' }, looks: [] }
+  const seat = { crew: { code: crew.code, name: 'Night Shift' } }
   const demo = { now: 0, over: false, crew: seat.crew }
   const newcomer = says({ me: 0, week: undefined, crew: undefined, demo }, seat)
-  assert.match(newcomer, /One of the Night Shift \(stand-ins\) has looked\./)
-  assert.match(newcomer, /The stand-ins are played by this computer\./)
+  assert.match(newcomer, /Dot \(stand-in\) has looked\./)
+  assert.match(
+    newcomer,
+    /There is a seat for you in Night Shift\. The stand-ins are played by this computer\./,
+  )
   assert.match(says({}), /Dot \(stand-in\) has looked\./)
   const looks = [{ ...moth, from: 0 as const, at: 0 }]
   assert.match(says({}, { looks }), /Velvet Moth has looked\./)
-  // Whoever sits in two crews has friends in both, and the paper is about one of them.
-  assert.match(says({ several: true }, { looks: [] }), /One of your friends has looked\./)
   // The crew's table counts everybody who had been, and calls none of them a friend.
   assert.doesNotMatch(text(done(went(3))), /from \w+ friends?/)
   assert.match(text(done(went(3))), /You Ball 3 from one other/)
@@ -1194,7 +1473,7 @@ test('the paper says who has looked, and that stand-ins are no friends', () => {
   ]
   assert.match(
     says({ table: been }),
-    /Dot \(stand-in\) has been in\. How it went stays sealed until you have\./,
+    /Dot \(stand-in\) has been in\. How it went stays sealed until you have had your go\./,
   )
   assert.doesNotMatch(says({ table: { ...been, rows: been.rows.slice(1) } }), /been in/)
 })
@@ -1336,7 +1615,7 @@ test('one old vault that is still shut is offered in one line, the one that held
   assert.doesNotMatch(done(went(3), { week: w }), stamp)
 })
 
-test('whoever is done sees who else is, in order, and nobody is named who is not in yet', () => {
+test('whoever is done sees who else is, in order, and then who is still to come', () => {
   const lefty = { id: 5, name: 'Lefty', standin: true as const }
   const at = (friends: number, sure?: number, by: Result['by'] = [null]) =>
     went(3, by, { on: { friends, mabel: true }, sure })
@@ -1346,13 +1625,16 @@ test('whoever is done sees who else is, in order, and nobody is named who is not
     [lefty, at(3, 4)],
   ]
   const html = done(went(3), { table: table(rows, at(3, 3)) })
-  assert.ok(!html.includes('Velvet Moth'))
-  assert.equal(html.match(/<tr/g)?.length, 4, 'and there is no empty row for them either')
+  // A name, and nothing beside it: not that they are late, and not that they are missed.
+  const due = '<tr class="due"><th scope="row" colspan="3">Velvet Moth </th></tr>'
+  assert.ok(html.includes(due + '</tbody>'))
+  assert.equal(html.match(/<tr/g)?.length, 5)
+  assert.ok(!done(went(3), { table: table(rows), old: true }).includes('Velvet Moth'), 'nor afterwards')
   assert.match(html, /Dot <small class="si">stand-in<\/small>/)
   assert.match(html, /one ball on yours/)
   // Three balls each. The one whose chalk could promise less did more of it alone.
-  const names = [...html.matchAll(/<th scope="row">(\w+)/g)].map((m) => m[1])
-  assert.deepEqual(names, ['Dot', 'Lefty', 'You'])
+  const names = [...html.matchAll(/<th scope="row"[^>]*>(\w+)/g)].map((m) => m[1])
+  assert.deepEqual(names, ['Dot', 'Lefty', 'You', 'Velvet'])
   // Where nothing tells two results apart, a player's own is the one they look for.
   const level = done(went(3), { table: table([[lefty, at(1)]], at(1)) })
   assert.deepEqual(
@@ -1369,6 +1651,10 @@ test('whoever is done sees who else is, in order, and nobody is named who is not
   assert.match(text(late), /You Ball 3 from one other Velvet Moth Late does not count/)
   const own = done(went(3), { old: true }, { crack: { ...went(3), actions: [], late: true } })
   assert.match(text(own), /Played late\. Nobody else sees how it went, and it does not count in the week\./)
+  // Of many who are still to come three are named, and whoever has looked comes first.
+  const six = table(Array.from({ length: 6 }, (_, i) => [{ id: i + 2, name: 'Owl ' + i }, undefined]))
+  for (const r of six.rows.slice(1, 5)) r.looked = false
+  assert.match(text(done(went(3), { table: six })), /You Ball 3 .* Owl 4 Owl 5 Owl 0 and three more That’s/)
 })
 
 test('a run the league has not heard of is kept in sight, and every way back is there once', () => {
@@ -1395,18 +1681,34 @@ test('what the others did is news with a way to see it, for whoever may', () => 
   const news = ['Dot (stand-in) opened it on ball 2, down your line.']
   const openings = { day, runs: [], lines: [] }
   assert.match(done(went(3), { news, openings }), /data-cmd="today:glass"[^>]*>See it on the glass</)
+  assert.match(done(went(3), { news, openings, about: 2 }), /data-cmd="today:glass:2"[^>]*>See it/)
   assert.doesNotMatch(done(went(0), { news }), /See it on the glass/)
   assert.match(done(went(3), { openings }), />See how it was opened</)
   assert.match(done(went(0)), />See the glass again</)
 })
 
+test('what comes in while the card is open stands under everything else on it', () => {
+  const just = { lines: ['Dot (stand-in) cracked it on ball 2.'], who: 2 }
+  const openings = { day, runs: [], lines: [] }
+  for (const end of [undefined, { state: 'in' as const, problem: '' }]) {
+    const html = done(went(3), { just, openings }, {}, end)
+    const strip = /<div class="news just" role="status">.*$/s.exec(html)![0]
+    assert.equal(text(strip), 'Just in Dot (stand-in) cracked it on ball 2. See it on the glass')
+    assert.match(strip, /data-cmd="today:glass:2"/)
+    assert.equal(html.replace(strip, ''), done(went(3), { openings }, {}, end), 'and changes nothing else')
+  }
+  assert.doesNotMatch(done(went(0), { just }), /See it on the glass/)
+  const many = done(went(3), { just: { lines: ['One.', 'Two.', 'Three.', 'Four.'], who: 2 } })
+  assert.match(text(many), /Just in Three more of you have been\. Four\.$/, 'and covers little of it')
+})
+
 test('a crew of any size leaves room on the page', () => {
   const crowd = Array.from({ length: 12 }, (_, i) => ({ id: i + 2, name: 'Owl ' + i }))
   assert.equal(everybody(crowd.slice(0, 3)), 'Owl 0, Owl 1 and Owl 2')
-  assert.equal(everybody(crowd), 'Owl 0, Owl 1 and ten others')
+  assert.equal(everybody(crowd), 'Owl 0, Owl 1, Owl 2 and nine more')
   assert.equal(
     everybody(crowd.slice(0, 5).map((p) => ({ ...p, standin: true }))),
-    'Owl 0, Owl 1 and three others (stand-ins)',
+    'Owl 0, Owl 1, Owl 2 and two more (stand-ins)',
   )
   const runs = [{ id: 1, name: 'Me', you: true as const }, ...crowd].map((p) => ({ ...p, ball: 3 }))
   assert.match(text(lookBack({ runs, opened: true })), /^Opened on ball 3 by you and twelve others\. /)
@@ -1454,10 +1756,37 @@ test('the glass of a night that is done says by whom it was opened, and to whom 
   )
   assert.equal(says({ runs, shot, opened: true, own: true }), says({ runs, shot, opened: true }))
   const g = begin()
-  const back = { game: g, crew: [2], plan: [], back: {} }
+  const back = { game: g, crew: [2], plan: [], back: { opened: true } }
   assert.match(text(chips({ ...back, lines: [{ ...shot, also: undefined }], at: 1 })), /Dot’s own stand-in/)
   assert.match(text(chips({ ...back, lines: [{ ...shot, ...me, also: undefined }], at: 1 })), /Your own/)
   assert.match(text(chips({ ...back, lines: [], at: 0 })), /Nobody needed this ball/)
+})
+
+test('a friend is picked out on the glass by name, whoever else threw that shot', () => {
+  const me = { id: 1, name: 'Me', you: true as const }
+  const both = { ...chalk(1, 1, lights(1, [0])), ...me, also: [moth, dot] }
+  const lines = [both, chalk(3, 2, lights(2, [0]), 'Velvet Moth')]
+  assert.equal(shotOf(lines, 1, dot.id), both)
+  assert.equal(shotOf(lines, 2, dot.id), undefined)
+  const theirs = led(both, dot.id)
+  assert.deepEqual([theirs.id, theirs.name, theirs.standin, theirs.you], [dot.id, 'Dot', true, undefined])
+  assert.deepEqual(theirs.also, [me, moth])
+  assert.equal(word(theirs), word(both))
+  assert.equal(led(both, 1), both)
+  const g = begin()
+  const chip = chips({ game: g, crew: [2, 3], plan: [], lines: [theirs], at: 1, back: { pick: word(both) } })
+  assert.match(text(chip), /^Dot \+2 stand-in/)
+  assert.match(chip, /aria-pressed="true"/)
+
+  // Where it went down the player's own line, the glass says so, as the news did.
+  const runs = [
+    { ...me, ball: 3 },
+    { ...moth, ball: 0 },
+  ]
+  const says = (o: Partial<Parameters<typeof lookBack>[0]>) => text(lookBack({ runs, opened: true, ...o }))
+  assert.match(says({ shot: lines[1], yours: true }), /^Thrown by Velvet Moth, down your line\. Back/)
+  // Whoever did not get it open is on the glass all the same, and nobody says more of it.
+  assert.match(says({}), /^Opened on ball 3 by you\. Velvet Moth was here too\. Back/)
 })
 
 test('two free balls are chalk with a name, and what they found is said once', () => {
@@ -1502,12 +1831,54 @@ test('two free balls are chalk with a name, and what they found is said once', (
   const late = card([moon, star], { late: true })
   assert.match(late, /That night is over, so nobody else will read it\. You can read everybody’s\./)
   assert.doesNotMatch(late, /can read it now/)
+  // Whoever has friends in the crew has a line for them. Whoever has none yet can get some.
+  const more = (o: Partial<Parameters<typeof leavePanel>[0]>) => card([moon, star], o)
+  assert.match(
+    more({ line: 'Who is next?' }),
+    /and you can read theirs\. Who is next\? Copy that for your friends$/,
+  )
+  assert.match(
+    more({ line: 'Who is next?', daily: daily({ looks: [] }) }),
+    /Read the chalk Quiet Owls can read it now\. Who is next\? Copy that for your friends$/,
+    'and nothing of theirs is promised before it is there',
+  )
+  assert.match(
+    more({ invite: 'Two balls are yours.' }),
+    /Read the chalk Two balls are yours\. Copy the invitation The link has a seat in Quiet Owls for whoever opens it\.$/,
+    'nobody is said to be there who is not',
+  )
+  assert.match(more({ crew: undefined, solo: true }), /Read the chalk Play with friends It starts a crew/)
+  const host = { code: 'ZYXWVUTSRQ', name: 'Midnight Keys' }
+  assert.match(more({ crew: undefined, solo: true, host }), /Read the chalk Join Midnight Keys$/)
   // A picture with two moons has to say which.
   const arrow = lockRules(
     pictures.findIndex((p) => p.name === 'right arrow'),
     'none',
   )
   assert.equal(page.foundIt([2], arrow), 'You found the bottom moon. Nobody else had shown a way to it.')
+})
+
+test('an invitation says what is there, and leaving a crew is asked once and told', () => {
+  assert.equal(
+    bid('Quiet Owls', { stage: 'glass', from: 0 }, 2),
+    'I left chalk on tonight’s vault. Balls 3 and\u00a04 are yours.',
+  )
+  // Nobody is sent to the balls that have been looked at, and nothing is promised unseen.
+  for (const theirs of [2, undefined] as const)
+    assert.match(bid('Quiet Owls', { stage: 'done', from: 2 }, theirs), /Two balls are yours\.$/)
+  assert.doesNotMatch(bid('Quiet Owls', { stage: 'look', from: 0 }, 2), /I left/)
+  const html = (o: Partial<Paper>) => frontPage(paper({ invite: 'Come in.', ...o }))
+  const says = (o: Partial<Paper>) => text(html(o))
+  // It lies open for as long as nobody has come.
+  assert.match(html({ alone: true }), /<details class="more" open><summary>Quiet Owls/)
+  assert.match(html({}), /<details class="more" ><summary>Quiet Owls/)
+  assert.match(says({}), /Come in\. Copy the invitation .* Leave this crew$/)
+  assert.match(says({ quitting: true }), /Leave Quiet Owls\? The link above brings you back\. Stay Leave$/)
+  assert.match(says({ quitting: true, alone: true }), /Nobody else is in it, so it closes\. Stay Leave$/)
+  assert.match(
+    says({ crew: undefined, quit: 'Quiet Owls' }),
+    /A crew You have left Quiet Owls\. .* Start a crew$/,
+  )
 })
 
 test('a week shows its days, and a new one opens with how the last one ended, for whoever was in it', () => {
@@ -1534,43 +1905,6 @@ test('a week shows its days, and a new one opens with how the last one ended, fo
   assert.doesNotMatch(monday([]), /How last week ended/)
 })
 
-test('the morning after says what friends made of the night, and leads back to a vault that held', () => {
-  const lefty = { id: 5, name: 'Lefty', standin: true as const }
-  const eve = {
-    day: '2026-12-27',
-    runs: [
-      { ...moth, ...went(3, [1, null, 1]) },
-      { ...dot, ...went(2, [1, 2]) },
-      { ...lefty, ...went(2, [null, null]) },
-      { id: 6, name: 'Quiet Fox', ...went(0, [1, 1, 1, 1]) },
-    ],
-  }
-  const says =
-    'Dot and Lefty (stand-ins) cracked it on ball 2 and Velvet Moth on ball 3. Three of the balls went down your chalk.'
-  assert.equal(aftermath(eve.runs, 1, true), says)
-  assert.equal(aftermath(eve.runs.slice(3), 1, true), 'Nobody else got in.')
-  // Nobody is named for a vault that held, and one of one's own is no reason to say it of others.
-  assert.equal(aftermath(eve.runs.slice(3), 1, false), '')
-  assert.equal(aftermath([], 1, true), '')
-  const back = (more: Partial<Week['back'][number]>) => [
-    { day: eve.day, seed, rules: rules(), stage: 'done' as const, ball: 0, ...more },
-  ]
-  const front = (w: Partial<Week>) =>
-    frontPage(paper({ step: 'look', daily: daily({ stage: 'look' }), week: week({ eve, ...w }) }))
-  const held = front({ back: back({}) })
-  assert.match(
-    text(held),
-    RegExp('Last night Your vault held. Now everybody’s chalk is on it. ' + 'Dot and Lefty'),
-  )
-  assert.match(held, /data-cmd="today:issue:2026-12-27"[^>]*>Go back for it</)
-  assert.equal(held.match(/red main/g)?.length, 1, 'tonight’s goes first')
-  // Paid by now, or never held: nothing to go back for.
-  for (const more of [{ ball: 3 }, { paid: 2 }])
-    assert.doesNotMatch(front({ back: back(more) }), /Your vault held|Go back for it/)
-  assert.doesNotMatch(front({ back: back({ ball: 3 }), eve: { ...eve, runs: [] } }), /Last night/)
-  assert.doesNotMatch(front({ back: back({ day: '2026-12-26' }) }), /Last night/, 'not of the night before')
-})
-
 test('news opens the glass on the ball it is about', () => {
   const seen = look({ daily: daily() })
   const late = { ...moth, from: 0 as const, at: 0 }
@@ -1578,12 +1912,10 @@ test('news opens the glass on the ball it is about', () => {
   assert.equal(newest(look({ daily: daily({ looks: [] }) }), { daily: daily() }), 2)
   assert.equal(newest(seen, { daily: daily() }), undefined)
   assert.equal(newest({ ...seen, day: '2026-12-27' }, { daily: daily() }), undefined)
-  const rung = { rung: true as const, at: 0, lines: [0, 0, 0, 2] }
-  assert.equal(newest(seen, { daily: daily({ mabel: rung }) }), 3)
+  assert.equal(newest(seen, { daily: daily({ mabel: { lines: [0, 0, 0, 2] } }) }), 3)
   const over = daily({ stage: 'done', crack: { ...went(3), actions: [] } })
-  const now = { daily: over, table: table([[dot, went(2)]]) }
-  assert.equal(newest(look({ daily: over, table: table([]) }), now), 1)
-  assert.equal(newest(look(now), now), undefined)
+  // Once the player has been it is about a friend, and that friend's own balls say where.
+  assert.equal(newest(seen, { daily: { ...over, looks: [...over.looks, late] } }), undefined)
 })
 
 test('how few balls it takes is for whoever has had their go', () => {
@@ -1610,7 +1942,9 @@ test('a drawer with something in it to play is open once tonight’s is done', (
   assert.doesNotMatch(done(went(3), { week: week({ back: back(2) }) }), open)
   assert.doesNotMatch(frontPage(paper({ week: week({ back: back(0) }) })), open)
   // A crew is not left by a slip of the thumb.
-  assert.match(frontPage(paper()), /<details class="quit"><summary>Leave this crew<\/summary>.*today:quit/)
+  assert.match(frontPage(paper()), /data-cmd="today:quit"/)
+  assert.doesNotMatch(frontPage(paper()), /today:quit:yes/)
+  assert.match(frontPage(paper({ quitting: true })), /today:quit:no.*today:quit:yes/)
 })
 
 test('a picture is drawn in one stroke, without crossing itself', () => {

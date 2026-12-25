@@ -46,7 +46,7 @@ import { nightly } from '../src/payroll.ts'
 import { lockRules } from '../src/lock.ts'
 import { carries, dice } from '../src/moves.ts'
 import { isAlias, isGang } from '../src/names.ts'
-import { lockOf, phoned, shotAt, shots } from '../src/odds.ts'
+import { lockOf, shotAt, shots } from '../src/odds.ts'
 import { cleanAction, cleanName, PartyError, roomKey, same } from './lobby.mjs'
 import found from './locks.json' with { type: 'json' }
 
@@ -68,8 +68,6 @@ export const limits = {
   actions: 64,
   /** Chalk lines from other people on one ball. */
   chalk: 7,
-  /** How long after a player's look Mabel rings, unless the host says. */
-  wait: 3 * hour,
   /** Days that are over and can still be played. */
   back: 7,
   /** Days kept on the record, counting those that somebody played. */
@@ -342,7 +340,6 @@ export function createLeague({
   save,
   // Vaults are drawn from this. Made at random on first run and kept in the record.
   secret,
-  wait = limits.wait,
 } = {}) {
   const saved = load?.()
   const state =
@@ -471,7 +468,7 @@ export function createLeague({
   /** A glass for one player, ball by ball, and what writes a run on it from some ball
    * on. A shot is written once, under the name of whoever threw it first and with the
    * others who did, and there is only so much room for other people's. */
-  function blank(id) {
+  function blank(id, room = limits.chalk) {
     const lines = [[], [], [], []]
     const write = (who, from, actions = []) => {
       for (const [i, shot] of balls(actions).entries()) {
@@ -479,7 +476,7 @@ export function createLeague({
         const known = on.find((l) => l.shot === shot)
         if (known) {
           if (known.who !== who && !known.also?.includes(who)) (known.also ??= []).push(who)
-        } else if (who === id || on.filter((l) => l.who !== id).length < limits.chalk) on.push({ who, shot })
+        } else if (who === id || on.filter((l) => l.who !== id).length < room) on.push({ who, shot })
       }
     }
     return { lines, write }
@@ -499,9 +496,15 @@ export function createLeague({
     }
     for (const run of friends(id, d)) write(run.id, run.from, run.actions)
     // Hers stay on the glass however many come after them, or a friend could wipe a plan.
+    // Where she has said that one of them works they stay hers as well, whoever throws the same.
     for (const [ball, hers] of (theirs.mabel?.lines ?? []).entries())
-      for (const shot of hers)
-        if (!lines[ball].some((l) => l.shot === shot)) lines[ball].push({ who: 0, shot })
+      for (const shot of hers) {
+        const known = lines[ball].find((l) => l.shot === shot)
+        if (known && (known.who === id || !theirs.mabel.works)) continue
+        if (known) lines[ball].splice(lines[ball].indexOf(known), 1)
+        const also = known && [known.who, ...(known.also ?? [])]
+        lines[ball].push({ who: 0, shot, ...(also ? { also } : {}) })
+      }
     return lines
   }
   /** Whether a player whose vault held may go back for it: from the next day on. A page
@@ -510,40 +513,47 @@ export function createLeague({
     theirs?.crack?.ball === 0 && (n < open(now)[0] || (!!late && n < open(now)[1]))
   const only = (lines) => lines.map((on) => on.map((l) => l.shot))
   /** Mabel rings one player, once a day. This is all there is to it, whatever made
-   * her: a first evening, the wait after a look, or a page that asks. What she
-   * phones in stays on the glass, so nobody's plan is wiped by a friend. With
-   * nothing to bring she does not ring at all, and never while a run is under way. */
-  function ring(day, d, id, at) {
+   * her: the end of a look, or a page that asks. What she phones in stays on the
+   * glass, so nobody's plan is wiped by a friend. With nothing to bring she does
+   * not ring at all, and never while a run is under way. `works` has her look the
+   * shots up, as far as there is anything to be found from this glass. */
+  function ring(day, d, id, at, works = false) {
     const theirs = d.runs[id]
     if (theirs.mabel || !theirs.look?.actions || theirs.log?.glass) return
     const R = dice(draw(state.secret, 'mabel ' + day, id, 2 ** 31))
-    const lines = lockAt(d).ring(only(glassOf(id, d, !!theirs.crack)), theirs.from, R)
+    const glass = only(glassOf(id, d, !!theirs.crack))
+    const found = works ? lockAt(d).lookUp(glass, theirs.from, R) : undefined
+    const lines = found ?? lockAt(d).ring(glass, theirs.from, R)
     if (!lines.some((hers) => hers.length)) return
-    theirs.mabel = { at, lines }
+    theirs.mabel = { at, lines, ...(found ? { works: true } : {}) }
     keep()
   }
-  /** When she rings a player who has looked, or undefined while she has nothing to
-   * bring. She waits a while, and that is a reason to come back. She does not wait
-   * where nobody at all has been, nor while the chalk without hers would end a run
-   * one symbol short more often than it opens the lock: nobody goes in on that. */
-  function due(d, id) {
-    const theirs = d.runs[id]
-    if (theirs.mabel || !theirs.look?.actions || theirs.log?.glass) return
-    if (theirs.crack?.ball || theirs.paid) return
-    const lines = only(glassOf(id, d, !!theirs.crack))
-    const [first] = halves(d.rules)
-    const unseen = lines.filter((_, i) => i >= first && i !== theirs.from && i !== theirs.from + 1)
-    if (unseen.every((on) => on.length >= phoned)) return
-    const { open, short } = lockAt(d).run(lines, 'casual')
-    return theirs.look.at + (unseen.some((on) => !on.length) || short > open ? 0 : wait)
+  /** Whether a player has nobody to wait for: nobody else sits in any crew of theirs, or
+   * none of those who do looked round the day before. */
+  function alone(id, n) {
+    const before = dayAt(n - 1)?.runs
+    const looked = (mate) => own(before, mate)?.look && !own(before, mate).look.late
+    return !crewsOf(id).some((c) => c.members.some((mate) => mate !== id && looked(mate)))
   }
-  /** `mabel` for an answer: that she has rung a player, with so many lines for each
-   * ball, or when she will. An answer without it says that there is nothing to wait for. */
+  /** How many vaults of the day have held for a player, one after another, up to the last
+   * one they played. A day they did not play changes nothing, and neither does going back
+   * for one: that night held. */
+  function held(id) {
+    const days = Object.keys(state.days).sort().reverse()
+    const cracks = days
+      .flatMap((day) => own(state.days[day].runs, id)?.crack ?? [])
+      .filter((run) => !run.late)
+    const opened = cracks.findIndex((run) => run.ball)
+    return opened < 0 ? cracks.length : opened
+  }
+  /** `mabel` for an answer: how many lines she brought to each ball, if she has rung, and
+   * whether one of them on each works. It does not say which. */
   function mabelOf(d, id) {
     const { mabel } = d.runs[id]
-    if (mabel) return { mabel: { rung: true, at: mabel.at, lines: mabel.lines.map((hers) => hers.length) } }
-    const at = due(d, id)
-    return at === undefined ? {} : { mabel: { rung: false, at } }
+    if (!mabel) return {}
+    return {
+      mabel: { lines: mabel.lines.map((hers) => hers.length), ...(mabel.works ? { works: true } : {}) },
+    }
   }
 
   /** Everyone at a crew's table: its members, then whoever left and has one of these runs. */
@@ -652,7 +662,7 @@ export function createLeague({
   }
 
   /** The front page for somebody with no name yet. Whoever holds a crew's code
-   * could sit down in it, so they may hear how many of it have looked. */
+   * could sit down in it, so they may hear who of it has looked. */
   function paper(data, now) {
     const [n, d] = playable(data.day, now)
     const c = data.crew === undefined ? undefined : crewAt(data.crew)
@@ -664,7 +674,7 @@ export function createLeague({
       stage: 'look',
       from,
       seen: lookedAt(d, looks),
-      looks: [],
+      looks: looks.map(({ id, from, at }) => ({ ...face(id, c), from, at })),
       ...jobOf(d, from, looks),
       ...(c ? { crew: { code: c.code, name: c.name } } : {}),
     }
@@ -693,10 +703,6 @@ export function createLeague({
     const mine = own(d.runs, me.id)
     verify(data.late === undefined || data.late === true)
     const back = canReturn(mine, n, data.late, now)
-    // A wait that ran out while nobody was looking. Whoever is done with the vault only
-    // hears from her when they go back for it.
-    if (mine?.look && (!mine.crack || (op === 'glass' && back)) && due(d, me.id) <= now)
-      ring(data.day, d, me.id, due(d, me.id))
     /** Results are sealed to whoever has yet to play. Once a day is over there is
      * nothing left to spoil, and the whole crew reads the same table. */
     const sealedOn = (at, on) => at >= first && !own(on?.runs, me.id)?.crack
@@ -835,6 +841,8 @@ export function createLeague({
             }
           : {}),
         ...(mine?.paid ? { paid: { ...resultOf(mine.paid), actions: mine.paid.actions ?? [] } } : {}),
+        // Their own place among the looks, which are first come first.
+        ...(mine?.look ? { at: mine.look.at } : {}),
         ...(mine?.log
           ? {
               playing: {
@@ -936,7 +944,7 @@ export function createLeague({
   /** The chalk a player can read and what the lock does with it on. The figures
    * are the button's of src/odds.ts: what comes of only pressing Drop. The first is
    * worked out for the chalk that is really there. What is to come is dealt at random,
-   * so what a friend or Mabel will really bring is given away to nobody. */
+   * so what a friend will really bring is given away to nobody. */
   function glass(me, day, d, over, back) {
     const mine = d.runs[me.id]
     const lines = glassOf(me.id, d, back)
@@ -949,9 +957,10 @@ export function createLeague({
     // Friends who may still look. Nobody is told what more of them would bring than
     // there are, and nothing is to come once a run or the day itself is under way or over.
     const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
-    const more = Math.min(3, [...mates].filter((id) => id !== me.id && !own(d.runs, id)?.look).length)
     const still = !over && !mine.log?.glass && !mine.crack
-    const hers = mabelOf(d, me.id)
+    const coming = [...mates].filter((id) => still && id !== me.id && !own(d.runs, id)?.look)
+    // The half that whoever comes next will be given, as long as that is one and the same.
+    const next = new Set(coming.map((id) => own(d.runs, id)?.from ?? halfFor(crewsOf(id), d, id)))
     const player = 'button'
     const o = { looked, player, hers: lines.map((on) => on.filter((l) => !l.who).length) }
     const later = (friends) => ({ friends, ...lock.later(now, mine.from, { ...o, friends }, R) })
@@ -959,13 +968,14 @@ export function createLeague({
       day,
       from: mine.from,
       lines: signed(me.id, d, lines),
-      ...hers,
+      ...mabelOf(d, me.id),
       friends: others.length,
+      ...(next.size === 1 ? { next: [...next][0] } : {}),
       odds: {
         now: lock.run(now, player).open,
         sure: lock.sure(now),
-        ...(still && hers.mabel?.rung === false ? { mabel: later(0) } : {}),
-        ...(still && more ? { friends: later(more) } : {}),
+        // With one of them in, and with three, or with all there are.
+        ...(coming.length ? { friends: [...new Set([1, Math.min(3, coming.length)])].map(later) } : {}),
       },
     }
   }
@@ -988,14 +998,16 @@ export function createLeague({
   }
   /** How a vault was opened: the player's own run and those of their friends in the order
    * they came, with the ball it opened on, and their shots. One that nobody had chalked,
-   * for them or for this player, is marked. A run that held is not in here at all. */
+   * for them or for this player, is marked. A run that held is in here with a 0, or the
+   * news that a friend has been would lead to a glass without them. */
   function openings(me, day, d) {
     const theirs = d.runs[me.id]
     const chalk = only(glassOf(me.id, d))
-    const { lines, write } = blank(me.id)
+    // Nobody has to choose from these, so there is room for everybody's.
+    const { lines, write } = blank(me.id, limits.members)
     const runs = [
       { ...(theirs.paid ?? theirs.crack), id: me.id, face: { ...face(me.id), you: true } },
-      ...friends(me.id, d, 'crack').filter((run) => run.ball),
+      ...friends(me.id, d, 'crack'),
     ]
     for (const run of runs) {
       write(run.id, 0, run.actions)
@@ -1109,8 +1121,12 @@ export function createLeague({
       }
       if (kind === 'look') {
         run.look = taken
-        // On a first evening, and on an old paper, she has rung already.
-        if (!me.looked || late || due(d, me.id) <= now) ring(data.day, d, me.id, now)
+        // Mabel rings now or not at all: on a first night, for whoever has nobody to wait for,
+        // and after two vaults that held. On any other night a ball that nobody has looked at
+        // stays dark, or she would have done what a friend is wanted for. The first night of
+        // all and the one after three that held are the two she looks her shots up for.
+        const lost = held(me.id)
+        if (!me.looked || alone(me.id, n) || lost > 1) ring(data.day, d, me.id, now, !me.looked || lost > 2)
         me.looked = true
       } else {
         const ball = jobMet(d.rules.job, g) ? actions.length : 0
