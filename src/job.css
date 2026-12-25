@@ -1146,6 +1146,27 @@ dialog:has(.gadgets, .docket):after {
   background: linear-gradient(#0000, #061f2d);
   pointer-events: none;
 }
+/* One that is all in view has nothing to fade, and where the foot is reached the fade is gone. */
+@supports (animation-timeline: scroll()) {
+  dialog:has(.gadgets, .docket):after {
+    opacity: 0;
+    animation: onward linear both;
+    animation-timeline: scroll();
+  }
+}
+@keyframes onward {
+  0%,
+  90% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* A tap on the glass nudges the ball. The browser's own flash over the whole board says nothing. */
+#board {
+  -webkit-tap-highlight-color: transparent;
+}
 /* Paper runs to the edge of its frame on a phone. */
 @media (max-width: 760px) {
   dialog:has(.paper) {
