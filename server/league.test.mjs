@@ -1340,7 +1340,21 @@ test('the first paper of a week says how the last one ended', () => {
   }
   l.set(noon(today))
   const { last, members } = ada.ask('week', { day, crew })
-  assert.deepEqual(last, [{ id: ada.id, name: ADA, you: true, played: 2, opened: 1, balls: 2 }])
+  const chance = [sunday - 1, sunday].reduce(
+    (sum, n) => sum + ada.ask('daily', { day: dayName(n) }).crack.chance,
+    0,
+  )
+  assert.deepEqual(last, [
+    {
+      id: ada.id,
+      name: ADA,
+      you: true,
+      played: 2,
+      opened: 1,
+      balls: 2,
+      chance: Math.round(10 * chance) / 10,
+    },
+  ])
   assert.deepEqual(
     members.map((m) => m.played),
     [0, 0],
@@ -1463,7 +1477,7 @@ test('results are sealed until one\u2019s own is in, and open to all once the da
     const by = [a, b][i].actions.map(
       (x, ball) => lines.find((l) => l.ball === ball && shotAt(l) === shotAt(x))?.id ?? null,
     )
-    return { by, on: { friends, mabel: !!mabel?.rung }, sure: odds.sure }
+    return { by, on: { friends, mabel: !!mabel?.rung }, sure: odds.sure, chance: odds.now }
   })
   ada.crack(a.actions)
   const table = (who) => who.ask('table', { day, crew })
@@ -1788,6 +1802,52 @@ test('the week counts the first four nights each of them played: locks opened, t
   ])
 })
 
+test('the week says what the chalk was good for, whatever hour or night somebody went in', () => {
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  const crew = l.crew(OWLS, ada, bo, cy)
+  const figures = new Map([ada, bo].map((who) => [who.id, []]))
+  const goIn = (who, n, ball) => {
+    figures.get(who.id).push(who.ask('glass', { day: dayName(n) }).odds.now)
+    who.crack(run(n, ball).actions, dayName(n))
+  }
+  const [monday, balls] = [today, [3, 2, 2, 4, 2, 3]]
+  for (const [i, ball] of balls.entries()) {
+    const [n, on] = [monday + i, dayName(monday + i)]
+    l.set(n * dayLong + 8 * hour)
+    // Ada goes in at once, on her own two balls and Mabel's. Bo comes when the rest have
+    // been, and on the second night he reads the glass and leaves it at that.
+    ada.look(looking(n, i, ada.look([], on).from), on)
+    goIn(ada, n, ball)
+    l.wind(8 * hour)
+    for (const [k, who] of [cy, bo].entries()) who.look(looking(n, 10 * k + i, who.look([], on).from), on)
+    l.wind(hour)
+    if (i !== 1) goIn(bo, n, ball)
+  }
+  l.set(noon(monday + 6))
+  const { members, days } = ada.ask('week', { day: dayName(monday + 6), crew })
+  for (const who of [ada, bo]) {
+    const [list, sums] = [figures.get(who.id), members.find((m) => m.id === who.id)]
+    const first = list.slice(0, 4)
+    assert.equal(sums.played, 4)
+    assert.equal(sums.chance, Math.round(10 * first.reduce((a, b) => a + b)) / 10, who.name)
+    // Every part of it stands in the table of its night, as the glass had it.
+    assert.deepEqual(
+      days.flatMap(({ rows }) => rows.find((r) => r.id === who.id).chance ?? []),
+      list,
+    )
+  }
+  // A night that was only looked at is neither won nor lost.
+  assert.deepEqual([members[2].played, members[2].chance], [0, 0])
+  // What a run from before it was taken down came to is all that is known of it.
+  l.rewrite((record) => {
+    for (const d of Object.values(record.days)) delete d.runs[ada.id]?.crack?.chance
+  })
+  l.reopen()
+  const old = ada.ask('week', { day: dayName(monday + 6), crew }).members[0]
+  assert.deepEqual([old.opened, old.chance], [4, 4])
+})
+
 test('the front page is for everybody, and an invitation says how many have looked', () => {
   const l = league()
   const [ada, bo] = l.old(ADA, BO)
@@ -1918,6 +1978,7 @@ test('half a record is refused before anything is saved over the other half', ()
     'a run under way on chalk by nobody': (r) =>
       (mine(r).log = { kind: 'crack', actions: [], on: { friends: 0 }, glass: [[{ shot: 1 }], [], [], []] }),
     'a result without credits': (r) => delete mine(r).crack.by,
+    'a chance that is none': (r) => (mine(r).crack.chance = 7),
     'chalk that nobody can have read': (r) => (mine(r).read = ['Nell']),
     'a late result that is none': (r) => (mine(r).paid = { ball: 2 }),
     'somebody paid by name': (r) => (r.players[ada.id].paid = ['Ottoline']),

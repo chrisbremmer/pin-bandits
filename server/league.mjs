@@ -243,7 +243,14 @@ function whole({ v, version, secret, serial, players, crews, days }) {
   const inputs = (log) => !log || log.every((a) => a.type === 'drop')
   const run = (x) => !x || (count(x.at, x.n) && x.crews.every((c) => text(c)) && inputs(x.actions))
   const met = (x) => count(x.on.friends)
-  const result = (x) => !x || (run(x) && x.ball >= 0 && x.ball <= 4 && Array.isArray(x.by) && met(x))
+  const result = (x) =>
+    !x ||
+    (run(x) &&
+      x.ball >= 0 &&
+      x.ball <= 4 &&
+      Array.isArray(x.by) &&
+      met(x) &&
+      (x.chance === undefined || (x.chance >= 0 && x.chance <= 1)))
   const line = (l) => count(l.who) && shots[l.shot] && (!l.also || count(...l.also))
   const log = (x) =>
     kinds.includes(x.kind) &&
@@ -732,17 +739,22 @@ export function createLeague({
           days.flatMap(({ runs }) => runs),
         )
         const members = ids.map((id) => {
-          const balls = days
+          const theirs = days
             .filter(({ sealed }) => !sealed)
             .flatMap(({ runs }) => find(runs, id) ?? [])
-            .flatMap((run) => (run.late ? [] : run.ball))
+            .filter((run) => !run.late)
             .slice(0, 4)
-          const opened = balls.filter((ball) => ball > 0)
+          const opened = theirs.filter((run) => run.ball)
+          const sum = (list, of) => list.reduce((all, run) => all + of(run), 0)
           return {
             ...row(id),
-            played: balls.length,
+            played: theirs.length,
             opened: opened.length,
-            balls: opened.reduce((sum, ball) => sum + ball, 0),
+            balls: sum(opened, (run) => run.ball),
+            // How many the chalk alone was good for. Whoever goes in late, or only on nights
+            // when the glass is full, has more of it, and opening more is no wonder then. A
+            // run from before it was taken down did as well as it did.
+            chance: Math.round(10 * sum(theirs, (run) => run.chance ?? (run.ball ? 1 : 0))) / 10,
           }
         })
         return { days, ids, members }
@@ -834,7 +846,13 @@ export function createLeague({
     return play(data, me, n, d, now)
   }
   /** What a run came to, and nothing of how it was thrown. */
-  const resultOf = ({ ball, by, on, sure }) => ({ ball, by, on, ...(sure === undefined ? {} : { sure }) })
+  const resultOf = ({ ball, by, on, sure, chance }) => ({
+    ball,
+    by,
+    on,
+    ...(sure === undefined ? {} : { sure }),
+    ...(chance === undefined ? {} : { chance }),
+  })
   /** The wanted symbols one look lights, as a number, and such a number as symbols. */
   const litBy = (d, { from, actions = [] }) =>
     balls(actions).reduce((m, shot, i) => m | lockAt(d).lights[from + i][shot], 0)
@@ -1048,10 +1066,11 @@ export function createLeague({
       const lines = glassOf(me.id, d, again)
       run.log.on ??= { friends: friends(me.id, d).length, mabel: !!run.mabel }
       run.log.sure = lockAt(d).sure(only(lines))
+      run.log.chance = lockAt(d).run(only(lines), 'casual').open
       run.log.glass = lines
     }
     run.log.actions = actions
-    const { late, on, sure, glass: lines } = run.log
+    const { late, on, sure, chance, glass: lines } = run.log
     delete run.log.air
     if (data.air && actions.length) run.log.air = true
     else if (g.phase === 'done') {
@@ -1073,8 +1092,8 @@ export function createLeague({
         /** Whose chalk each ball went down: a player's id, 0 for Mabel's, null where nobody had been. */
         const by = balls(actions).map((shot, i) => lines[i].find((l) => l.shot === shot)?.who ?? null)
         // Going back for a vault that holds again leaves nothing, so it can be tried until it opens.
-        if (!again) run.crack = { ...taken, ball, on, sure, by }
-        else if (ball) run.paid = { ...taken, ball, on, sure, by }
+        if (!again) run.crack = { ...taken, ball, on, sure, chance, by }
+        else if (ball) run.paid = { ...taken, ball, on, sure, chance, by }
         if (ball) pay(me, n)
       }
     }
