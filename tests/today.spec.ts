@@ -249,11 +249,22 @@ async function anyLook(page: Page) {
   for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
   return from
 }
+/** What the paper has under the crew's own name: the invitation, and the way out. */
+const crewIn = (page: Page) => dialog(page).locator('details:has(> #invitation) > summary')
+async function leaveCrew(page: Page) {
+  await crewIn(page).click({ timeout: 30000 })
+  // One slip of the thumb is not enough for it.
+  await expect(dialog(page).locator('[data-cmd="today:quit"]')).toBeHidden()
+  await dialog(page).locator('summary', { hasText: 'Leave this crew' }).click()
+  await command(page, 'today:quit').click()
+  await expect(command(page, 'today:found')).toBeVisible({ timeout: 30000 })
+}
 /** A friend without a browser: what they do is asked from this page, with their own key. */
 async function friend(page: Page) {
   const R = (n: number) => Math.floor(Math.random() * n)
-  const { token } = await ask<Identity>(page, 'enroll', { name: alias(R) })
+  const { token, name } = await ask<Identity>(page, 'enroll', { name: alias(R) })
   return {
+    name,
     found: () => ask<Crew>(page, 'crew', { token, name: gang(R) }),
     join: (code: string) => ask(page, 'join', { token, code }),
     async look(day: string, from: 0 | 2 = 0) {
@@ -526,7 +537,9 @@ test.describe('with a league', () => {
     // The next day the drawer has a way back, with everybody's chalk and their openings.
     await skipTo(page, 'tomorrow')
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
-    const issue = dialog(page).locator(`[data-cmd="today:issue:${day}"]`)
+    // And the front page has one before it.
+    await expect(dialog(page).locator('.news')).toContainText('Your vault held.')
+    const issue = dialog(page).locator(`.back [data-cmd="today:issue:${day}"]`)
     await expect(issue).toContainText(/Owed: .*Held/)
     await issue.click()
     await expect(command(page, 'today:glass')).toHaveText('Go back for it')
@@ -581,6 +594,7 @@ test.describe('with a league', () => {
     await expect(command(page, 'frame:retry')).toBeVisible()
     await expect(dialog(page).locator('#line')).toContainText('c' + cracked)
     // It is tried again every ten seconds, and whoever is reading does not notice.
+    // The back issues lie open on such a night, and stay shut once somebody has shut them.
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
     const reads = () =>
       dialog(page).evaluate((d) => [d.scrollTop, d.querySelectorAll('details[open]').length])
@@ -588,7 +602,7 @@ test.describe('with a league', () => {
     const [at] = await reads()
     expect(at).toBeGreaterThan(0)
     await page.waitForTimeout(12000)
-    expect(await reads()).toEqual([at, 1])
+    expect(await reads()).toEqual([at, 0])
     await page.close()
 
     // The next day the league is up again. Yesterday's run goes out by itself, and counts.
@@ -824,7 +838,7 @@ test.describe('with a league', () => {
     await command(page, 'today:found').click()
     // The invitation is what somebody starts a crew for, so it is there to copy.
     await expect(command(page, 'today:invite')).toBeVisible()
-    const crew = await dialog(page).locator('summary').last().innerText()
+    const crew = await crewIn(page).innerText()
     await command(page, 'today:glass').click()
     await command(page, 'today:crack').click()
     const { daily } = await night(page)
@@ -847,9 +861,7 @@ test.describe('with a league', () => {
 
     // Out of the crew in another tab. The paper of this one is still a paper.
     const other = await tab(page.context(), base + '/#today')
-    await dialog(other).locator('summary', { hasText: crew }).click({ timeout: 30000 })
-    await command(other, 'today:quit').click()
-    await expect(command(other, 'today:found')).toBeVisible()
+    await leaveCrew(other)
     await command(page, 'today:home').click()
     await page.keyboard.press('Escape')
     await command(page, 'today:open').click()
@@ -1035,12 +1047,7 @@ test.describe('with a league', () => {
     const page = await visit(browser, base + '/#today')
     await look(page)
     await command(page, 'today:later').click()
-    const crew = dialog(page).locator('details', { has: page.locator('#invitation') })
-    await crew.locator('summary').first().click()
-    await expect(command(page, 'today:invite')).toBeVisible()
-    await expect(dialog(page).locator('[data-cmd="today:quit"]')).toBeHidden()
-    await crew.locator('summary', { hasText: 'Leave this crew' }).click()
-    await command(page, 'today:quit').click()
+    await leaveCrew(page)
     await command(page, 'today:found').click()
     await expect(page.locator('#invitation')).toBeInViewport({ ratio: 1 })
     await expect(command(page, 'today:invite')).toBeInViewport({ ratio: 1 })
@@ -1373,7 +1380,7 @@ test.describe('with a league', () => {
     await expect(page.locator('.offer')).toBeVisible({ timeout: 30000 })
     await arrive(crews[1].code)
     await command(page, 'today:join').click({ timeout: 30000 })
-    const about = dialog(page).locator('.rest summary').last()
+    const about = crewIn(page)
     await expect(about).toHaveText(crews[1].name, { timeout: 30000 })
     // They have sat in the first one all along, so nobody offers them a seat.
     await arrive(crews[0].code)
@@ -1383,9 +1390,7 @@ test.describe('with a league', () => {
     await midnight(page)
     await two.look(await dated(page))
     await page.reload()
-    await expect(dialog(page).locator('.seen')).toContainText('One of your friends has looked.', {
-      timeout: 30000,
-    })
+    await expect(dialog(page).locator('.seen')).toContainText(two.name + ' has looked.', { timeout: 30000 })
   })
 
   test('a night is offered for as long as it can be played, and is nobody else’s once it is over', async ({

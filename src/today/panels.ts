@@ -341,7 +341,7 @@ const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 
 /** What the question mark explains while this is on the table. */
 export const guidePanel = (day: string) => `${mast(day)}<h2>How it goes</h2>${how}
   <ul class="hints"><li>Tap a ball to see its chalk, and a name to pencil that line in. Drop follows it, nudge and all, and the next line of your plan goes by itself.</li>
-  <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet.</li>
+  <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet, and a number struck out is gone, or your plan leaves no room for it.</li>
   <li>The pins stand a little differently for every ball. A line on ball 1 is no use on ball 2.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
   <li>Mabel works at the telephone exchange. She rings with a few real shots, picked at random. They are not advice.</li>
