@@ -64,9 +64,11 @@ export async function partyServer({
   clock = Date.now,
   maxRooms,
   bodyTimeout = 5000,
-  // Sixteen people behind one home router can poll without touching these.
+  // Sixteen people behind one home router can poll without touching these. The
+  // league counts newcomers by itself, and there each of them enrols and then
+  // joins a crew, all in the same minute.
   requests = { burst: 240, perSecond: 60 },
-  joins = { burst: 30, perSecond: 0.5 },
+  joins = { burst: 40, perSecond: 0.5 },
   // What createLeague is given besides the clock, or a sentence for players
   // when this server has no league. Left alone the league lives in memory:
   // it is `npm run party` that keeps it in a file.
@@ -82,6 +84,7 @@ export async function partyServer({
   const allowed = new Set([hostname().toLowerCase(), ...hosts.map((h) => h.trim().toLowerCase())])
   const mayAsk = meter(requests.burst, requests.perSecond, clock)
   const mayJoin = meter(joins.burst, joins.perSecond, clock)
+  const mayEnrol = meter(joins.burst, joins.perSecond, clock)
 
   // A rebinding attack arrives under the attacker's own domain name, so accept
   // only loopback, literal addresses, this machine's name and listed hosts.
@@ -145,7 +148,7 @@ export async function partyServer({
   }
   function crews(data, who) {
     if (!league) throw new PartyError(record, 'closed', 503)
-    if (['enroll', 'crew', 'join'].includes(data?.op) && !mayJoin(who))
+    if (['enroll', 'crew', 'join'].includes(data?.op) && !mayEnrol(who))
       throw new PartyError('Too many new names. Wait a moment.', 'busy', 429)
     return league(data)
   }

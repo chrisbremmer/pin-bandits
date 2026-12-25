@@ -1884,6 +1884,23 @@ test('eager clients are slowed, and new names sooner than the rest', async (t) =
   assert.deepEqual(answer, { error: 'Too many requests. Wait a moment.', code: 'busy' })
 })
 
+test('sixteen people behind one router sit down as a crew and still get a party room', async (t) => {
+  // The clock stands still, so nobody is saved by the seconds it takes.
+  const { post, raw } = await listen(t, { clock: () => noon(today), league: { secret } })
+  const people = []
+  for (let i = 0; i < 16; i++) people.push(await post('enroll', { name: 'P' + i }))
+  const { code } = await post('crew', { token: people[0].token, name: 'Owls' })
+  for (const [i, { token }] of people.entries())
+    if (i) assert.deepEqual(await post('join', { token, code }), { code, name: 'Owls', size: i + 1 })
+  const party = async (body) => {
+    const answer = await raw(JSON.stringify({ version, ...body }), {}, 'POST', '/api/party')
+    assert.equal(answer.status, 200, answer.data.error)
+    return answer.data
+  }
+  const room = await party({ op: 'create', name: 'P0', rounds: 1 })
+  for (let i = 1; i < 16; i++) await party({ op: 'join', name: 'P' + i, code: room.code })
+})
+
 test('a crash inside the league never leaks its message', async (t) => {
   const boom = () => assert.fail('/secret/path of ' + secret)
   let saves = 0
