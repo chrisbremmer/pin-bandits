@@ -11,7 +11,7 @@ npm ci
 npm run pb3
 ```
 
-Open `http://127.0.0.1:4190/#preview`. It shows a card with a button for each prototype. None of them moves a chip or touches a record. A small “3.0 preview” ticket then stays on the cabinet and brings you back to the card.
+Open `http://localhost:4190/#preview`. It shows a card with a button for each prototype. None of them moves a chip or touches a record. A small “3.0 preview” ticket then stays on the cabinet and brings you back to the card.
 
 **Today’s Vault**
 

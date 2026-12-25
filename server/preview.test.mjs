@@ -46,7 +46,8 @@ test('it says which address to open, has a league, and starts again where it was
 
   const first = command(t, 0, env)
   const open = await first.open
-  assert.match(open ?? first.said.text, /^http:\/\/127\.0\.0\.1:\d+\/#preview$/)
+  // Always this name. Under another one the browser would start with empty pockets.
+  assert.match(open ?? first.said.text, /^http:\/\/localhost:\d+\/#preview$/)
   assert.match(await (await fetch(open)).text(), /Pin Bandits/)
   assert.match((await hello(open)).day, /^\d{4}-\d\d-\d\d$/)
   // Ctrl+C is the ordinary way to stop it: no error, the league saved, the file let go.
@@ -70,6 +71,6 @@ test('on a port that is taken it says where the earlier one is and how to ask fo
   const { port } = other.address()
   const late = command(t, port, { LEAGUE_DATA: join(dir, 'preview.json'), PARTY_DIST: dir })
   assert.equal(await late.ended, 1)
-  assert.ok(late.said.text.includes(`http://127.0.0.1:${port}/#preview`), late.said.text)
+  assert.ok(late.said.text.includes(`http://localhost:${port}/#preview`), late.said.text)
   assert.ok(late.said.text.includes(`npm run pb3 -- --port ${port + 1}`), late.said.text)
 })

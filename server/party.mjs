@@ -249,24 +249,27 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is busy. Try another with --port.` : e.message)
     if (preview && e.code === 'EADDRINUSE')
       console.error(
-        `If an earlier npm run pb3 has it, it is still at http://127.0.0.1:${port}/#preview\nOtherwise: npm run pb3 -- --port ${port + 1}`,
+        `If an earlier npm run pb3 has it, it is still at http://localhost:${port}/#preview\nOtherwise: npm run pb3 -- --port ${port + 1}`,
       )
     process.exit(1)
   })
   server.listen(port, host, () => {
     const actual = server.address().port
+    // One name for this computer wherever it is printed: a browser keeps what
+    // somebody has played apart for localhost and for 127.0.0.1.
+    const here = 'http://localhost:' + actual
     if (loopback(host)) {
-      console.log('Pin Bandits party at http://' + host + ':' + actual)
+      console.log('Pin Bandits party at ' + here)
       const run = preview ? 'pb3' : 'party'
       console.log(`Only this computer can join. For phones on your network: HOST=0.0.0.0 npm run ${run}`)
     } else {
       const open = host === '0.0.0.0' || host === '::' ? lanAddresses(actual) : [`http://${host}:${actual}`]
-      console.log('Pin Bandits party at ' + (open.join(' or ') || 'http://localhost:' + actual))
+      console.log('Pin Bandits party at ' + (open.join(' or ') || here))
       console.log('Anyone on this network can open it. Rooms still need an invite code.')
     }
     if (file) console.log('The league is kept in ' + file.path)
     if (preview) {
-      const at = loopback(host) ? `http://${host}:${actual}` : lanAddresses(actual)[0]
+      const at = loopback(host) ? here : (lanAddresses(actual)[0] ?? here)
       console.log(`\nStop it with Ctrl+C. The same command picks everything up again.\nOpen ${at}/#preview`)
     }
   })
