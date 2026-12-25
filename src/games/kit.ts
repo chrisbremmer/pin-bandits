@@ -111,8 +111,10 @@ export const gadgets: Gadget[] = [
     earns: (d, past, last) => last && nudges([...past, d]).length === 1,
   }),
   // These five read the fifteen above and never each other, so the order of a kit changes nothing.
-  reader('Ring of Keys', 100, 'For each other gadget awake' + more, thumbed),
-  reader('Matched Set', 300, 'Two or more other gadgets awake' + more, thumbed, (paid) => Number(paid > 1)),
+  reader('Ring of Keys', 100, 'For each chute, footwork or nudge gadget awake' + more, thumbed),
+  reader('Matched Set', 300, 'Two or more chute, footwork or nudge gadgets awake' + more, thumbed, (paid) =>
+    Number(paid > 1),
+  ),
   reader('Oil Can', 200, 'For each chute gadget awake' + more, ['chute']),
   reader('Dance Card', 180, 'For each footwork gadget awake' + more, ['foot']),
   reader('Strong Arm', 100, 'For each nudge gadget awake' + more, ['hand']),
