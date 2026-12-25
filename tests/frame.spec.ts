@@ -159,9 +159,10 @@ test.describe('a goal in print', () => {
     await command(page, 'left').click()
     await command(page, 'drop').click()
     await expect(dialog(page).locator('h2').first()).toHaveText('Alarm 1 of 3', { timeout: 30000 })
-    await expect(dialog(page)).toContainText(
-      `${n(score)} scored, ${n(target)} needed, ${n(target - score)} short.`,
-    )
+    // It says what rang and who still waits, and not how close it was.
+    await expect(dialog(page)).toContainText('Still owed: ')
+    await expect(dialog(page)).not.toContainText(/\bshort\b|\bscored\b|\bneeded\b/)
+    await expect(dialog(page)).not.toContainText(new RegExp(`(?<![\\d,])${n(target - score)}(?![\\d,])`))
     expect(await cheers(page)).toEqual(silence)
     expect(errors).toEqual([])
   })

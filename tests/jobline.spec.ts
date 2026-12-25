@@ -189,6 +189,8 @@ for (const feel of ['line', 'save', 'today'])
       const paid = kitPays(g, { lane: best, rail: 1, nudge: 0 }).reduce((a, b) => a + b)
       expect(slip.find((s) => s.startsWith('+')) ?? '+0').toBe('+' + paid)
       for (const id of slip.filter((s) => !s.startsWith('+'))) expect(next.tags).toContain(parseInt(id))
+      // Drop is deaf for a moment after a ball has landed, and these keys were quick.
+      await page.waitForTimeout(200)
       await command(page, 'drop').click()
       await expect(canvas(page)).not.toHaveAttribute('data-slips')
       await expect(page.locator('#score')).toHaveText(String(next.setup).padStart(4, '0'), { timeout: 20000 })

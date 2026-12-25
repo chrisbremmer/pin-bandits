@@ -47,10 +47,15 @@ test.beforeAll(async () => {
     server.on('exit', () => reject(Error('The server stopped')))
   })
 })
-test.afterAll(() => {
+test.afterAll(async () => {
   server.removeAllListeners('exit')
-  server.kill()
-  rmSync(dir, { recursive: true, force: true })
+  // It may be writing its record down, and the folder goes only once it is done with that.
+  if (server.exitCode === null && !server.signalCode)
+    await new Promise((resolve) => {
+      server.once('exit', resolve)
+      server.kill()
+    })
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
 })
 
 interface Seen {
@@ -65,7 +70,11 @@ async function open(page: Page, address: string, motion: 'reduce' | 'no-preferen
     const request = route.request()
     seen.asked.push(request.postDataJSON().op)
     const headers = { ...request.headers(), origin: league }
-    await route.fulfill({ response: await route.fetch({ url: league + '/api/league', headers }) })
+    try {
+      await route.fulfill({ response: await route.fetch({ url: league + '/api/league', headers }) })
+    } catch {
+      /* The last question of a test may never be answered. */
+    }
   })
   await page.emulateMedia({ reducedMotion: motion })
   await page.goto(address)
