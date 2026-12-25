@@ -604,7 +604,7 @@ export function jobDesk(host: Host) {
       .join('')}</ol></div>
     ${
       first
-        ? '<div class="howto"><p>Five vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Fall short and an alarm rings. The third ends the job.</p></div>'
+        ? '<div class="howto"><p>Five vaults, four balls each. Score what a name is owed and that vault is cracked, and you pick a gadget for the next. Do what it says and both marks on the board pay more for that ball. Fall short and an alarm rings. The third ends the job.</p></div>'
         : `<details class="howto"><summary>How it works</summary>${steps}</details>`
     }
     <div class="scales" role="group" aria-label="How hard">${job.tiers
@@ -699,7 +699,7 @@ export function jobDesk(host: Host) {
             .map((id) => gadget(id)!)
             .map((g) => `<span>${token(g)}${g.name}</span>`)
             .join(' ')}</p>`
-        : '<p class="fine">It stays in your kit. While it is awake, both marks pay more, and only a mark pays it out.</p>'
+        : '<p class="fine">It stays in your kit. What it adds to the marks is paid only when a ball strikes one.</p>'
     }<div class="foot">${out()}${ledger(e)}</div>`
   }
 
