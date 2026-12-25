@@ -928,10 +928,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     for (const way of [-1, 1]) {
       if (saving()) {
         // Over the divider and into the cup it leads to. A wall gets no arrow.
-        if (cups[mouth + way] === undefined) continue
-        const x = (mouth + (way > 0 ? 1 : 0)) * well
-        put(c, hopping(way), x + (way * sway) / 2, 631)
-        if (keyboard.matches) put(c, keycap(way), x + way * 43, 578, 0.8)
+        if (cups[mouth + way] !== undefined)
+          put(c, hopping(way), (mouth + (way > 0 ? 1 : 0)) * well + (way * sway) / 2, 631)
         continue
       }
       // Hold both arrows on the glass even when the ball hugs a wall.

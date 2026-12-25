@@ -1184,6 +1184,49 @@ nav .crew {
   font-size: 15px;
   color: var(--gold);
 }
+/* The save's buttons say what each cup pays, and are dark until it is on offer. */
+.saves button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+}
+.saves button svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.saves button b {
+  font: 400 24px/1 'Lilita One';
+}
+.saves button b:empty {
+  display: none;
+}
+.saves button:disabled:not(.hit) {
+  color: #ffdd9966;
+  background: #0b2430;
+  border-color: #ffc26955;
+  box-shadow: inset 0 0 0 2px #50240988;
+}
+.saves + .skip {
+  min-width: 104px;
+}
+@media (max-width: 380px), (orientation: landscape) and (max-height: 620px) {
+  .nudges.saves button {
+    width: 60px;
+  }
+  .saves button b {
+    font-size: 21px;
+  }
+  .saves button svg {
+    width: 20px;
+  }
+  .saves + .skip {
+    min-width: 0;
+    padding-inline: 9px;
+  }
+}
 kbd {
   display: inline-block;
   padding: 0 6px;

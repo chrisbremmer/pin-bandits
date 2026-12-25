@@ -3,7 +3,7 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/lilita-one/latin-400.css'
 import '@fontsource/rye/latin-400.css'
 import './style.css'
-import { createBoard } from './board'
+import { createBoard, type Offer } from './board'
 import { initPhysics } from './physics'
 import {
   start,
@@ -274,6 +274,31 @@ function stats(g: Game) {
   $('#best').title = first ? 'First score ' + first : ''
   if (frame) $('#best').textContent = frame.label
 }
+const skipLabel = icon('SkipForward') + ' Skip'
+const saveCount = (left: number) => left + (left === 1 ? ' save' : ' saves')
+/** The save's two buttons are dark until there is something to save. */
+const saveButtons = (left: number) =>
+  `<div class="nudges saves">${btn('nudge:-1', icon('ArrowLeft') + '<b></b>', '', 'aria-label="Save left" disabled')}<span>${saveCount(left)}<kbd>← →</kbd></span>${btn('nudge:1', '<b></b>' + icon('ArrowRight'), '', 'aria-label="Save right" disabled')}</div>`
+// When the last save went by, taken or not.
+let gone = -1e9
+/** Light them with what each cup pays, and let Skip say what leaving the ball pays. */
+function offer(pays?: Offer) {
+  if (!pays) gone = performance.now()
+  const sides = [
+    [-1, 'left', pays?.[0]],
+    [1, 'right', pays?.[2]],
+  ] as const
+  for (const [way, side, points] of sides) {
+    const button = $(`[data-cmd="nudge:${way}"]`) as HTMLButtonElement | null
+    if (!button) continue
+    button.disabled = typeof points !== 'number'
+    if (!pays) continue
+    button.querySelector('b')!.textContent = String(points ?? '')
+    if (typeof points === 'number') button.setAttribute('aria-label', `Save ${side} for ${points}`)
+  }
+  const skip = $('.wait .skip')
+  if (skip) skip.innerHTML = pays ? `Keep ${pays[1]} <kbd class="keyed">↓</kbd>` : skipLabel
+}
 function HUD(g: Game) {
   stats(g)
   const setup = g.phase === 'setup',
@@ -312,7 +337,7 @@ function HUD(g: Game) {
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
   <p class="goal">${goal}</p>${twistPlate(g)}`
   $('#controls').innerHTML = busy
-    ? `<div class="wait">${live ? `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>` : ''}${btn('skip', icon('SkipForward') + ' Skip', 'skip')}</div>`
+    ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${btn('skip', skipLabel, 'skip')}</div>`
     : !moving
       ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
       : `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
@@ -369,6 +394,7 @@ function showBoard(g: Game) {
     ...onBoard(g),
     aim: !!frame?.aim && (g.phase === 'setup' || g.phase === 'quiet'),
     physics: g.physics,
+    saves: g.physics && g.phase === 'setup' ? nudgesLeft(g) : undefined,
   })
 }
 function display(g: Game) {
@@ -514,6 +540,8 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         live,
         slow: show.slow,
         onFrame: show.onFrame,
+        onNudge: nudged,
+        onOffer: offer,
         onFX: (fx) => {
           if (!fx.skipped) sound.play(fx.kind, { pan: fx.x / 300 - 1 })
           if (fx.kind === 'tag') bandit.react('tag')
@@ -527,7 +555,8 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
 }
 // Thresholds follow one action's real award, never how close it came.
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
-let lastInput = 0
+let lastInput = 0,
+  dropped = 0
 // The staked ball in the air. A nudge is written down the moment it lands.
 let pending: { seed: number; actions: Action[]; drop: Extract<Action, { type: 'drop' }> } | undefined
 async function act(a: Action) {
@@ -546,6 +575,7 @@ async function act(a: Action) {
   const staked = riding()
   if (staked) log(after.seed, after.actions)
   busy = true
+  if (after.paths.length) dropped = performance.now()
   live = before.phase === 'setup' && a.type === 'drop' && nudgesLeft(before) > 0
   pending =
     live && staked && a.type === 'drop' ? { seed: before.seed, actions: before.actions, drop: a } : undefined
@@ -800,16 +830,20 @@ async function crate() {
     `<div class="actions">${ware ? btn('use:' + ware.id, 'Use it', 'red') : ''}${vault.crates ? btn('crate', `Open another (${vault.crates})`, ware ? '' : 'red') : ''}${btn('close', 'Done')}</div>${btn('odds', 'Crate odds', 'minor')}`,
   )
 }
-function nudge(direction: -1 | 1) {
-  if (!board.nudge(direction)) return
+/** A nudge is spent, by button, key or a tap on the glass alike. */
+function nudged(direction: -1 | 1) {
   if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
+  const count = $('.saves span')
+  if (count) count.firstChild!.textContent = saveCount(nudgesLeft(game) - 1)
   app.classList.add('nudged')
   navigator.vibrate?.(18)
   setTimeout(() => app.classList.remove('nudged'), 260)
 }
 function go(id: string) {
   if (id === 'skip') {
+    // While a save is on offer this button says what the ball will get if it is left.
+    if (board.keep()) return
     board.skip()
     skipRoom($('#room'))
     return
@@ -821,10 +855,12 @@ function go(id: string) {
     return
   }
   if (id.startsWith('nudge:')) {
-    if (live) nudge(id.endsWith('-1') ? -1 : 1)
+    if (live) board.nudge(id.endsWith('-1') ? -1 : 1)
     return
   }
   if (busy) return
+  // A press that came just too late for a save was not meant for the rail of the next drop.
+  if ((id === 'left' || id === 'right') && performance.now() - gone < 700) return
   if (id !== 'drop') sound.play('click')
   const [cmd, arg, num] = id.split(':')
   switch (cmd) {
@@ -1073,6 +1109,8 @@ function go(id: string) {
 }
 app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
+  // Skip comes up under the thumb that pressed Drop. The second half of a double tap is not a skip.
+  if (el?.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
   if (el && game) go(el.dataset.cmd!)
 })
 // Nudges answer on press. The matching click arrives after the one nudge is spent.
@@ -1099,9 +1137,12 @@ app.addEventListener('change', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (party.isOpen()) return
-  if (live && !dialog.open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+  if (live && !dialog.open && ['ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
+    if (e.key === 'ArrowDown' && !game.physics) return
     e.preventDefault()
-    if (!e.repeat) nudge(e.key === 'ArrowLeft' ? -1 : 1)
+    if (e.repeat) return
+    if (e.key === 'ArrowDown') board.keep()
+    else board.nudge(e.key === 'ArrowLeft' ? -1 : 1)
     return
   }
   if (e.key === 'Escape' && !dialog.open && !busy && game) {
