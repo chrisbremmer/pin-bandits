@@ -153,6 +153,50 @@ dialog .putaway {
     font-size: 36px;
   }
 }
+/* A laptop has room to read it from an armchair. */
+@media (min-width: 960px) and (min-height: 720px) {
+  dialog:has(.bill) {
+    width: 900px;
+  }
+  .bill header {
+    grid-template-columns: 140px 1fr;
+  }
+  .bill img {
+    width: 146px;
+  }
+  dialog .bill h2 {
+    font-size: 46px;
+  }
+  dialog .bill p,
+  dialog .bill .feel + .fine {
+    font-size: 18px;
+  }
+  .acts {
+    gap: 14px;
+  }
+  dialog .act {
+    gap: 16px;
+    padding: 14px 16px;
+  }
+  .act i {
+    width: 58px;
+    height: 58px;
+  }
+  .act i svg {
+    width: 32px;
+    height: 32px;
+  }
+  .act b {
+    font-size: 28px;
+  }
+  .act small,
+  .act em {
+    font-size: 18px;
+  }
+  dialog .bill .feel button {
+    font-size: 17px;
+  }
+}
 
 /* The ticket hangs from a rivet on the side of the cabinet, clear of the glass. */
 .pass {
@@ -176,6 +220,10 @@ dialog .putaway {
   padding: 16px 0 8px;
   rotate: 2deg;
   writing-mode: vertical-rl;
+}
+/* Like the menu it waits for the ball, and unlike the menu it says so. */
+.flight #vault > .pass {
+  opacity: 0.55;
 }
 /* On a card that cannot be closed it hangs down the side in the same way. */
 dialog > .pass {

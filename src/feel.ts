@@ -10,7 +10,7 @@ export const feels = {
     short: 'Aim line',
     name: 'the aim line',
     label: 'Lab · aim line',
-    hint: 'Chalk shows each chute’s first bounces.',
+    hint: 'The aim line shows each chute’s first bounces.',
   },
   save: {
     short: 'Line + save',

@@ -15,6 +15,7 @@ dialog .otherfeel {
 }
 /* The drop itself, ahead of the twists: a plate, where the red buttons are pills. */
 dialog .labfirst {
+  margin-top: 13px;
   border-radius: 16px;
 }
 .labrow span,

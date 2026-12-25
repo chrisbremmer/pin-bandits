@@ -38,7 +38,7 @@ const acts: Act[] = [
     icon: 'Bomb',
     look: 'amber',
     what: 'Five vaults in a row, with targets, marked shots and gadgets. Apprentice is there for people new to the game.',
-    watch: 'Watch whether your kit picks your chute.',
+    watch: 'Watch if gadgets change your aim.',
   },
   {
     cmd: 'lab:readable',
