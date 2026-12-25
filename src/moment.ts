@@ -16,4 +16,4 @@ export const golden = (short: boolean, phase: string) => !(short && covered(phas
 /** What stands over a vault at its doors, by what it is short of and how many of the doors can
  * make that. It is called open once its sum is made, and not before. */
 export const headed = (short: number, ways: number) =>
-  short > 0 ? ['Out of reach', 'One way out', 'Two ways out'][ways] : 'Vault open'
+  short > 0 ? (['Out of reach', 'One way out'][ways] ?? 'Two ways out') : 'Vault open'
