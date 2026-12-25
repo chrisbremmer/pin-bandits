@@ -83,6 +83,8 @@ export interface Daily extends Board {
   mabel?: Rung
   /** My run, once the lock has opened or held. */
   crack?: Result & { late?: true; actions: Action[] }
+  /** What tomorrow brings, once my run is in: where, and the picture. */
+  next?: { place: number; blurb: string; hard?: true }
   /** The run I am in the middle of. Carry on from here. */
   playing?: { kind: Kind; actions: Action[] }
   /** The crew behind an invitation, for somebody who has not signed yet. */

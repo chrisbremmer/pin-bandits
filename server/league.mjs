@@ -497,7 +497,12 @@ export function createLeague({
 
     if (op === 'me') return { ...face(me.id), crews: crewsOf(me.id).map(brief) }
     if (op === 'crew') {
-      verify(isGang(data.name), 'Pick one of the names on offer.', 'name')
+      // A stand-in plays for whoever runs the server, and so does the name of its crew.
+      verify(
+        isGang(data.name) || (me.standin && cleanName(data.name)),
+        'Pick one of the names on offer.',
+        'name',
+      )
       spare()
       let code = roomKey()
       while (own(state.crews, code)) code = roomKey()
@@ -666,6 +671,7 @@ export function createLeague({
                 actions: mine.crack.actions ?? [],
                 ...(mine.crack.late && { late: true }),
               },
+              next: teaser(dayAt(n + 1, true)),
             }
           : {}),
         ...(mine?.log ? { playing: { kind: mine.log.kind, actions: mine.log.actions } } : {}),
@@ -683,6 +689,12 @@ export function createLeague({
     }
     return play(data, me, n, d, now)
   }
+  /** The place and the picture, for whoever is done with this one. Not the board. */
+  const teaser = (d) => ({
+    place: d.seed % 5,
+    blurb: d.rules.blurb,
+    ...(d.hard ? { hard: true } : {}),
+  })
   const stageOf = (run) => (!run?.look ? 'look' : run.crack ? 'done' : 'glass')
   const mabelOf = (run) => (run.mabel ? { rung: true, at: run.mabel.at } : { rung: false, at: due(run.look) })
 

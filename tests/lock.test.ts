@@ -154,7 +154,13 @@ test('the house rules of a lock change what can be thrown and never what it is w
 })
 
 test('a picture, a look and a stuck tilt are checked like every other rule', () => {
-  const lock = (job: object, extra = {}) => ({ id: 'lock', name: 'Test Lock', blurb: 'A lock.', job, ...extra })
+  const lock = (job: object, extra = {}) => ({
+    id: 'lock',
+    name: 'Test Lock',
+    blurb: 'A lock.',
+    job,
+    ...extra,
+  })
   const good = { kind: 'picture', want: [0, 4, 8], room: 'wheel' }
   assert.deepEqual(checkTwist(lock(good, { look: 2, rail: 1 })), lock(good, { look: 2, rail: 1 }))
   assert.deepEqual(checkTwist(lock({ ...good, pay: 300 })).job, { ...good, pay: 300 })
