@@ -131,3 +131,56 @@ test('the front page says how far a job is that waits', async ({ page }) => {
   await expect(act).not.toContainText('waits')
   expect(errors).toEqual([])
 })
+
+test('a job put aside under the Lab catches up with another tab before its next ball', async ({ page }) => {
+  test.setTimeout(90000)
+  const errors = await open(page, '#job')
+  const command = (on: Page, id: string) => on.locator('[data-cmd="' + id + '"]'),
+    balls = (on: Page) => on.locator('.balls .full'),
+    settled = (on: Page) =>
+      expect(on.locator('dialog[open] > [inert], #controls[inert], #app.flight')).toHaveCount(0, {
+        timeout: 30000,
+      }),
+    actions = () => page.evaluate(() => JSON.parse(localStorage.getItem('pb-job')!).sheet.actions)
+  // A chute the watchman leaves open, whichever tab throws.
+  const lane = [0, 1, 2, 3, 4].find((i) => i !== job.watched(2026, 2, 0))!
+  const throws = async (on: Page, rail: string) => {
+    await settled(on)
+    await on.keyboard.press(String(lane + 1))
+    await command(on, rail).click()
+    await command(on, 'drop').click()
+    await on.waitForTimeout(300)
+    await settled(on)
+  }
+  await throws(page, 'right')
+  await expect(balls(page)).toHaveCount(3)
+  await command(page, 'options').click()
+  await command(page, 'lab').click()
+  await command(page, 'lab:dead-centre').click()
+  await expect(page.locator('#best')).toContainText('Lab')
+
+  const other = await page.context().newPage()
+  other.on('pageerror', (e) => errors.push(e.message))
+  await other.emulateMedia({ reducedMotion: 'reduce' })
+  await other.goto('/#job')
+  await expect(balls(other)).toHaveCount(3, { timeout: 30000 })
+  await throws(other, 'left')
+  await expect(balls(other)).toHaveCount(2)
+  const thrown = await actions(),
+    score = await other.locator('#score').innerText()
+  expect(thrown).toHaveLength(2)
+
+  // The Lab is not disturbed. The job is, as soon as it has the table again.
+  await page.bringToFront()
+  await expect(page.locator('#best')).toContainText('Lab')
+  await command(page, 'options').click()
+  await page.locator('dialog[open] [data-cmd="leave"]').click()
+  await expect(page.locator('#toast')).toHaveText('The job went on in another tab')
+  await expect(balls(page)).toHaveCount(2)
+  await expect(page.locator('#score')).toHaveText(score)
+  await throws(page, 'right')
+  const now = await actions()
+  expect(now).toHaveLength(3)
+  expect(now.slice(0, 2)).toEqual(thrown)
+  expect(errors).toEqual([])
+})

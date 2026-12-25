@@ -210,11 +210,14 @@ export function jobDesk(host: Host) {
   let up: Element | null = null
   /** A settled vault is nothing to come back to, whatever is still drawn on the board. */
   const leave = () => delete current?.log
+  /** The job went on in another tab while its table here was put aside. */
+  let behind = false
   /** What another tab wrote is the job. Whatever of it is on this screen has to
    * be put right before it can be played on, or it would undo what they did there. */
   function sync() {
     const front = mine() || !!up?.isConnected
     desk = load()
+    behind = !front
     if (!front) return
     leave()
     resume()
@@ -437,6 +440,8 @@ export function jobDesk(host: Host) {
       },
       on: { exit: () => go('home') },
       plate(g) {
+        // Back from under the Lab or Today's Vault, it catches up before its next ball.
+        if (behind) queueMicrotask(sync)
         if (g.phase !== phase) turned = performance.now()
         phase = g.phase
         return plate(v, g, rung, set, tip)
@@ -481,7 +486,7 @@ export function jobDesk(host: Host) {
     })
   }
   function enter() {
-    desk!.told = false
+    desk!.told = behind = false
     leave()
     const f = frame()
     save()
