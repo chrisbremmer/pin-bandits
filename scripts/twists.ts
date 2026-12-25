@@ -2,10 +2,12 @@
 //
 // A twist earns its place by moving the aim. This prints, for every twist in
 // the catalogue, the heist totals of a casual and a sharp player, how often
-// each door stood open when the vault did, and on how many of the 30 boards
-// the best first drop is a different one than in the printed game.
+// each door stood open when the vault did, and what perfect aim makes of it:
+// on how many of the 30 boards the printed game's best setup is no longer the
+// best, and what a regular who plays it anyway gives up.
 import { initPhysics } from '../src/physics'
 import { advance, atTunnels, start, titles, type Action, type Game, type Mode } from '../src/rules'
+import { best, doorWorth, mean, usual } from './aim'
 import { counts } from '../src/games/setup'
 import {
   chuteShut,
@@ -26,18 +28,8 @@ function R(n: number) {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
   return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
 }
-// Casual bonus means from BALANCE.md: what a door is worth before tonight's rate.
-const mean: Record<Mode, number> = {
-  motherlode: 1512,
-  reels: 662,
-  diamond: 654,
-  dynamite: 639,
-  wheel: 524,
-  getaway: 439,
-}
 const modes = Object.keys(mean) as Mode[]
 const behind: Mode[] = ['reels', 'diamond', 'dynamite']
-const doorWorth = (t: Twist | null, m: Mode) => (mean[m] * rate(t, m)) / 100
 const pick = (g: Game) =>
   openDoors(g.tags, g.twist).reduce((a, b) => (doorWorth(g.twist, b) > doorWorth(g.twist, a) ? b : a))
 
@@ -56,14 +48,6 @@ function worth(h: Game) {
   const owed = job && !jobMet(job, h) ? (job.pay * have) / need : 0
   return h.setup + tags + 20 * openDoors(h.tags, t).length + owed
 }
-const drops = (g: Game) =>
-  [0, 1, 2, 3, 4]
-    .filter((lane) => !chuteShut(g, lane))
-    .flatMap((lane) =>
-      [-1, 1].flatMap((rail) =>
-        (nudgesLeft(g) > 0 ? [0, 1, -1] : [0]).map((nudge): Action => ({ type: 'drop', lane, rail, nudge })),
-      ),
-    )
 function next(g: Game): Action {
   switch (g.phase) {
     case 'getaway':
@@ -110,27 +94,10 @@ function heist(twist: Twist | null, skill: number) {
   while (g.phase !== 'done') g = advance(g, next(g))
   return { total: g.setup + g.bonus, open }
 }
-const name = (a: Action) => JSON.stringify(a)
-/** Every first drop that is as good as any other on this board. */
-function aim(seed: number, twist: Twist | null) {
-  const g = start(seed, undefined, twist)
-  const scored = drops(g).map((a) => [name(a), worth(advance(g, a))] as const)
-  const top = Math.max(...scored.map(([, n]) => n))
-  return scored.filter(([, n]) => n === top).map(([a]) => a)
-}
-/** The whole setup taken one best drop at a time. */
-function line(seed: number, twist: Twist | null) {
-  let g = start(seed, undefined, twist)
-  while (g.phase === 'setup')
-    g = drops(g)
-      .map((a) => advance(g, a))
-      .reduce((a, b) => (worth(b) > worth(a) ? b : a))
-  return g.actions.map(name)
-}
 
 const heists = Number(process.env.PB_HEISTS ?? 4000)
 const boards = Array.from({ length: 30 }, (_, i) => i)
-const plain = { aims: boards.map((b) => aim(b, null)), lines: boards.map((b) => line(b, null)) }
+const plain = boards.map((b) => best(b, null))
 function row(twist: Twist | null) {
   const people = [1, 4].map((skill) => {
     // The same boards and the same luck for every twist.
@@ -143,11 +110,15 @@ function row(twist: Twist | null) {
       open: (m: Mode) => runs.filter((r) => r.open.includes(m)).length / heists,
     }
   })
-  // The aim has moved when no first drop that was best in the printed game is still best.
-  const moved = boards.filter((b) => !aim(b, twist).some((a) => plain.aims[b].includes(a))).length
-  // A three-drop twist is compared over the drops it has.
-  const rerouted = boards.filter((b) => line(b, twist).some((a, i) => a !== plain.lines[b][i])).length
-  return { twist, people, moved, rerouted }
+  if (!twist) return { twist, people, aim: '— | — | —' }
+  const tonight = boards.map((b) => ({ top: best(b, twist), old: usual(b, twist) }))
+  const moved = tonight.filter(({ top }, b) => ![...top.first].some((a) => plain[b].first.has(a))).length
+  const barred = tonight.filter(({ old }) => old === null).length
+  const given = tonight.flatMap(({ top, old }) => (old === null ? [] : [top.worth - old]))
+  const lost = given.filter((n) => n > 0).length
+  const cost = given.length ? Math.round(given.reduce((a, b) => a + b, 0) / given.length) : 0
+  const spoilt = lost + barred + ' of 30' + (barred ? ` (${barred} barred)` : '')
+  return { twist, people, aim: `${moved} of 30 | ${spoilt} | ${cost}` }
 }
 const base = row(null)
 const pct = (n: number) => Math.round(100 * n) + '%'
@@ -158,9 +129,9 @@ console.log(
   `${heists} heists a row, the same boards and luck for each. Casual tells no shots apart, Sharp picks the best of four by score plus tag value.\n`,
 )
 console.log(
-  `| Twist | Casual mean | p10 / p50 / p90 | Sharp mean | p10 / p50 / p90 | ${doors.map((m) => titles[m]).join(' | ')} | First drop moves | Route moves |`,
+  `| Twist | Casual mean | p10 / p50 / p90 | Sharp mean | p10 / p50 / p90 | ${doors.map((m) => titles[m]).join(' | ')} | First drop moves | Old best spoilt | Old best gives up |`,
 )
-console.log('|---|---:|---:|---:|---:|' + doors.map(() => '---:|').join('') + '---:|---:|')
+console.log('|---|---:|---:|---:|---:|' + doors.map(() => '---:|').join('') + '---:|---:|---:|')
 for (const r of [base, ...twists.map(row)]) {
   const [casual, sharp] = r.people
   const than = (p: typeof casual, i: number) =>
@@ -168,9 +139,9 @@ for (const r of [base, ...twists.map(row)]) {
   console.log(
     `| ${r.twist?.name ?? 'No twist'} | ${than(casual, 0)} | ${casual.spread} | ${than(sharp, 1)} | ${sharp.spread} | ${doors
       .map((m) => (r.twist?.shut?.includes(m) ? 'shut' : pct(casual.open(m)) + ' / ' + pct(sharp.open(m))))
-      .join(' | ')} | ${r.twist ? r.moved + ' of 30' : '—'} | ${r.twist ? r.rerouted + ' of 30' : '—'} |`,
+      .join(' | ')} | ${r.aim} |`,
   )
 }
 console.log(
-  '\nDoors: how often each stood open when the vault did, casual / sharp. First drop moves: boards where no best first drop of the printed game is still a best one. Route moves: boards where the four best drops, taken one at a time, are not the same four.',
+  '\nDoors: how often each stood open when the vault did, casual / sharp. The last three columns compare perfect setups, scored as points plus the average worth of the best open door. First drop moves: boards where no best first drop of the printed game is still a best one. Old best spoilt: boards where the printed game’s best setup is not the best any more, or not allowed. Old best gives up: points lost on average by playing it anyway, where it is allowed.',
 )

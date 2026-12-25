@@ -24,6 +24,8 @@ export interface Twist {
   blurb: string
   /** Face values of the seven cups, wherever a ball lands on the pegboard. */
   cups?: number[]
+  /** Those cup values are for setup alone. The bonus games print and pay the usual ones. */
+  setupCups?: boolean
   /** First hit on a symbol during setup: moons, stars, bolts. Printed as 20 each. */
   tag?: number[]
   /** Multiplies everything the machines pay. */
@@ -70,13 +72,17 @@ export function rate(twist: Twist | null, mode: Mode | null) {
 }
 export const scaled = (twist: Twist | null, mode: Mode | null, points: number) =>
   Math.floor((points * rate(twist, mode)) / 100)
+/** The twist's cup values where they count: everywhere, or in setup alone. */
+export const cupsAt = (twist: Twist | null, bonus: boolean) =>
+  bonus && twist?.setupCups ? undefined : twist?.cups
 /** What the pegboard prints and counts differently for the heist on the table. */
-export const onBoard = (g: Table & { step: number }) => ({
-  cups: g.twist?.cups,
+export const onBoard = (g: Table & { step: number; mode: Mode | null }) => ({
+  cups: cupsAt(g.twist, !!g.mode),
   tag: g.twist?.tag,
   machines: g.twist?.machines,
   shut: [0, 1, 2, 3, 4].filter((lane) => chuteShut(g, lane)),
   last: g.phase === 'setup' && g.step === setupDrops(g.twist) - 1,
+  ...(rate(g.twist, g.mode) !== 100 && { percent: rate(g.twist, g.mode) }),
 })
 
 /** A ball as the physics left it: all a twist needs to price it again. */
@@ -116,8 +122,9 @@ export function reprice(
   tagged: number[] | null,
 ): ReturnType<typeof settle> {
   let { pins, tricks, pockets } = s
-  if (twist.cups || twist.machines !== undefined) {
-    const paid = shots.map((shot) => price(twist, shot))
+  const cups = cupsAt(twist, !tagged)
+  if (cups || twist.machines !== undefined) {
+    const paid = shots.map((shot) => price({ ...twist, cups }, shot))
     tricks = paid.reduce((n, p) => n + p.tricks, 0)
     pockets = tricks + paid.reduce((n, p) => n + p.face, 0)
   }
@@ -225,6 +232,7 @@ export function checkTwist(value: unknown): Twist {
     'name',
     'blurb',
     'cups',
+    'setupCups',
     'tag',
     'machines',
     'drops',
@@ -244,6 +252,7 @@ export function checkTwist(value: unknown): Twist {
     if (v !== undefined) t[k] = v
   }
   put('cups', (v) => list(v, 7, 7, 'cups', (n) => whole(n, 0, 500, 'cups')))
+  put('setupCups', (v) => (typeof v === 'boolean' ? v : bad('setupCups')))
   put('tag', (v) => list(v, 3, 3, 'tag', (n) => whole(n, 0, 200, 'tag')))
   put('machines', (v) => whole(v, 0, 10, 'machines'))
   put('drops', (v) => whole(v, 3, 4, 'drops'))
@@ -274,9 +283,10 @@ export function checkTwist(value: unknown): Twist {
 
 // ─────────────── the catalogue
 
-// Tuned with `npm run twists`. A twist belongs here when it moves the best
-// first drop on at least a third of the 30 boards and keeps the mean heist
-// within about 40 percent of the printed game. A comment marks each exception.
+// Tuned with `npm run twists`. A twist belongs here when it spoils the printed
+// game's best setup on at least a third of the 30 boards, by paying more for
+// another or by not allowing it, and keeps the mean heist within about 40
+// percent of the printed game. A comment marks each exception.
 export const twists: Twist[] = [
   {
     id: 'dead-centre',
@@ -313,35 +323,36 @@ export const twists: Twist[] = [
     drops: 3,
   },
   {
-    // Every chute is still open for the first drop, so it cannot move. The
-    // route is the point: most boards' best four drops reuse a chute.
+    // The route is the point: most boards' best four drops reuse a chute.
     id: 'burned-bridges',
     name: 'Burned Bridges',
     blurb: 'Each chute works once. Pick your order.',
     once: true,
   },
   {
-    // The first drop may still take the nudge, so it cannot move either. The
-    // point is which of the later drops has to go without.
+    // The point is which of the drops has to go without.
     id: 'steady-hands',
     name: 'Steady Hands',
     blurb: 'One nudge for the whole heist. Save it.',
     nudges: 1,
   },
   {
+    // Any less and the Motherlode is still the better door, so nobody aims at the bolts.
     id: 'demolition-night',
     name: 'Demolition Night',
-    blurb: 'No Reels, no Diamond Lock. Dynamite pays 150%.',
-    bonus: { percent: 150, modes: ['dynamite'] },
+    blurb: 'No Reels, no Diamond Lock. Dynamite pays 300%.',
+    bonus: { percent: 300, modes: ['dynamite'] },
     shut: ['reels', 'diamond'],
   },
   {
+    // The best printed setup tags seven for the Motherlode, so the job starts at eight.
     id: 'clean-sweep',
     name: 'Clean Sweep',
-    blurb: 'Tag six different symbols for 300 more.',
-    job: { kind: 'tags', count: 6, pay: 300 },
+    blurb: 'Tag eight different symbols for 500 more.',
+    job: { kind: 'tags', count: 8, pay: 500 },
   },
   {
+    // Nine boards of 30. The rest already have the bolts on their best line.
     id: 'cut-the-power',
     name: 'Cut the Power',
     blurb: 'Tag all three bolts for 250 more.',
@@ -350,15 +361,16 @@ export const twists: Twist[] = [
   {
     id: 'paint-the-corners',
     name: 'Paint the Corners',
-    blurb: 'Land two drops in the corner cups for 250 more.',
-    job: { kind: 'cups', cups: [0, 6], count: 2, pay: 250 },
+    blurb: 'Land three drops in the corner cups for 400 more.',
+    job: { kind: 'cups', cups: [0, 6], count: 3, pay: 400 },
   },
   {
     id: 'empty-pockets',
     name: 'Empty Pockets',
-    blurb: 'Cups pay nothing. Every bonus pays double.',
+    blurb: 'Cups pay nothing until the vault opens. Every bonus pays 150%.',
     cups: [0, 0, 0, 0, 0, 0, 0],
-    bonus: { percent: 200 },
+    setupCups: true,
+    bonus: { percent: 150 },
   },
 ]
 export const twistById = (id: string) => twists.find((t) => t.id === id)

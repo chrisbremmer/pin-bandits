@@ -21,6 +21,7 @@ import {
   twists,
   type Twist,
 } from '../src/games/twist'
+import { best, usual } from '../scripts/aim'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 import { fields, frames, ledger, moves, options, type Recorded } from './untwisted'
@@ -798,4 +799,68 @@ test('the catalogue: twelve twists, each well formed and one of a kind', () => {
   some('one nudge for the heist', (t) => t.nudges === 1)
   some('shut doors and a boosted one', (t) => t.shut && t.bonus?.modes && t.bonus.percent > 100)
   assert.ok(twists.filter((t) => t.job).length >= 3)
+})
+
+test('every twist in the catalogue spoils a setup that a regular knows by heart', () => {
+  // Six boards, every location: at least two must need a new plan, by paying
+  // more for another setup or by not allowing the old one.
+  for (const t of twists) {
+    const spoilt = [0, 1, 2, 3, 4, 5].filter((seed) => {
+      const old = usual(seed, t)
+      return old === null || old < best(seed, t).worth
+    })
+    assert.ok(spoilt.length >= 2, `${t.name} leaves the best setup alone on all but ${spoilt.length} boards`)
+  }
+  // A twist that spells out the printed game spoils nothing.
+  const same = twist({ cups: [...faces], tag: [20, 20, 20], nudges: 4 })
+  assert.equal(usual(3, same), best(3, null).worth)
+  assert.deepEqual(best(3, same), best(3, null))
+})
+
+test('cup values for setup alone leave the bonus games theirs', () => {
+  const t = twist({ cups: odd, setupCups: true })
+  rigged(
+    (lane) => ({ cup: lane, branches: lane === 4 ? [[6]] : [] }),
+    () => {
+      assert.deepEqual(paid(advance(start(5, undefined, t), drop(4))), { Cup: 19, 'Trick shots': 29 })
+      assert.deepEqual(paid(advance(start(5, 'getaway', t), volley(true, 1))), {
+        Cups: 100 + 20 + 20,
+        'Trick shots': 100,
+      })
+    },
+  )
+  // The board prints the twist's cups until a door is chosen, then the usual ones.
+  const doors = play(start(5, undefined, t), drop(0), drop(1), drop(2), drop(3))
+  assert.deepEqual([doors.phase, onBoard(doors).cups], ['doors', odd])
+  assert.equal(onBoard(advance(doors, choose('getaway'))).cups, undefined)
+})
+
+test('Empty Pockets boosts all of the Getaway, and the board counts up what it pays', () => {
+  const t = twistById('empty-pockets')!
+  const boost = t.bonus!.percent
+  const run = (g: Game, ...actions: Action[]) => play(g, ...actions).events.map((e) => [e.label, e.points])
+  const quiet: Action[] = [{ type: 'quiet' }, drop(0), drop(2, -1), drop(4)]
+  const chase: Action[] = [{ type: 'chase' }]
+  for (let seed = 0; seed < 10; seed++) {
+    for (const actions of [
+      [volley(true, 1)],
+      [volley(false, -1)],
+      quiet,
+      [...chase, { type: 'steer', lane: 1 }],
+    ])
+      assert.deepEqual(
+        run(start(seed, 'getaway', t), ...(actions as Action[])),
+        run(start(seed, 'getaway'), ...(actions as Action[])).map(([label, n]) => [
+          label,
+          Math.floor((Number(n) * boost) / 100),
+        ]),
+      )
+    const table = start(seed, 'getaway', t)
+    const after = advance(table, volley(true, 1))
+    const scene = { seed, step: table.step, theme: 'getaway', tags: table.tags, hits: [], gold: -1 }
+    assert.equal(
+      sum(cues(after.paths, { ...scene, ...onBoard(table) })),
+      after.bonus - (paid(after)['All three symbols'] ?? 0),
+    )
+  }
 })

@@ -1,4 +1,4 @@
-import { ringNames, rings } from '../games/wheel'
+import { ringNames, rings, type Wedge } from '../games/wheel'
 import type { Game } from '../rules'
 import {
   $,
@@ -10,6 +10,7 @@ import {
   spray,
   tally,
   thump,
+  worth,
   type Mount,
   type Reveal,
 } from './common'
@@ -38,7 +39,9 @@ const keyhole = (y: number, k: number) => `<g transform="translate(160 ${y}) sca
   <path d="M0 -13A8 8 0 1 1 -.1 -13ZM-2.6 3H2.6V20H9V24.500H2.600V28H9V32.500H-2.600Z" fill="url(#pb-gold)" stroke="#2b0d05" stroke-width="2.6" fill-rule="evenodd"/>
   <circle cy="-5" r="3.2" fill="#2b0d05"/></g>`
 
-function band(ring: number, turned: number, opened: boolean) {
+/** What is painted on a wedge. The games and the multipliers have no price of their own. */
+const face = (g: Game, w: Wedge) => (w.child || w.times > 1 ? w.label : '+' + worth(g, w.add))
+function band(g: Game, ring: number, turned: number, opened: boolean) {
   const [outer, inner, size] = bands[ring]
   const list = rings[ring],
     step = 360 / list.length
@@ -54,7 +57,7 @@ function band(ring: number, turned: number, opened: boolean) {
       <path d="${path}" fill="url(#pb-seal)"/>
       <g transform="rotate(${i * step} 160 160)">
         ${w.key ? keyhole(y + (ring ? 8 : 10), ring ? 0.5 : 0.66) : ''}
-        <text x="160" y="${y + (w.key ? -(ring ? 3 : 4) : size * 0.36)}" font-size="${w.key ? size * 0.9 : w.child ? size * 0.92 : size}">${w.label}</text>
+        <text x="160" y="${y + (w.key ? -(ring ? 3 : 4) : size * 0.36)}" font-size="${w.key ? size * 0.9 : w.child ? size * 0.92 : size}">${face(g, w)}</text>
       </g></g>`
     })
     .join('')
@@ -83,12 +86,12 @@ function disk(g: Game) {
     (_, i) =>
       `<circle cx="160" cy="7" r="4.200" transform="rotate(${15 * i} 160 160)" fill="${i % 3 ? 'url(#pb-brass)' : '#fffbd3'}" stroke="#482200"/>`,
   ).join('')
-  return `<svg role="img" aria-label="${ringNames[at]}: ${rings[at].map((w) => w.label + (w.key ? ' with key' : '')).join(', ')}" class="pb-wheel" viewBox="0 0 320 320">
+  return `<svg role="img" aria-label="${ringNames[at]}: ${rings[at].map((w) => face(g, w) + (w.key ? ' with key' : '')).join(', ')}" class="pb-wheel" viewBox="0 0 320 320">
     <defs><clipPath id="pb-port"><circle cx="160" cy="160" r="150"/></clipPath></defs>
     <circle cx="160" cy="160" r="158" fill="url(#pb-brass)" stroke="#402210" stroke-width="4"/>
     <circle cx="160" cy="160" r="151" fill="#240a0c" stroke="#ffe4a0"/>${screws}
     <g clip-path="url(#pb-port)"><g class="pb-zoom" style="transform:scale(${zoom[at]})">
-      ${rings.map((_, i) => band(i, turnTo(i, g.rings[i] ?? -1), i <= at)).join('')}
+      ${rings.map((_, i) => band(g, i, turnTo(i, g.rings[i] ?? -1), i <= at)).join('')}
       ${at < 1 ? cover(1) : ''}${at < 2 ? cover(2) : ''}
     </g></g>
     <circle cx="160" cy="160" r="150" fill="none" stroke="#1a0608" stroke-width="3" opacity=".7"/>
@@ -157,7 +160,7 @@ export const turn: Reveal = async (host, before, after, fx) => {
   fx.sound(wedge.times > 1 ? 'fanfare' : 'win')
   thump(host, wedge.times > 1 ? 1.8 : 0.9)
   spray(host, 50, 26, wedge.times > 1 ? 'gold' : 'spark', wedge.times > 1 ? 16 : 9, 30)
-  scoreFlag(host, 50, 40, wedge.times > 1 ? wedge.label : `+${wedge.add}`, 'hot')
+  scoreFlag(host, 50, 40, wedge.times > 1 ? wedge.label : `+${worth(before, wedge.add)}`, 'hot')
   const sub = $(host, '.pb-sub')!
   sub.innerHTML = `Banked · ${tally(before.bonus)}`
   if (!(await fx.count($(host, '.pb-tally'), before.bonus, after.bonus, 750))) return
@@ -177,9 +180,9 @@ export const turn: Reveal = async (host, before, after, fx) => {
   readout(
     host,
     wedge.child === 'reels'
-      ? `+${wedge.add} and a free reel spin`
+      ? `+${worth(before, wedge.add)} and a free reel spin`
       : wedge.child
-        ? `+${wedge.add} and two safes to blow`
+        ? `+${worth(before, wedge.add)} and two safes to blow`
         : `${wedge.times > 1 ? 'Everything ' + wedge.label + ' · ' : ''}${after.bonus} pts`,
   )
   await fx.hold(1200)

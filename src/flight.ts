@@ -47,6 +47,7 @@ export type Scene = {
   cups?: number[]
   tag?: number[]
   machines?: number
+  percent?: number
 }
 
 /** Every ball of a play in a stable order. */
@@ -109,11 +110,19 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
   const seen = new Set(setup ? scene.tags : scene.hits)
   // A twist reprices first hits during setup. Locks keep their printed pay.
   const tag = (id: number) => (setup ? scene.tag?.[Math.floor(id / 3)] : undefined) ?? 20
+  // Every award of a bonus game is at its door's rate. Halves carry over to
+  // the next award, so the flags add up to what the rules pay.
+  let sum = 0
+  const paid = (n: number) => {
+    const before = Math.floor((sum * (scene.percent ?? 100)) / 100)
+    sum += n
+    return Math.floor((sum * (scene.percent ?? 100)) / 100) - before
+  }
   return list.map(({ rank, ...cue }) => {
     if (cue.kind === 'peg' && cue.pin!.id >= 0 && !seen.has(cue.pin!.id)) {
       seen.add(cue.pin!.id)
       const points = !setup && scene.tags.includes(cue.pin!.id) ? 50 : tag(cue.pin!.id)
-      return { ...cue, kind: 'tag', points }
+      return { ...cue, kind: 'tag', points: paid(points) }
     }
     if (cue.kind === 'cup') {
       const face = [100, 50, 20, 10, 20, 50, 100][cue.cup!]
@@ -121,10 +130,10 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
       const gilded = cue.cup === scene.gold && !balls[cue.ball].child
       const extra = gilded ? gildPay[scene.gold] : 0
       // A twisted cup keeps the neon marker's doubling, at its own value.
-      const paid = scene.cups ? (cue.points / face) * scene.cups[cue.cup!] : cue.points
-      return { ...cue, doubled: cue.points > face, gilded, points: paid + extra }
+      const own = scene.cups ? (cue.points / face) * scene.cups[cue.cup!] : cue.points
+      return { ...cue, doubled: cue.points > face, gilded, points: paid(own + extra) }
     }
-    return cue
+    return { ...cue, points: paid(cue.points) }
   })
 }
 

@@ -44,7 +44,7 @@ import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
-import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops, twistById } from './games/twist'
+import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops, twistById } from './games/twist'
 import type { Cabinet, Frame } from './frame'
 import { labHeist, labPanel } from './lab'
 
@@ -293,9 +293,9 @@ function HUD(g: Game) {
   const goal = setup
     ? 'Tag symbols. Choose your bonus after four drops.'
     : q
-      ? 'Lock all three of one kind for +100.'
+      ? `Lock all three of one kind for +${scaled(g.twist, g.mode, 100)}.`
       : volley
-        ? 'Hit all three symbols for +100.'
+        ? `Hit all three symbols for +${scaled(g.twist, g.mode, 100)}.`
         : ''
   const track = setup || q || volley
   const balls = Array.from(

@@ -1272,8 +1272,9 @@ export function hardware(
     /** Draws a waiting ball under each chosen chute. */
     queued: (x: number, y: number) => void
     preview?: number
-    /** A twist's cup values and the chutes it has closed. */
+    /** A twist's cup values, the rate of tonight's door and the chutes it has closed. */
     cups?: number[]
+    percent?: number
     shut?: number[]
   },
   omit: Set<number>,
@@ -1289,7 +1290,8 @@ export function hardware(
   rail(c, o.rail)
   deflect(c, o.delta, o.preview)
   chutes(c, o.lanes, o.delta, l, o.queued, o.shut ?? [])
-  wells(c, l, o.gold, o.cups ?? cups)
+  const paid = (n: number) => Math.floor((n * (o.percent ?? 100)) / 100)
+  wells(c, l, o.gold, (o.cups ?? cups).map(paid))
 }
 function ledge(c: Ctx, p: Part, venue: number) {
   const { half, turn } = p.bar!
