@@ -32,6 +32,7 @@ import {
   Download,
   Film,
   Shuffle,
+  FlaskConical,
 } from 'lucide'
 import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
@@ -75,6 +76,7 @@ const shapes = {
   Download,
   Film,
   Shuffle,
+  FlaskConical,
 }
 type Icon = keyof typeof shapes
 export function icon(name: Icon) {

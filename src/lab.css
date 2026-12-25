@@ -1,0 +1,26 @@
+/* The Lab's list of twists. Rows read like the bonus doors. */
+.lab {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 4px;
+}
+dialog .labrow {
+  width: 100%;
+  gap: 12px;
+  padding: 9px 14px;
+  text-align: left;
+}
+.labrow span {
+  flex: 1;
+}
+.labrow b {
+  display: block;
+  font: 400 19px/1.15 'Lilita One';
+}
+.labrow small {
+  display: block;
+  color: #fff0cf;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.15;
+}

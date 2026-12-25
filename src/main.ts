@@ -44,7 +44,9 @@ import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
-import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops } from './games/twist'
+import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops, twistById } from './games/twist'
+import type { Cabinet, Frame } from './frame'
+import { labHeist, labPanel } from './lab'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -74,6 +76,8 @@ app.innerHTML = `
 
 let board: Awaited<ReturnType<typeof createBoard>>
 let game: Game, rival: Game | undefined, suspended: Game | undefined
+// Set while the heist on the table is played outside the bank.
+let frame: Frame | undefined
 let busy = false,
   watching = false,
   lane = 2,
@@ -136,8 +140,9 @@ addEventListener('storage', (e) => {
   else purseChanged()
 })
 /** The buy-in on the table belongs to the board on screen. */
-const riding = () => !!vault.ride && !game.practice && !party.active && vault.ride.seed === game.seed
-const staking = (g: Game) => !g.practice && !party.active && g.phase === 'setup' && g.step === 0
+const riding = () =>
+  !!vault.ride && !frame && !game.practice && !party.active && vault.ride.seed === game.seed
+const staking = (g: Game) => !frame && !g.practice && !party.active && g.phase === 'setup' && g.step === 0
 // A heist in progress survives a refresh. Reloading never buys a second try.
 function log(seed: number, actions: Action[]) {
   save('pb-run', JSON.stringify({ version, seed, actions }))
@@ -253,7 +258,7 @@ function gain(n: number) {
   setTimeout(() => tag.remove(), 1400)
 }
 function stats(g: Game) {
-  const [first, best] = ledger(g) ?? ['', '—']
+  const [first, best] = (frame ? undefined : ledger(g)) ?? ['', '—']
   roll(total(g))
   bankroll()
   const quote = riding() && vault.ride ? bank.quote(vault.ride, total(g)) : undefined
@@ -267,6 +272,7 @@ function stats(g: Game) {
           ? 'Pays <b>' + bank.chips(quote.paid) + '</b>'
           : 'Board best <b>' + best + '</b>'
   $('#best').title = first ? 'First score ' + first : ''
+  if (frame) $('#best').textContent = frame.label
 }
 function HUD(g: Game) {
   stats(g)
@@ -373,7 +379,7 @@ function display(g: Game) {
   }
   HUD(g)
 }
-function fresh(g: Game) {
+function fresh(g: Game, outside?: Frame) {
   epoch++
   if (busy) {
     board.skip()
@@ -383,9 +389,10 @@ function fresh(g: Game) {
   board.resume()
   if (!document.hidden) sound.resume()
   game = g
+  frame = outside
   receipt = undefined
   earned = []
-  party.screen(g.practice ? -1 : g.seed)
+  party.screen(g.practice || frame ? -1 : g.seed)
   lane = 2
   rail = 1
   wide = true
@@ -439,6 +446,16 @@ function begin() {
     )
   if (rival) toast('Rival score • ' + total(rival))
 }
+/** What frames are handed: a random board, the table and the way back. */
+const cabinet: Cabinet = {
+  seed: randomSeed,
+  play(f) {
+    // Whatever was in progress waits, exactly as it does for practice.
+    if (!frame && !game.practice && game.phase !== 'done') suspended = game
+    fresh(start(f.seed, undefined, f.twist), f)
+  },
+  home: resumePractice,
+}
 function resumePractice() {
   const saved = suspended
   suspended = undefined
@@ -447,6 +464,10 @@ function resumePractice() {
 }
 let earned: ReturnType<typeof recordRun> = []
 function result() {
+  if (frame) {
+    pop(frame.results(game), 'results', false)
+    return bandit.show({ phase: 'done', venue: site(game.seed), outfit: wardrobe.outfit })
+  }
   const r = game.practice || party.active ? undefined : rival
   const [first, top] = ledger(game) ?? []
   const money = receipt && !game.practice ? paid(vault, receipt) : ''
@@ -543,8 +564,8 @@ async function act(a: Action) {
   game = after
   if (staked) log(after.seed, after.actions)
   const added = total(after) - total(before)
-  if (after.phase === 'done' && !after.practice) keep(after)
-  if (!after.practice) party.publish(after)
+  if (after.phase === 'done' && !after.practice && !frame) keep(after)
+  if (!after.practice && !frame) party.publish(after)
   stats(after)
   if (added) gain(added)
   bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
@@ -954,7 +975,7 @@ function go(id: string) {
       if (game.phase === 'done') dialog.insertAdjacentHTML('beforeend', btn('back', 'Back to results'))
       break
     case 'try':
-      if (!game.practice && game.phase !== 'done') suspended = game
+      if (!game.practice && !frame && game.phase !== 'done') suspended = game
       fresh(start(randomSeed(), arg as Mode))
       break
     case 'guide':
@@ -990,12 +1011,23 @@ function go(id: string) {
       pop(
         `<h2>Settings</h2><div class="switches"><label><input type="checkbox" id="music" ${sound.music ? 'checked' : ''}> Music</label><label><input type="checkbox" id="effects" ${sound.effects ? 'checked' : ''}> Sound effects</label><label><input type="checkbox" id="motion" ${reduced ? 'checked' : ''}> Reduce motion</label></div><label for="code">Challenge code</label>
   <input type="text" id="code" placeholder="Paste a code or link" autocomplete="off" maxlength="1024">
-  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')}`,
+  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')}<div class="actions">${btn('lab', icon('FlaskConical') + ' Lab')}</div>`,
         'options',
       )
       break
+    case 'lab': {
+      // A buy-in on the table or a party round comes first.
+      const shut = vault.ride ? 'stake' : party.active ? 'party' : ''
+      const twist = twistById(arg)
+      if (twist && !shut) cabinet.play(labHeist(twist, cabinet, () => go('lab')))
+      else pop(labPanel(shut), 'lab')
+      break
+    }
+    case 'frame':
+      if (frame && Object.hasOwn(frame.on, arg)) frame.on[arg]()
+      break
     case 'leave':
-      if (game.practice) resumePractice()
+      if (game.practice || frame) resumePractice()
       else if (riding() && game.phase !== 'done') leaving('fresh')
       else pop('<h2>Leave heist?</h2><p>This run will end.</p>' + btn('fresh', 'New board', 'red'), 'exit')
       break
