@@ -193,7 +193,7 @@ test('once tonight’s job is done its ticket is quiet, and leads to the front p
 })
 
 test('whoever has never opened the Job meets the game as it is', async ({ page }) => {
-  const { errors, ...seen } = await open(page, '/', last)
+  const seen = await open(page, '/', last)
   for (const day of [last, today]) {
     await page.clock.setFixedTime(new Date(day + 'T20:00:00'))
     await visit(page)
@@ -208,7 +208,7 @@ test('whoever has never opened the Job meets the game as it is', async ({ page }
   await expect(ticket(page)).toHaveCount(0)
   expect(await page.evaluate(() => Object.keys(localStorage))).not.toContain('pb-job')
   expect(seen.asked).toBe(0)
-  expect(errors).toEqual([])
+  expect(seen.errors).toEqual([])
 })
 
 test('tonight’s job lies over no invitation, no heist with chips on it and no run of Today’s Vault', async ({
