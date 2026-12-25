@@ -87,8 +87,8 @@ export interface House extends Cabinet {
   drop(): void
   /** Print whatever shows of the heist on the table again. */
   redraw(): void
-  /** Drop and the rail have come up where another button was. The second half of a double
-   * tap on that is not for them. */
+  /** Drop and the rail have come up where the button just pressed was. The second half of
+   * a double tap on that is not for them. */
   calm(): void
   /** Stop the ball in the air, and have done with it. */
   freeze(): void
@@ -615,9 +615,25 @@ export function createToday(house: House, ticket: HTMLElement) {
         const now = s.at === g.step ? s.on : undefined
         return page.tabs({ ...glass, lit: lit(g) }) + page.chips({ ...glass, on: now })
       },
+      riddle(g) {
+        if (looking || s.going || s.away) return ''
+        const mine = plan(g)
+        const { sure } = nights.get(on)!.glass!.odds
+        return page.riddle({ game: g, lines: lines(on), sure, plan: mine, ends: ends(g, mine) })
+      },
       panel(g, lane, rail) {
         if (s.away) return page.away(g.step)
-        if (!s.going) return page.offer(nights.get(on)!.glass!, ends(g, planOf(on)))
+        if (!s.going) {
+          const glass = nights.get(on)!.glass!
+          const mine = plan(g)
+          return page.offer({
+            // The league has worked it out for a glass without a plan.
+            drop: pressed(g, lines(on), mine, mine.some(Boolean) ? undefined : glass.odds.now),
+            plan: mine,
+            ends: ends(g, mine),
+            then: page.coming(glass, { old: on !== today(), midnight: midnight(new Date(now())), demo }),
+          })
+        }
         if (s.at !== g.step) return page.back(g.step)
         const later = plan(g).find((l) => l && l.ball > g.step && l.lane === lane)
         const adds = (l: Chalk) => l.lit.some((id) => !g.tags.includes(id))

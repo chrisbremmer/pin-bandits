@@ -403,7 +403,7 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.doesNotMatch(text(under), /\d/, 'and says no points')
   assert.match(
     text(chips({ game: g, lines: [moon], plan: [], crew: [2], at: 3 })),
-    /Nobody has seen this ball/,
+    /Nobody has tried this ball/,
   )
   // Mabel's are nobody's advice. The glass says so, and so does the question mark.
   const hers = chalk(0, 1, lights(1, [0]), 'Mabel')
@@ -458,44 +458,117 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
   assert.match(page.hold(true), /aria-pressed="true"/)
 })
 
-test('both buttons say what the glass can do, and nothing that was not measured', () => {
-  const says = (odds: Glass['odds'], plan = 0) => {
-    const [, now, later] = /Crack it now (.*) Come back later (.*) How is that measured\?/.exec(
-      text(offer({ odds }, plan)),
-    )!
-    return [now, later]
+/** What stands under a button of the offer. */
+const under = (html: string) =>
+  [...html.matchAll(/<b>(.*?)<\/b><small>(.*?)<\/small>/g)].map(([, name, says]) => name + ': ' + says)
+
+test('the big button says what comes of only pressing Drop, or what the plan does', () => {
+  const then = { back: true, says: '' }
+  const l = chalk(2, 0, lights(0, [0]))
+  const says = (open: number, ball = 0, plan: Plan = [], ends = 0) =>
+    under(offer({ drop: { open, ball }, plan, ends, then }))[0]
+  assert.equal(says(0.42), 'Crack it now: just drop: about 4 times in 10')
+  assert.equal(says(0.97), 'Crack it now: just drop: nearly every time')
+  assert.equal(says(0.12), 'Crack it now: just drop: about once in 10')
+  assert.equal(says(0.02), 'Crack it now: just drop: hardly ever')
+  // What is certain is said as such, and on which ball where that is known too.
+  assert.equal(says(1, 4), 'Crack it now: just drop: it opens on ball 4')
+  assert.equal(says(1), 'Crack it now: just drop: it opens')
+  assert.equal(says(0), 'Crack it now: just drop: it stays shut')
+  // The plan is in the player's hand, so it goes before the figure.
+  assert.equal(says(1, 2, [l, l], 2), 'Crack it now: your plan opens it on ball 2')
+  assert.equal(says(1, 0, [undefined, l], 2), 'Crack it now: your plan opens it by ball 2')
+  assert.equal(says(0.42, 0, [l]), 'Crack it now: your plan and just drop: about 4 times in 10')
+  assert.equal(says(0, 0, [l]), 'Crack it now: your plan and just drop: it stays shut')
+  assert.equal(says(0, 0, [l, l, l, l]), 'Crack it now: this plan cannot open it')
+})
+
+test('coming back later is for something, or the button is only the way out', () => {
+  const [now, night] = [Date.UTC(2026, 11, 28, 18), Date.UTC(2026, 11, 29)]
+  const says = (
+    odds: Partial<Glass['odds']>,
+    more: Partial<Glass> = {},
+    o: Partial<Parameters<typeof page.coming>[1]> = {},
+  ) => {
+    const glass = { odds: { now: 0.42, sure: 0, ...odds }, friends: 2, ...more }
+    const then = page.coming(glass, { old: false, midnight: night, ...o })
+    return under(offer({ drop: { open: 0.42, ball: 0 }, plan: [], ends: 0, then }))[1]
   }
-  const more = { friends: 3, open: 0.8, shorter: 0.4 }
-  const keeps = 'the chalk will still be here'
-  // No certain way: the measured figures, now and later.
-  assert.deepEqual(says({ now: 0.42, sure: 0, friends: more }), [
-    'opens about 4 times in 10',
-    'about 8 with three more friends in',
-  ])
-  assert.deepEqual(says({ now: 0.42, sure: 0, mabel: { ...more, open: 0.61 }, friends: more }), [
-    'opens about 4 times in 10',
-    'about 6 once Mabel rings, 8 with three more friends in',
-  ])
-  assert.deepEqual(says({ now: 0.8, sure: 0, friends: more }), ['opens about 8 times in 10', keeps])
+  const later = 'Come back later: '
+  const out = 'Back to the paper: '
+  const friends = { friends: 3, open: 0.8, shorter: 0.4 }
+  const mabel = { friends: 0, open: 0.61, shorter: 0.4 }
+  const rings = (at: number) => ({ mabel: { rung: false as const, at } })
+  // Measured the same way as what stands on the other button, up or down.
+  assert.equal(says({ friends }), later + 'with three more friends: about 8 times in 10')
+  assert.equal(says({ mabel }, rings(now)), later + 'once Mabel rings: about 6 times in 10')
+  assert.equal(says({ mabel, friends }, rings(now)), later + 'with three more friends: about 8 times in 10')
   assert.equal(
-    says({ now: 0.7, sure: 0, friends: { ...more, open: 0.97 } })[1],
-    'nearly always with three more friends in',
+    says({ now: 0.92, friends: { ...friends, friends: 1 } }),
+    later + 'with one more friend: about 8 times in 10',
   )
-  // One night's friends can make the choice harder, and that is said as well.
-  assert.equal(says({ now: 0.92, sure: 0, friends: more })[1], 'about 8 with three more friends in')
-  // A certain way says in how many balls, and never by which lines.
-  assert.deepEqual(says({ now: 0.7, sure: 3, friends: more }), [
-    'the chalk can open it in three',
-    'with three more friends, a shorter way about 4 times in 10',
-  ])
-  assert.equal(says({ now: 0.7, sure: 3, friends: { ...more, shorter: 0.24 } })[1], keeps)
-  assert.equal(says({ now: 0.7, sure: 2 })[1], keeps)
+  // Where that stays as it is a shorter way may be worth the wait, if there is any.
   assert.equal(
-    says({ now: 0.7, sure: 3, mabel: { ...more, friends: 0 } })[1],
-    'once Mabel rings, a shorter way about 4 times in 10',
+    says({ now: 0.8, sure: 3, friends }),
+    later + 'with three more friends: a shorter way about 4 times in 10',
   )
-  // A player's own plan goes before either.
-  assert.equal(says({ now: 0.7, sure: 3, friends: more }, 4)[0], 'your plan opens it on ball 4')
+  assert.equal(says({ now: 0.8, friends }), later + 'with three more friends: about the same')
+  assert.equal(
+    says({ now: 0.8, sure: 3, friends: { ...friends, shorter: 0.2 } }),
+    later + 'with three more friends: about the same',
+  )
+  // Nobody is sent away to wait for nothing.
+  assert.equal(says({}), out + 'everybody has been')
+  assert.equal(says({}, { friends: 0 }), out + 'nobody else is coming')
+  assert.equal(says({ mabel }, rings(night)), out + 'Mabel would ring after midnight')
+  assert.equal(says({ mabel, friends }, rings(night)), later + 'three more friends may still look')
+  assert.equal(says({}, {}, { old: true }), out + 'no new chalk comes in here')
+  assert.equal(says({}, rings(night), { old: true }), later + 'Mabel has yet to ring')
+  // The evening of a demo has brought everybody who comes.
+  const demo = { now, over: true, crew: { code: 'ABCDEFGHJK', name: 'Night Shift' } }
+  assert.equal(says({ friends }, {}, { demo }), out + 'everybody has been')
+  assert.equal(
+    says({ friends }, {}, { demo: { ...demo, over: false } }),
+    later + 'with three more friends: about 8 times in 10',
+  )
+})
+
+test('the riddle says how far the chalk goes and never which line to take', () => {
+  const g = begin()
+  const [moon, star] = [chalk(2, 0, lights(0, [0])), chalk(3, 1, lights(1, [3]))]
+  const bolt = chalk(4, 3, lights(3, [6]))
+  const nothing = chalk(5, 2, lights(2, []))
+  const says = (lines: Chalk[], sure = 0, plan: Plan = [], ends = 0) =>
+    text(page.riddle({ game: g, lines, sure, plan, ends }))
+  const tap = ' Tap a name to use that shot.'
+  assert.equal(
+    says([moon, star, bolt], 3),
+    'The chalk can open this lock in three. It does not say with which lines.' + tap,
+  )
+  // Without a certain way: what is missing, and where nobody has been.
+  assert.equal(says([moon, star]), 'No sure way yet: nobody has lit the bolt or tried balls 3 and 4.' + tap)
+  assert.equal(
+    says([moon]),
+    'No sure way yet: nobody has lit the star or the bolt, or tried balls 2, 3 and 4.' + tap,
+  )
+  assert.equal(
+    says([moon, star, nothing, chalk(4, 3, lights(3, []))]),
+    'No sure way yet: nobody has lit the bolt.' + tap,
+  )
+  assert.equal(says([moon, star, bolt]), 'No sure way yet: nobody has tried ball 3.' + tap)
+  assert.equal(says([nothing]), 'No sure way yet: nobody has lit any of it or tried balls 1, 2 and 4.' + tap)
+  assert.equal(
+    says([moon, star, nothing, bolt]),
+    'No sure way yet: every symbol has been lit, but not all in one go.' + tap,
+  )
+  // With a plan it is about the plan: whether it works, whether there is a shorter way,
+  // and what four balls that cannot do it leave out.
+  const all = [moon, star, nothing, bolt]
+  assert.equal(says(all, 3, all, 4), 'Your plan works. The chalk has a shorter way, in three.')
+  assert.equal(says(all, 4, all, 4), 'Your plan works, and the chalk has no shorter way.')
+  const four = [moon, star, nothing, nothing]
+  assert.equal(says(all, 4, four), 'This plan does not light the bolt. The chalk can open this lock in four.')
+  assert.equal(says(all, 0, four), 'This plan does not light the bolt. The chalk has no sure way yet.')
 })
 
 // ---- The day ----------------------------------------------------------------------
@@ -813,7 +886,7 @@ test('a front page has one main button, and tells an old issue from today’s', 
 
 test('the front page says what the chalk can do in the words of the glass, and what it was before', () => {
   const says = (o: Partial<Paper>) => text(frontPage(paper(o)))
-  assert.match(says({ glass: glass() }), /this lock opens about 4 times in 10\./)
+  assert.match(says({ glass: glass() }), /just dropping opens this lock about 4 times in 10\./)
   assert.match(
     says({ glass: glass({ sure: 3 }) }),
     /The chalk can open this lock in three\. It does not say with which lines\./,
@@ -827,6 +900,12 @@ test('the front page says what the chalk can do in the words of the glass, and w
     /when you left/,
     'nothing has changed',
   )
+  // Mabel is worth a wait where it ends before the paper turns.
+  const [now, night] = [paper().now, paper().midnight]
+  const rings = (at: number) => ({ ...glass(), mabel: { rung: false as const, at } })
+  assert.match(says({ glass: rings(now + 90000) }), /times in 10\. Mabel rings in 1:30\./)
+  assert.match(says({ glass: rings(night) }), /times in 10\. Mabel would ring after midnight/)
+  assert.match(says({ glass: rings(night), old: true }), /Mabel rings in/)
 })
 
 test('a stranger is told once who is who, how it goes and what the rule is', () => {

@@ -180,7 +180,7 @@ export function chips(o: {
 }) {
   const lines = o.lines.filter((l) => l.ball === o.at)
   if (!lines.length)
-    return `<p class="chips none">${o.back ? 'Nobody needed this ball.' : 'Nobody has seen this ball.'}</p>`
+    return `<p class="chips none">${o.back ? 'Nobody needed this ball.' : 'Nobody has tried this ball.'}</p>`
   const chosen = o.on ?? o.plan[o.at]
   const pick = o.back ? o.back.pick : chosen && word(chosen)
   return `<div class="chips" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
@@ -208,32 +208,104 @@ const times = (p: number) =>
         ? 'about once in 10'
         : `about ${tenths(p)} times in 10`
 const others = (n: number) => `${low(n)} more ${n === 1 ? 'friend' : 'friends'}`
-/** What there is to wait for, up or down, and nothing that has not been measured. */
-function waiting({ now, sure, mabel, friends }: Odds) {
-  const most = friends ?? mabel
-  if (sure)
-    return most && tenths(most.shorter) >= 3
-      ? `${friends ? 'with ' + others(friends.friends) : 'once Mabel rings'}, a shorter way ${times(most.shorter)}`
-      : 'the chalk will still be here'
-  const then = (later: Later | undefined, when: string) =>
-    later && tenths(later.open) !== tenths(now)
-      ? [(tenths(later.open) > 9 ? 'nearly always ' : tenths(later.open) + ' ') + when]
-      : []
-  const all = [
-    ...then(mabel, 'once Mabel rings'),
-    ...then(friends, friends ? `with ${others(friends.friends)} in` : ''),
-  ].join(', ')
-  return all ? (/^\d/.test(all) ? 'about ' : '') + all : 'the chalk will still be here'
+/** The riddle, on a slip of paper over the names. It says how far the chalk goes, or what
+ * nobody has found yet, and never which line to take. With four balls pencilled in, or a
+ * plan that opens the lock, it is about that plan. */
+export function riddle(o: { game: Game; lines: Chalk[]; sure: number; plan: Plan; ends: number }) {
+  const want = wanted(o.game)
+  const dark = (lines: (Chalk | undefined)[]) => want.filter((id) => !lines.some((l) => l?.lit.includes(id)))
+  const names = (ids: number[]) =>
+    ids.length === want.length
+      ? 'any of it'
+      : ids.length > 2
+        ? low(ids.length) + ' of the symbols'
+        : list(
+            ids.map((id) => the(id, want)),
+            'or',
+          )
+  const say = (text: string) => `<p class="riddle">${text}</p>`
+  if (o.ends)
+    return say(
+      `Your plan works${o.ends > o.sure ? `. The chalk has a shorter way, in ${low(o.sure)}.` : ', and the chalk has no shorter way.'}`,
+    )
+  if ([0, 1, 2, 3].every((ball) => o.plan[ball]))
+    return say(
+      `This plan does not light ${names(dark(o.plan))}. The chalk ${o.sure ? 'can open this lock in ' + low(o.sure) : 'has no sure way yet'}.`,
+    )
+  const missing = dark(o.lines)
+  const untried = [0, 1, 2, 3].filter((ball) => !o.lines.some((l) => l.ball === ball)).map((ball) => ball + 1)
+  const nobody = [
+    ...(missing.length ? ['lit ' + names(missing)] : []),
+    ...(untried.length ? [`tried ball${untried.length > 1 ? 's' : ''} ${list(untried.map(String))}`] : []),
+  ].join(missing.length === 2 ? ', or ' : ' or ')
+  return say(
+    (o.sure
+      ? `The chalk can open this lock in ${low(o.sure)}. It does not say with which lines.`
+      : `No sure way yet: ${nobody ? 'nobody has ' + nobody : 'every symbol has been lit, but not all in one go'}.`) +
+      ' Tap a name to use that shot.',
+  )
 }
-/** Now or later, side by side. The figures are the reason for either. `plan` is the
- * ball the player's own plan opens it on. */
-export function offer({ odds }: Pick<Glass, 'odds'>, plan: number) {
-  const now = plan
-    ? 'your plan opens it on ball ' + plan
-    : odds.sure
-      ? 'the chalk can open it in ' + low(odds.sure)
-      : 'opens ' + times(odds.now)
-  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>${now}</small>`)}${button('today:later', `<b>Come back later</b><small>${waiting(odds)}</small>`)}</div>
+/** The paper turns at midnight, and a call after that is no use to anybody. */
+const late = ({ at }: { at: number }, o: Pick<Paper, 'old' | 'midnight'>) => !o.old && at >= o.midnight
+/** What a night still brings for whoever comes back later, measured where it can be, or
+ * why there is nothing to come back for. */
+export function coming(
+  { odds, mabel, friends: been }: Pick<Glass, 'odds' | 'mabel' | 'friends'>,
+  o: Pick<Paper, 'old' | 'midnight' | 'demo'>,
+) {
+  const waits = mabel?.rung === false
+  const missed = waits && late(mabel, o)
+  const rings = waits && !missed
+  // An evening of the demo has brought everybody who comes at all.
+  const friends = o.demo?.over ? undefined : odds.friends
+  if (!friends && !rings)
+    return {
+      back: false,
+      says: o.old
+        ? 'no new chalk comes in here'
+        : missed
+          ? 'Mabel would ring after midnight'
+          : been
+            ? 'everybody has been'
+            : 'nobody else is coming',
+    }
+  const then = friends ?? odds.mabel
+  if (!then) return { back: true, says: 'Mabel has yet to ring' }
+  // The figure for friends goes with her call.
+  if (missed) return { back: true, says: others(then.friends) + ' may still look' }
+  const what =
+    tenths(then.open) !== tenths(odds.now)
+      ? times(then.open)
+      : odds.sure && tenths(then.shorter) >= 3
+        ? 'a shorter way ' + times(then.shorter)
+        : 'about the same'
+  return { back: true, says: `${friends ? 'with ' + others(friends.friends) : 'once Mabel rings'}: ${what}` }
+}
+/** Now or later. The big button says what comes of it for whoever presses nothing but
+ * Drop from there on, or what the plan does. The other one is the way out, and says what
+ * there is to come back for. */
+export function offer(o: {
+  /** How often only pressing Drop opens it, and on which ball where all of that is known. */
+  drop: { open: number; ball: number }
+  plan: Plan
+  /** The ball the plan opens it on, or 0. */
+  ends: number
+  then: ReturnType<typeof coming>
+}) {
+  const { open, ball } = o.drop
+  const lines = o.plan.filter((l) => !!l).length
+  const how =
+    open < 1e-9
+      ? 'it stays shut'
+      : open > 1 - 1e-9
+        ? 'it opens' + (ball ? ' on ball ' + ball : '')
+        : times(open)
+  const now = o.ends
+    ? `your plan opens it ${o.plan.slice(0, o.ends).every(Boolean) ? 'on' : 'by'} ball ${o.ends}`
+    : lines === 4
+      ? 'this plan cannot open it'
+      : `${lines ? 'your plan and just drop' : 'just drop'}: ${how}`
+  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>${now}</small>`)}${button('today:later', `<b>${o.then.back ? 'Come back later' : 'Back to the paper'}</b><small>${o.then.says}</small>`, 'quiet')}</div>
   ${button('today:odds', 'How is that measured?', 'how-measured')}`
 }
 export const whose = (l: Chalk) => (l.you ? 'your own' : l.name + '’s') + ' chalk'
@@ -322,9 +394,9 @@ export function lookBack(o: {
 export function measuredPanel(day: string) {
   return `${mast(day)}<h2>How often it opens</h2>
   <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
-  <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the card says in how many balls. It does not say with which lines.</p>
-  <p>Where it cannot, the card says how often a casual player opens the lock. They follow any chalk that lights something still missing. Where there is none they drop a ball anywhere. Plan your four balls and you can do better.</p>
-  <p>Nobody knows yet what friends and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: there is more to choose from, and a casual player picks the wrong line.</p>
+  <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the glass says in how many balls. It does not say with which lines. That is for you to find out.</p>
+  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown. The figure is the chance of exactly that. Plan your four balls and you can do better.</p>
+  <p>Nobody knows yet what friends and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: the line that lights the most now can take the chute that a later ball needs.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }
 const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 3 and 4. Somebody in your crew gets the other two.</li>
@@ -332,12 +404,13 @@ const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 
   <li><b>Crack it.</b> One go, four balls, and each chute works once. Light the whole picture and the vault opens. The fewer balls, the better.</li></ol>`
 /** What the question mark explains while this is on the table. */
 export const guidePanel = (day: string) => `${mast(day)}<h2>How it goes</h2>${how}
-  <ul class="hints"><li>Tap a ball to see its chalk, and a name to pencil that line in. Drop follows it, nudge and all, and the next line of your plan goes by itself.</li>
+  <ul class="hints"><li>Tap a ball to see its chalk, and a name to pencil that line in. Your plan plays itself, nudges and all, until you press Hold.</li>
+  <li>A ball without a line is set on the one that lights the most of what is missing. You can always aim it somewhere else.</li>
   <li>Numbers beside a symbol are the balls that have lit it. A question mark is a symbol nobody has lit yet.</li>
   <li>The pins stand a little differently for every ball and every night. A line on ball 1 is no use on ball 2.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
   <li>Mabel works at the telephone exchange. She rings with a few real shots, picked at random. They are not advice.</li>
-  <li>The chalk stays as it is from your first ball on.</li></ul>
+  <li>Once your first ball drops, no new chalk comes in. The run is played on the glass as it is then.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 
 // ---- What you leave ---------------------------------------------------------------
@@ -522,13 +595,18 @@ const good = (at: Pick<Odds, 'now' | 'sure'>) => (at.sure ? 'in ' + low(at.sure)
 function odds(o: Paper, { odds: at, mabel }: Glass) {
   const now = at.sure
     ? `The chalk can open this lock <b>${good(at)}</b>. It does not say with which lines.`
-    : `With the chalk on the glass now, this lock opens <b>${good(at)}</b>.`
+    : `With the chalk on the glass now, just dropping opens this lock <b>${good(at)}</b>.`
   const was = o.was && good(o.was) !== good(at) ? ` It was ${good(o.was)} when you left.` : ''
   const then =
     !at.sure && at.mabel && tenths(at.mabel.open) !== tenths(at.now)
       ? `, and then it is ${times(at.mabel.open)}`
       : ''
-  const ring = mabel && !mabel.rung ? ` Mabel rings in ${ticking(mabel.at, o.now)}${then}.` : ''
+  const ring =
+    !mabel || mabel.rung
+      ? ''
+      : late(mabel, o)
+        ? ' Mabel would ring after midnight, and that is too late for this one.'
+        : ` Mabel rings in ${ticking(mabel.at, o.now)}${then}.`
   return `<p class="seen">${now}${was}${ring}</p>`
 }
 const leaveIt = button('today:home', 'Leave it for now. It keeps.', 'plain')

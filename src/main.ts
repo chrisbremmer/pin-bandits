@@ -356,6 +356,8 @@ function HUD(g: Game) {
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
   <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
+  $('#vault .riddle')?.remove()
+  if (setup) $('#vault').insertAdjacentHTML('beforeend', frame?.riddle?.(g) ?? '')
   $('#controls').innerHTML =
     brief +
     (busy
@@ -617,7 +619,7 @@ const today = createToday(
       if (modal === 'results') present(game)
       else if (physical(game)) display(game)
     },
-    calm: () => (lastInput = performance.now() + 350),
+    calm: () => (settling = { at: spot, until: performance.now() + 400 }),
     freeze: () => board.pause(),
     thaw() {
       board.resume()
@@ -711,7 +713,10 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0,
   dropped = 0,
-  pressed = 0
+  pressed = 0,
+  spot = { x: 0, y: 0 },
+  // A button that has just gone, and until when a press there may have been meant for it.
+  settling = { at: spot, until: 0 }
 // The ball in the air, where a heist is kept for a refresh. A nudge is written down the moment it lands.
 let pending:
   | { book: (actions: Action[]) => void; actions: Action[]; drop: Extract<Action, { type: 'drop' }> }
@@ -1355,6 +1360,9 @@ app.addEventListener('click', (e) => {
   if (el.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
   // Drop and the rail come back under a finger that was only hurrying the kit's count along.
   if (frame && e.detail && pressed <= lastInput && el.matches('.launch, .tilt *')) return
+  // And where Crack it now or Hold was. A double tap keeps to its spot.
+  const off = Math.hypot(e.clientX - settling.at.x, e.clientY - settling.at.y)
+  if (e.detail && performance.now() < settling.until && off < 24) return
   go(el.dataset.cmd!)
 })
 // Nudges answer on press. The matching click arrives after the one nudge is spent.
@@ -1364,7 +1372,14 @@ app.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('pb-sound', (e) => sound.play((e as CustomEvent<string>).detail))
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), { capture: true })
-addEventListener('pointerdown', () => (pressed = performance.now()), { capture: true })
+addEventListener(
+  'pointerdown',
+  ({ clientX: x, clientY: y }) => {
+    pressed = performance.now()
+    spot = { x, y }
+  },
+  { capture: true },
+)
 dialog.oncancel = (e) => {
   e.preventDefault()
   const out = dialog.querySelector<HTMLElement>('.close, [data-cancel]')

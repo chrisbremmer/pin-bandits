@@ -374,9 +374,32 @@ p.chips.none,
   opacity: 0.45;
   pointer-events: none;
 }
+/* The riddle, on a slip of paper over the cups, which count for nothing here. It takes no
+   room from anything, and on a phone the names are right under it. */
+.riddle {
+  position: absolute;
+  z-index: 2;
+  bottom: 3.4%;
+  left: 50%;
+  width: max(88%, min(300px, 94vw));
+  margin: 0;
+  padding: 5px 9px 6px;
+  translate: -50%;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#fff6d8, #ecd9a2);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 9px #000b;
+  font:
+    600 16px/1.1 'Barlow Condensed',
+    sans-serif;
+  text-align: center;
+  text-wrap: balance;
+}
 .offer {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.35fr 1fr;
   gap: 8px;
   width: 100%;
 }
@@ -400,6 +423,18 @@ p.chips.none,
   font-size: 14px;
   font-weight: 600;
   line-height: 1.05;
+  text-wrap: balance;
+}
+.offer .quiet {
+  color: #ffe0a3;
+  background: linear-gradient(135deg, #184253, #051e30 65%);
+  border: 1px solid #c78735;
+  box-shadow: 0 3px 5px #0007;
+}
+.offer .quiet b {
+  font:
+    700 17px/1 'Barlow Condensed',
+    sans-serif;
 }
 .how-measured {
   min-height: 34px;
@@ -408,9 +443,11 @@ p.chips.none,
   font-size: 15px;
   text-decoration: underline;
 }
+/* Two lines of it keep clear of the round ends. */
 #controls .launch:has(small) {
   flex-direction: column;
   gap: 1px;
+  padding-inline: 22px;
 }
 #controls .launch small {
   font:
@@ -420,10 +457,6 @@ p.chips.none,
   text-transform: none;
   text-shadow: none;
   text-wrap: balance;
-}
-/* Two lines of it keep clear of the round ends. */
-#controls .launch:has(small) {
-  padding-inline: 22px;
 }
 #controls .launch.turn {
   font-size: clamp(14px, 8cqw, 22px);
@@ -1356,6 +1389,12 @@ dialog .demo p {
     margin-bottom: 5px;
     font-size: 15px;
   }
+  /* On the rim, clear of the lowest symbols. */
+  .riddle {
+    bottom: -3px;
+    padding: 4px 7px 5px;
+    font-size: 14px;
+  }
   .offer button {
     gap: 1px;
     padding: 4px 5px;
@@ -1409,9 +1448,24 @@ dialog .demo p {
     gap: 6px;
   }
 }
+/* Beside the board there is room to read, and the buttons stand one over the other. */
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) {
+  .riddle {
+    padding: 7px 14px 9px;
+    font-size: 21px;
+  }
+  .offer {
+    grid-template-columns: 1fr;
+  }
+}
 /* A phone on its side, or a low window: everything is beside the board, and the
    paper is set in two columns. */
 @media (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  .riddle {
+    bottom: -3px;
+    padding: 4px 8px 5px;
+    font-size: 14px;
+  }
   dialog:has(.mast) {
     width: min(700px, 94vw);
     max-height: 94dvh;
