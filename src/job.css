@@ -343,7 +343,7 @@ dialog .paper .sum {
   font: 400 24px/1 'Lilita One';
 }
 /* The next step stays in reach however long the sheet grows. */
-dialog .docket + .red {
+dialog .paper + .red {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -409,9 +409,16 @@ dialog .where {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+dialog .where + .climb {
+  margin-top: 8px;
+}
 /* A cracked vault adds itself up, part by part. */
 .cracked {
   position: relative;
+}
+.cracked h2,
+.jobplate span {
+  text-wrap: balance;
 }
 .cracked.counting .gap {
   visibility: hidden;
@@ -589,6 +596,33 @@ dialog .press .facts {
   border: 4px double;
   border-radius: 50%;
 }
+/* On the front page the stamp is the last thing to land. */
+.press .stamp {
+  display: block;
+  width: fit-content;
+  margin: 12px auto 6px;
+  padding: 6px 16px 4px;
+  opacity: 0.92;
+  transition:
+    opacity 0.15s,
+    scale 0.25s cubic-bezier(0.2, 2.4, 0.4, 1);
+}
+.press .stamp b {
+  font-size: 27px;
+}
+.press .stamp small {
+  font-size: 13px;
+}
+.press .stamp.s2 {
+  padding: 12px 22px 10px;
+}
+.press .stamp.s2 b {
+  font-size: 21px;
+}
+.press.counting .stamp {
+  opacity: 0;
+  scale: 1.6;
+}
 /* Paper runs to the edge of its frame on a phone. */
 @media (max-width: 760px) {
   dialog:has(.paper) {
@@ -652,34 +686,21 @@ dialog .press .facts {
   }
   .press .stamp {
     grid-area: stamp;
+    margin: 0 auto;
+    padding: 9px 24px 7px;
   }
-}
-/* On the front page the stamp is the last thing to land. */
-.press .stamp {
-  display: block;
-  width: fit-content;
-  margin: 12px auto 6px;
-  padding: 6px 16px 4px;
-  opacity: 0.92;
-  transition:
-    opacity 0.15s,
-    scale 0.25s cubic-bezier(0.2, 2.4, 0.4, 1);
-}
-.press .stamp b {
-  font-size: 27px;
-}
-.press .stamp small {
-  font-size: 13px;
-}
-.press .stamp.s2 {
-  padding: 12px 22px 10px;
-}
-.press .stamp.s2 b {
-  font-size: 21px;
-}
-.press.counting .stamp {
-  opacity: 0;
-  scale: 1.6;
+  .press .stamp b {
+    font-size: 40px;
+  }
+  .press .stamp small {
+    font-size: 16px;
+  }
+  .press .stamp.s2 {
+    padding: 18px 34px 15px;
+  }
+  .press .stamp.s2 b {
+    font-size: 30px;
+  }
 }
 .tier .stamp {
   flex: none;
