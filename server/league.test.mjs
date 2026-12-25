@@ -602,14 +602,184 @@ test('a table is sealed until the asker has played blind, and so is the intel', 
     { id: cy.id, name: 'Cy', kind: 'blind', score: c, actions: runs[3] },
   ])
   for (const route of routes) assert.equal(replay(seed, route.actions), route.score, 'a client can replay it')
-  // Practice is nobody's business, and a member who leaves takes their routes along.
+  // Practice is nobody's business, and a member who leaves has still been there.
   l.wind(limits.echo)
   bo.play(runs[0])
   bo.ask('leave', { crew })
   assert.deepEqual(
-    cy.ask('intel', { day, crew }).routes.map((r) => r.name + ' ' + r.kind),
-    ['Ada blind', 'Cy blind'],
+    cy.ask('intel', { day, crew }).routes.map((r) => [r.name, r.kind, r.gone]),
+    [
+      ['Ada', 'blind', undefined],
+      ['Bo', 'blind', true],
+      ['Bo', 'inside', true],
+      ['Cy', 'blind', undefined],
+    ],
   )
+})
+
+test('nobody reads a crew\u2019s routes and is gone without a trace', () => {
+  const l = league()
+  const [ada, bea, eve, mole] = ['Ada', 'Bea', 'Eve', 'Mole'].map(l.enroll)
+  const crew = l.crew('Owls', ada, bea, eve)
+  const { seed } = ada.ask('daily', { day })
+  const runs = [plan(), plan([4, 3, 2, 1]), plan([2, 2, 2, 2]), plan([3, 3, 3, 3])]
+  const [a, b, m, m2] = runs.map((actions) => replay(seed, actions))
+  ada.play(runs[0])
+  bea.play(runs[1])
+  // Mole is Eve again. They join, hand in any run at all, read the routes and are off.
+  mole.ask('join', { code: crew })
+  mole.play(runs[2])
+  const { routes } = mole.ask('intel', { day, crew })
+  mole.ask('leave', { crew })
+  eve.play(routes[1].actions)
+
+  const names = (rows) => rows.map((r) => [r.name, r.gone])
+  const crowd = [
+    ['Ada', undefined],
+    ['Bea', undefined],
+    ['Eve', undefined],
+    ['Mole', true],
+  ]
+  const { rows } = ada.ask('table', { day, crew })
+  assert.deepEqual(names(rows), crowd)
+  assert.deepEqual(
+    rows.map((r) => r.blind),
+    [a, b, b, m],
+  )
+  assert.deepEqual(rows[3], {
+    id: mole.id,
+    name: 'Mole',
+    you: false,
+    standin: false,
+    gone: true,
+    blind: m,
+    inside: null,
+    scout: 0,
+  })
+  const week = ada.ask('week', { day, crew })
+  assert.deepEqual(names(week.members), crowd)
+  assert.deepEqual([week.members[3].played, week.members[3].take], [1, m])
+  for (const { rows } of week.days)
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      [ada, bea, eve, mole].map((who) => who.id),
+      'every day of the week has a place for them',
+    )
+  assert.equal(ada.ask('intel', { day, crew }).routes.find((r) => r.name === 'Mole').gone, true)
+  // Somebody who has not been in yet is told who has, the leaver included.
+  const di = l.enroll('Di')
+  di.ask('join', { code: crew })
+  const sealed = di.ask('table', { day, crew })
+  assert.deepEqual([sealed.sealed, row(sealed, mole).blind, row(sealed, mole).gone], [true, true, true])
+  // Their name is all that stays. They are no member, and cannot look in again.
+  assert.equal(ada.ask('me').crews[0].size, 4)
+  assert.throws(() => mole.ask('table', { day, crew }), code('crew', 403))
+
+  // What they play from then on is no business of this crew, until they sit down again.
+  mole.play(runs[3])
+  assert.equal(row(ada.ask('table', { day, crew }), mole).inside, null)
+  mole.ask('join', { code: crew })
+  const back = ada.ask('table', { day, crew })
+  assert.deepEqual([back.rows.length, row(back, mole).gone, row(back, mole).inside], [5, undefined, m2])
+  assert.deepEqual(
+    ada.ask('intel', { day, crew }).routes.map((r) => [r.name, r.kind, r.brought]),
+    [
+      ['Ada', 'blind', undefined],
+      ['Bea', 'blind', undefined],
+      ['Mole', 'blind', undefined],
+      ['Eve', 'blind', undefined],
+      ['Mole', 'inside', true],
+    ],
+  )
+  // A look round without a run leaves nothing behind. It opened no route.
+  di.ask('leave', { crew })
+  assert.equal(row(ada.ask('table', { day, crew }), di), undefined)
+})
+
+test('a counted run cannot be swapped for another by enrolling again', () => {
+  const l = league()
+  const [ada, eve] = ['Ada', 'Eve'].map(l.enroll)
+  const crew = l.crew('Owls', ada, eve)
+  ada.play(plan())
+  const first = eve.play(plan([4, 3, 2, 1])).score
+  eve.ask('leave', { crew })
+  const again = l.enroll('Eve')
+  again.ask('join', { code: crew })
+  const second = again.play(plan([1, 1, 1, 1])).score
+  const seen = [
+    ['Eve (2)', undefined, second],
+    ['Eve', true, first],
+  ]
+  assert.deepEqual(
+    ada
+      .ask('table', { day, crew })
+      .rows.slice(1)
+      .map((r) => [r.name, r.gone, r.blind]),
+    seen,
+  )
+  assert.deepEqual(
+    ada
+      .ask('week', { day, crew })
+      .members.slice(1)
+      .map((r) => [r.name, r.gone, r.take]),
+    seen,
+  )
+})
+
+test('two crewmates who go by one name are told apart in every view', () => {
+  const l = league()
+  // Full-width letters, another case and a letter that draws nothing are all the same name to a reader.
+  const crowd = ['Chris', 'chris', '\uff23\uff48\uff52\uff49\uff53', 'Ch\u3164ris'].map(l.enroll)
+  assert.deepEqual(
+    crowd.map((who) => who.name),
+    ['Chris', 'chris', 'Chris', 'Chris'],
+  )
+  for (const blank of ['\u3164', '\uffa0\u115f', '\u200b', '\u2060 \u3164'])
+    assert.throws(() => l.enroll(blank), code('name'), JSON.stringify(blank))
+  const crew = l.crew('Owls', ...crowd)
+  const [first, second, , last] = crowd
+  const table = (who = second) => who.ask('table', { day, crew }).rows.map((r) => r.name)
+  const names = ['Chris', 'chris (2)', 'Chris (3)', 'Chris (4)']
+  assert.deepEqual(table(), names)
+  for (const who of crowd) who.play(plan())
+  assert.deepEqual(
+    second.ask('week', { day, crew }).members.map((r) => r.name),
+    names,
+  )
+  assert.deepEqual(
+    second.ask('intel', { day, crew }).routes.map((r) => r.name),
+    names,
+  )
+  // The number belongs to the seat in this crew. It is no part of the name, and no name can hold one.
+  assert.equal(last.ask('me').name, 'Chris')
+  assert.throws(() => l.enroll('Chris (2)'), code('name'))
+  const elsewhere = l.crew('Solo', last)
+  assert.equal(last.ask('table', { day, crew: elsewhere }).rows[0].name, 'Chris')
+
+  // Nobody can wait for the first one to go and then sit down as them.
+  first.ask('leave', { crew })
+  second.ask('leave', { crew })
+  const late = l.enroll('CHRIS')
+  late.ask('join', { code: crew })
+  l.reopen()
+  assert.deepEqual(table(late), ['Chris (3)', 'Chris (4)', 'CHRIS (5)', 'Chris', 'chris (2)'])
+  first.ask('join', { code: crew })
+  second.ask('join', { code: crew })
+  assert.deepEqual(table(), ['Chris (3)', 'Chris (4)', 'CHRIS (5)', 'Chris', 'chris (2)'], 'as they were')
+})
+
+test('founding, joining and leaving a crew are saved at once', () => {
+  const l = league()
+  const [ada, bo] = ['Ada', 'Bo'].map(l.enroll)
+  const { code: crew } = ada.ask('crew', { name: 'Owls' })
+  l.reopen()
+  assert.equal(ada.ask('me').crews[0].size, 1)
+  bo.ask('join', { code: crew })
+  l.reopen()
+  assert.equal(ada.ask('me').crews[0].size, 2)
+  bo.ask('leave', { crew })
+  l.reopen()
+  assert.equal(ada.ask('me').crews[0].size, 1)
 })
 
 test('lookouts report after the wait with three shots nobody has shown', () => {
@@ -770,9 +940,49 @@ test('whoever made a drop first is its scout when a crewmate repeats it inside',
   // Marks are counted inside a crew. Bo is not in this one, so chute 4 on the
   // second drop was first Cy's, and Ada's repeat of it is his one mark.
   assert.deepEqual(marks(ada, pair), [3, 1])
-  // When a member leaves, the marks they earned and the marks they gave go with them.
+  // Whoever leaves takes no mark away, neither the ones they earned nor the ones they gave.
   cy.ask('leave', { crew })
-  assert.deepEqual(marks(), [0, 2, 4, 0, 0, 0])
+  assert.deepEqual(marks(), [3, 3, 4, 0, 0, 0, 4], 'Cy is listed last now')
+})
+
+test('a mark once earned stays where it is, whoever comes or goes', () => {
+  const l = league()
+  const [mabel, otis, mole, zoe] = ['Mabel', 'Otis', 'Mole', 'Zoe'].map(l.enroll)
+  // Before any of the crew went in, Mole made the very same drops for themself.
+  mole.play(plan())
+  const crew = l.crew('Owls', mabel, otis)
+  mabel.play(plan())
+  otis.play(plan([4, 4, 4, 4], -1))
+  otis.play(plan())
+  const marks = () => Object.fromEntries(mabel.ask('table', { day, crew }).rows.map((r) => [r.name, r.scout]))
+  const week = () =>
+    Object.fromEntries(mabel.ask('week', { day, crew }).members.map((r) => [r.name, r.scout]))
+  assert.deepEqual(marks(), { Mabel: 4, Otis: 0 })
+  mole.ask('join', { code: crew })
+  assert.deepEqual(marks(), { Mabel: 4, Otis: 0, Mole: 0 }, 'nobody had seen the newcomer\u2019s route')
+  // Zoe repeated Mabel's drops too, and not because this crew had shown them to her.
+  zoe.play(plan([1, 1, 1, 1], -1))
+  zoe.play(plan())
+  zoe.ask('join', { code: crew })
+  assert.deepEqual(marks(), { Mabel: 4, Otis: 0, Mole: 0, Zoe: 0 })
+  otis.ask('leave', { crew })
+  assert.deepEqual(marks(), { Mabel: 4, Mole: 0, Zoe: 0, Otis: 0 })
+  assert.deepEqual(week(), marks())
+  // From then on a route somebody brought is there to be read, and its own drops have a scout.
+  mabel.play(plan([1, 1, 1, 1], -1))
+  assert.deepEqual(marks(), { Mabel: 4, Mole: 0, Zoe: 4, Otis: 0 })
+
+  // A day that was over when a friend sat down has their score, and the marks it had.
+  const late = l.enroll('Late')
+  late.play(plan([0, 1, 2, 4]))
+  l.wind(2 * dayLong)
+  const before = marks()
+  late.ask('join', { code: crew })
+  assert.deepEqual(marks(), { Mabel: 4, Mole: 0, Zoe: 4, Late: 0, Otis: 0 })
+  assert.equal(typeof row(mabel.ask('table', { day, crew }), late).blind, 'number')
+  assert.equal(mabel.ask('intel', { day, crew }).routes.at(-1).name, 'Late')
+  late.ask('leave', { crew })
+  assert.deepEqual(marks(), before, 'it was never the crew\u2019s, so it goes when they do')
 })
 
 test('the week shows seven days, seals the ones the asker missed and counts the best four', () => {
@@ -1029,18 +1239,32 @@ test('a day keeps the house rules it was played under, whatever the catalogue sa
   assert.equal(printed.par, parOf(next.seed, null))
 })
 
-test('a record from before days kept their rules opens as it was', () => {
+test('a record from before days kept their rules, and runs their crews, opens as it was', () => {
   const l = league({ plain: false })
-  const ada = l.enroll('Ada')
-  const crew = l.crew('Owls', ada)
+  const [ada, bo, cy] = ['Ada', 'Bo', 'Cy'].map(l.enroll)
+  const crew = l.crew('Owls', ada, bo)
   const { seed, rules } = ada.ask('daily', { day })
   assert.ok(rules, 'the tests expect a twist today')
-  ada.play(wander(seed, 1, rules))
-  const views = () => [ada.ask('daily', { day }), ada.ask('intel', { day, crew })]
+  const run = wander(seed, 1, rules)
+  ada.play(run)
+  bo.play(wander(seed, 2, rules))
+  bo.play(run)
+  cy.play(run)
+  const views = () =>
+    ['daily', 'table', 'intel', 'week'].map((op) => ada.ask(op, { day, ...about(op, crew) }))
   const before = views()
-  l.rewrite((record) => delete record.days[day].rules)
+  assert.ok(row(before[1], ada).scout >= 3)
+  l.rewrite((record) => {
+    delete record.days[day].rules
+    for (const { blind, inside } of Object.values(record.days[day].runs))
+      for (const kept of [blind, inside]) delete kept?.crews
+  })
   l.reopen()
   assert.deepEqual(views(), before)
+  // Its members were in it when they played, as far as anybody can tell now.
+  bo.ask('leave', { crew })
+  assert.equal(row(ada.ask('table', { day, crew }), bo).gone, true)
+  assert.equal(row(ada.ask('table', { day, crew }), cy), undefined)
   // One whose twist has left the catalogue since was played as printed from then on.
   l.rewrite((record) => {
     delete record.days[day].rules

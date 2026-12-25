@@ -15,8 +15,9 @@
 //
 // The limit that cannot be fixed here: `daily` hands out the seed, and with the
 // seed a determined player can work out the whole board at home before their
-// blind run. A second enrolment can scout for the first just as well. Nothing
-// here stops either, which is why this is a crew game with nothing to win.
+// blind run. A second enrolment can scout for the first as well, though not
+// unseen: whoever leaves a crew stays on its table for the days they played.
+// That is why this is a crew game with nothing to win.
 //
 // Nothing here touches the network or the disk. A host passes `load` and
 // `save`, and server/store.mjs keeps the one file the local server uses.
@@ -26,7 +27,7 @@ import { version } from '../src/challenge.ts'
 import { shoot } from '../src/shot.ts'
 import { checkTwist, setupDrops, twistById, twists } from '../src/games/twist.ts'
 import { carries, dice, stroll } from '../src/moves.ts'
-import { cleanAction, cleanName, PartyError, roomKey } from './lobby.mjs'
+import { cleanAction, cleanName, PartyError, roomKey, same } from './lobby.mjs'
 
 /** The only errors whose text reaches a client. They are a party room's own
  * kind, so one guard in front of the server knows both. */
@@ -179,14 +180,24 @@ function whole({ v, version, secret, serial, players, crews, days }) {
   const each = (group, test) => plain(group) && Object.entries(group).every(([key, x]) => test(x, key))
   const run = (x) =>
     !x ||
-    (Number.isFinite(x.score) && count(x.at, x.n) && (!x.actions || x.actions.every((a) => text(a.type))))
+    (Number.isFinite(x.score) &&
+      count(x.at, x.n) &&
+      (!x.crews || each(x.crews, (n) => count(n))) &&
+      (!x.actions || x.actions.every((a) => text(a.type))))
   return (
     v === 1 &&
     text(version, secret) &&
     count(serial) &&
     // A serial left behind would give the next player somebody else's place.
     each(players, (p, id) => String(p.id) === id && p.id <= serial && text(p.name, p.key)) &&
-    each(crews, (c, code) => c.code === code && text(c.name) && c.members.every((id) => own(players, id))) &&
+    each(
+      crews,
+      (c, code) =>
+        c.code === code &&
+        text(c.name) &&
+        c.members.every((id) => own(players, id)) &&
+        (!c.numbers || each(c.numbers, (k, id) => count(k) && own(players, id))),
+    ) &&
     each(
       days,
       (d, day) =>
@@ -245,6 +256,9 @@ export function createLeague({
     return twist ? checkTwist(twist) : undefined
   }
   const played = (d) => Object.keys(d.runs).length > 0
+  const crewsOf = (id) => Object.values(state.crews).filter((c) => c.members.includes(id))
+  /** The crews a run is played in, each with its number in the order of the day. */
+  const crewsNow = (id, n) => Object.fromEntries(crewsOf(id).map((c) => [c.code, n]))
   // Runs are kept as inputs, and inputs only mean something under the rules
   // that took them. After a rules change the scores stay and the routes go. A
   // day keeps the par its scores were measured against, and a vault nobody has
@@ -254,7 +268,12 @@ export function createLeague({
     const rules = rulesOf(d.twist)
     // Days used to keep a twist's name and look the rest up.
     if (d.twist && !d.rules) Object.assign(d, rules ? { rules } : { twist: null })
-    if (stale) for (const run of Object.values(d.runs)) for (const kind of kinds) delete run[kind]?.actions
+    for (const [id, theirs] of Object.entries(d.runs))
+      for (const run of kinds.map((kind) => theirs[kind]).filter(Boolean)) {
+        // Runs used to count in whatever crew their player was in when somebody asked.
+        run.crews ??= crewsNow(Number(id), run.n)
+        if (stale) delete run.actions
+      }
     if (!played(d) && (stale || JSON.stringify(d.rules) !== JSON.stringify(rules))) delete state.days[day]
   }
   state.version = version
@@ -270,16 +289,23 @@ export function createLeague({
     keep()
     return p
   }
-  const crewsOf = (p) => Object.values(state.crews).filter((c) => c.members.includes(p.id))
   const brief = (c) => ({ code: c.code, name: c.name, size: c.members.length })
   function crewAt(code) {
     verify(typeof code === 'string' && /^[A-Z2-9]{10}$/.test(code), 'Check the crew code.', 'crew')
     return own(state.crews, code)
   }
-  /** A member as crewmates see them. Stand-ins are flagged in every view. */
-  const face = (id) => {
+  /** A player, and in a crew what crewmates should know about them. Stand-ins
+   * are flagged in every view. So is whoever left the crew, and the second
+   * player to go by one name has a number behind it. */
+  const face = (id, c) => {
     const p = state.players[id]
-    return { id, name: p.name, ...(p.standin ? { standin: true } : {}) }
+    const number = own(c?.numbers, id)
+    return {
+      id,
+      name: p.name + (number ? ` (${number})` : ''),
+      ...(p.standin ? { standin: true } : {}),
+      ...(c && !c.members.includes(id) ? { gone: true } : {}),
+    }
   }
   /** Tonight's house rules for a day, or null for the game as printed. */
   const house = (d) => d.rules ?? null
@@ -313,25 +339,66 @@ export function createLeague({
     for (const [day, d] of days)
       if (day < (played(d) ? kept[0] : dayName(n - limits.days))) delete state.days[day]
   }
-  /** Every counted run of a crew on one day, first played first. Routes that a
-   * rules change made unreadable are left out. */
+  /** The counted runs of a day that a crew may look at: every one of its
+   * members', and from whoever left the ones they played or brought while they
+   * sat there. Else a second enrolment could join, read every route and be
+   * gone without a trace. */
   const runsOf = (c, d) =>
-    c.members
-      .flatMap((id) => kinds.map((kind) => ({ id, kind, ...own(d.runs, id)?.[kind] })))
+    Object.entries(d?.runs ?? {}).flatMap(([id, theirs]) =>
+      kinds
+        .filter((kind) => theirs[kind])
+        .map((kind) => ({ id: Number(id), kind, ...theirs[kind] }))
+        .filter((run) => run.crews[c.code] || c.members.includes(run.id)),
+    )
+  /** Those runs with their inputs, in the order the crew got to see them. A run
+   * somebody brought along comes after all that was there when they sat down.
+   * Routes that a rules change made unreadable are left out. */
+  function routesOf(c, d) {
+    const place = (run) => run.crews[c.code] ?? d.count + run.n
+    return runsOf(c, d)
       .filter((run) => run.actions)
-      .sort((a, b) => a.n - b.n)
+      .sort((a, b) => place(a) - place(b))
+      .map((run) => ({ ...run, brought: place(run) !== run.n }))
+  }
   /** Whoever made a drop first is its scout. Each time a crewmate's inside job
-   * makes that same drop, the scout gets a mark. */
+   * makes that same drop, the scout gets a mark. Nothing that happens to the
+   * crew later moves one: a leaver's routes stay, and a run brought along was
+   * made without this crew's intel, so it marks nobody. */
   function marks(c, d) {
     const scouts = new Map()
     const tally = new Map()
-    for (const run of runsOf(c, d))
+    for (const run of routesOf(c, d))
       for (const word of drops(run.actions)) {
         const scout = scouts.get(word)
         if (scout === undefined) scouts.set(word, run.id)
-        else if (run.kind === 'inside' && scout !== run.id) tally.set(scout, (tally.get(scout) ?? 0) + 1)
+        else if (run.kind === 'inside' && !run.brought && scout !== run.id)
+          tally.set(scout, (tally.get(scout) ?? 0) + 1)
       }
     return tally
+  }
+  /** Everyone at a crew's table: its members, then whoever left and has one of these runs. */
+  const roster = (c, runs) => [...new Set([...c.members, ...runs.map((run) => run.id)])]
+  /** Seats a player in a crew, with the runs they bring on days that can still be played. */
+  function sit(c, p, now) {
+    const known = roster(
+      c,
+      Object.values(state.days).flatMap((d) => runsOf(c, d)),
+    )
+    const twins = (ids) => ids.filter((id) => same(state.players[id].name, p.name))
+    // A number is something no name can hold. It goes to whoever came second and
+    // stays with them, so nobody can sit down as somebody else.
+    if (!known.includes(p.id) && twins(known).length) {
+      const numbers = (c.numbers ??= {})
+      numbers[p.id] ??= 1 + Math.max(1, ...twins(Object.keys(numbers)).map((id) => numbers[id]))
+    }
+    for (const day of openDays(now)) {
+      const d = own(state.days, day)
+      for (const kind of kinds) {
+        const run = own(d?.runs, p.id)?.[kind]
+        if (run) run.crews[c.code] ??= ++d.count
+      }
+    }
+    c.members.push(p.id)
   }
   /** Three setup shots for one player, in an order only the secret knows. The
    * ones no route in the crew has shown come first. */
@@ -383,15 +450,16 @@ export function createLeague({
         : undefined
     verify(me, 'The league does not know this player. Enrol again.', 'token', 403)
     const spare = () =>
-      verify(crewsOf(me).length < limits.crews, 'You are in five crews already. Leave one first.', 'full')
+      verify(crewsOf(me.id).length < limits.crews, 'You are in five crews already. Leave one first.', 'full')
 
-    if (op === 'me') return { ...face(me.id), crews: crewsOf(me).map(brief) }
+    if (op === 'me') return { ...face(me.id), crews: crewsOf(me.id).map(brief) }
     if (op === 'crew') {
       const name = cleanName(data.name)
       spare()
       let code = roomKey()
       while (own(state.crews, code)) code = roomKey()
-      state.crews[code] = { code, name, members: [me.id] }
+      state.crews[code] = { code, name, members: [] }
+      sit(state.crews[code], me, now)
       keep()
       return { code, name }
     }
@@ -401,7 +469,7 @@ export function createLeague({
       if (!c.members.includes(me.id)) {
         verify(c.members.length < limits.members, 'That crew is full.', 'full')
         spare()
-        c.members.push(me.id)
+        sit(c, me, now)
         keep()
       }
       return brief(c)
@@ -426,41 +494,49 @@ export function createLeague({
     const [first, last] = open(now)
     verify(n !== undefined, 'That is not a day.', 'day')
     verify(n <= last, 'That day has not begun.', 'day')
-    /** What a member's day looks like to someone who has, or has not, been in. */
-    const shown = (d, id, sealed) => {
-      const run = own(d?.runs, id)
+    const find = (runs, id, kind) => runs.find((run) => run.id === id && run.kind === kind)
+    /** What a player's day looks like to someone who has, or has not, been in. */
+    const shown = (runs, id, sealed) => {
+      const [blind, inside] = kinds.map((kind) => find(runs, id, kind))
       return sealed
-        ? { blind: !!run?.blind, inside: !!run?.inside }
-        : { blind: run?.blind?.score ?? null, inside: run?.inside?.score ?? null }
+        ? { blind: !!blind, inside: !!inside }
+        : { blind: blind?.score ?? null, inside: inside?.score ?? null }
     }
-    const row = (id) => {
-      const p = state.players[id]
-      return { id, name: p.name, you: p === me, standin: !!p.standin }
-    }
+    const row = (id) => ({ ...face(id, c), you: id === me.id, standin: !!state.players[id].standin })
 
     if (op === 'week') {
       const days = Array.from({ length: 7 }, (_, i) => {
         const d = dayAt(n - 6 + i)
-        return { day: dayName(n - 6 + i), d, sealed: !own(d?.runs, me.id)?.blind, scouts: d && marks(c, d) }
+        return {
+          day: dayName(n - 6 + i),
+          sealed: !own(d?.runs, me.id)?.blind,
+          par: d ? { par: d.par } : {},
+          runs: runsOf(c, d),
+          scouts: d ? marks(c, d) : new Map(),
+        }
       })
+      const ids = roster(
+        c,
+        days.flatMap(({ runs }) => runs),
+      )
       return {
         crew: { code: c.code, name: c.name },
-        days: days.map(({ day, d, sealed }) => ({
+        days: days.map(({ day, sealed, par, runs }) => ({
           day,
           sealed,
-          ...(d ? { par: d.par } : {}),
-          rows: c.members.map((id) => ({ id, ...shown(d, id, sealed) })),
+          ...par,
+          rows: ids.map((id) => ({ id, ...shown(runs, id, sealed) })),
         })),
-        members: c.members.map((id) => {
-          const blinds = days.filter(({ d }) => own(d?.runs, id)?.blind)
+        members: ids.map((id) => {
+          const blinds = days.filter(({ runs }) => find(runs, id, 'blind'))
           return {
             ...row(id),
             played: blinds.length,
-            scout: days.reduce((sum, { scouts }) => sum + (scouts?.get(id) ?? 0), 0),
+            scout: days.reduce((sum, { scouts }) => sum + (scouts.get(id) ?? 0), 0),
             // The best four of seven, from the days the asker has played too.
             take: blinds
               .filter(({ sealed }) => !sealed)
-              .map(({ d }) => d.runs[id].blind.score)
+              .map(({ runs }) => find(runs, id, 'blind').score)
               .sort((a, b) => b - a)
               .slice(0, 4)
               .reduce((sum, score) => sum + score, 0),
@@ -473,26 +549,33 @@ export function createLeague({
       verify(d, 'Nobody played that day.', 'day', 404)
       const run = own(d.runs, me.id)
       if (op === 'table') {
+        const runs = runsOf(c, d)
         const scouts = marks(c, d)
         return {
           day: data.day,
           crew: { code: c.code, name: c.name },
           sealed: !run?.blind,
           par: d.par,
-          rows: c.members.map((id) => ({
+          rows: roster(c, runs).map((id) => ({
             ...row(id),
-            ...shown(d, id, !run?.blind),
+            ...shown(runs, id, !run?.blind),
             scout: scouts.get(id) ?? 0,
           })),
         }
       }
       verify(run?.blind, 'Play your blind run first.', 'sealed', 403)
-      const routes = runsOf(c, d)
+      const routes = routesOf(c, d)
       const at = run.blind.at + lookoutWait
       return {
         // `daily` stops answering when the day is over, and its routes can still be watched.
         ...board(d),
-        routes: routes.map(({ id, kind, score, actions }) => ({ ...face(id), kind, score, actions })),
+        routes: routes.map(({ id, kind, score, actions, brought }) => ({
+          ...face(id, c),
+          kind,
+          score,
+          ...(brought ? { brought } : {}),
+          actions,
+        })),
         lookouts:
           now < at ? { ready: false, at } : { ready: true, at, shots: scouted(data.day, d, me.id, routes) },
       }
@@ -539,7 +622,10 @@ export function createLeague({
     if (echo) return { kind: echo, score, par: d.par }
     const kind = kinds.find((k) => !run[k]) ?? 'practice'
     if (kind === 'practice') run.best = Math.max(run.best ?? 0, score)
-    else run[kind] = { score, at: now, n: ++d.count, actions: log }
+    else {
+      const n = ++d.count
+      run[kind] = { score, at: now, n, crews: crewsNow(me.id, n), actions: log }
+    }
     keep()
     return { kind, score, par: d.par }
   }
@@ -587,6 +673,7 @@ export function createLeague({
     }
     for (const c of Object.values(state.crews)) {
       c.members = c.members.filter((id) => own(state.players, id))
+      for (const p of gone) delete c.numbers?.[p.id]
       if (!c.members.length) delete state.crews[c.code]
     }
     if (gone.length) keep()

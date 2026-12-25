@@ -55,10 +55,15 @@ export interface Submitted {
 }
 export interface Member {
   id: number
+  /** With a number behind it, as in Chris (2), for the second of two crewmates
+   * who go by one name. No name can hold a bracket, so nobody can fake one. */
   name: string
   you: boolean
   /** Played by this computer so one person can see a living crew. */
   standin: boolean
+  /** Left the crew. What they played or brought while they were in it stays on
+   * the table, listed after the members. */
+  gone?: true
 }
 /** A day is sealed until the asker has a blind run on it. Sealed, each run says
  * only whether it was played. Open, it is a score, or null before the run. */
@@ -66,14 +71,18 @@ type Rows<Row> =
   | { sealed: true; rows: (Row & { blind: boolean; inside: boolean })[] }
   | { sealed: false; rows: (Row & { blind: number | null; inside: number | null })[] }
 export interface Row extends Member {
-  /** Times a crewmate's inside job repeated a drop this member made first. */
+  /** Times a crewmate's inside job repeated a drop this player made first. */
   scout: number
 }
+/** The members in the order they joined, then whoever left. */
 export type Table = { day: string; crew: Crew; par: number } & Rows<Row>
 export interface Route {
   id: number
   name: string
   standin?: true
+  gone?: true
+  /** Played before they joined. An inside job like that repeats nobody's drops, so it earns no marks. */
+  brought?: true
   kind: 'blind' | 'inside'
   score: number
   /** Replays exactly on the day's board. */
@@ -88,7 +97,7 @@ export interface Shot {
 }
 /** Carries the board too, because `daily` stops answering when a day is over. */
 export interface Intel extends Board {
-  /** Every counted run in the crew, my own included, first played first. */
+  /** Every counted run in the crew, my own included, in the order the crew got to see them. */
   routes: Route[]
   /** Three shots nobody in the crew has shown, once the wait is over. */
   lookouts: { ready: false; at: number } | { ready: true; at: number; shots: Shot[] }

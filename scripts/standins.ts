@@ -180,7 +180,7 @@ function play() {
       const notes = [
         row.scout ? 'scout ' + row.scout : '',
         who && !here.includes(who) ? 'day off' : '',
-        held.has(row.name) && row.blind !== null && row.inside === null ? 'waiting for you' : '',
+        who && held.has(who.name) && row.blind !== null && row.inside === null ? 'waiting for you' : '',
       ]
       console.log(
         [
