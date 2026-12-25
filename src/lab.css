@@ -4,23 +4,56 @@
   gap: 7px;
   margin: 12px 0 4px;
 }
-dialog .labrow {
+dialog .labrow,
+dialog .labfirst,
+dialog .otherfeel {
   width: 100%;
   gap: 12px;
   padding: 9px 14px;
   text-align: left;
 }
-.labrow span {
+/* The drop itself, ahead of the twists: a plate, where the red buttons are pills. */
+dialog .labfirst {
+  border-radius: 16px;
+}
+.labrow span,
+.labfirst span,
+.otherfeel span {
   flex: 1;
 }
-.labrow b {
+.labrow b,
+.labfirst b {
   display: block;
   font: 400 19px/1.15 'Lilita One';
 }
-.labrow small {
+.labrow small,
+.labfirst small,
+.otherfeel small {
   display: block;
   color: #fff0cf;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.15;
+}
+.labfirst small {
+  text-shadow: none;
+}
+/* The switch that sets how a drop handles in every twist below it. */
+.feel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 16px 0 12px;
+}
+.feel span {
+  grid-column: 1 / -1;
+  color: #ffdd99;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+dialog .feel button {
+  padding: 6px 2px;
+  font-size: 15px;
 }

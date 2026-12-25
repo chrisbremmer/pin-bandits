@@ -44,9 +44,9 @@ import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
-import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops, twistById } from './games/twist'
+import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops } from './games/twist'
 import type { Cabinet, Frame } from './frame'
-import { labHeist, labPanel } from './lab'
+import { labPanel, labPick } from './lab'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -291,7 +291,7 @@ function HUD(g: Game) {
           : titles[g.mode!] || 'Vault open'
   const count = setup ? setupDrops(g.twist) - g.step : q ? 7 - g.step : 0
   const goal = setup
-    ? 'Tag symbols. Choose your bonus after four drops.'
+    ? frame?.hint || 'Tag symbols. Choose your bonus after four drops.'
     : q
       ? 'Lock all three of one kind for +100.'
       : volley
@@ -367,6 +367,8 @@ function showBoard(g: Game) {
     trail: trailColors(wardrobe),
     ball: vault.ball,
     ...onBoard(g),
+    aim: !!frame?.aim && (g.phase === 'setup' || g.phase === 'quiet'),
+    physics: g.physics,
   })
 }
 function display(g: Game) {
@@ -452,7 +454,7 @@ const cabinet: Cabinet = {
   play(f) {
     // Whatever was in progress waits, exactly as it does for practice.
     if (!frame && !game.practice && game.phase !== 'done') suspended = game
-    fresh(start(f.seed, undefined, f.twist), f)
+    fresh(start(f.seed, undefined, f.twist, f.physics), f)
   },
   home: resumePractice,
 }
@@ -1018,9 +1020,11 @@ function go(id: string) {
     case 'lab': {
       // A buy-in on the table or a party round comes first.
       const shut = vault.ride ? 'stake' : party.active ? 'party' : ''
-      const twist = twistById(arg)
-      if (twist && !shut) cabinet.play(labHeist(twist, cabinet, () => go('lab')))
+      const heist = shut || !arg ? undefined : labPick(arg, cabinet, () => go('lab'))
+      if (heist) cabinet.play(heist)
       else pop(labPanel(shut), 'lab')
+      // The switch was redrawn with the rest. Keep a keyboard on it.
+      if (arg?.startsWith('feel-')) dialog.querySelector<HTMLElement>('.feel .on')?.focus()
       break
     }
     case 'frame':
