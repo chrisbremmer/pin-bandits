@@ -9,7 +9,6 @@ import { Fault, type Chalk, type Daily, type Glass, type Result, type Table, typ
 import { nightly } from '../src/payroll'
 import {
   beat,
-  before,
   brag,
   clock,
   credit,
@@ -623,35 +622,23 @@ test('the crew’s week goes by locks opened, then by fewer balls, and names nob
   )
 })
 
-test('in the crew’s week whoever goes in late does not win on chalk alone', () => {
-  const on = (friends: number) => went(3, [null], { on: { friends, mabel: true } })
-  const w = week({ members: [member(1, 2, 2, 7), member(2, 2, 2, 5)] })
-  for (const [i, friends] of [1, 2].entries())
-    w.days[i] = {
-      day: '2026-12-' + (21 + i),
-      sealed: false,
-      rows: [
-        { id: 1, ...on(0) },
-        { id: 2, ...on(friends) },
-      ],
-    }
-  // A night that is still sealed says nothing of anybody.
-  w.days[2] = { day: '2026-12-23', sealed: true, rows: [{ id: 2, cracked: true }] }
-  assert.deepEqual([before(w.days, 1), before(w.days, 2), before(w.days, 3)], [0, 1.5, 0])
-  // The fifth night that somebody plays counts for nothing here either.
-  const all = [1, 1, 2, 2, 9].map((n) => ({ day, sealed: false as const, rows: [{ id: 2, ...on(n) }] }))
-  assert.equal(before(all, 2), 1.5)
-  assert.deepEqual(
-    ranked(w.members, w.days).map((x) => x.id),
-    [1, 2],
-    'as many opened, with less to go by',
-  )
-  // One opened more is one opened more.
-  assert.equal(ranked([w.members[0], member(2, 3, 3, 9)], w.days)[0].id, 2)
-  assert.match(
-    text(done(went(3), { week: w })),
-    /Name Opened Balls Chalk from You 2 of 2 7 no others P2 2 of 2 5 1\.5 others/,
-  )
+test('in the crew’s week nobody wins by the chalk they had to go by', () => {
+  // The second goes in last of all, or only when the glass is full. The first opens as much
+  // on less, and the third opens fewer and is still the furthest ahead of their chalk.
+  const members = [
+    { ...member(1, 4, 3, 9), chance: 2.1 },
+    { ...member(2, 4, 3, 7), chance: 2.9 },
+    { ...member(3, 4, 2, 6), chance: 0.8 },
+  ]
+  const order = (all: typeof members) => ranked(all).map((x) => x.id)
+  assert.deepEqual(order(members), [3, 1, 2])
+  // A difference that is too small to be printed decides nothing.
+  assert.deepEqual(order([members[0], { ...members[1], chance: 2.1000001 }]), [2, 1])
+  const html = text(done(went(3), { week: week({ members, last: members }) }))
+  assert.match(html, /Name Opened Chalk alone Balls P3 2 of 4 0\.8 6 You 3 of 4 2\.1 9 P2 3 of 4 2\.9 7/)
+  assert.match(html, /Whoever beats it by the most comes first\./)
+  // An older league does not say what the chalk was good for.
+  assert.doesNotMatch(text(done(went(3), { week: week({ members: [member(1, 4, 3, 9)] }) })), /Chalk alone/)
 })
 
 // ---- The paper -----------------------------------------------------------------------

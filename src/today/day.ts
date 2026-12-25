@@ -1,6 +1,6 @@
 // The parts of a night that need no page: what to do next, what changed while
 // you were out, whose wages are inside and what goes in the group chat.
-import type { Daily, Face, Glass, Kind, Odds, Result, Table, Week } from '../league'
+import type { Daily, Face, Glass, Kind, Odds, Result, Sum, Table, Week } from '../league'
 import { nightly, owed } from '../payroll'
 import { wanted } from './glass'
 
@@ -232,25 +232,15 @@ export function stamps(week: Week, me: number) {
     return { day, ball: ball ?? late?.ball ?? null, late: ball === null && !!late }
   })
 }
-/** How many others had looked when somebody went in, on average over the nights that count. */
-export function before(days: Week['days'], id: number) {
-  const on = days
-    .flatMap((d) =>
-      d.sealed ? [] : d.rows.flatMap((r) => (r.id === id && r.ball !== null ? [r.on.friends] : [])),
-    )
-    .slice(0, 4)
-  return on.length ? on.reduce((sum, n) => sum + n, 0) / on.length : 0
-}
-/** The crew's week: locks opened in the first four nights each of them played. Whoever goes in
- * late has more chalk and opens more, so of two who are level the one who had less comes
- * first, and only then whoever took fewer balls. */
-export const ranked = (members: Week['members'], days: Week['days'] = []) =>
-  members
+/** The crew's week: the first four nights each of them played, then fewer balls. Whoever goes in
+ * late, or only when the glass is full, has more chalk and opens more. So it goes by how many
+ * more they opened than their chalk alone was good for. */
+export const ranked = (members: Week['members']) => {
+  const beyond = (m: Sum) => Math.round(10 * (m.opened - (m.chance ?? 0)))
+  return members
     .filter((m) => m.played)
-    .sort(
-      (a, b) =>
-        b.opened - a.opened || before(days, a.id) - before(days, b.id) || a.balls - b.balls || a.id - b.id,
-    )
+    .sort((a, b) => beyond(b) - beyond(a) || a.balls - b.balls || a.id - b.id)
+}
 
 /** What a player pastes into the group chat. It says how it went and nothing
  * about how it is done: no symbol, no door, no chute. */

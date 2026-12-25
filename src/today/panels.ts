@@ -23,7 +23,6 @@ import { fit, site, venues } from '../tricks'
 import {
   after,
   beat,
-  before,
   brag,
   chalkOn,
   clock,
@@ -651,21 +650,21 @@ const turning = ({ over }: Demo) =>
   `<div class="demo"><p><b>Demo clock</b> ${over ? 'It is evening. The stand-ins have been.' : 'Only this computer’s stand-ins are in it.'}</p>${over ? '' : button('today:evening', 'Skip to this evening', 'ink')}${button('today:tomorrow', 'Skip to tomorrow', 'ink')}</div>`
 
 // ---- Under the fold ------------------------------------------------------------------------
-/** `days` are there for the week that is on. Of the last one only the sums are left. */
-function standings(members: Week['members'], days?: Week['days']) {
-  const chalk = (id: number) => {
-    const n = Math.round(10 * before(days!, id)) / 10
-    return `<td>${n || 'no'} ${n === 1 ? 'other' : 'others'}</td>`
-  }
-  return `<table class="crew"><thead><tr><th scope="col">Name</th><th scope="col">Opened</th><th scope="col">Balls</th>${days ? '<th scope="col">Chalk from</th>' : ''}</tr></thead><tbody>${ranked(
+function standings(members: Week['members']) {
+  // An older league does not say.
+  const alone = members.some((m) => m.chance !== undefined)
+  return `<table class="crew"><thead><tr><th scope="col">Name</th><th scope="col">Opened</th>${alone ? '<th scope="col">Chalk alone</th>' : ''}<th scope="col">Balls</th></tr></thead><tbody>${ranked(
     members,
-    days,
   )
     .map(
       (m) =>
-        `<tr class="${m.you ? 'you' : ''}"><th scope="row">${m.you ? 'You' : m.name} ${label(m)}</th><td>${m.opened} of ${m.played}</td><td>${m.balls || ''}</td>${days ? chalk(m.id) : ''}</tr>`,
+        `<tr class="${m.you ? 'you' : ''}"><th scope="row">${m.you ? 'You' : m.name} ${label(m)}</th><td>${m.opened} of ${m.played}</td>${alone ? `<td>${(m.chance ?? 0).toFixed(1)}</td>` : ''}<td>${m.balls || ''}</td></tr>`,
     )
-    .join('')}</tbody></table>`
+    .join('')}</tbody></table>${
+    alone
+      ? '<p class="fine">Chalk alone is how many somebody without a plan opens on average, with the chalk that was there. Whoever beats it by the most comes first.</p>'
+      : ''
+  }`
 }
 function weekly({ week, me, daily }: Paper) {
   const days = week && stamps(week, me)
@@ -686,7 +685,7 @@ function weekly({ week, me, daily }: Paper) {
     .join('')
   return `<h3>Your week</h3><ol class="stamps">${squares}</ol>${
     week.crew && ranked(week.members).length
-      ? `<details class="more"><summary>The crew’s week</summary><p class="fine">The first four nights each of you plays count. The rest are for the crew and for fun. Whoever goes in late has more chalk to go by, so if two are level, the one who had less comes first.</p>${standings(week.members, week.days)}</details>`
+      ? `<details class="more"><summary>The crew’s week</summary><p class="fine">The first four nights each of you plays count. The rest are for the crew and for fun.</p>${standings(week.members)}</details>`
       : ''
   }`
 }

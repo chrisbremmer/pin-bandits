@@ -70,6 +70,8 @@ export interface Result {
   /** The fewest balls that chalk could open the lock in for certain, or 0 where it
    * could not. Missing on a run from before the league took it down. */
   sure?: number
+  /** How often somebody without a plan opens it with that chalk. */
+  chance?: number
 }
 export interface Daily extends Board {
   stage: Stage
@@ -184,7 +186,14 @@ export interface Week {
    * ball that opened one after it had held. */
   back: (Board & { stage: Stage; ball?: number; late?: true; paid?: number })[]
 }
-export type Sum = Member & { played: number; opened: number; balls: number }
+export interface Sum extends Member {
+  played: number
+  opened: number
+  balls: number
+  /** How many of those nights their chalk alone was good for: what somebody without a plan
+   * would have opened with it, on average. */
+  chance?: number
+}
 
 /** Said by a server started with --demo, and by no other: its clock, which may
  * run days ahead, and a crew of stand-ins to join. See server/demo.mjs. */
