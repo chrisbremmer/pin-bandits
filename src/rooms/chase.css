@@ -83,6 +83,13 @@
     0 0 0 0.4cqw #fff,
     0 0 2.4cqw #35dcc4;
 }
+/* A longer lead takes a second line, clear of the mirror. */
+.pb-gauges > .pb-gap {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 24.6cqw;
+  row-gap: 0.3cqw;
+}
 .pb-gap i {
   width: 2.6cqw;
   height: 2.6cqw;

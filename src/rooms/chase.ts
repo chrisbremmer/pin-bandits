@@ -227,10 +227,13 @@ export const speed: Reveal = async (host, before, after, fx) => {
     await fx.hold(1150)
     return
   }
-  // Escape beat: the patrol car shrinks away and the lead pays out.
+  // Escape beat: the patrol car shrinks away and the lead pays out. On a heist that is
+  // still short, that is what a lead pays and no more.
+  const plain = !!$(host, '.pb-plain'),
+    lead = worth(before, leg.escape)
   fx.sound('fanfare')
   s.boost = Math.max(s.boost, 0.5)
-  scoreFlag(host, 50, 34, `Escape +${worth(before, leg.escape)}`, 'big')
+  scoreFlag(host, 50, 34, plain ? `Lead +${lead}` : `Escape +${lead}`, plain ? 'hot' : 'big')
   spray(host, 50, 40, 'gold', 14, 44)
   const away = beat(1100, (n, d) => {
     s.gap = gap + ease(n) * 5
@@ -238,7 +241,7 @@ export const speed: Reveal = async (host, before, after, fx) => {
     s.lean = Math.sin(n * 6) * 0.12
   })
   if (!(await fx.count(count, before.bonus + points, after.bonus, 700))) return
-  readout(host, `${clean(after) ? 'Clean escape' : 'Got away'} · ${after.bonus} pts`)
+  readout(host, `${clean(after) && !plain ? 'Clean escape' : 'Got away'} · ${after.bonus} pts`)
   if (!(await away)) return
   await fx.hold(900)
 }

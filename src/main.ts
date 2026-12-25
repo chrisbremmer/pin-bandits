@@ -730,9 +730,11 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
     )
   }
   if (!physical(before) && before.phase !== 'doors')
-    await reveal($('#room'), before, after, reduced, !!frame?.short?.(before))
+    await reveal($('#room'), before, after, reduced, !!frame?.short?.(before) || lost(after))
   return 0
 }
+/** A heist that ends with less than was bought in for. Its last play has nothing to cheer. */
+const lost = (g: Game) => g.phase === 'done' && riding() && bank.quote(vault.ride!, total(g)).net < 0
 // Thresholds follow one action's real award, never how close it came.
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0,
@@ -784,7 +786,8 @@ async function act(a: Action) {
   sight(after)
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
-  const added = tally(after) - tally(before)
+  const added = tally(after) - tally(before),
+    house = lost(after)
   if (after.phase === 'done' && !after.practice && !frame) keep(after)
   if (!after.practice && !frame) party.publish(after)
   stats(after)
@@ -792,7 +795,7 @@ async function act(a: Action) {
   // A heist still short of what its frame asks has nothing to cheer yet, whatever
   // this input paid. The input that gets it there is the frame's own moment.
   const moment = frame?.moment?.(),
-    short = !!frame?.short?.(before)
+    short = !!frame?.short?.(before) || house
   // Picking a room or a tunnel pays nothing by itself, and is no miss.
   const pick = !added && ['choose', 'quiet', 'chase', 'tunnel', 'gild', 'upgrade'].includes(a.type)
   if (moment) bandit.react('jackpot')
@@ -831,7 +834,7 @@ async function act(a: Action) {
   }
   if (after.phase === 'doors' || after.phase === 'done') {
     // Nothing has held the table yet, so the last count is read before a card goes over it.
-    if (short && !moment) {
+    if (short && !moment && (frame || tier(added))) {
       busy = true
       await new Promise((r) => setTimeout(r, 900))
       if (run !== epoch) return
