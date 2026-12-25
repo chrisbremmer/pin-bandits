@@ -8,6 +8,11 @@
 // second finished run, made with that knowledge. Each is counted once and never
 // replaced. Later runs are practice and keep only a best score.
 //
+// `play` takes a counted run as it goes, the way a party room does. The league
+// keeps it from the first input and wants to see that one finished. `submit`
+// takes a finished run and can only believe that it was the first: whoever
+// closes the page on a bad start has told nobody. So a screen should `play`.
+//
 // One first look at a board is mostly luck, and knowing the board is nearly
 // everything. So scores are compared with a par for the day and inside a crew,
 // never on a world ranking, and whoever goes in early is credited as the scout
@@ -15,9 +20,10 @@
 //
 // The limit that cannot be fixed here: `daily` hands out the seed, and with the
 // seed a determined player can work out the whole board at home before their
-// blind run. A second enrolment can scout for the first as well, though not
-// unseen: whoever leaves a crew stays on its table for the days they played.
-// That is why this is a crew game with nothing to win.
+// blind run, or go without `play` and hand in the best of many. A second
+// enrolment can scout for the first as well, though not unseen: whoever leaves
+// a crew stays on its table for the days they played. That is why this is a
+// crew game with nothing to win.
 //
 // Nothing here touches the network or the disk. A host passes `load` and
 // `save`, and server/store.mjs keeps the one file the local server uses.
@@ -50,7 +56,8 @@ export const limits = {
   /** Shots the lookouts bring back, and how long they take unless the host says. */
   lookouts: 3,
   wait: 3 * hour,
-  /** The same run again this soon is a lost answer being sent again. */
+  /** The same run again this soon is a lost answer being sent again, even
+   * from a client that does not say which run it means. */
   echo: 30 * 1000,
   /** Days kept on the record, counting those that somebody played. */
   days: 35,
@@ -72,7 +79,8 @@ const fields = {
   join: ['token', 'code'],
   leave: ['token', 'crew'],
   daily: ['token', 'day'],
-  submit: ['token', 'day', 'actions'],
+  play: ['token', 'day', 'kind', 'actions'],
+  submit: ['token', 'day', 'kind', 'actions'],
   table: ['token', 'day', 'crew'],
   intel: ['token', 'day', 'crew'],
   week: ['token', 'crew', 'day'],
@@ -178,12 +186,13 @@ function whole({ v, version, secret, serial, players, crews, days }) {
   const text = (...all) => all.every((x) => x && typeof x === 'string')
   const count = (...all) => all.every((x) => Number.isSafeInteger(x) && x >= 0)
   const each = (group, test) => plain(group) && Object.entries(group).every(([key, x]) => test(x, key))
+  const inputs = (log) => !log || log.every((a) => text(a.type))
   const run = (x) =>
     !x ||
     (Number.isFinite(x.score) &&
       count(x.at, x.n) &&
       (!x.crews || each(x.crews, (n) => count(n))) &&
-      (!x.actions || x.actions.every((a) => text(a.type))))
+      inputs(x.actions))
   return (
     v === 1 &&
     text(version, secret) &&
@@ -208,7 +217,12 @@ function whole({ v, version, secret, serial, players, crews, days }) {
         Number.isFinite(d.par) &&
         each(
           d.runs,
-          (r, id) => own(players, id) && Number.isFinite(r.best ?? 0) && run(r.blind) && run(r.inside),
+          (r, id) =>
+            own(players, id) &&
+            Number.isFinite(r.best ?? 0) &&
+            run(r.blind) &&
+            run(r.inside) &&
+            inputs(r.log),
         ),
     )
   )
@@ -268,12 +282,15 @@ export function createLeague({
     const rules = rulesOf(d.twist)
     // Days used to keep a twist's name and look the rest up.
     if (d.twist && !d.rules) Object.assign(d, rules ? { rules } : { twist: null })
-    for (const [id, theirs] of Object.entries(d.runs))
+    for (const [id, theirs] of Object.entries(d.runs)) {
       for (const run of kinds.map((kind) => theirs[kind]).filter(Boolean)) {
         // Runs used to count in whatever crew their player was in when somebody asked.
         run.crews ??= crewsNow(Number(id), run.n)
         if (stale) delete run.actions
       }
+      if (stale) delete theirs.log
+      if (!Object.keys(theirs).length) delete d.runs[id]
+    }
     if (!played(d) && (stale || JSON.stringify(d.rules) !== JSON.stringify(rules))) delete state.days[day]
   }
   state.version = version
@@ -488,7 +505,7 @@ export function createLeague({
     return onDay(op, data, me, c, now)
   }
 
-  /** The five operations that name a day. `c` is the crew, where one is named. */
+  /** The operations that name a day. `c` is the crew, where one is named. */
   function onDay(op, data, me, c, now) {
     const n = dayNumber(data.day)
     const [first, last] = open(now)
@@ -586,10 +603,12 @@ export function createLeague({
       }
     }
 
-    verify(n >= first, 'That day is over.', 'day')
-    if (op === 'daily') {
-      const d = dayAt(n, true)
-      const run = own(d.runs, me.id)
+    const over = n < first
+    const d = dayAt(n, !over)
+    const run = own(d?.runs, me.id)
+    // A day that is over takes no run, and still answers for the ones it took.
+    verify(!over || (run && op !== 'daily'), 'That day is over.', 'day')
+    if (op === 'daily')
       return {
         day: data.day,
         ...board(d),
@@ -598,14 +617,39 @@ export function createLeague({
         ...(run?.blind ? { blind: run.blind.score, lookoutsAt: run.blind.at + lookoutWait } : {}),
         ...(run?.inside ? { inside: run.inside.score } : {}),
         ...(run?.best !== undefined ? { best: run.best } : {}),
+        ...(run?.log ? { playing: run.log } : {}),
       }
-    }
-    // What is left is a run handed in. The game is built here and the inputs
-    // are replayed, so a score can be earned and never typed.
+
+    // What is left is a run: played as it goes, or handed in when it is done.
+    const { kind } = data
+    verify(kinds.includes(kind) || (op === 'submit' && kind === undefined))
     verify(Array.isArray(data.actions), 'That move is not valid.', 'illegal')
     verify(data.actions.length <= limits.actions, 'That run is too long.', 'illegal')
     const log = data.actions.map(input)
-    const d = dayAt(n, true)
+    // A lost answer makes an honest client send its run again. If it says which
+    // run that is, it is answered as before, however late. If not, only half a
+    // minute tells a lost answer from the same heist played a second time.
+    const text = JSON.stringify(log)
+    const echo = (kind ? [kind] : ['inside', 'blind']).find(
+      (k) => JSON.stringify(run?.[k]?.actions) === text && (kind || now - run[k].at < limits.echo),
+    )
+    if (echo) return { kind: echo, score: run[echo].score, par: d.par }
+    verify(!over, 'That day is over.', 'day')
+    const next = kinds.find((k) => !run?.[k]) ?? 'practice'
+    if (kind) {
+      verify(kind === 'blind' || run?.blind, 'Play your blind run first.', 'sealed', 403)
+      verify(kind === next, `Your ${kind === 'blind' ? 'blind run' : 'inside job'} is in already.`, 'counted')
+    }
+    // A run that was begun with `play` goes on from where it is. Another start
+    // would be a second first look.
+    const kept = run?.log ?? []
+    verify(
+      kept.every((a, i) => i >= log.length || JSON.stringify(a) === JSON.stringify(log[i])),
+      'That run has moved on. Pick it up where it was.',
+      'diverged',
+    )
+    // The game is built here and the inputs are replayed, so a score can be
+    // earned and never typed.
     let g = start(d.seed, undefined, house(d))
     for (const a of log) {
       verify(g.phase !== 'done', 'That run is already finished.', 'illegal')
@@ -615,24 +659,23 @@ export function createLeague({
         throw new PartyError('That move is not allowed here.', 'illegal')
       }
     }
-    verify(g.phase === 'done', 'That run is not finished.', 'unfinished')
+    if (g.phase !== 'done') {
+      verify(op === 'play', 'That run is not finished.', 'unfinished')
+      if (log.length <= kept.length) return { kind, playing: kept }
+      ;(d.runs[me.id] ??= {}).log = log
+      keep()
+      return { kind, playing: log }
+    }
     const score = total(g)
-    const run = (d.runs[me.id] ??= {})
-    // A lost answer makes an honest client send its run again, and nobody
-    // plays the same heist twice in half a minute. Answer as before.
-    const text = JSON.stringify(log)
-    const echo = ['inside', 'blind'].find(
-      (k) => now - run[k]?.at < limits.echo && JSON.stringify(run[k].actions) === text,
-    )
-    if (echo) return { kind: echo, score, par: d.par }
-    const kind = kinds.find((k) => !run[k]) ?? 'practice'
-    if (kind === 'practice') run.best = Math.max(run.best ?? 0, score)
+    const mine = (d.runs[me.id] ??= {})
+    if (next === 'practice') mine.best = Math.max(mine.best ?? 0, score)
     else {
-      const n = ++d.count
-      run[kind] = { score, at: now, n, crews: crewsNow(me.id, n), actions: log }
+      const place = ++d.count
+      mine[next] = { score, at: now, n: place, crews: crewsNow(me.id, place), actions: log }
+      delete mine.log
     }
     keep()
-    return { kind, score, par: d.par }
+    return { kind: next, score, par: d.par }
   }
 
   // The side doors below are for whoever runs the server. They are not

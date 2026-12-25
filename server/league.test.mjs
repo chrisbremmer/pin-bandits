@@ -550,6 +550,102 @@ test('an answer lost on the way can be asked for again without spending a run', 
   assert.equal(bo.play(plan()).kind, 'inside')
 })
 
+test('a client that says which run it hands in may ask again however late', () => {
+  const l = league()
+  const [ada, bo] = ['Ada', 'Bo'].map(l.enroll)
+  const hand = (kind, actions, on = day) => ada.ask('submit', { day: on, kind, actions })
+  const other = plan([4, 3, 2, 1])
+  assert.throws(() => hand('inside', plan()), code('sealed', 403))
+  const first = hand('blind', plan())
+  assert.equal(first.kind, 'blind')
+  l.wind(10 * limits.echo)
+  assert.deepEqual(hand('blind', plan()), first)
+  assert.equal(ada.ask('daily', { day }).stage, 'intel', 'the inside job is still to come')
+  assert.throws(() => hand('blind', other), code('counted'))
+  // The same heist under the other name is the second run, and no wait is needed to say so.
+  const second = hand('inside', plan())
+  assert.deepEqual(second, { ...first, kind: 'inside' })
+  assert.deepEqual([hand('blind', plan()), hand('inside', plan())], [first, second])
+  assert.throws(() => hand('inside', other), { message: 'Your inside job is in already.' })
+  assert.equal(ada.ask('daily', { day }).best, undefined, 'and nothing was taken for practice')
+  for (const kind of ['practice', 'intel', '', null, 7, ['blind']])
+    assert.throws(() => hand(kind, other), code('invalid'), String(kind))
+
+  // A run may be counted as its day closes, and the answer lost.
+  const close = (today + 1) * dayLong + 12 * hour
+  l.set(close - 2000)
+  const late = bo.play(plan())
+  l.set(close + 1000)
+  assert.deepEqual(bo.play(plan()), late)
+  l.wind(limits.echo)
+  for (const who of [ada, bo]) assert.throws(() => who.play(plan()), { message: 'That day is over.' })
+  assert.deepEqual(bo.ask('submit', { day, kind: 'blind', actions: plan() }), late)
+  for (const actions of [other, plan().slice(0, 2)])
+    assert.throws(() => bo.ask('submit', { day, kind: 'inside', actions }), { message: 'That day is over.' })
+})
+
+test('a run under way is kept from its first input, and nobody can start it over', () => {
+  const l = league()
+  const [ada, bo] = ['Ada', 'Bo'].map(l.enroll)
+  const crew = l.crew('Owls', ada, bo)
+  const { seed, par } = ada.ask('daily', { day })
+  const go = (kind, actions) => ada.ask('play', { day, kind, actions })
+  const [run, other] = [plan(), plan([4, 3, 2, 1])]
+  assert.deepEqual(go('blind', []), { kind: 'blind', playing: [] })
+  assert.equal(ada.ask('daily', { day }).playing, undefined, 'looking is not playing')
+  for (let i = 1; i < run.length; i++)
+    assert.deepEqual(go('blind', run.slice(0, i)), { kind: 'blind', playing: run.slice(0, i) })
+  // The page is closed on a bad start. The run is where it was, on this server and on the next.
+  l.reopen()
+  const daily = ada.ask('daily', { day })
+  assert.deepEqual([daily.stage, daily.playing], ['blind', run.slice(0, -1)])
+  const before = JSON.stringify(l.record())
+  for (const op of ['play', 'submit'])
+    for (const actions of [other, [...run.slice(0, 3), ...other.slice(3)]])
+      assert.throws(() => ada.ask(op, { day, kind: 'blind', actions }), code('diverged'), op)
+  assert.throws(() => ada.play(other), code('diverged'), 'nor does it help to leave out which run it is')
+  assert.throws(() => go('blind', [...run.slice(0, -1), { type: 'spin' }]), code('illegal'))
+  assert.throws(() => go('inside', run.slice(0, 1)), code('sealed', 403))
+  assert.throws(
+    () => ada.ask('play', { day, actions: run }),
+    code('invalid'),
+    'a run is played under its name',
+  )
+  // Another tab that has fallen behind is told how far the run has got.
+  assert.deepEqual(go('blind', run.slice(0, 2)), { kind: 'blind', playing: run.slice(0, -1) })
+  assert.equal(JSON.stringify(l.record()), before, 'none of which changed it')
+  // It is nobody else's business until it is done.
+  const seen = ['table', 'week'].map((op) => bo.ask(op, { day, crew }))
+  assert.equal(row(seen[0], ada).blind, false)
+  assert.ok(!JSON.stringify(seen).includes('drop'))
+
+  const score = replay(seed, run)
+  assert.deepEqual(go('blind', run), { kind: 'blind', score, par })
+  assert.deepEqual(go('blind', run), { kind: 'blind', score, par }, 'and its answer can be lost too')
+  assert.throws(() => go('blind', other.slice(0, 1)), code('counted'))
+  assert.equal(ada.ask('daily', { day }).playing, undefined)
+  assert.deepEqual(Object.keys(l.record().days[day].runs[ada.id]), ['blind'])
+  // The inside job is a run of its own, and `submit` can finish what `play` began.
+  go('inside', other.slice(0, 1))
+  assert.equal(ada.play(other).kind, 'inside')
+  assert.throws(() => go('inside', run.slice(0, 1)), code('counted'))
+  l.wind(limits.echo)
+  assert.equal(ada.play(run).kind, 'practice', 'and practice may start over as often as it likes')
+
+  // A vault somebody is in is not dealt again under them, and a run the rules can no longer read is let go.
+  bo.ask('play', { day, kind: 'blind', actions: run.slice(0, 2) })
+  const next = dayName(today + 1)
+  bo.ask('play', { day: next, kind: 'blind', actions: run.slice(0, 2) })
+  l.rewrite((record) => (record.days[next].par = 7))
+  l.reopen()
+  assert.equal(bo.ask('daily', { day: next }).par, 7)
+  l.rewrite((record) => (record.version = 'pb2'))
+  l.reopen()
+  assert.equal(bo.ask('daily', { day }).playing, undefined)
+  const fresh = bo.ask('daily', { day: next })
+  assert.deepEqual([fresh.playing, fresh.par], [undefined, parOf(fresh.seed, null)])
+})
+
 test('a table is sealed until the asker has played blind, and so is the intel', () => {
   const l = league()
   const [ada, bo, cy, eve] = ['Ada', 'Bo', 'Cy', 'Eve'].map(l.enroll)

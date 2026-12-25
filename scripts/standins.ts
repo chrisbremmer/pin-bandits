@@ -12,7 +12,7 @@
 // drops in hand, which is how you earn scout marks.
 import { version } from '../src/challenge'
 import { allows, openDoors } from '../src/games/twist'
-import type { Calls, Identity, Route } from '../src/league'
+import type { Calls, Counted, Identity, Route } from '../src/league'
 import { dice, options, stroll } from '../src/moves'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game, type Mode } from '../src/rules'
@@ -149,14 +149,14 @@ function play() {
     const vault = ask('daily', { token: crowd[0].token, day })
     const fresh = () => start(vault.seed, undefined, vault.rules)
     const stage = (who: Identity) => ask('daily', { token: who.token, day }).stage
-    const submit = (who: Identity, run: Game) => {
-      ask('submit', { token: who.token, day, actions: run.actions })
+    const submit = (who: Identity, kind: Counted, run: Game) => {
+      ask('submit', { token: who.token, day, kind, actions: run.actions })
       if (!open) clock += 7 * 60 * 1000
     }
 
     for (const who of here)
       if (stage(who) === 'blind')
-        submit(who, heist(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
+        submit(who, 'blind', heist(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
     for (const who of here) {
       if (who.inside === 'never' || stage(who) !== 'intel') continue
       const real = ask('table', { token: who.token, ...at }).rows.some(
@@ -168,7 +168,8 @@ function play() {
         continue
       }
       const { routes } = ask('intel', { token: who.token, ...at })
-      submit(who, heist(fresh(), skills[who.skill], dice(vault.seed - 7919 * (who.seat + 1)), drops(routes)))
+      const seen = drops(routes)
+      submit(who, 'inside', heist(fresh(), skills[who.skill], dice(vault.seed - 7919 * (who.seat + 1)), seen))
     }
 
     const table = ask('table', { token: here[0].token, ...at })

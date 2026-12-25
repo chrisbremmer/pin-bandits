@@ -9,8 +9,9 @@ import type { Action, Twist } from './rules'
  * did not answer this time, `aborted` that the caller gave up. Every other
  * code and message comes from the server, worded for a player: `token` (the
  * league does not know this browser), `name`, `crew`, `day`, `full`, `sealed`,
- * `illegal`, `unfinished`, `version`, `busy`, `closed` (this server keeps no
- * league) and `invalid`. */
+ * `illegal`, `unfinished`, `counted` (that run is in already), `diverged` (the
+ * league has the run going another way, so ask `daily` for it), `version`,
+ * `busy`, `closed` (this server keeps no league) and `invalid`. */
 export { Fault }
 
 /** A player. The token is the only key to them, so it stays in this browser. */
@@ -47,11 +48,20 @@ export interface Daily extends Board {
   best?: number
   /** When my lookouts report, in milliseconds since 1970. Present once the blind run is in. */
   lookoutsAt?: number
+  /** The counted run I began with `play` and have not finished. Carry on from here. */
+  playing?: Action[]
 }
+/** The two runs that count. Every later one is practice. */
+export type Counted = 'blind' | 'inside'
 export interface Submitted {
-  kind: 'blind' | 'inside' | 'practice'
+  kind: Counted | 'practice'
   score: number
   par: number
+}
+/** A counted run under way, as far as the league has it. */
+export interface Playing {
+  kind: Counted
+  playing: Action[]
 }
 export interface Member {
   id: number
@@ -84,7 +94,7 @@ export interface Route {
   gone?: true
   /** Played before they joined. An inside job like that repeats nobody's drops, so it earns no marks. */
   brought?: true
-  kind: 'blind' | 'inside'
+  kind: Counted
   score: number
   /** Replays exactly on the day's board. */
   actions: Action[]
@@ -122,11 +132,15 @@ export interface Calls {
   join: [Key & { code: string }, Joined]
   leave: [Key & { crew: string }, { left: true }]
   daily: [Key & { day: string }, Daily]
-  // The league counts a player's first two finished runs. It answers the same
-  // run sent again within half a minute as the same run, so a lost answer may
-  // be retried at once. After a longer silence ask `daily` first: by then a
-  // second copy would be spent as the inside job.
-  submit: [Key & { day: string; actions: Action[] }, Submitted]
+  // One of the two counted runs as it goes: all its inputs so far, sent after
+  // each one. The league keeps the run from its first input, gives it back in
+  // `daily` and takes no other start. The last input hands it in.
+  play: [Key & { day: string; kind: Counted; actions: Action[] }, Playing | Submitted]
+  // A finished run. The league counts a player's first two. Say which one this
+  // is, and the same inputs get the same answer however late they are sent
+  // again, so a lost answer costs nothing. Without `kind` that holds for half a
+  // minute, and after it the same heist is spent as the next run.
+  submit: [Key & { day: string; kind?: Counted; actions: Action[] }, Submitted]
   table: [Key & { day: string; crew: string }, Table]
   intel: [Key & { day: string; crew: string }, Intel]
   week: [Key & { day: string; crew: string }, Week]
