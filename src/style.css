@@ -1225,6 +1225,11 @@ kbd {
     transform: translate(-3px, 1px) rotate(-0.3deg);
   }
 }
+/* A heist with a way out of its own keeps the other ways out of the menu. */
+#app.exits nav > :is([data-cmd='party'], [data-cmd='places'], [data-cmd='wardrobe'], [data-cmd='practice']),
+#app.exits #controls [data-cmd='leave'] {
+  display: none;
+}
 .places {
   display: grid;
   gap: 9px;

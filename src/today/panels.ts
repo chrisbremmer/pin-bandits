@@ -1,423 +1,469 @@
-// The day as print: a morning paper with the vault in it, an evening edition
-// with what the crew found, and the card a run ends on. Plain strings, like
-// every other panel. Nothing here asks the league or remembers anything.
-import { start, titles, type Game, type Twist } from '../rules'
-import { cups } from '../games/setup'
-import { nudgesLeft, openDoors, setupDrops } from '../games/twist'
-import type { Crew, Daily, Line, Row, Table, Week } from '../league'
-import { button, icon, lines as breakdown, scenes, twistPlate } from '../panels'
-import { esc, spelled } from '../party/screens'
-import { deflectors, lanes, railHalf, railY, shift, shoot, tilt } from '../physics'
+// Today's Vault as print: the evening paper, the lock plate over the board, the
+// chalk's chips under it, and the cards between them. Plain strings, like every
+// other panel. Nothing here asks the league or remembers anything.
+import { titles, type Game, type Twist } from '../rules'
+import type { Chalk, Crew, Daily, Glass, Table, Week } from '../league'
+import { button, icon, scenes } from '../panels'
+import { spelled } from '../party/screens'
+import { cupY, type Path } from '../physics'
+import { shoot } from '../shot'
 import { fit, site, venues } from '../tricks'
 import {
+  chalkOn,
   clock,
-  cracked,
-  crime,
-  crimes,
+  count,
+  covered,
+  credit,
   dateline,
-  odds,
+  half,
+  inside,
+  low,
   orders,
-  reached,
+  outcome,
+  owing,
+  ranked,
   stamps,
-  standing,
   type Step,
 } from './day'
-import { lay, word, worth, type Door, type Known, type Plan } from './intel'
+import { open, wanted, word, type Cell, type Plan } from './glass'
 
-const n = (x: number) => x.toLocaleString('en-US')
+const kinds = ['Moon', 'Star', 'Zap'] as const
+const spoken = ['moon', 'star', 'bolt']
+const rows = ['top', 'middle', 'bottom']
+export const symbol = (id: number) => icon(kinds[Math.floor(id / 3)])
+const say = (id: number) => rows[id % 3] + ' ' + spoken[Math.floor(id / 3)]
 const place = (seed: number) => venues[site(seed)].name
-const flag = (who?: { standin?: boolean }) => (who?.standin ? ' <small class="si">stand-in</small>' : '')
-const name = (who: { name: string; standin?: boolean }) => esc(who.name) + flag(who)
+const label = (who: { standin?: boolean }) => (who.standin ? '<small class="si">stand-in</small>' : '')
 /** A countdown the page keeps running. */
 const ticking = (at: number, now: number) => `<time data-until="${at}">${clock(at - now)}</time>`
-const mast = (edition: string, day: string) =>
-  `<header class="mast"><small>${dateline(day)}</small><b>The ${edition} Racket</b></header>`
-const symbols = ['Moon', 'Star', 'Zap'] as const
-const tagged = (tags: number[]) =>
-  tags.map((id) => icon(symbols[Math.floor(id / 3)])).join('') || '<em>none</em>'
+const mast = (day: string, over = '') =>
+  `<header class="mast"><small>${over}${dateline(day)}</small><b>The Evening Racket</b></header>`
+/** The blurb is the picture, then the house rule if there is one. */
+const words = (rules: Twist) => {
+  const [picture, house = ''] = rules.blurb.split(/(?<=\.) /)
+  return { picture: picture.slice(0, -1), house }
+}
 
-// ---- First use --------------------------------------------------------------
-export function signPanel(o: { day: string; name: string; house?: Crew; problem: string; signed: boolean }) {
-  return `${mast('Morning', o.day)}<h2>Crew wanted</h2>
-  <ol class="how"><li><b>Crack today’s vault blind.</b> One run. Everybody gets the same vault.</li>
-  <li><b>Read the intel.</b> Your crew’s shots and your lookouts’ reports, drawn on a map.</li>
-  <li><b>Do the inside job.</b> A second run with the map in hand. One good one cracks it for the whole crew.</li></ol>
+// ---- The lock ----------------------------------------------------------------
+// Rows of the board, left to right.
+const order = [0, 3, 6, 1, 4, 7, 2, 5, 8]
+/** The nine symbols in their real places. `read` prints what the chalk says of
+ * the ones still missing. */
+export function lock(cells: Cell[], read = false) {
+  const note = (c: Cell) =>
+    c.state === 'lit' || !read ? '' : c.state === 'blank' ? '?' : c.balls.map((b) => b + 1).join(' ')
+  const speak = (c: Cell) =>
+    say(c.id) +
+    (c.state === 'lit'
+      ? ' lit'
+      : !read
+        ? ''
+        : c.state === 'blank'
+          ? ' not found yet'
+          : (c.state === 'pencil' ? ' pencilled in on ball ' : ' chalked on ball ') + note(c))
+  const asked = cells.filter((c) => c.want)
+  return `<span class="lock" role="img" aria-label="Wanted: ${asked.map(speak).join(', ')}">${order
+    .map((id) => {
+      const c = cells[id]
+      return c.want
+        ? `<span class="want ${read || c.state === 'lit' ? c.state : ''}${read && c.balls.length > 2 ? ' many' : ''}" data-id="${id}">${symbol(id)}<b>${note(c)}</b></span>`
+        : `<span data-id="${id}">${symbol(id)}</span>`
+    })
+    .join('')}</span>`
+}
+const bare = (rules: Twist): Cell[] =>
+  Array.from({ length: 9 }, (_, id) => ({
+    id,
+    want: wanted({ twist: rules }).includes(id),
+    state: 'blank',
+    balls: [],
+  }))
+/** The plate over the board: the lock, and one line of what is going on. */
+export function lockPlate(rules: Twist, cells: Cell[], read: boolean, note: string) {
+  const { picture, house } = words(rules)
+  return `<section class="lockplate">${lock(cells, read)}<p><b>${picture}</b>${house ? `<em>${house}</em>` : ''}<span>${note}</span></p></section>`
+}
+/** In the room behind the lock the plate only says how it went. */
+export const wonPlate = (ball: number) =>
+  `<p class="twist"><b>${outcome(ball)}</b><span>What the room pays is your take. It decides nothing.</span></p>`
+
+// ---- Under the board -----------------------------------------------------------
+/** The four balls. Each shows what it lit. One still to come shows what the line
+ * pencilled in would add to the balls before it, or else how much chalk is on it. */
+export function tabs(o: {
+  game: Game
+  at: number
+  lit: number[][]
+  plan?: Plan
+  lines?: Chalk[]
+  crew?: number[]
+  from?: number
+}) {
+  const want = wanted(o.game)
+  const have = new Set(o.game.tags)
+  return `<div class="tabs" role="group" aria-label="The four balls">${[0, 1, 2, 3]
+    .map((ball) => {
+      const past = ball < o.game.step && o.from === undefined
+      const mine = o.from === undefined || ball === o.from || ball === o.from + 1
+      const line = o.lit[ball] ? undefined : o.plan?.[ball]
+      const does = o.lit[ball]?.filter((id) => want.includes(id)) ?? line?.lit.filter((id) => !have.has(id))
+      for (const id of does ?? []) have.add(id)
+      const chalk = (o.lines ?? []).filter((l) => l.ball === ball)
+      const cls = [
+        past || o.lit[ball] ? 'past' : '',
+        ball === o.game.step ? 'next' : '',
+        mine ? '' : 'off',
+        line ? 'pencil' : '',
+      ]
+      const says = does
+        ? (line ? 'pencilled in to light ' : 'lit ') + (does.map(say).join(' and ') || 'nothing new')
+        : [ball === o.game.step ? 'next' : '', chalk.length ? 'chalk on it: ' + chalk.length : '']
+            .filter(Boolean)
+            .join(', ')
+      const inside = does
+        ? does.map(symbol).join('') || '–'
+        : chalk.map((l) => `<i style="--c:${colour(l, o.crew ?? [])}"></i>`).join('')
+      return `<button type="button" class="${cls.filter(Boolean).join(' ')}" data-cmd="today:ball:${ball}" aria-pressed="${ball === o.at}" aria-label="Ball ${ball + 1}${says ? ', ' + says : ''}" ${past || o.from !== undefined ? 'disabled' : ''}><b>${ball + 1}</b><span>${inside}</span></button>`
+    })
+    .join('')}</div>`
+}
+/** Everybody's own colour of chalk. The player's is white and Mabel's is slate. */
+const chalks = ['#8fd3ff', '#ffb1c8', '#ffe27a', '#a9f0a0', '#ffb074', '#cdb2ff', '#7ff0dc']
+export function colour(l: Chalk, crew: number[]) {
+  if (l.you) return '#fffbe8'
+  return l.id ? chalks[Math.max(0, crew.indexOf(l.id)) % chalks.length] : '#b9c6cf'
+}
+/** A symbol at its own height on the glass. Its column is the symbol. */
+const stood = (id: number) => `<u class="r${id % 3}">${symbol(id)}</u>`
+/** One chip for every line of chalk on the ball in view: who threw it, and what it lights. */
+export function chips(o: { game: Game; lines: Chalk[]; plan: Plan; crew: number[]; at: number }) {
+  const lines = o.lines.filter((l) => l.ball === o.at)
+  if (!lines.length) return '<p class="chips none">Nobody has seen this ball.</p>'
+  return `<div class="chips${lines.length > 3 ? ' many' : ''}" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
+    .map((l) => {
+      const does = l.lit.filter((id) => !o.game.tags.includes(id))
+      const who = l.you ? 'You' : l.name
+      return `<button type="button" class="chip" style="--c:${colour(l, o.crew)}" data-cmd="today:chalk:${word(l)}" aria-pressed="${!!o.plan[o.at] && word(o.plan[o.at]!) === word(l)}" aria-label="${who}${l.standin ? ', stand-in' : ''}: lights ${l.lit.map(say).join(' and ') || 'nothing wanted'}" ${open(o.game, l) ? '' : 'disabled'}><i></i><span><b>${who}</b>${label(l)}</span><em>${l.lit.map((id) => (does.includes(id) ? stood(id) : `<s>${stood(id)}</s>`)).join('') || '–'}</em></button>`
+    })
+    .join('')}</div>`
+}
+const tenths = (p: number) => Math.round(10 * p)
+const times = (p: number) =>
+  tenths(p) > 9
+    ? 'nearly every time'
+    : tenths(p) === 1
+      ? 'about once in 10'
+      : `about ${tenths(p)} times in 10`
+/** Now or later, side by side. The figures are the reason for either. */
+export function offer({ odds }: Glass) {
+  // More to choose from can also mislead a casual player. That is no reason to wait.
+  const more = (p: number | undefined, when: string) =>
+    p !== undefined && tenths(p) > tenths(odds.now) ? [tenths(p) + ' ' + when] : []
+  const later = [...more(odds.mabel, 'once Mabel rings'), ...more(odds.friends, 'with three friends in')]
+  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>opens ${times(odds.now)}</small>`)}${button('today:later', `<b>Come back later</b><small>${later.length ? 'about ' + later.join(', ') : 'the chalk will still be here'}</small>`)}</div>
+  ${button('today:odds', 'How is that measured?', 'how-measured')}`
+}
+/** The rail and the Drop button, which says whose line it is about to follow. */
+export function controls(o: { rules: Twist; rail: number; follow?: Chalk; seen: boolean }) {
+  const side = (way: number) =>
+    button(
+      way < 0 ? 'left' : 'right',
+      icon(way < 0 ? 'ArrowLeft' : 'ArrowRight'),
+      o.rail === way ? 'on' : '',
+      `aria-label="Tilt ${way < 0 ? 'left' : 'right'}" aria-pressed="${o.rail === way}" ${o.rules.rail && o.rules.rail !== way ? 'disabled' : ''}`,
+    )
+  const whose = o.follow ? (o.follow.you ? 'your own' : o.follow.name + '’s') + ' chalk' : ''
+  return `<div class="tilt">${side(-1)}<span>Rail</span>${side(1)}</div>
+  ${button('drop', `Drop${whose ? `<small>on ${whose}</small>` : o.seen ? '<small>your own shot</small>' : ''}`, 'launch' + (whose ? ' follow' : ''))}`
+}
+/** Another ball is in view. The next one is one tap away. */
+export const back = (ball: number) => button('today:ball:' + ball, `Back to ball ${ball + 1}`, 'launch turn')
+export const note = (text: string) => `<p class="aside">${text}</p>`
+
+export function measuredPanel(day: string) {
+  return `${mast(day)}<h2>How often it opens</h2>
+  <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
+  <p>It is for a casual player. They follow any chalk that lights something still missing. Where there is none they drop a ball anywhere. Plan your four balls and you will do better than the card says.</p>
+  <p>The figures for Mabel and for three friends are typical ones. Nobody knows yet what they will bring. Now and then new chalk lowers the figure: there is more to choose from, and a casual player picks the wrong line.</p>
+  ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
+}
+
+// ---- What you leave ---------------------------------------------------------------
+/** The board as a slate, with two shots chalking themselves on. */
+function slate(seed: number, rules: Twist, thrown: Pick<Chalk, 'ball' | 'lane' | 'rail' | 'nudge'>[]) {
+  const want = wanted({ twist: rules })
+  const all = fit(site(seed), thrown[0]?.ball ?? 0)
+  const pegs = all
+    .filter((p) => p.id < 0 && !p.kind)
+    .map((p) => `<circle cx="${p.x}" cy="${p.y}" r="5"/>`)
+    .join('')
+  const marks = all
+    .filter((p) => p.id >= 0)
+    .map(
+      (p) =>
+        `<g class="${want.includes(p.id) ? 'want' : ''}" transform="translate(${p.x} ${p.y})"><circle r="29"/><g transform="translate(-19 -19) scale(1.58)">${symbol(p.id)}</g></g>`,
+    )
+    .join('')
+  const path = (l: (typeof thrown)[number], i: number) => {
+    const shot = shoot(seed, l.ball, l.lane, l.rail, l.nudge)
+    let d = ''
+    for (const line of strokes(shot))
+      for (const [k, p] of line.entries()) {
+        const from = line[k - 1]
+        const jump = !from || Math.abs(from.x - p.x) + Math.abs(from.y - p.y) > 40
+        d += (jump ? 'M' : 'L') + Math.round(p.x) + ' ' + Math.round(p.y)
+      }
+    const top = shot.frames[0]
+    // Two balls down one chute carry their numbers on either side of it.
+    return `<path class="line" style="--i:${i}" pathLength="1" d="${d}"/><g class="no" style="--i:${i}" transform="translate(${top.x + (i ? 34 : -34)} ${Math.max(34, top.y + 6)})"><circle r="23"/><text y="11">${l.ball + 1}</text></g>`
+  }
+  return `<svg class="slate" viewBox="0 0 600 660" role="img" aria-label="Your two shots, in chalk"><g class="pegs">${pegs}</g>${marks}${thrown.map(path).join('')}</svg>`
+}
+/** A shot as chalk: where it went, and every ball that split off it. It stops short
+ * of the cups, which are nobody's business here. */
+export const strokes = (shot: Path) =>
+  [shot, ...shot.branches].map(({ frames }) => {
+    const end = frames.findIndex((p) => p.y > cupY - 40)
+    return end < 0 ? frames : frames.slice(0, end)
+  })
+export function leavePanel(o: {
+  day: string
+  daily: Daily
+  thrown: (Pick<Chalk, 'ball' | 'lane' | 'rail' | 'nudge'> & { lit: number[] })[]
+  /** Who has signed, or the name on offer. */
+  name: string
+  signed: boolean
+  crew?: Crew
+  house?: boolean
+  state: 'sending' | 'in' | 'failed'
+  problem: string
+}) {
+  const lit = [...new Set(o.thrown.flatMap((l) => l.lit))]
+  const got = lit.length
+    ? 'They light the ' + lit.map(say).join(' and the ') + '.'
+    : 'They light nothing wanted.'
+  const crew = o.crew && `<b>${o.crew.name}</b>`
+  const problem = `<p class="problem" role="status">${o.problem}</p>`
+  return `${mast(o.day)}<h2>${o.signed ? 'Your chalk is on the glass' : 'Sign your chalk'}</h2>
+  ${slate(o.daily.seed, o.daily.rules, o.thrown)}
+  <p class="signed">Signed, <b>${o.name}</b>${o.signed ? '' : button('today:reroll', icon('Shuffle'), 'ink', 'aria-label="Another name"')}</p>
+  <p class="fine">${got}${o.thrown.every((l) => l.lit.length) ? '' : ' A line that lights nothing is worth knowing too.'}</p>
   ${
     o.signed
-      ? ''
-      : `<label class="field">Sign the book as <span><input id="alias" maxlength="16" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(o.name)}">${button('today:reroll', icon('Shuffle'), 'ink', 'aria-label="Another name"')}</span></label>`
-  }
-  <p class="problem" role="status">${esc(o.problem)}</p>
-  ${
-    o.house
-      ? button('today:house', `Join ${esc(o.house.name)}`, 'red') +
-        '<p class="fine">Six stand-ins, played by this computer.</p>'
-      : button('today:crew', 'Start a crew', 'red') +
-        '<p class="fine">Just you for now. Friends can join any time.</p>'
-  }
-  <details class="more"${o.problem ? ' open' : ''}><summary>${o.house ? 'Or bring your own crew' : 'Or join a friend’s crew'}</summary>
-  ${o.house ? button('today:crew', 'Start a crew of my own', 'ink') : ''}
-  <label class="field">Crew code <span><input id="crewcode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE FGHJK">${button('today:join', 'Join', 'ink')}</span></label></details>
-  <p class="fine">Free to play. No chips in, none out. Miss a day and nothing happens.</p>`
+      ? o.state === 'failed'
+        ? problem + button('frame:retry', 'Hand it in again', 'red main', 'autofocus')
+        : button(
+            'frame:glass',
+            o.state === 'sending' ? 'Handing it in…' : orders.glass,
+            'red main',
+            o.state === 'sending' ? 'disabled' : 'autofocus',
+          ) + (crew ? `<p class="fine">${crew} can read it now, and you can read theirs.</p>` : '')
+      : o.crew
+        ? button('today:sign:crew', `Sign and join ${o.crew.name}`, 'red main', 'autofocus') +
+          (o.house ? '<p class="fine">Six stand-ins, played by this computer.</p>' : '') +
+          problem +
+          button('today:sign:alone', 'Sign without a crew', 'plain')
+        : button('today:sign:alone', 'Sign it', 'red main', 'autofocus') +
+          problem +
+          '<p class="fine">A crew can come later. Mabel at the telephone exchange helps those who work alone.</p>'
+  }`
 }
-/** For somebody whose first heist is the vault of the day. */
-export const primer = (steps: string) =>
-  `<h2>How to crack it</h2>${steps}<p>Four drops, one bonus, one score. This run counts, so take your time.</p>${button('today:go', 'Into the vault', 'red')}`
 
-// ---- The front page ---------------------------------------------------------
-/** The three score lines, with the odds measured on this vault. */
-export function ladder(lines: Line[], score?: number) {
-  const got = score === undefined ? -1 : reached(score, lines)
-  return `<table class="ladder"><caption>What a blind run is worth</caption>${lines
-    .map(
-      (l, i) =>
-        `<tr class="${i === got ? 'got' : ''}"><th scope="row">${crimes[i]}</th><td>${n(l.score)}</td><td>${odds(l)} get there</td></tr>`,
-    )
-    .reverse()
-    .join('')}</table>`
-}
-const plate = (seed: number, twist: Twist | null) =>
-  twistPlate(start(seed, undefined, twist)) ||
-  '<p class="twist"><b>By the book</b><span>No house rules on this one.</span></p>'
-function crackLine(table: Table) {
-  const c = cracked(table)
-  if (table.sealed)
-    return `<p class="crackline">${icon('LockKeyhole')}<span>One inside job of <b>${n(table.crack)}</b> cracks it for the crew.</span></p>`
-  if (c.done)
-    return `<p class="crackline open">${icon('Vault')}<span><b>Cracked today.</b> ${c.by!.you ? 'You' : name(c.by!)} did it with ${n(c.best!)}. The line was ${n(table.crack)}.</span></p>`
-  return `<p class="crackline">${icon('LockKeyhole')}<span>${
-    c.best === null
-      ? `No inside job yet. One of <b>${n(table.crack)}</b> cracks it.`
-      : `The vault holds. Best inside job ${n(c.best)}, and it takes <b>${n(table.crack)}</b>.`
-  }</span></p>`
-}
-function track(at: Step, daily: Daily) {
-  const stages = [
-    ['Blind run', daily.blind],
-    ['Intel', undefined],
-    ['Inside job', daily.inside],
-  ] as const
-  const now = daily.stage === 'blind' ? 0 : daily.stage === 'done' ? 3 : at === 'read' ? 1 : 2
-  return `<ol class="track">${stages
-    .map(
-      ([label, score], i) =>
-        `<li class="${i < now ? 'past' : i === now ? 'now' : ''}"${i === now ? ' aria-current="step"' : ''}><b>${label}</b><span>${score !== undefined ? n(score) : i < now ? 'Read' : i === now ? 'Next' : '…'}</span></li>`,
-    )
-    .join('')}</ol>`
-}
-export function crewTable(table: Table) {
-  const rows = [...(table.rows as (Row & { blind: unknown; inside: unknown })[])]
-  if (!table.sealed)
-    rows.sort((a, b) => Math.max(+b.blind!, +b.inside!) - Math.max(+a.blind!, +a.inside!) || a.id - b.id)
-  const cell = (x: unknown) =>
-    typeof x === 'number' ? n(x) : x === true ? '<i>been in</i>' : '<i aria-label="not yet">–</i>'
-  return `<table class="crew"><caption>${esc(table.crew.name)}</caption><thead><tr><th scope="col">Bandit</th><th scope="col">Blind</th><th scope="col">Inside</th><th scope="col">Scout</th></tr></thead><tbody>${rows
-    .map(
-      (r) =>
-        `<tr class="${r.you ? 'you' : ''}"><th scope="row">${name(r)}${r.you ? ' <small>you</small>' : ''}</th><td>${cell(r.blind)}</td><td>${cell(r.inside)}</td><td>${r.scout || ''}</td></tr>`,
-    )
-    .join('')}</tbody></table>`
-}
-export function weekPage(week: Week, me: number) {
-  const words = {
-    cracked: 'Cracked',
-    held: 'Held',
-    in: 'Been in',
-    none: '',
-  }
-  const days = stamps(week, me)
-  const rows = [...week.members].sort((a, b) => b.take - a.take || a.id - b.id)
-  const mine = rows.find((r) => r.you)!
-  return `<ol class="stamps" aria-label="The last seven days">${days
-    .map(({ day, stamp }) => {
-      const [weekday, date] = dateline(day, 'short').split(' ')
-      return `<li class="${stamp}" aria-label="${dateline(day)}${words[stamp] ? ': ' + words[stamp] : ''}"><small>${weekday}</small><b>${stamp === 'none' ? date : stamp === 'cracked' ? icon('Vault') : stamp === 'held' ? icon('LockKeyhole') : icon('Star')}</b></li>`
-    })
-    .join('')}</ol>
-  <p class="fine">Your take this week: <b>${n(mine.take)}</b>, from your best four blind runs of seven days.</p>
-  <details class="more"><summary>The week’s table</summary><table class="crew"><thead><tr><th scope="col">Bandit</th><th scope="col">Days</th><th scope="col">Take</th><th scope="col">Scout</th></tr></thead><tbody>${rows
-    .map(
-      (r) =>
-        `<tr class="${r.you ? 'you' : ''}"><th scope="row">${name(r)}${r.you ? ' <small>you</small>' : ''}</th><td>${r.played}</td><td>${n(r.take)}</td><td>${r.scout || ''}</td></tr>`,
-    )
-    .join(
-      '',
-    )}</tbody></table><p class="fine">The best four of seven count, so three days off cost nothing. Scout counts the times an inside job used a drop you showed first.</p></details>`
-}
-export interface Page {
-  at: Step
+// ---- The front page ------------------------------------------------------------------
+export interface Paper {
+  step: Step
   daily: Daily
-  twist: Twist | null
-  table: Table
-  week: Week
+  glass?: Glass
+  table?: Table
+  week?: Week
+  crew?: Crew
   me: number
+  /** What changed since the paper was last open. */
   news: string[]
-  /** Known shots added since the map was last opened. */
-  added: number
-  midnight: number
+  /** How often the lock opened when the player last read it. */
+  was?: number
+  /** Ball that is next in a run under way. */
+  ball: number
+  /** An old issue, out of the drawer. */
+  old: boolean
+  /** Yesterday's run is still on the table. */
+  left?: string
+  /** A heist of this paper's waits under it. */
+  over: boolean
   now: number
+  midnight: number
   demo: boolean
   down: boolean
+  line: string
+  copied: boolean
 }
-export function todayPanel(p: Page) {
-  const { daily, table } = p
-  const evening = daily.stage !== 'blind'
-  const waiting = daily.stage === 'intel' && daily.lookoutsAt! > p.now
-  const alone = table.rows.length === 1
-  const second =
-    p.at === 'inside'
-      ? button('today:case', `Read the intel again${p.added ? ` · ${p.added} new` : ''}`, 'ink')
-      : p.at === 'done'
-        ? button('today:practice', 'Practise this vault', 'ink') + button('today:copy', 'Copy result', 'ink')
-        : ''
-  return `${mast(evening ? 'Evening' : 'Morning', daily.day)}
-  <div class="sheet"><section>
-  <h2>${evening && cracked(table).done ? place(daily.seed) + ' cracked' : 'Tonight: ' + place(daily.seed)}</h2>
-  <div class="scene" role="img" aria-label="${place(daily.seed)}" style="background-image:url('${scenes[site(daily.seed)]}')">${plate(daily.seed, p.twist)}</div>
-  ${track(p.at, daily)}
-  ${p.down ? '<p class="wire" role="status">The wire is down. This is the last edition we have.</p>' : ''}
-  <div class="wire${p.news.length ? ' hot' : ''}" role="status">${p.news.length ? '<b>Since you left</b>' + p.news.map((line) => `<p>${esc(line)}</p>`).join('') : `<p>${esc(standing(table))}</p>`}</div>
-  ${waiting ? `<p class="fine">Your lookouts report in ${ticking(daily.lookoutsAt!, p.now)}. Wait for them or go now.</p>` : ''}
-  ${
-    p.at === 'done'
-      ? `<div class="finis"><b>That is today done.</b><p>The next vault opens at midnight, in ${ticking(p.midnight, p.now)}.</p></div>`
-      : button('today:' + p.at, orders[p.at], 'red main')
+export const copied = 'Copied. Paste it to your friends.'
+const wire = (o: Pick<Paper, 'news'>) =>
+  o.news.length
+    ? `<div class="wire" role="status"><b>Since you left</b>${o.news.map((x) => `<p>${x}</p>`).join('')}</div>`
+    : ''
+function scene(o: Paper) {
+  const { house } = words(o.daily.rules)
+  return `<div class="scene" style="background-image:url('${scenes[site(o.daily.seed)]}')">${lock(bare(o.daily.rules))}<p><b>${place(o.daily.seed)}</b>${house ? `<span>${house}</span>` : ''}${o.daily.hard ? '<span>A hard lock. There is one a week.</span>' : ''}</p></div>`
+}
+const lead = (o: Paper) =>
+  `${mast(o.daily.day, o.old ? 'Back issue · ' : '')}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
+  <p class="owed">${inside(o.daily.day)}</p>`
+export function frontPage(o: Paper) {
+  const { daily, glass } = o
+  const crew = daily.crew?.name ?? o.crew?.name
+  const main = (id: string) => button(id, orders[o.step], 'red main', 'autofocus')
+  const first = !o.me || (!o.week?.back.some((b) => b.stage !== 'look') && daily.stage === 'look')
+  const body: Record<Exclude<Step, 'room' | 'done'>, string> = {
+    look: `<p class="seen">${o.crew || daily.crew || daily.seen[0] + daily.seen[1] ? covered(daily.seen, crew ? 'the ' + crew.replace(/^The /, '') : 'your crew') : 'Your first two balls are free.'}</p>
+    ${main('today:look')}<p class="fine">Two balls. Nothing counts yet.</p>`,
+    looking: `${main('today:resume')}<p class="fine">You have ${half(daily.from)}. Nothing counts yet.</p>`,
+    sign: `${main('today:resume')}<p class="fine">Your two balls are thrown. They want a name.</p>`,
+    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">Four balls, one go. It is the only run that counts.</p>`,
+    cracking: `${main('today:resume')}<p class="fine">Ball ${o.ball} of four is next.</p>`,
   }
-  ${second ? `<div class="pair">${second}</div>` : ''}
-  </section><section>
-  ${ladder(daily.lines, daily.blind)}
-  <p class="fine">Odds from ${daily.lines[0].of} simulated runs of this vault, played at random. The bottom line is par.</p>
-  ${crackLine(table)}
-  ${alone ? '' : `<details class="more"${evening ? ' open' : ''}><summary>The crew today</summary>${crewTable(table)}</details>`}
-  <h3>The week</h3>${weekPage(p.week, p.me)}
-  ${daily.best === undefined ? '' : `<p class="fine">Best practice run on this vault: ${n(daily.best)}. Practice does not count.</p>`}
-  <details class="more"><summary>${alone ? 'Bring a friend in' : 'Your crew’s code'}</summary><p class="code">${spelled(table.crew.code)}</p>${button('today:invite', 'Copy the code', 'ink')}
-  <label class="field">Join another crew <span><input id="crewcode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE FGHJK">${button('today:join', 'Join', 'ink')}</span></label></details>
-  ${p.demo ? `<div class="demo"><span><b>Demo.</b> This computer plays the crew.</span>${button('today:tomorrow', 'Skip to tomorrow', 'ink')}</div>` : ''}
-  </section></div>`
+  return `<div class="paper">${lead(o)}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${lost(o)}</div>${first ? how : ''}${rest(o)}`
 }
-export const wirePanel = (text: string, retry = 'today:open') =>
-  `<h2>No paper today</h2><p>${text}</p>${button(retry, 'Try again', 'red')}${button('close', 'Back to the game', 'ink')}`
+function odds(o: Paper, glass: Glass) {
+  const { now, mabel = 0 } = glass.odds
+  const was = tenths(o.was ?? now) < tenths(now) ? ` It was ${times(o.was!)} when you left.` : ''
+  const then = tenths(mabel) > tenths(now) ? `, and then it is about ${tenths(mabel)}` : ''
+  const ring = glass.mabel.rung ? '' : ` Mabel rings in ${ticking(glass.mabel.at, o.now)}${then}.`
+  return `<p class="seen">With the chalk on the glass now, this lock opens <b>${times(glass.odds.now)}</b>.${was}${ring}</p>`
+}
+const leaveIt = button('today:home', 'Leave it for now. It keeps.', 'plain')
+const lost = (o: Paper) =>
+  (o.left
+    ? `<div class="wire"><b>Still open</b><p>Your run of ${dateline(o.left)} is where you left it.</p>${button('today:finish', 'Finish it', 'ink')}</div>`
+    : '') + (o.down ? '<p class="fine" role="status">The wire is down. This is the last we heard.</p>' : '')
+const how = `<h3>How it goes</h3><ol class="how"><li><b>Look round.</b> Two free balls, half of the vault. Your crew sees the other half.</li>
+  <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. Plan your four balls.</li>
+  <li><b>Crack it.</b> One go. Light the whole picture and the vault opens.</li></ol>
+  <p class="fine">Free to play. No chips in, none out. Miss a day and nothing happens.</p>`
 
-// ---- The evening edition ----------------------------------------------------
-export interface Casing {
-  day: string
-  seed: number
-  twist: Twist | null
-  chart: Known[][]
-  plan: Plan
-  doors: Door[]
-  /** The drop on show, or the number of drops for the doors page. */
-  tab: number
-  /** The shot whose path is drawn. */
-  on?: Known
-  /** The heist on the table, when one is waiting under this page. */
-  game?: Game
-  lookoutsAt: number
-  now: number
-  me: number
-  /** What the button at the foot does. */
-  next: 'inside' | 'back' | 'paper'
+// ---- The end of a run --------------------------------------------------------------------
+const stamp = (ball: number) => `<p class="stamp${ball ? '' : ' held'}">${outcome(ball)}</p>`
+function telegram(day: string) {
+  const who = owing(day)
+  return `<section class="telegram"><small>Telegram</small><b>${who.name}, ${who.shop}</b><p>“${who.says}”</p><em>${count(who.weeks)} weeks, paid</em></section>`
 }
-/** The chart is made afresh with every answer, so shots are told apart by name. */
-const same = (a?: Known, b?: Known) => !!a && !!b && word(a) === word(b)
-const list = new Intl.ListFormat('en-GB')
-/** The rail as it lies on the board, and the nudge as its button shows it. */
-const lie = (rail: number) => `<i class="lie${rail < 0 ? ' up' : ''}"></i>`
-const push = (nudge: number) =>
-  nudge ? icon(nudge < 0 ? 'ArrowLeft' : 'ArrowRight') : '<span class="ride">–</span>'
-const who = (k: Known, me: number) =>
-  k.by ? (k.by.id === me ? 'You' : name(k.by)) : '<span class="lk">Lookout</span>'
-/** A path as an SVG line. Every fourth tick is finer than the ink is wide. */
-const trace = (frames: { x: number; y: number }[]) =>
-  frames
-    .filter((_, i) => i % 4 === 0 || i === frames.length - 1)
-    .map((f) => Math.round(f.x) + ',' + Math.round(f.y))
-    .join(' ')
-/** The board as a sketch, with every known ball drawn on it and one inked in.
- * The paths are the game's own physics, so the map cannot be wrong. */
-function map(c: Casing, on: Known | undefined) {
-  const venue = site(c.seed)
-  const shot = (k: Known) => shoot(c.seed, k.step, k.chute, k.rail, k.nudge)
-  const pegs = [...deflectors(shift(c.seed, c.tab)), ...fit(venue, c.tab)]
-    .map((p) => {
-      if (p.id >= 0)
-        return `<g transform="translate(${p.x - 17} ${p.y - 17})" class="sym"><circle cx="17" cy="17" r="20"/>${icon(symbols[Math.floor(p.id / 3)]).replace('<svg', '<svg x="4" y="4"')}</g>`
-      const part = p as (typeof p & { box?: { w: number; h: number } }) | typeof p
-      const box = 'box' in part ? part.box : undefined
-      return box
-        ? `<rect x="${p.x - box.w / 2}" y="${p.y - box.h / 2}" width="${box.w}" height="${box.h}" rx="3" class="peg"/>`
-        : `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" class="peg"/>`
+const waits = (day: string) => {
+  const who = owing(day)
+  return `<p class="waits">${who.name}, ${who.shop}, is still owed ${low(who.weeks)} weeks. It is in the drawer with the back issues.</p>`
+}
+/** The vault, the moment after it opened or held. The next room is the way on. */
+export const openedPanel = (day: string, ball: number, rules: Twist) => {
+  const room = rules.job?.kind === 'picture' ? rules.job.room : 'getaway'
+  return `${mast(day)}${stamp(ball)}${telegram(day)}
+  ${button('choose:' + room, `Into ${titles[room]}`, 'red main', 'autofocus')}
+  <p class="fine">Tonight’s room. What it pays is your take, and no part of the result.</p>`
+}
+export const heldPanel = (day: string) =>
+  `${mast(day)}${stamp(0)}${waits(day)}
+  ${button('choose:getaway', 'Out by the getaway', 'red main', 'autofocus')}`
+
+function column(table: Table, me: number) {
+  if (table.sealed) return ''
+  const been = table.rows
+    .flatMap((r) => (r.ball === null ? [] : [r]))
+    .sort((a, b) => (a.ball || 9) - (b.ball || 9) || a.id - b.id)
+  // A line nobody has filled in yet is a line, and nobody is named on it.
+  const room = Math.min(3, table.rows.filter((r) => r.ball === null && !r.gone).length)
+  return `<table class="crew"><caption>${table.crew.name}</caption><thead><tr><th scope="col">Name</th><th scope="col">Vault</th><th scope="col">Chalk to go by</th></tr></thead><tbody>${been
+    .map((r) => {
+      const mine = r.id === me ? 0 : r.by.filter((id) => id === me).length
+      return `<tr class="${r.you ? 'you' : ''}"><th scope="row">${r.you ? 'You' : r.name} ${label(r)}</th><td>${r.ball ? 'Ball ' + r.ball : 'Held'}</td><td>${chalkOn(r.on)}${mine ? `<small>${mine === 1 ? 'one ball' : low(mine) + ' balls'} on yours</small>` : ''}</td></tr>`
+    })
+    .join(
+      '',
+    )}${'<tr class="room" aria-hidden="true"><td colspan="3"></td></tr>'.repeat(room)}</tbody></table>`
+}
+/** The late edition: what a night came to. It is the card a run ends on, and the
+ * front page for as long as the night lasts. */
+export function clipping(o: Paper, end?: { state: 'sending' | 'in' | 'failed' | 'other'; problem: string }) {
+  const { daily, table } = o
+  const crack = daily.crack
+  const day = daily.day
+  const state =
+    end?.state === 'sending'
+      ? '<p class="wire" role="status">On the wire…</p>'
+      : end?.state === 'failed'
+        ? `<p class="wire" role="status">${end.problem} Your run is kept in this browser.</p>${button('frame:retry', 'Hand it in again', 'red main')}`
+        : end?.state === 'other'
+          ? '<p class="wire" role="status">This vault had been done in another tab. That run stands.</p>'
+          : ''
+  if (!crack) return `${mast(day)}${state}`
+  const next = daily.next
+  return `<div class="paper">${mast(day, o.old ? 'Back issue · ' : '')}${stamp(crack.ball)}${crack.ball ? telegram(day) : waits(day)}
+  ${state}
+  <p class="credit">${credit(crack.by, o.me, table?.rows ?? daily.looks)}</p>
+  ${crack.take === undefined ? button('today:resume', 'Back to the vault', 'red main', 'autofocus') : `<p class="fine">The take: <b>${crack.take.toLocaleString('en-US')}</b>${crack.late ? '. Played late, so it is between you and the paper.' : '.'}</p>`}
+  ${wire(o)}${table && !crack.late ? column(table, o.me) : ''}
+  ${
+    o.old || crack.take === undefined
+      ? ''
+      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}${next.hard ? ' A hard one.' : ''}</p>` : ''}<p>It opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
+  }
+  ${
+    crack.take === undefined
+      ? ''
+      : `<div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
+  }
+  ${o.old ? button('today:front', 'Back to today’s paper', 'red main', 'autofocus') : end ? button('frame:home', 'Back to the game', 'ink wide', 'autofocus') : ''}${lost(o)}</div>${rest(o)}`
+}
+
+const turning = `<div class="demo"><p><b>Demo clock</b> Only this computer’s stand-ins are in it.</p>${button('today:evening', 'Skip to this evening', 'ink')}${button('today:tomorrow', 'Skip to tomorrow', 'ink')}</div>`
+
+// ---- Under the fold ------------------------------------------------------------------------
+function weekly(o: Paper) {
+  const days = o.week && stamps(o.week, o.me)
+  if (!days?.some((d) => d.ball !== null)) return ''
+  const squares = days
+    .map(({ day, ball, late }) => {
+      const [weekday, date] = dateline(day, 'short').split(' ')
+      return `<li class="${ball === null ? '' : ball ? 'open' : 'held'}${late ? ' late' : ''}" aria-label="${dateline(day)}${ball === null ? '' : ': ' + outcome(ball)}"><small>${weekday}</small><b>${ball === null ? date : ball || 'Held'}</b></li>`
     })
     .join('')
-  const pays = c.twist?.cups ?? cups
-  const faint = c.chart[c.tab]
-    .filter((k) => !same(k, on))
-    .map((k) => `<polyline points="${trace(shot(k).frames)}" class="faint"/>`)
-    .join('')
-  const inked = on && shot(on)
-  const end = inked?.frames.at(-1)
-  const lean = on ? Math.sin(on.rail * tilt) * railHalf : 0
-  return `<svg class="map" viewBox="0 20 600 700" role="img" aria-label="${on ? 'The path of the chosen shot' : 'The board'}">
-  ${lanes.map((x, i) => `<text x="${x}" y="52" class="${on?.chute === i ? 'hot' : ''}">${i + 1}</text>`).join('')}
-  ${pegs}
-  ${on ? `<line x1="${300 - railHalf}" x2="${300 + railHalf}" y1="${railY - lean}" y2="${railY + lean}" class="rail"/>` : ''}
-  ${faint}
-  ${inked ? `${inked.branches.map((b) => `<polyline points="${trace(b.frames)}" class="ink branch"/>`).join('')}<polyline points="${trace(inked.frames)}" class="ink"/><circle cx="${end!.x}" cy="${end!.y}" r="13" class="ball"/>` : ''}
-  ${pays.map((v, i) => `<text x="${((i + 0.5) * 600) / 7}" y="708" class="${inked?.cup === i ? 'hot' : ''}">${v}</text>`).join('')}
-  </svg>`
-}
-const nudges = { '-1': 'nudge left', 0: 'no nudge', 1: 'nudge right' } as Record<string, string>
-const spoken = (k: Known) => `chute ${k.chute + 1}, rail ${k.rail > 0 ? 'right' : 'left'}, ${nudges[k.nudge]}`
-export function casingPanel(c: Casing) {
-  const count = setupDrops(c.twist)
-  const from = c.game?.phase === 'setup' ? c.game : start(c.seed, undefined, c.twist)
-  const tabs = `<nav class="tabs" aria-label="Drops">${Array.from(
-    { length: count },
-    (_, i) =>
-      `<button type="button" data-cmd="today:tab:${i}" aria-pressed="${c.tab === i}">Drop ${i + 1}${c.plan[i] ? '<i aria-label="planned"></i>' : ''}</button>`,
-  ).join(
-    '',
-  )}<button type="button" data-cmd="today:tab:${count}" aria-pressed="${c.tab === count}">Doors</button></nav>`
-  const late =
-    c.lookoutsAt > c.now
-      ? `<p class="fine">Your lookouts add three shots in ${ticking(c.lookoutsAt, c.now)}.</p>`
+  const crew = o.week?.crew
+  const table = crew ? ranked(o.week!) : []
+  return `<h3>Your week</h3><ol class="stamps">${squares}</ol>${
+    crew && table.length
+      ? `<details class="more"><summary>The crew’s week</summary><p class="fine">The first four nights each of you plays count. The rest are for the crew and for fun.</p><table class="crew"><thead><tr><th scope="col">Name</th><th scope="col">Opened</th><th scope="col">Balls</th></tr></thead><tbody>${table
+          .map(
+            (m) =>
+              `<tr class="${m.you ? 'you' : ''}"><th scope="row">${m.you ? 'You' : m.name} ${label(m)}</th><td>${m.opened} of ${m.played}</td><td>${m.balls || ''}</td></tr>`,
+          )
+          .join('')}</tbody></table></details>`
       : ''
-  let body: string
-  if (c.tab === count) {
-    body = c.doors.length
-      ? `<table class="crew"><caption>What was behind the doors</caption><thead><tr><th scope="col">Door</th><th scope="col">Best haul</th><th scope="col">Taken by</th></tr></thead><tbody>${c.doors.map((d) => `<tr><th scope="row">${titles[d.mode]}</th><td>${n(d.bonus)}</td><td>${d.who.id === c.me ? 'You' : name(d.who)}</td></tr>`).join('')}</tbody></table><p class="fine">The same choices behind a door pay the same again.</p>`
-      : '<p>Nobody has opened a door yet.</p>'
-  } else {
-    const base = lay(from, c.plan, Math.max(from.step, c.tab))
-    const past = c.tab < from.step
-    const rows = c.chart[c.tab]
-      .map((k) => ({ k, w: worth(past ? { ...start(c.seed, undefined, c.twist), step: c.tab } : base, k) }))
-      .sort((a, b) => (b.w?.points ?? -1) - (a.w?.points ?? -1))
-    const on = c.on?.step === c.tab ? c.on : (c.plan[c.tab] ?? rows[0]?.k)
-    const picked = rows.find((r) => same(r.k, on))
-    const pinned = same(c.plan[c.tab], on)
-    const pin =
-      picked?.w && !past
-        ? button('today:pin:' + word(picked.k), pinned ? 'Unpin' : 'Pin it', pinned ? 'ink' : 'ink strong')
-        : ''
-    body = `<div class="case">${map(c, on)}<div>${
-      picked
-        ? `<div class="chosen"><p><strong>${picked.w ? '+' + n(picked.w.points) : 'Shut'}</strong> ${spoken(picked.k)}</p>${pin}</div>
-    <div class="shots" role="group" aria-label="Known shots"><p aria-hidden="true"><span>Chute</span><span>Rail</span><span>Nudge</span><span>Tags</span><span>Points</span><span>Found by</span></p>${rows
-      .map(
-        ({ k, w }) =>
-          `<button type="button" data-cmd="today:shot:${word(k)}" aria-pressed="${same(k, on)}" class="${same(c.plan[c.tab], k) ? 'pinned' : ''}" aria-label="${spoken(k)}, ${w ? w.points + ' points' : 'not allowed'}, by ${k.by ? esc(k.by.name) : 'a lookout'}"><b>${k.chute + 1}</b>${lie(k.rail)}${push(k.nudge)}<span class="tags">${w ? tagged(w.tags) : ''}</span><strong>${w ? '+' + w.points : 'shut'}</strong><span class="who">${who(k, c.me)}</span></button>`,
-      )
-      .join('')}</div>`
-        : '<p>Nobody has shown this drop yet.</p>'
-    }</div></div>`
-  }
-  const end = lay(from, c.plan, count)
-  const set = c.plan.slice(from.step, count).filter(Boolean).length
-  const left = count - from.step
-  const opens = openDoors(end.tags, c.twist).filter((m) => m !== 'getaway')
-  const sum = !set
-    ? 'Pin one shot to each drop and you have a plan.'
-    : `Plan: ${set} of ${left} drops, <b>${n(end.setup)}</b> points${opens.length ? `, opens ${list.format(opens.map((m) => titles[m]))}` : ''}.`
-  const foot = {
-    inside: button('today:inside', orders.inside, 'red main'),
-    back: button('close', 'Back to the drop', 'red main'),
-    paper: button('today:open', 'Back to the paper', 'red main'),
-  }[c.next]
-  return `${mast('Evening', c.day)}<h2>What the crew found</h2>${tabs}${body}${late}<div class="foot"><p>${sum}</p>${foot}</div>`
+  }`
 }
-/** Over the controls while aiming: what is known about this chute and rail,
- * for each nudge, priced for the table as it stands. */
-export function strip(o: {
-  game: Game
-  known: Known[]
-  lane: number
-  rail: number
-  plan?: Known
-  me: number
-}) {
-  const { game: g } = o
-  const cell = (nudge: number) => {
-    const k = o.known.find((k) => k.chute === o.lane && k.rail === o.rail && k.nudge === nudge)
-    const w = k && worth(g, k)
-    const arrow = nudge ? icon(nudge < 0 ? 'ArrowLeft' : 'ArrowRight') : '<span>Let it ride</span>'
-    return `<span class="${w ? 'known' : ''}${same(k, o.plan) ? ' planned' : ''}"><small>${arrow}</small>${w ? `<b>+${w.points}${w.tags.length ? tagged(w.tags) : ''}</b><em>${who(k, o.me)}</em>` : '<b class="q">?</b><em>nobody knows</em>'}</span>`
-  }
-  const cells = (nudgesLeft(g) > 0 ? [-1, 0, 1] : [0]).map(cell).join('')
-  return `<button type="button" class="brief" data-cmd="today:case" aria-label="Open the map"><span class="cells">${cells}</span><span class="tally">${o.known.length} known for drop ${g.step + 1} · Open the map</span></button>`
+function drawer(o: Paper) {
+  const old = o.week?.back ?? []
+  if (!old.length) return ''
+  return `<details class="more"><summary>Back issues</summary><p class="fine">The last seven nights, with the chalk that was on the glass. Play one late and it pays the name that was waiting.</p><ul class="back">${old
+    .map((b) => {
+      const who = owing(b.day)
+      const state =
+        b.stage === 'done'
+          ? b.ball
+            ? 'Ball ' + b.ball
+            : 'Held'
+          : b.stage === 'glass'
+            ? 'Looked'
+            : 'Unopened'
+      return `<li>${button('today:issue:' + b.day, `<span><b>${dateline(b.day, 'short')} · ${place(b.seed)}</b><small>${words(b.rules).picture}. ${b.stage === 'done' && b.ball ? 'Paid: ' : 'Owed: '}${who.name}.</small></span><em>${state}</em>`, 'ink')}</li>`
+    })
+    .join('')}</ul></details>`
 }
-/** With the doors: what the crew found behind them. */
-export function doorTips(g: Game, doors: Door[], me: number) {
-  const open = openDoors(g.tags, g.twist)
-  const known = doors.filter((d) => open.includes(d.mode))
-  return known.length
-    ? `<p class="tips">${known.map((d) => `${titles[d.mode]} paid ${d.who.id === me ? 'you' : name(d.who)} <b>${n(d.bonus)}</b>`).join('<br>')}</p>`
-    : ''
+function people(o: Paper) {
+  if (!o.me) return ''
+  return o.crew
+    ? `<details class="more"><summary>${o.crew.name}</summary><p class="fine">Anybody with this code can join. Only names off our list are ever shown.</p><p class="code">${spelled(o.crew.code)}</p>${button('today:invite', 'Copy an invitation', 'ink')}${button('today:quit', 'Leave this crew', 'plain')}</details>`
+    : `<h3>A crew</h3><p class="fine">Friends see the half of the vault you do not. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
 }
-
-// ---- The end of a run -------------------------------------------------------
-export interface Result {
-  kind: 'blind' | 'inside' | 'practice'
-  game: Game
-  daily: Daily
-  state: 'sending' | 'counted' | 'failed' | 'other'
-  problem: string
-  table?: Table
-  /** Drops I borrowed, and inside jobs that borrowed mine. */
-  from: { who: { name: string; standin?: true }; drops: number }[]
-  to: { who: { name: string; standin?: true }; drops: number }[]
-  block: string
-  midnight: number
-  now: number
+function rest(o: Paper) {
+  const today = o.old ? button('today:front', 'Back to today’s paper', 'ink wide') : ''
+  return `${o.demo && o.me ? turning : ''}<div class="rest">${today}${weekly(o)}${drawer(o)}${people(o)}</div>`
 }
-export function resultPanel(r: Result) {
-  const score = r.game.setup + r.game.bonus
-  const day = r.daily
-  const signed = (x: number) => (x > 0 ? '+' : x < 0 ? '−' : '±') + n(Math.abs(x))
-  const more = `<details class="more"><summary>Score breakdown</summary>${breakdown(r.game)}</details>`
-  if (r.kind === 'practice')
-    return `${mast('Evening', day.day)}<h2>Practice</h2><div class="haul">${n(score)}</div><p>Practice on today’s vault. It does not count, and your runs for the day stand as they are.</p>
-    ${button('frame:again', icon('RotateCcw') + ' Practise again', 'red main')}<div class="pair">${button('frame:paper', 'Back to the paper', 'ink')}${button('frame:home', 'Back to the game', 'ink')}</div>${more}`
-  const wait =
-    r.state === 'sending'
-      ? '<p class="wire" role="status">Handing it in…</p>'
-      : r.state === 'failed'
-        ? `<p class="wire" role="status">${esc(r.problem)} Your run is kept in this browser.</p>${button('frame:retry', 'Hand it in again', 'red main')}`
-        : r.state === 'other'
-          ? `<p class="wire" role="status">Another run was already counted for this. It may have come from another tab.</p>`
-          : ''
-  const paste = `<div class="paste"><pre id="block">${esc(r.block)}</pre>${button('today:copy', 'Copy for the group chat', 'ink strong')}</div>`
-  const over = score - day.par
-  const counted = r.state === 'counted' && r.table
-  if (r.kind === 'blind')
-    return `${mast('Evening', day.day)}<h2>${crime(score, day.lines)} at ${place(day.seed)}</h2>
-    <div class="haul">${n(score)}<small>${over ? signed(over).slice(1) + (over > 0 ? ' over par' : ' under par') : 'on par'}</small></div>
-    ${wait}
-    ${counted ? button('today:case', orders.read, 'red main') + '<p class="fine">Every route your crew has shown is yours now. You have one more run to use it on.</p>' : ''}
-    ${ladder(day.lines, score)}${counted ? paste + crewTable(r.table!) : ''}
-    <div class="pair">${button('frame:paper', 'Back to the paper', 'ink')}${button('frame:home', 'Back to the game', 'ink')}</div>${more}`
-  const c = r.table && cracked(r.table)
-  const verdict = !c
-    ? 'The inside job'
-    : score >= r.table!.crack
-      ? 'You cracked it'
-      : c.done
-        ? 'The crew cracked it'
-        : c.open
-          ? 'The vault holds so far'
-          : 'The vault held'
-  const drops = (x: number) => x + (x === 1 ? ' drop' : ' drops')
-  const credit = [
-    ...r.from.map((f) => `${name(f.who)} scouted ${drops(f.drops)} you used.`),
-    ...r.to.map((t) => `${name(t.who)} used ${drops(t.drops)} you showed first.`),
-  ]
-  return `${mast('Evening', day.day)}<h2>${verdict}</h2>
-  <div class="haul">${n(score)}<small>${signed(score - day.blind!)} on your blind run · ${signed(over)} on par</small></div>
-  ${wait}
-  ${counted ? crackLine(r.table!) : ''}
-  ${counted ? `<div class="finis"><b>That is today done.</b><p>The next vault opens at midnight, in ${ticking(r.midnight, r.now)}.</p></div>${button('frame:home', 'Back to the game', 'red main')}` : ''}
-  ${credit.length ? `<ul class="credit">${credit.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
-  ${counted ? paste + crewTable(r.table!) : ''}
-  <div class="pair">${button('frame:paper', 'Back to the paper', 'ink')}${button('today:practice', 'Practise this vault', 'ink')}</div>${more}`
-}
+export const wirePanel = (day: string, text: string, again: string) =>
+  `${mast(day)}<h2>The wire is down</h2><p>${text}</p>${again ? button(again, 'Try again', 'red main', 'autofocus') : ''}`

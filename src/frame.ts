@@ -2,6 +2,7 @@
 // written to the bank, the wardrobe or the board's own ledger. Whoever supplies
 // one owns its results screen. The Lab is the first; a daily heist or a job of
 // several heists can hand the cabinet a frame in the same way.
+import type { BoardView } from './board'
 import type { Action, Game } from './rules'
 import type { Twist } from './games/twist'
 
@@ -13,14 +14,29 @@ export interface Frame {
   /** Told every input as it is made, and a nudge as it lands. Whoever wants the
    * heist to survive a refresh keeps them and hands them to `play` again. */
   log?(actions: Action[]): void
-  /** Where to point the next setup drop, if the supplier has a view. */
-  aim?(g: Game): { lane: number; rail: number } | undefined
-  /** A strip over the controls while aiming, redrawn with every aim. */
-  brief?(g: Game, lane: number, rail: number): string
-  /** The word on a way out in the menu, in the Party button's place. It runs
-   * `on.exit`, and the heist waits as its supplier kept it. */
+  /** Where to point the next setup drop, if the supplier has a view. One that
+   * comes with a nudge, or with 0 for none, is played as it is: no nudge is offered. */
+  aim?(g: Game): { lane: number; rail: number; nudge?: number } | undefined
+  /** The plate over the heist, in place of the twist's own. */
+  plate?(g: Game): string
+  /** What the glass shows besides, or in place of, the next drop. Told where that points. */
+  marks?(g: Game, lane: number, rail: number): Partial<BoardView>
+  /** A strip over the controls all through the setup, redrawn with every aim. */
+  brief?(g: Game): string
+  /** The controls for a drop, in place of the rail and the Drop button. Without a
+   * `.launch` button in them no ball can be dropped, by keyboard either. */
+  panel?(g: Game, lane: number, rail: number): string
+  /** Told of every symbol as the ball in the air lights it, with all that are lit by then. */
+  struck?(tags: number[]): void
+  /** An input has settled. The heist goes on when whatever this promises is over. */
+  landed?(g: Game): Promise<void> | void
+  /** What a heist is counted in, where that is not every point it pays. */
+  points?(g: Game): number
+  /** The button for a way out, first in the menu in place of whatever would leave
+   * the heist some other way. It runs `on.exit`, and the heist waits as its
+   * supplier kept it. */
   exit?: string
-  /** A few lines to go with the doors. */
+  /** The dialog for the doors, in place of the list of them. */
   doors?(g: Game): string
   /** The results dialog for the finished heist. Its buttons carry
    * data-cmd="frame:<name>". The cabinet may ask for it more than once. */

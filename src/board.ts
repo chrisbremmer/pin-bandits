@@ -57,6 +57,17 @@ export interface BoardView {
   shut?: number[]
   /** Setup ends with this drop, so no next deflector is previewed. */
   last?: boolean
+  /** The symbols of a picture to light. They wear a brass ring and the rest are dimmed. */
+  want?: number[]
+  /** Shots somebody has thrown, chalked on the glass as they went. */
+  chalk?: Chalk[]
+}
+/** One line of chalk, and another stroke for every ball that split off it. The
+ * bright one is being followed, so it stays up under its ball. */
+export interface Chalk {
+  strokes: Point[][]
+  color: string
+  bright?: boolean
 }
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
@@ -291,6 +302,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     mote('ring', x, y, 0, 0, size, color, life)
   }
   function note(text: string, x: number, y: number, size: number, color = '#fff2bd') {
+    // A picture is lit or it is not. No points go up over one.
+    if (view.want) return
     // Stack simultaneous awards instead of printing them on each other.
     for (let tries = 0; tries < 6; tries++)
       if (notes.some((n) => n.age < 0.35 && Math.abs(n.x - x) < 46 && Math.abs(n.y - y) < size * 0.9))
@@ -594,6 +607,68 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       put(c, light('#ffb02e'), x, y, 0.5)
       circle(c, x, y, 7, '#fff3b0', '#ff5a12', 3)
     }
+  }
+  /** Brass round what a picture asks for, and a shade over what it does not. */
+  function wanted() {
+    if (!view.want) return
+    const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3)
+    for (const pin of fit(venue, view.step)) {
+      if (pin.id < 0) continue
+      if (!view.want.includes(pin.id)) {
+        c.globalAlpha = 0.6
+        circle(c, pin.x, pin.y, 24, look(venue, 'setup').deep)
+        c.globalAlpha = 1
+        continue
+      }
+      const done = view.tags.includes(pin.id) || lit.has(pin.id)
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = done ? 0.8 : 0.22 + 0.2 * beat
+      put(c, light(done ? '#ffb02e' : '#ffe08a'), pin.x, pin.y, done ? 1.1 : 0.95)
+      c.globalAlpha = 1
+      c.globalCompositeOperation = 'source-over'
+      ring(c, pin.x, pin.y, 28, '#1a0d08', 9)
+      ring(c, pin.x, pin.y, 28, done ? '#fff3b0' : '#e0a040', 5)
+      ring(c, pin.x, pin.y, 29.5, done ? '#ffffff' : '#ffe9b0', 1.4)
+    }
+  }
+  /** Chalk goes on over everything that stands on the board, with a dark edge
+   * under it: five places have five colours of glass. */
+  function chalked() {
+    const lines = (view.chalk ?? []).filter((l) => l.bright || !flight)
+    for (const { strokes, color, bright } of [...lines].sort(
+      (a, b) => Number(!!a.bright) - Number(!!b.bright),
+    )) {
+      const faint = !bright && lines.some((l) => l.bright)
+      const trace = () => {
+        c.beginPath()
+        for (const line of strokes)
+          for (const [i, p] of line.entries()) {
+            const from = line[i - 1]
+            // A portal is a jump, never a streak across the glass.
+            if (from && Math.abs(from.x - p.x) + Math.abs(from.y - p.y) <= 40) c.lineTo(p.x, p.y)
+            else c.moveTo(p.x, p.y)
+          }
+        c.stroke()
+      }
+      c.lineCap = c.lineJoin = 'round'
+      c.globalAlpha = faint ? 0.3 : 0.75
+      c.strokeStyle = '#0b0705'
+      c.lineWidth = bright ? 13 : 9
+      trace()
+      c.globalAlpha = faint ? 0.5 : 1
+      c.strokeStyle = color
+      c.lineWidth = bright ? 7 : 4.5
+      trace()
+      // The tooth of the glass shows through.
+      c.globalAlpha = faint ? 0.15 : 0.32
+      c.strokeStyle = '#0b0705'
+      c.lineWidth = bright ? 7 : 4.5
+      c.lineCap = 'butt'
+      c.setLineDash([1.5, 5, 1, 8, 2, 6])
+      trace()
+      c.setLineDash([])
+    }
+    c.globalAlpha = 1
   }
   /** The neon marker sits on the cup the scoring clock says it does. */
   function marker(t: number) {
@@ -921,7 +996,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         1 + 0.18 * bounce,
       )
     }
+    wanted()
     marker(t)
+    chalked()
     if (view.gold >= 0) {
       // Step above the neon marker while it stands on the same cup.
       const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647
@@ -955,7 +1032,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (flight) return
       const dt = now - last
       const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y)
-      const animated = !view.reduced && fit(venue, view.step).some((p) => sensor(p))
+      const animated = !view.reduced && (!!view.want || fit(venue, view.step).some((p) => sensor(p)))
       if (!lively && !animated) return
       if (dt >= (lively ? 0 : 46)) {
         last = now

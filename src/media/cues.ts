@@ -644,6 +644,41 @@ export const cues = {
     voices: 2,
     paint: (t) => t.tone({ dur: 1.2, from: note(12), tau: 0.3, partials: bell }).knock(0, 600, 0.3, 0.01),
   },
+  // Two strokes on a slate, and the tap that begins each.
+  chalk: {
+    ...solid,
+    level: -25,
+    length: 0.72,
+    voices: 2,
+    gap: 0.2,
+    paint: (t) => {
+      for (const [at, from, to] of [
+        [0, 1900, 3300],
+        [0.36, 3100, 2000],
+      ] as const)
+        t.knock(at, 900, 0.5, 0.008).noise({
+          at,
+          dur: 0.3,
+          from,
+          to,
+          q: 2.4,
+          gain: 1,
+          attack: 0.02,
+          tau: 0.16,
+        })
+    },
+  },
+  // The exchange calling: a clapper between two bells.
+  phone: {
+    ...solid,
+    length: 1.25,
+    voices: 1,
+    gap: 1,
+    paint: (t) => {
+      for (let i = 0; i < 20; i++)
+        t.tone({ at: i * 0.045, dur: 0.3, from: note(i % 2 ? 19 : 16), gain: 0.5, tau: 0.09, partials: bell })
+    },
+  },
   drive: { ...long, length: 1.1, paint: (t) => putter(t, 1.08, 15, 21, 0.9) },
   // Engine pulls away under an ah-oo-gah.
   turbo: {

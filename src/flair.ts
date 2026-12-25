@@ -530,6 +530,8 @@ function perform(el: HTMLElement, ms: number, solo: boolean, out = 140) {
 // ---- celebrations --------------------------------------------------------
 export interface Win {
   points: number
+  /** What the sign says where it is no sum of points. */
+  sign?: string
   label: string
   tier: 1 | 2 | 3
   reduced?: boolean
@@ -554,9 +556,9 @@ let current: { finish(): void; done: Promise<void> } | undefined
 let speaker: HTMLElement | undefined
 /** Celebrate points that were really scored. The number shown is exactly
  * `points`; nothing is teased and nothing repeats. */
-export async function celebrate({ points, label, tier, reduced, anchor }: Win): Promise<void> {
+export async function celebrate({ points, sign, label, tier, reduced, anchor }: Win): Promise<void> {
   current?.finish()
-  if (points <= 0) return
+  if (points <= 0 && !sign) return
   const calm = reduced ?? still(document.body)
   const el = layer(`flair fl-${tier}${calm ? ' fl-calm' : ''}`)
   const vault = anchor ?? document.querySelector<HTMLElement>('#vault')
@@ -567,7 +569,7 @@ export async function celebrate({ points, label, tier, reduced, anchor }: Win): 
     el.style.setProperty('--y', box.top + 'px')
     el.style.setProperty('--h', box.height + 'px')
   }
-  const total = format(points),
+  const total = sign ? escape(sign) : format(points),
     name = escape(label)
   const number = `<b class="fl-num" style="--n:${total.length}"><s>${total}</s><span>${total}</span></b>`
   if (tier === 3) {
@@ -589,19 +591,19 @@ export async function celebrate({ points, label, tier, reduced, anchor }: Win): 
     speaker.setAttribute('role', 'status')
     document.body.append(speaker)
   }
-  speaker.textContent = `${label}, ${points} points`
+  speaker.textContent = sign ? `${label} ${sign}` : `${label}, ${points} points`
 
   const length = calm ? [900, 1100, 1500][tier - 1] : [950, 1500, 2450][tier - 1]
   const run = perform(el, length, tier === 3)
   current = run
   let live = true
   void run.done.then(() => (live = false))
-  if (!calm) void perk(el, tier, points, () => live)
+  if (!calm) void perk(el, tier, points, () => live, !sign)
   await run.done
   swarms.get(el)?.close()
   if (current === run) current = undefined
 }
-async function perk(el: HTMLElement, tier: number, points: number, live: () => boolean) {
+async function perk(el: HTMLElement, tier: number, points: number, live: () => boolean, sum: boolean) {
   if (tier === 1) return
   const at = (q: string) => {
     const a = el.querySelector(q)!.getBoundingClientRect()
@@ -620,7 +622,7 @@ async function perk(el: HTMLElement, tier: number, points: number, live: () => b
   const out = el.querySelector('.fl-num span')!
   const from = 700,
     span = 820
-  out.textContent = format(0)
+  if (sum) out.textContent = format(0)
   let began = 0
   const count = (t: number) => {
     if (!live()) return
@@ -629,7 +631,7 @@ async function perk(el: HTMLElement, tier: number, points: number, live: () => b
     out.textContent = format(points * (1 - (1 - p) ** 3))
     if (p < 1) requestAnimationFrame(count)
   }
-  requestAnimationFrame(count)
+  if (sum) requestAnimationFrame(count)
   await wait(640)
   for (let i = 0; i < 4 && live(); i++) {
     burst(el, x, y, 'coins', { count: 13, power: 1.35, size: 1.25 })

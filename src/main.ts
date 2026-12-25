@@ -31,7 +31,6 @@ import {
   fencePanel,
   headline,
   intro,
-  introSteps,
   nextHeist,
   oddsPanel,
   paid,
@@ -48,7 +47,7 @@ import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops, twistById } from './games/twist'
 import type { Cabinet, Frame } from './frame'
 import { labHeist, labPanel } from './lab'
-import { createToday } from './today'
+import { addressed, createToday } from './today'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -197,6 +196,8 @@ function toast(text: string) {
 }
 const side = (g: Game) => ['getaway', 'gold'].includes(g.phase)
 const ledger = (g: Game) => read(key(g))?.split('/')
+/** What the drums count. A frame may count less than every point. */
+const tally = (g: Game) => frame?.points?.(g) ?? total(g)
 let shown = 0,
   counter = 0
 function digits(n: number) {
@@ -262,7 +263,7 @@ function gain(n: number) {
 }
 function stats(g: Game) {
   const [first, best] = (frame ? undefined : ledger(g)) ?? ['', '—']
-  roll(total(g))
+  roll(tally(g))
   bankroll()
   const quote = riding() && vault.ride ? bank.quote(vault.ride, total(g)) : undefined
   $('#best').innerHTML = g.practice
@@ -293,7 +294,8 @@ function HUD(g: Game) {
           ? 'Golden multiball'
           : titles[g.mode!] || 'Vault open'
   const count = setup ? setupDrops(g.twist) - g.step : q ? 7 - g.step : 0
-  const brief = setup ? (frame?.brief?.(g, lane, rail) ?? '') : ''
+  const brief = setup ? (frame?.brief?.(g) ?? '') : ''
+  const own = setup ? frame?.panel?.(g, lane, rail) : undefined
   const goal = setup
     ? 'Tag symbols. Choose your bonus after four drops.'
     : q
@@ -314,18 +316,19 @@ function HUD(g: Game) {
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
-  <p class="goal">${goal}</p>${twistPlate(g)}`
+  <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
   $('#controls').innerHTML =
     brief +
     (busy
       ? `<div class="wait">${live ? `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>` : ''}${btn('skip', icon('SkipForward') + ' Skip', 'skip')}</div>`
       : !moving
         ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
-        : `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
+        : (own ??
+          `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
   <div class="tilt">${btn('left', icon('ArrowLeft'), rail === -1 ? 'on' : '', `aria-label="Tilt left" aria-pressed="${rail === -1}"`)}
     <span>Rail</span>${btn('right', icon('ArrowRight'), rail === 1 ? 'on' : '', `aria-label="Tilt right" aria-pressed="${rail === 1}"`)}</div>
   ${btn('drop', volley ? 'Launch' : 'Drop', 'launch')}
-  ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`)
+  ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`))
   app.dataset.phase = g.phase
   app.dataset.venue = String(site(g.seed))
   app.classList.toggle('flight', busy)
@@ -338,11 +341,7 @@ function HUD(g: Game) {
   app.classList.toggle('exits', !!frame?.exit)
   const out = document.querySelector('[data-cmd="frame:exit"]')
   if (!frame?.exit) out?.remove()
-  else if (!out)
-    $('nav').insertAdjacentHTML(
-      'afterbegin',
-      btn('frame:exit', icon('Newspaper') + `<span>${frame.exit}</span>`, 'crew'),
-    )
+  else if (!out) $('nav').insertAdjacentHTML('afterbegin', btn('frame:exit', frame.exit, 'crew'))
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
@@ -360,7 +359,7 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    pop(doors(g, false, riding() ? doubler(vault, g.setup) : (frame?.doors?.(g) ?? '')), 'doors', false)
+    pop(frame?.doors?.(g) ?? doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
   } else if (g.phase === 'done') result()
   else display(g)
 }
@@ -370,6 +369,7 @@ function showBoard(g: Game) {
   // A chute that works once is boarded up after its drop. Aim at the nearest one left.
   const near = (a: number, b: number) => Math.abs(a - lane) - Math.abs(b - lane)
   if (chuteShut(g, lane)) lane = [0, 1, 2, 3, 4].filter((n) => !chuteShut(g, n)).sort(near)[0] ?? lane
+  if (g.phase === 'setup') rail = g.twist?.rail ?? rail
   board.show({
     seed: g.seed,
     step: Math.min(g.step, 8),
@@ -383,6 +383,7 @@ function showBoard(g: Game) {
     trail: trailColors(wardrobe),
     ball: vault.ball,
     ...onBoard(g),
+    ...frame?.marks?.(g, lane, rail),
   })
 }
 function display(g: Game) {
@@ -422,7 +423,7 @@ function fresh(g: Game, outside?: Frame) {
   busy = false
   live = false
   sight(g)
-  digits(total(g))
+  digits(tally(g))
   ambience(g)
   // The page closed on the last shot. Pay it out as if it had stayed open.
   if (g.phase === 'done' && riding()) keep(g)
@@ -435,7 +436,7 @@ function begin() {
   rival = undefined
   suspended = undefined
   // A friend's challenge replaces the board. It cannot replace a live round.
-  if (location.hash && location.hash !== '#today' && !party.active) {
+  if (location.hash && !addressed(location.hash) && !party.active) {
     try {
       rival = decode(location.hash)
     } catch {
@@ -484,10 +485,7 @@ const cabinet: Cabinet = {
 const today = createToday(
   {
     ...cabinet,
-    home() {
-      resumePractice()
-      welcome()
-    },
+    welcome,
     pop: (html, kind) => pop(html, kind),
     modal: () => (dialog.open ? modal : ''),
     close,
@@ -499,9 +497,17 @@ const today = createToday(
       if (physical(game)) display(game)
     },
     redraw() {
-      if (frame && game.phase === 'done' && modal === 'results') result()
+      if (!frame || busy) return
+      if (['results', 'doors'].includes(modal)) present(game)
+      else if (!dialog.open && physical(game)) display(game)
     },
-    primer: () => (met() ? '' : introSteps()),
+    freeze: () => board.pause(),
+    thaw() {
+      board.resume()
+      board.skip()
+    },
+    react: bandit.react,
+    reduced: () => reduced,
   },
   $('#today'),
 )
@@ -556,6 +562,7 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         hits.add(id)
         const target = $('.meters')
         if (target) target.innerHTML = meters([...hits], [...hits], before.phase !== 'setup')
+        frame?.struck?.([...hits])
       },
       {
         live,
@@ -596,7 +603,8 @@ async function act(a: Action) {
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
   busy = true
-  live = before.phase === 'setup' && a.type === 'drop' && nudgesLeft(before) > 0
+  // A drop that comes with its nudge settled has none to offer.
+  live = before.phase === 'setup' && a.type === 'drop' && a.nudge === undefined && nudgesLeft(before) > 0
   const book = frame ? frame.log : staked ? (actions: Action[]) => log(before.seed, actions) : undefined
   pending = live && book && a.type === 'drop' ? { book, actions: before.actions, drop: a } : undefined
   close()
@@ -617,7 +625,7 @@ async function act(a: Action) {
   sight(after)
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
-  const added = total(after) - total(before)
+  const added = tally(after) - tally(before)
   if (after.phase === 'done' && !after.practice && !frame) keep(after)
   if (!after.practice && !frame) party.publish(after)
   stats(after)
@@ -635,6 +643,14 @@ async function act(a: Action) {
     if (run !== epoch) return
     busy = false
   } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
+  const show = frame?.landed?.(after)
+  if (show) {
+    busy = true
+    await show
+    if (run !== epoch) return
+    busy = false
+    lastInput = performance.now()
+  }
   if (after.phase === 'doors' || after.phase === 'done') {
     present(after)
     return
@@ -892,9 +908,17 @@ function go(id: string) {
       else if (game.phase === 'doors') present(game)
       else close()
       break
-    case 'drop':
-      void act(side(game) ? { type: 'volley', rail, wide } : { type: 'drop', lane, rail })
+    case 'drop': {
+      // The space bar does what the button does, so it needs one on the table.
+      if (!document.querySelector('.launch')) break
+      const nudge = game.phase === 'setup' ? frame?.aim?.(game)?.nudge : undefined
+      void act(
+        side(game)
+          ? { type: 'volley', rail, wide }
+          : { type: 'drop', lane, rail, ...(nudge === undefined ? {} : { nudge }) },
+      )
       break
+    }
     case 'wide':
     case 'tight':
       wide = cmd === 'wide'
@@ -1084,7 +1108,8 @@ function go(id: string) {
       today.go(id.slice(6))
       break
     case 'leave':
-      if (game.practice || frame) resumePractice()
+      if (frame?.on.exit) frame.on.exit()
+      else if (game.practice || frame) resumePractice()
       else if (riding() && game.phase !== 'done') leaving('fresh')
       else pop('<h2>Leave heist?</h2><p>This run will end.</p>' + btn('fresh', 'New board', 'red'), 'exit')
       break
@@ -1262,7 +1287,7 @@ async function boot() {
   })
   // Somebody new sees the game explained once, even on the way to a friend's
   // room. Today's job explains itself, to those who came for it.
-  const linked = location.hash === '#today'
+  const linked = addressed(location.hash)
   if (linked || today.waiting()) {
     void today.boot(linked).then((there) => there || linked || welcome())
     if (invite) party.open(invite)
@@ -1274,7 +1299,7 @@ async function boot() {
     void today.boot(false)
   }
   window.onhashchange = () => {
-    if (location.hash === '#today') return go('today:open')
+    if (addressed(location.hash)) return go('today:open')
     const code = party.takeInvite()
     if (code) party.open(code)
     else if (location.hash && !party.active) begin()
