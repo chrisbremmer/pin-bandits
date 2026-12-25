@@ -8,3 +8,5 @@ playwright-report/
 portable/
 .wrangler/
 .dev.vars*
+node_modules
+*.nosync
