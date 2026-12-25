@@ -747,7 +747,7 @@ function people(o: Paper) {
     return `<h3>A crew</h3>${left}<p class="fine">Friends throw the two balls you do not, and you read each other’s chalk. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
   const { name } = o.crew
   const leave = o.quitting
-    ? `<div class="demo leave" role="group"><p><b>Leave ${name}?</b> ${o.alone ? 'Nobody else is in it, so it closes.' : 'The link above brings you back.'}</p>${button('today:quit:yes', 'Leave', 'ink')}${button('today:quit:no', 'Stay', 'ink')}</div>`
+    ? `<div class="demo leave"><p role="status"><b>Leave ${name}?</b> ${o.alone ? 'Nobody else is in it, so it closes.' : 'The link above brings you back.'}</p>${button('today:quit:no', 'Stay', 'ink')}${button('today:quit:yes', 'Leave', 'ink')}</div>`
     : button('today:quit', 'Leave this crew', 'plain')
   return `${left}<details class="more" ${o.alone ? 'open' : ''}><summary>${name}</summary><p class="fine">Anybody with this link can join. Only names off our list are ever shown.</p>${invitation(o.crew, o.invite)}${leave}</details>`
 }

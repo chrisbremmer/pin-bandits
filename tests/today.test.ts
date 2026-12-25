@@ -1176,8 +1176,8 @@ test('an invitation says what is there, and leaving a crew is asked once and tol
   assert.match(html({ alone: true }), /<details class="more" open><summary>Quiet Owls/)
   assert.match(html({}), /<details class="more" ><summary>Quiet Owls/)
   assert.match(says({}), /Come in\. Copy the invitation .* Leave this crew$/)
-  assert.match(says({ quitting: true }), /Leave Quiet Owls\? The link above brings you back\. Leave Stay$/)
-  assert.match(says({ quitting: true, alone: true }), /Nobody else is in it, so it closes\. Leave Stay$/)
+  assert.match(says({ quitting: true }), /Leave Quiet Owls\? The link above brings you back\. Stay Leave$/)
+  assert.match(says({ quitting: true, alone: true }), /Nobody else is in it, so it closes\. Stay Leave$/)
   assert.match(
     says({ crew: undefined, quit: 'Quiet Owls' }),
     /A crew You have left Quiet Owls\. .* Start a crew$/,

@@ -717,6 +717,7 @@ test.describe('with a league', () => {
     await command(other, 'today:quit').click()
     // It asks once, and whoever stays is still in it.
     await expect(dialog(other).locator('.leave')).toContainText(`Leave ${crew}?`)
+    await expect(command(other, 'today:quit:no')).toBeFocused()
     await command(other, 'today:quit:no').click()
     await expect(dialog(other).locator('.leave')).toHaveCount(0)
     await command(other, 'today:quit').click()

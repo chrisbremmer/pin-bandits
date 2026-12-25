@@ -1319,8 +1319,13 @@ export function createToday(house: House, ticket: HTMLElement) {
     const chip = row?.querySelector('[aria-pressed="true"]')
     if (chip) row!.scrollLeft += chip.getBoundingClientRect().left - row!.getBoundingClientRect().left - 8
   }
-  /** What a tap has just brought up is in view, and the page moves no further than that. */
-  const reveal = (what: string) => document.querySelector(what)?.scrollIntoView({ block: 'nearest' })
+  /** What a tap has just brought up is in view and under the keyboard, and the page moves
+   * no further than that. */
+  function reveal(what: string) {
+    const el = document.querySelector(what)
+    el?.querySelector('button')?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: 'nearest' })
+  }
   function complain(error: unknown) {
     if (!(error instanceof Fault)) console.error(error)
     tell(error instanceof Fault ? error.message : 'Something went wrong. Try again.')
