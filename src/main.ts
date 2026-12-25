@@ -352,6 +352,7 @@ function HUD(g: Game) {
   app.classList.toggle('practice', g.practice)
   app.classList.toggle('staking', buying)
   app.classList.toggle('twisted', !!g.twist)
+  app.classList.toggle('hinted', setup && !!frame?.hint)
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
@@ -1059,8 +1060,8 @@ function go(id: string) {
       const heist = shut || !arg ? undefined : labPick(arg, cabinet, () => go('lab'))
       if (heist) cabinet.play(heist)
       else pop(labPanel(shut), 'lab')
-      // The switch was redrawn with the rest. Keep a keyboard on it.
-      if (arg?.startsWith('feel-')) dialog.querySelector<HTMLElement>('.feel .on')?.focus()
+      // The list was drawn over the button that asked for it. Keep a keyboard in it.
+      if (!heist) dialog.querySelector<HTMLElement>(arg?.startsWith('feel-') ? '.feel .on' : '.red')?.focus()
       break
     }
     case 'frame':
