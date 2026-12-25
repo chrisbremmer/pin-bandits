@@ -142,12 +142,10 @@ async function again(page: Page, after = 0) {
   await expect(dialog(page)).toBeVisible({ timeout: 30000 })
 }
 const under = (page: Page) => page.locator('.tell').last()
-/** Goes in and throws these, by hand. */
-async function play(page: Page, plan: Shot[]) {
-  await command(page, 'today:glass').click()
-  await command(page, 'today:crack').click()
-  for (const [ball, { lane, rail }] of plan.entries()) {
-    await expect(page.locator('.tabs .next b')).toHaveText(String(ball + 1), { timeout: 30000 })
+/** Throws these by hand, from this ball on. */
+async function toss(page: Page, plan: Shot[], from = 0) {
+  for (const [i, { lane, rail }] of plan.entries()) {
+    await expect(page.locator('.tabs .next b')).toHaveText(String(from + i + 1), { timeout: 30000 })
     await page.waitForTimeout(200)
     await page.keyboard.press(String(lane + 1))
     await page.keyboard.press(rail < 0 ? 'ArrowLeft' : 'ArrowRight')
@@ -157,6 +155,11 @@ async function play(page: Page, plan: Shot[]) {
       .click({ timeout: 500 })
       .catch(() => {})
   }
+}
+/** The run that counts. */
+async function play(page: Page, plan: Shot[]) {
+  await command(page, 'today:crack').click()
+  await toss(page, plan)
   await expect(dialog(page).locator('.verdict')).toBeVisible({ timeout: 30000 })
 }
 /** Turns the page away from whoever is looking, or back to them. */
@@ -310,6 +313,7 @@ test('a card left open hears of a friend, and nothing on it moves', async ({ bro
     )
   let asked = 0
   page.on('request', (r) => (asked += Number(r.url().endsWith('/api/league'))))
+  await command(page, 'today:glass').click()
   await play(page, await planned(4))
   await expect(dialog(page).locator('.crew .due')).toHaveCount(2)
   const strip = dialog(page).locator('.just')
@@ -369,4 +373,47 @@ test('the ticket says that there is news when there is', async ({ browser }) => 
   await crack(bob, await planned(3))
   await wait(5 * 61000)
   await expect(ticket).toHaveText(/Read the chalk2 new$/)
+})
+
+test('a look and a run each leave something to send', async ({ browser }) => {
+  const bob = await wire('Dapper Magpie')
+  const crew = await bob.ask<Crew>('crew', { name: 'Copper Boots' })
+  const ann = await wire('Copper Fox', crew)
+  const theirs = await planned(3)
+  await look(bob, theirs)
+  // Two balls, of which the first lights something that these two did not.
+  const { seed, rules, from } = await ann.ask<Daily>('daily', { day: day() })
+  const lock = lockOf(seed, rules)
+  const lit = (ball: number, s: Shot) => lock.lights[ball][shotAt(s)]
+  const had = lit(0, theirs[0]) | lit(1, theirs[1])
+  const may = (at: number) => shots.filter((s) => !s.nudge && lock.free(at)[shotAt(s)])
+  const one = may(0).find((s) => lit(from, s) & lock.whole & ~had)!
+  const two = [one, may(lock.after(0, from, shotAt(one)))[0]]
+
+  const page = await visit(browser, ann)
+  await command(page, 'today:look').click({ timeout: 30000 })
+  await toss(page, two, from)
+  const line = dialog(page).locator('#line')
+  const plain = base + '/#today'
+  await expect(line).toContainText('Found your ', { timeout: 30000 })
+  const asks = (await line.textContent())!
+  expect(asks).toMatch(/^Found your [\w ]+, Dapper Magpie\. (Nobody has found .+\. )?Copper Fox\. \S+$/)
+  expect(asks.endsWith(' ' + plain)).toBe(true)
+  await command(page, 'today:copy').click()
+  await expect(command(page, 'today:copy')).toContainText('Copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(asks)
+
+  // The paper still has something to ask for, and no longer what is old news by then.
+  await command(page, 'frame:glass').click()
+  await command(page, 'today:later').click()
+  await expect(line).toHaveText(/(Nobody has found .+\.|Who opens it first\?) \S+$/)
+  await expect(line).not.toContainText('Found your')
+
+  // Down a friend's first line, and the rest of the way alone.
+  await command(page, 'today:glass').click()
+  await play(page, await planned(3, [theirs[0]], 5))
+  await expect(line).toHaveText(
+    /: cracked on ball 3, (.+, )?with (one ball|two balls) on Dapper Magpie’s chalk and (one|two) of my own\. Copper Boots\. \S+$/,
+  )
+  expect((await line.textContent())!.endsWith(' ' + plain)).toBe(true)
 })
