@@ -613,6 +613,12 @@ export function createToday(house: House, ticket: HTMLElement) {
         }
         const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
         const now = s.at === g.step ? s.on : undefined
+        // On a phone the row is longer than the screen, and Drop goes by a name in it.
+        queueMicrotask(() =>
+          document
+            .querySelector('.chip[aria-pressed="true"]')
+            ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+        )
         return page.tabs({ ...glass, lit: lit(g) }) + page.chips({ ...glass, on: now })
       },
       riddle(g) {
@@ -1346,8 +1352,9 @@ export function createToday(house: House, ticket: HTMLElement) {
       const all = seat.run ? lines(seat.day) : (n?.openings?.lines ?? n?.glass?.lines ?? [])
       if (seat.drawn !== chalked(all)) reprint()
     }
-    // The league is asked for news while somebody is reading, and never otherwise:
-    // once a minute, or a little faster in a demo, where a day takes minutes.
+    // The league is asked for news while somebody is reading, and never otherwise: once
+    // a minute, or a little faster right before ball 1, which ends it, and in a demo,
+    // where a day takes minutes.
     if (document.hidden || asking || post.busy() || house.shut()) return
     if (signed() && post.waiting() && Date.now() - tried > 10000)
       return void (seat?.run && find(own(), seat.run) ? hand(seat) : catchUp())
@@ -1357,7 +1364,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     const on = paperOpen ? day() : seat!.day
     const n = nights.get(on)
     const rings = rang(n) && asked < (n!.glass!.mabel?.at ?? 0)
-    if (now() - asked > (demo ? 8 : 60) * 1000 || rings) void poll(on)
+    const soon = !!demo || (!paperOpen && !!seat?.going)
+    if (now() - asked > (soon ? 8 : 60) * 1000 || rings) void poll(on)
   }
   async function poll(on: string) {
     const kind = house.modal()

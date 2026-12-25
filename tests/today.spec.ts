@@ -675,7 +675,9 @@ test.describe('with a league', () => {
       await expect(next(page, ball + 1)).toBeVisible({ timeout: 30000 })
       const may = lock.button(at, ball, glass[ball])
       const line = lines.find((l) => l.ball === ball && shotAt(l) === may[0])
-      if (line) await expect(page.locator('.chip[aria-pressed="true"]')).toHaveCount(1)
+      const lit = page.locator('.chip[aria-pressed="true"]')
+      await expect(lit).toHaveCount(line ? 1 : 0)
+      if (line) await expect(lit).toBeInViewport({ ratio: 1 })
       await expect(command(page, 'drop')).toContainText(
         line
           ? line.you
@@ -780,6 +782,19 @@ test.describe('with a league', () => {
     await look(friend)
     expect((await ask<{ crews: Crew[] }>(friend, 'me')).crews).toMatchObject([{ name: crew, size: 2 }])
     await expect(friend.locator('.tabs i')).not.toHaveCount(2)
+
+    // Whoever comes in before ball 1 is on the glass at once, whatever was pressed.
+    const third = await visit(browser, link)
+    await expect(command(third, 'today:look')).toBeVisible({ timeout: 30000 })
+    const chalk = friend.locator('.tabs i')
+    const before = await chalk.count()
+    await command(friend, 'today:crack').click()
+    await expect(friend.locator('.lockplate')).toContainText('Once it drops, no new chalk comes in.')
+    await command(third, 'today:look').click()
+    for (const lane of [4, 3]) await throwing(third, { lane, rail: 1 })
+    await command(third, 'today:sign:crew').click({ timeout: 30000 })
+    await expect.poll(() => chalk.count(), { timeout: 30000 }).toBeGreaterThan(before)
+    await expect(command(friend, 'drop')).toBeVisible()
 
     // Out of the crew in another tab. The paper of this one is still a paper.
     const other = await tab(page.context(), base + '/#today')

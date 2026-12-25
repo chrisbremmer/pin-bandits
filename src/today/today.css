@@ -1320,6 +1320,7 @@ dialog .demo p {
     margin: 0 0 5px;
     padding: 1px 2px;
     overflow-x: auto;
+    scroll-padding: 0 38px;
     scrollbar-width: none;
   }
   div.chips {
