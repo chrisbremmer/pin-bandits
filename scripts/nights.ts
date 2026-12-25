@@ -1,5 +1,6 @@
 // npm run nights          how a night's job plays for the people in scripts/crew.ts
 // npm run nights -- fit   the three sums that come nearest to its goals, and how they play
+// npm run nights -- lines what they would send to a chat, to be read one after the other
 //
 // A night's job is three vaults, one go that counts and one set of sums for everybody.
 // What friends compare is how many names each of them paid, and then the alarms it
@@ -10,6 +11,7 @@
 // mark or a gadget pays, run the fit and write its sums in src/job.ts.
 import { draw } from '../src/games/setup'
 import * as job from '../src/job'
+import * as told from '../src/night'
 import { titles } from '../src/rules'
 import * as crew from './crew'
 import type { Player } from './crew'
@@ -101,7 +103,7 @@ interface Night {
   made: string[]
   behind: string[]
 }
-function play(p: Player, who: number, night: number): Night {
+function play(p: Player, who: number, night: number): Night & { sheet: job.Sheet } {
   let s = job.open(seeds[night], tonight),
     balls = 0,
     rooms = 0
@@ -127,7 +129,7 @@ function play(p: Player, who: number, night: number): Night {
     }
   }
   const vaults = s.log.length
-  return { paid: vaults - s.alarms, rang, alarms: s.alarms, vaults, balls, rooms, made, behind }
+  return { paid: vaults - s.alarms, rang, alarms: s.alarms, vaults, balls, rooms, made, behind, sheet: s }
 }
 const differ = (a: Night[], b: Night[]) =>
   share(a, (one, i) => one.paid !== b[i].paid || one.alarms !== b[i].alarms)
@@ -283,6 +285,8 @@ function fit() {
     })
     return seeds.map((_, night) => plans.map((plan) => plan[night]))
   })
+  // A vault cannot be dealt for nothing, which is what the others were just owed.
+  scale.targets = targets
   const people: [Player, number][] = [
     [newcomer, 0],
     [regular, 0],
@@ -373,7 +377,35 @@ function fit() {
   scale.targets = three.sums
 }
 
+// ─────────────── the lines
+
+/** Twenty nights as a chat would have them, from three friends who take turns, and then one
+ * after the other from each of them alone. */
+function lines() {
+  const friends: [Player, string][] = [
+    [newcomer, 'Smoky Pigeon'],
+    [regular, 'Copper Magpie'],
+    [sharp, 'Quiet Fox'],
+  ]
+  const sent = (at: number, night: number) => {
+    const [p, name] = friends[at],
+      { sheet } = play(p, 0, night)
+    return told.line({ day: told.dated(20800 + night), name, sheet }, true, cased)
+  }
+  const from = 12
+  say('Three friends in turn.')
+  for (const i of upTo(20)) console.log(sent(i % 3, from + i))
+  for (const [at, [p]] of friends.entries()) {
+    say(p.name + ', every night.')
+    for (const i of upTo(20)) console.log(sent(at, from + i))
+  }
+}
+
 const began = performance.now()
+if (process.argv.includes('lines')) {
+  lines()
+  process.exit()
+}
 if (process.argv.includes('fit')) {
   fit()
   console.error(`fitted in ${Math.round((performance.now() - began) / 1000)} s`)

@@ -6,6 +6,7 @@ import { alphabet } from '../src/challenge'
 import { first, second } from '../src/names'
 import { shift } from '../src/payroll'
 import { supply } from '../src/shot'
+import { venues } from '../src/tricks'
 import { worker } from '../src/tin'
 import * as job from '../src/job'
 import * as night from '../src/night'
@@ -224,33 +225,90 @@ const n = (x: number) => x.toLocaleString('en-US')
 /** Every figure in a sentence but the day of the month. */
 const figures = (text: string): string[] => text.replace(/\d+ [A-Z][a-z]+/, '').match(/\d[\d,]*\d|\d/g) ?? []
 
-test('the line for the chat says how it went, and never how many points somebody was short', () => {
-  for (const { day, sheet } of goes)
+/** What was still missing on the last vault of a go before the ball or the room that opened it, or
+ * what it was short of in the end. */
+function missing(sheet: job.Sheet) {
+  const { balls, target, score } = night.deals(sheet, cased).at(-1)!
+  let left = target
+  if (sheet.state === 'off') return left - score
+  for (const { points } of balls) {
+    if (points >= left) break
+    left -= points
+  }
+  return left
+}
+/** A line without what changes from go to go: its figures, its names and its places. */
+const bare = (line: string, day: string) =>
+  [...night.crew(day), ...venues.map((v) => v.name)].reduce(
+    (text, name) => text.replace(name, 'X'),
+    line.replace(/\d[\d,]*/g, '#').replace(/\b(none|one|two)\b/gi, 'N'),
+  )
+
+test('the line for the chat names the game, says how it went in true numbers and ends on the invitation', () => {
+  let long = 0
+  for (const go of goes)
     for (const tonight of [true, false]) {
-      const line = night.line({ day, sheet }, tonight)
-      assert.ok(line.startsWith((tonight ? 'Tonight’s job, ' : 'The job of ') + night.date(day) + ': '), line)
-      assert.match(line, /\. The same three vaults are waiting for you:$/)
-      assert.deepEqual(figures(line), night.paid(sheet) ? [n(job.take(sheet))] : [], line)
-      for (const e of sheet.log.filter((e) => !job.cracked(e)))
-        for (const points of [e.score, e.target - e.score])
-          if (points !== job.take(sheet)) assert.ok(!figures(line).includes(n(points)), line)
-      assert.doesNotMatch(line, /short|almost|nearly|only|just|lost|fail|\p{Extended_Pictographic}/iu)
+      const line = night.line(go, tonight, cased)
+      assert.match(line, /Pin Bandits (tonight|for \d+ [A-Z][a-z]+)/)
+      assert.ok(tonight || line.includes('for ' + night.date(go.day)), line)
+      assert.match(line, /cracked/i, line)
+      assert.match(line, /points/, line)
+      assert.match(line, /\. .*vaults.*, one go counts:$/, line)
+      // A stranger reads "paid" as a swindle, and nothing here is a near miss or a cry for attention.
+      assert.doesNotMatch(
+        line,
+        /\b(paid|pays|win|won|almost|nearly|only|just|close|lost|failed|beat)\b|!|\p{Extended_Pictographic}/iu,
+      )
+      const { sheet } = go,
+        may = [job.take(sheet), missing(sheet)].map(n)
+      for (const figure of figures(line.replaceAll('Area 51', ''))) assert.ok(may.includes(figure), line)
+      if (sheet.state === 'off')
+        assert.ok(line.includes(n(missing(sheet)) + (night.paid(sheet) ? ' short' : ' points short')))
+      if (night.paid(sheet)) assert.ok(line.includes(n(job.take(sheet)) + ' points'), line)
+      long += tonight ? line.length / goes.length : 0
+      assert.ok(line.length < 175, line)
     }
-  const told = (sheet: Partial<job.Sheet>) =>
-    night.line({ day: '2026-12-25', sheet: sheet as job.Sheet }, true)
-  const log = (...scores: number[]) => scores.map((score, stop) => ({ stop, score, target: 1000, lines: [] }))
-  assert.equal(
-    told({ alarms: 1, state: 'done', log: log(1000, 2000, 3460) }),
-    'Tonight’s job, 25 December: all three paid, 6,460, one alarm. The same three vaults are waiting for you:',
-  )
-  assert.equal(
-    told({ alarms: 3, state: 'off', log: log(1000, 2000, 900, 800, 700) }),
-    'Tonight’s job, 25 December: two of three paid, 3,000, and then the third alarm. The same three vaults are waiting for you:',
-  )
-  assert.equal(
-    told({ alarms: 3, state: 'off', log: log(900, 800, 700) }),
-    'Tonight’s job, 25 December: three alarms before anybody was paid. The same three vaults are waiting for you:',
-  )
+  // With the link after it, a line still fits on a phone without a tap for more.
+  assert.ok(long < 145, String(long))
+})
+
+test('nobody sends the same sentence two nights running, and two friends are not in step', () => {
+  const [won] = ended('done'),
+    days = nights('2026-12-25', 60)
+  for (const { sheet } of [won, ...ended('off').slice(0, 9)]) {
+    const said = (day: string, name?: string) => bare(night.line({ day, sheet, name }, true, cased), day)
+    const halves = (text: string) => [
+      text.slice(0, text.lastIndexOf('. ')),
+      text.slice(text.lastIndexOf('. ')),
+    ]
+    for (const by of [undefined, name, 'Copper Magpie', 'Quiet Fox'])
+      for (const [i, day] of days.slice(1).entries()) {
+        const [a, b] = [days[i], day].map((day) => halves(said(day, by)))
+        assert.ok(a[0] !== b[0] && a[1] !== b[1], day)
+      }
+    const together = days.filter((day) => said(day, 'Copper Magpie') === said(day, 'Quiet Fox'))
+    assert.ok(together.length < 10, String(together.length))
+  }
+})
+
+test('a missing number is said the same way whatever it is', () => {
+  const short = (points: number) =>
+    ({
+      ...ended('off')[0].sheet,
+      state: 'off',
+      alarms: 3,
+      stop: 2,
+      log: [
+        { stop: 0, score: 1000, target: 900, lines: [] },
+        { stop: 1, score: 2000, target: 1400, lines: [] },
+        ...[1, 2, 3].map(() => ({ stop: 2, score: 2300 - points, target: 2300, lines: [] })),
+      ],
+    }) as job.Sheet
+  for (const day of nights('2026-12-25', 14)) {
+    const [few, many] = [15, 900].map((points) => night.line({ day, sheet: short(points) }, true))
+    assert.ok(few.includes('15 short'), few)
+    assert.equal(few.replace('15 short', '900 short'), many)
+  }
 })
 
 /** A go made of what its vaults took. 0 is a vault that held, for the third alarm. */
@@ -373,15 +431,31 @@ test('what a vault was short of is the true number, once for every alarm', () =>
   }
 })
 
-test('a story says where a lost go ended and what was missing, whatever the number', () => {
-  for (const { day, sheet } of ended('off')) {
-    const end = lost(sheet).at(-1)!
-    assert.equal(
-      night.story(sheet, cased),
-      `${n(end.target - end.score)} short at ${night.crew(day)[end.stop]}’s`,
-    )
+test('a story is what decided a go: the last ball, the last chance, the alarms, or where it ended', () => {
+  const told = new Set<string>()
+  for (const { day, sheet } of goes) {
+    const text = night.story(sheet, cased),
+      end = night.deals(sheet, cased).at(-1)!
+    // It goes into other sentences, and it is told of a friend as well as of oneself.
+    assert.match(text, /^[^.!]+[^.!,]$/, text)
+    assert.doesNotMatch(text, /\b(I|me|my|you|your)\b/i, text)
+    if (sheet.state === 'off') {
+      assert.equal(text, `${n(missing(sheet))} short at ${night.crew(day)[end.stop]}’s`)
+      continue
+    }
+    const four = end.balls.reduce((sum, ball) => sum + ball.points, 0)
+    if (sheet.alarms === 2) assert.match(text, /^two alarms/)
+    if (/not one alarm|no alarm/.test(text)) assert.equal(sheet.alarms, 0)
+    if (/safe|Getaway/.test(text)) assert.ok(four < end.target, text)
+    if (/last ball/.test(text)) {
+      assert.ok(four >= end.target && four - end.balls[3].points < end.target, text)
+      if (/both marks/.test(text)) assert.equal(end.balls[3].marks, 2)
+    }
+    told.add(text.replace(/\d[\d,]*/g, '#').replace(/.* with (a|two) balls?/, 'spare'))
   }
-  assert.ok(ended('done').some(({ sheet }) => night.story(sheet, cased)))
+  assert.ok(told.size > 9, [...told].join('\n'))
+  // A go that is still on has none.
+  assert.equal(night.story(job.open(night.seed('2026-12-25'), job.tonight)), '')
 })
 
 test('two goes are set side by side in one sentence', () => {
