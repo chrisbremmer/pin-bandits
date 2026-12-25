@@ -6,7 +6,7 @@ import { advance, start } from '../src/rules'
 import { aim, aimY, saveAimY } from '../src/aim'
 import { gadgets } from '../src/games/kit'
 import { asks } from '../src/games/hints'
-import { chuteSlips, nudgeSlips, type Chances, type Slip, type Spot } from '../src/slips'
+import { arrowSpots, chuteSlips, nudgeSlips, type Chances, type Slip, type Spot } from '../src/slips'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
@@ -74,7 +74,7 @@ const full = { chutes: [280, 1460, 70, 100, 280], nudge: [-980, 960] }
 /** A line reaches two symbols at most, and one of them may have the ring. */
 const none = lanes.map((): number[] => [])
 const under = (more: Partial<Chances>) =>
-  chuteSlips({ pays: lanes.map(() => 0), lines: none, lit: [], ...more })
+  chuteSlips({ pays: lanes.map(() => 0), lines: none, lit: [], chosen: 2, ...more })
 const drops: Partial<Chances>[] = [none, lanes.map((_, i) => [i]), lanes.map((_, i) => [i, i + 1])].flatMap(
   (lines) => [
     { pays: full.chutes, lines, ringed: 2 },
@@ -128,36 +128,65 @@ test('on all five locations the slips stay off the numbers, the ball, the gold p
   }
 })
 
-test('over the arrows a nudge’s slips stay off the ball and off the mark it is aimed at', () => {
+/** The cap of an arrow's key as src/board.ts draws it, with its shade. */
+const cap = ({ x, y }: Spot): Box => ({
+  what: 'the cap of a key',
+  left: x - 16,
+  right: x + 16,
+  top: y - 15,
+  bottom: y + 18,
+})
+
+test('over the arrows a nudge’s slips stay off the ball, the keys and the mark it is aimed at', () => {
   let over = 0,
     wall = 0
-  // Where src/board.ts holds the two arrows for a ball at x, y. The one that runs out
-  // of room by a wall goes up, and takes the cap of its key along where there are keys.
-  const held = (x: number, y: number, at: number, keys: boolean) => {
-    const up = Math.sqrt(Math.max(0, 78 ** 2 - (at - x) ** 2))
-    return { x: at, y: y - up - (keys && up > 40 ? 36 : 0) }
-  }
   for (let venue = 0; venue < 5; venue++)
     for (const pin of fit(venue, 0).filter((p) => p.id >= 0))
       for (let y = 60; y <= gateY; y += 5)
-        for (let x = radius; x <= 600 - radius; x += 11)
-          for (const keys of [false, true]) {
-            const spots = [Math.min(460, Math.max(44, x - 78)), Math.min(556, Math.max(140, x + 78))]
-            const slips = nudgeSlips(
-              full,
-              spots.map((at) => held(x, y, at, keys)),
-              pin,
-            )
-            assert.equal(slips.length, 2)
-            for (const s of slips) {
-              clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
-              for (const mark of ringed(pin)) clear(slip(s), mark, `location ${venue + 1}`)
-              if (s.y === gateY + 35) wall++
-              else over++
+        for (let x = radius; x <= 600 - radius; x += 11) {
+          const spots = arrowSpots({ x, y })
+          const slips = nudgeSlips(full, spots, pin)
+          assert.equal(slips.length, 2)
+          for (const s of slips) {
+            assert.ok(slip(s).top >= 0, slip(s).what + ' is on the glass')
+            clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
+            for (const mark of ringed(pin)) clear(slip(s), mark, `location ${venue + 1}`)
+            if (s.y === gateY + 35) wall++
+            else {
+              over++
+              for (const at of spots) clear(slip(s), cap(at.cap), `ball at ${x}, ${y}`)
             }
           }
+        }
   // The arrow is where the player looks, so the wall is the exception.
-  assert.ok(over > 9 * wall, `${over} over an arrow, ${wall} on a wall`)
+  assert.ok(over > 8 * wall, `${over} over an arrow, ${wall} on a wall`)
+})
+
+test('the arrows of a nudge never cover the ball, along a wall and under the chutes as well', () => {
+  let beside = 0,
+    over = 0
+  for (let x = radius; x <= 600 - radius; x += 3)
+    for (let y = 60; y <= gateY; y += 3) {
+      const [left, right] = arrowSpots({ x, y })
+      assert.ok(left.x < right.x)
+      for (const at of [left, right]) {
+        // As src/board.ts draws one, outline and all: its head points away from the ball.
+        const [tail, head] = [27.5, 39.5]
+        const arrow = {
+          what: 'an arrow',
+          left: at.x - (at === left ? head : tail),
+          right: at.x + (at === left ? tail : head),
+          top: at.y - 35.5,
+          bottom: at.y + 35.5,
+        }
+        clear(arrow, round('the ball', { x, y }, radius), `ball at ${x}, ${y}`)
+        clear(cap(at.cap), round('the ball', { x, y }, radius), `ball at ${x}, ${y}`)
+        assert.ok(arrow.left >= 0 && arrow.right <= 600 && arrow.top >= 0, `ball at ${x}, ${y}`)
+        if (at.y === y) beside++
+        else over++
+      }
+    }
+  assert.ok(beside > 5 * over && over > 0, `${beside} beside the ball, ${over} over or under it`)
 })
 
 test('the most a kit can pay fits on its slip', () => {
@@ -182,9 +211,10 @@ test('the highest chute stands out, a cost looks like one, and nothing is said w
     ['+130', 'best'],
     ['+130', 'best'],
   ])
-  // The same from everywhere is no reason to choose, and a chute that is shut is no choice.
-  assert.deepEqual(looks([75, 75, 75, 75, 75]), Array(5).fill(['+75', '']))
-  assert.deepEqual(looks([75, 75, 0, 75, 75], [2]), Array(4).fill(['+75', '']))
+  // The same from everywhere is no reason to choose, so it is said once, where the ball waits.
+  assert.deepEqual(looks([75, 75, 75, 75, 75]), [['+75', '']])
+  // A chute that is shut pays nothing, and that is no difference either.
+  assert.deepEqual(looks([75, 75, 75, 0, 75], [3]), [['+75', '']])
   assert.deepEqual(looks([0, 0, 0, 0, 0]), [])
   const [left, right] = nudgeSlips({ chutes: [], nudge: [-75, 175] })
   assert.deepEqual([left.text, left.look, right.text, right.look], ['−75', 'cost', '+175', 'best'])
@@ -230,18 +260,26 @@ test('what a slip promises is what a drop through that chute pays, with or witho
     const kit = Array.from({ length: stop }, (_, i) => gadgets[(k * 7 + i * 3) % 20])
     const ids = kit.map((card) => card.id)
     const v = job.deal(k * 104729 + 11, k % 3, stop, 0, ids, physics ? shoot : cased, physics)
+    const shut = [v.twist.watch!],
+      open = [0, 1, 2, 3, 4].filter((lane) => !shut.includes(lane))
     let g = start(v.seed, undefined, v.twist, v.physics)
     while (g.phase === 'setup') {
       const rail = (g.step + k) % 2 ? 1 : -1,
         ringed = v.twist!.marks![g.step][0],
-        { chutes } = asks(g, { lane: 2, rail })
+        { chutes } = asks(g, { lane: open[0], rail })
       const lines = lanes.map((_, lane) =>
         aim(shoot(g.seed, g.step, lane, rail, 0, physics), physics ? saveAimY : aimY).pins.map((p) => p.id),
       )
-      const bare = under({ pays: chutes }),
-        slips = under({ pays: chutes, lines, lit: g.tags, ringed })
       for (const [lane, x] of lanes.entries()) {
-        const slip = slips.find((s) => s.x === x)
+        const bare = under({ pays: chutes, shut, chosen: lane }),
+          slip = under({ pays: chutes, lines, lit: g.tags, ringed, shut, chosen: lane }).find(
+            (s) => s.x === x,
+          )
+        // Nothing is promised at the chute where the watchman sits.
+        if (shut.includes(lane)) {
+          assert.equal(slip, undefined)
+          continue
+        }
         const [now, ...nudged] = [0, -1, 1].map((nudge) => advance(g, { type: 'drop', lane, rail, nudge }))
         const paid = (h: typeof g, ...labels: string[]) =>
           h.events
@@ -267,8 +305,8 @@ test('what a slip promises is what a drop through that chute pays, with or witho
         symbols += signs.length
         rings += signs.filter((s) => s.ringed).length
       }
-      g = advance(g, { type: 'drop', lane: (g.step * 2 + k) % 5, rail })
+      g = advance(g, { type: 'drop', lane: open[(g.step * 2 + k) % 4], rail })
     }
   }
-  assert.ok(pays > 100 && symbols > 100 && rings > 15, `${pays} pays, ${symbols} symbols, ${rings} rings`)
+  assert.ok(pays > 50 && symbols > 100 && rings > 15, `${pays} pays, ${symbols} symbols, ${rings} rings`)
 })

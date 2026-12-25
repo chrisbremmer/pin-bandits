@@ -19,7 +19,7 @@ import { breath, cues, Flight, hover, type Cue, type FX, type Run } from './flig
 import { aim, aimY, saveAimY, type Aim } from './aim'
 import { circled, lean, saves, stroke } from './chalk'
 import { markPay } from './games/kit'
-import { chuteSlips, nudgeSlips, type Asks, type Sign, type Slip } from './slips'
+import { arrowSpots, chuteSlips, nudgeSlips, type Asks, type Sign, type Slip } from './slips'
 import {
   arc,
   box,
@@ -74,6 +74,8 @@ export interface BoardView {
   percent?: number
   /** Chutes the house has closed for this drop. */
   shut?: number[]
+  /** The one of them where a watchman sits. */
+  watch?: number
   /** What a job's kit pays on this drop, for the slips at the chutes and on the walls. */
   kit?: Asks
   /** Setup ends with this drop, so no next deflector is previewed. */
@@ -197,7 +199,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
   let struck = false
   let framed = false
   /** The slips under the chutes, while a ball waits in one of them. */
-  let hung: Slip[] = []
+  let hung: Slip[] | undefined
 
   // When a ball last came down by itself, and whether the press now on the glass
   // began before that or just after it. Below the chutes such a press was meant
@@ -369,8 +371,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
         (aiming() ? ' The line from this chute tags ' + fresh().length + ' more.' : '') +
         (o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : '') +
         (o.mark
-          ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol} more, and cup ${o.mark[1] + 1} ${markPay.cup} more.`
+          ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol + (o.kit?.raise[1] ?? 0)} more, and cup ${o.mark[1] + 1} ${markPay.cup + (o.kit?.raise[1] ?? 0)} more.`
           : '') +
+        (o.watch === undefined ? '' : ` The watchman sits at chute ${o.watch + 1}.`) +
         (o.kit?.chutes.some(Boolean)
           ? ` Your kit pays ${o.kit.chutes.flatMap((n, i) => (n ? `${n} from chute ${i + 1}` : [])).join(', ')}.`
           : ''),
@@ -493,11 +496,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     if (view.mark && pin?.id === view.mark[0] && !struck) {
       struck = true
       if (busy) halo(pin.x, pin.y, 84, chalk, 0.6)
-      took(markPay.symbol, pin.x, pin.y - 80, 36)
+      took(markPay.symbol + lift(), pin.x, pin.y - 80, 36)
     }
     if (view.mark && kind === 'cup' && cue.cup === view.mark[1] && !framed) {
       framed = true
-      took(markPay.cup, (cue.cup + 0.5) * well, 588, 38)
+      took(markPay.cup + lift(), (cue.cup + 0.5) * well, 588, 38)
     }
     if (kind === 'tag') {
       lit.set(pin!.id, pin!)
@@ -889,12 +892,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     )
   }
 
+  /** Every gadget that pays on this drop, as it is set or as it was nudged, raises both marks. */
+  const lift = () => view.kit?.raise[1 + (flight?.chosen ?? 0)] ?? 0
   /** A job's marks, chalked on the glass: a ring round the symbol and a frame
    * round the cup, each tagged with what it pays. Dashes and white set them
    * apart from the neon marker by shape as well as colour. */
   function marks(t: number) {
     if (!view.mark) return
     const cup = view.mark[1]
+    const more = lift()
     const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
     const dashed = (trace: () => void, solid = false) => {
       for (const [w, color] of [
@@ -936,13 +942,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       c.globalCompositeOperation = 'source-over'
       // On the rim itself: a ball that passes outside the ring has not touched the symbol.
       dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
-      tag('+' + markPay.symbol, clamp(pin.x, 42, width - 42), pin.y - 60, true)
+      tag('+' + (markPay.symbol + more), clamp(pin.x, 42, width - 42), pin.y - 60, true)
     }
     const x = cup * well
     dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
     // Step above the neon marker while it stands on the same cup.
     const y = venue === 1 && multiplier(view.step, neon(t)) === cup ? 600 : 634
-    tag('+' + markPay.cup, clamp(x + well / 2, 42, width - 42), y, true)
+    tag('+' + (markPay.cup + more), clamp(x + well / 2, 42, width - 42), y, true)
   }
 
   /** The symbol with the ring, wherever this drop has it. */
@@ -955,6 +961,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       lit: glowing(),
       ringed: view.mark?.[0],
       shut: view.shut,
+      chosen: view.lanes[0],
     })
     // For tests: the chute, the pay and the symbols, the ringed one with an o.
     const said = hung.map(({ x, text, signs }) =>
@@ -963,9 +970,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     if (hung.length) canvas.dataset.slips = said.map((s) => s.join(' ')).join(', ')
     else delete canvas.dataset.slips
   }
+  /** What the kit pays is on brass, like its tokens. Chalk white on the board is a
+   * mark, and a slip with nothing but symbols on it is plain paper. */
   function post(slips: Slip[]) {
     for (const { x, y, w, h, text, size, look, at = x, signs = [] } of slips) {
-      const paper = look === 'best' ? chalk : look ? '#e9a48c' : '#d9c79a'
+      const paper = look === 'best' ? '#ffd25e' : look ? '#e9a48c' : text ? '#c79a55' : '#d9c79a'
       box(c, x - w / 2, y - h / 2, w, h, 8, paper, '#1a0d08', 3)
       label(c, text, at, y + 1, size, '#1a0d08')
       signs.forEach(inked)
@@ -983,10 +992,30 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     c.fill()
     c.restore()
   }
+  /** A footprint on a chute that has been used, for a kit that minds where it has been. */
+  function step(x: number, y: number) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(0.3)
+    for (const [dy, rx, ry] of [
+      [-4, 5, 7],
+      [8, 3.6, 3.6],
+    ]) {
+      c.beginPath()
+      c.ellipse(0, dy, rx, ry, 0, 0, round)
+      c.fillStyle = chalk
+      c.fill()
+      c.lineWidth = 1.5
+      c.strokeStyle = '#1a0d08'
+      c.stroke()
+    }
+    c.restore()
+  }
   /** The slips under the chutes until the ball is let go. After that what a nudge
    * would change, on the walls until its arrows take over. */
   function slips(t: number) {
-    if (hung.length) {
+    if (hung) for (const lane of view.kit?.used ?? []) step(lanes[lane] + 17, 32)
+    if (hung?.length) {
       post(hung)
       // Slid under the gold pins and the waiting ball, which stay in full view.
       c.save()
@@ -997,7 +1026,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       ball(c, view.ball, lanes[view.lanes[0]], 46)
       c.restore()
     }
-    if (view.kit && flight && !flight.chosen && !flight.offered && t < flight.gate) post(nudgeSlips(view.kit))
+    if (!view.kit) return
+    // The rail's own slips say which nudge they take. One that is wanted either way is said here.
+    const early = hung && !view.kit.rail.some((side) => side.points)
+    if (early || (flight && !flight.chosen && !flight.offered && t < flight.gate)) post(nudgeSlips(view.kit))
   }
 
   function trailOf(r: Run, t: number, tint: string[], count: number) {
@@ -1206,23 +1238,17 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     c.strokeStyle = '#ffe08a'
     c.stroke()
     const sway = view.reduced ? 0 : 5 * Math.sin(clock * 7)
-    const spots: Point[] = []
-    for (const way of [-1, 1]) {
-      if (saving()) {
+    if (saving())
+      for (const way of [-1, 1]) {
         // Over the divider and into the cup it leads to. A wall gets no arrow.
         if (cups[mouth + way] !== undefined)
           put(c, hopping(way), (mouth + (way > 0 ? 1 : 0)) * well + (way * sway) / 2, 631)
-        continue
       }
-      // Hold both arrows on the glass even when the ball hugs a wall. The one that runs
-      // out of room goes up, and never over the ball it is about.
-      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556)
-      const y = ball.y - Math.sqrt(Math.max(0, 78 ** 2 - (x - ball.x) ** 2))
-      const over = keyboard.matches && y < ball.y - 40
+    const spots = saving() ? [] : arrowSpots(ball)
+    for (const [i, { x, y, cap }] of spots.entries()) {
+      const way = i ? 1 : -1
       put(c, arrow(way), x + way * sway, y)
-      if (keyboard.matches) put(c, keycap(way), x, over ? y - 52 : y + 56)
-      // A slip goes on top of whatever stands there.
-      spots.push({ x, y: over ? y - 36 : y })
+      if (keyboard.matches) put(c, keycap(way), cap.x, cap.y)
     }
     // The slips hang over the arrows at the gate. The save has none there.
     if (view.kit && !saving()) post(nudgeSlips(view.kit, spots, marked()))
@@ -1432,7 +1458,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     if (!paths.length) return Promise.resolve(0)
     cancelAnimationFrame(idle)
     options = opts
-    hung = []
+    hung = undefined
     delete canvas.dataset.slips
     const { seed, step, rail } = view
     const live = !!opts.live && paths.length === 1

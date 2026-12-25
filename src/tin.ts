@@ -28,13 +28,19 @@ export const worker = (name: string): Worker => {
   return found
 }
 
-/** The next in line: fewest turns first, and of those whoever has been paid the
- * least, so anybody still owed is asked for again before a second wage goes out.
+/** Somebody whose vault held, or whose job was given up. */
+export const owed = ({ turns, paid }: Books, name: string) => (turns[name] ?? 0) > (paid[name] ?? 0)
+
+/** The next in line. Whoever is still owed comes before everybody else, so a name
+ * that was missed heads the very next sheet. After them the fewest turns first,
+ * and of those whoever has been paid the least.
  * Those on tonight's sheet are being seen to already. */
 export function next(books: Books, count: number, sheet: string[] = []): string[] {
   const { turns, paid } = books
   const behind = (a: Worker, b: Worker) =>
-    (turns[a.name] ?? 0) - (turns[b.name] ?? 0) || (paid[a.name] ?? 0) - (paid[b.name] ?? 0)
+    Number(owed(books, b.name)) - Number(owed(books, a.name)) ||
+    (turns[a.name] ?? 0) - (turns[b.name] ?? 0) ||
+    (paid[a.name] ?? 0) - (paid[b.name] ?? 0)
   return line
     .filter((w) => !sheet.includes(w.name))
     .sort(behind)
@@ -44,8 +50,15 @@ export function next(books: Books, count: number, sheet: string[] = []): string[
 const more = (all: Record<string, number>, names: string[]) =>
   names.reduce((sum, name) => ({ ...sum, [name]: (sum[name] ?? 0) + 1 }), all)
 
-/** A job is taken on: its five have had their turn, whatever comes of it. */
-export const sign = (books: Books, crew: string[]): Books => ({ ...books, turns: more(books.turns, crew) })
+/** A job is taken on: its five have their turn, whatever comes of it. One still
+ * owed has it already, and one wage will settle it. */
+export const sign = (books: Books, crew: string[]): Books => ({
+  ...books,
+  turns: more(
+    books.turns,
+    crew.filter((name) => !owed(books, name)),
+  ),
+})
 
 /** A vault is cracked. Its worker is paid, what it took over the target goes in
  * the tin, and every full tin pays the next in line. */

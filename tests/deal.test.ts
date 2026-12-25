@@ -76,13 +76,15 @@ function open(g: Game) {
   return false
 }
 /** A vault played with a nudge on every drop that still has one, so each drop
- * is met with the fewest there can be left. */
-const reachable = (v: job.Vault, physics?: Physics) =>
-  v.twist.marks!.map((_, step) => {
+ * is met with the fewest there can be left. Nobody gets past the watchman. */
+const reachable = (v: job.Vault, physics?: Physics) => {
+  const free = [0, 1, 2, 3, 4].filter((lane) => lane !== v.twist.watch)
+  return v.twist.marks!.map((_, step) => {
     let g = start(v.seed, undefined, v.twist, physics)
-    while (g.step < step) g = advance(g, drop(g.step, 1, Number(nudgesLeft(g) > 0)))
+    while (g.step < step) g = advance(g, drop(free[g.step], 1, Number(nudgesLeft(g) > 0)))
     return open(g)
   })
+}
 
 test('every mark can be taken on the physics its vault is dealt for, whatever was played before', () => {
   let lost = 0
@@ -118,8 +120,7 @@ test('a framed cup is worth a save even where every cup pays the same', () => {
   )
 })
 
-test('the tip is the best first drop on the vault’s own physics', () => {
-  let apart = 0
+test('the tip is the best first drop without a nudge, and holds on either physics', () => {
   for (const at of vaults.slice(0, 6)) {
     const v = deal(at, 'save')
     const g = start(v.seed, undefined, v.twist, 'save')
@@ -127,9 +128,9 @@ test('the tip is the best first drop on the vault’s own physics', () => {
     assert.equal(advance(g, { type: 'drop', ...best }).setup, points)
     for (let lane = 0; lane < 5; lane++)
       for (const rail of [-1, 1])
-        for (const nudge of [0, -1, 1])
-          assert.ok(advance(g, drop(lane, rail, nudge)).setup <= points, v.seed + ' beats its tip')
-    if (job.tip({ ...v, physics: undefined }).points !== points) apart++
+        if (allows(g, lane, 0))
+          assert.ok(advance(g, drop(lane, rail)).setup <= points, v.seed + ' beats its tip')
+    // The two part company only where a ball is nudged or saved.
+    assert.deepEqual(job.tip({ ...v, physics: undefined }), { ...best, points })
   }
-  assert.ok(apart > 0, 'today’s nudge would have given the same tips')
 })

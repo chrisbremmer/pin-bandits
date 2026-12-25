@@ -785,7 +785,7 @@ test('checkTwist throws on anything malformed, unknown or out of range', () => {
 test('a picture, a look, marks, a kit and the save live side by side where they make sense, and nowhere else', () => {
   const marks = [0, 1, 2, 3].map((n) => [n, n] as [number, number])
   const picture = twist({ job: { kind: 'picture', want: [3, 4, 5] }, once: true })
-  const kit = ['left-glove']
+  const kit = ['pair-of-gloves']
   // A contract is on the plate with marks on the glass and a kit in hand, whatever house it is.
   for (const t of twists.filter((t) => !t.drops)) {
     const both = { ...t, marks, kit }

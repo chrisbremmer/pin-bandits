@@ -765,7 +765,10 @@ async function act(a: Action) {
   // this input paid. The input that gets it there is the frame's own moment.
   const moment = frame?.moment?.(),
     short = !!frame?.short?.(before)
+  // Picking a room or a tunnel pays nothing by itself, and is no miss.
+  const pick = !added && ['choose', 'quiet', 'chase', 'tunnel', 'gild', 'upgrade'].includes(a.type)
   if (moment) bandit.react('jackpot')
+  else if (pick) bandit.react('idle')
   else if (short) bandit.react(added && after.phase !== 'done' ? 'tag' : 'wince')
   // Where something else than points counts, the frame has its own word for a ball.
   else if (added || !frame?.points)
@@ -799,6 +802,13 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   if (after.phase === 'doors' || after.phase === 'done') {
+    // Nothing has held the table yet, so the last count is read before a card goes over it.
+    if (short && !moment) {
+      busy = true
+      await new Promise((r) => setTimeout(r, 900))
+      if (run !== epoch) return
+      busy = false
+    }
     present(after)
     return
   }
@@ -1378,7 +1388,12 @@ app.addEventListener('change', (e) => {
   if (el.id === 'music') sound.setMusic(el.checked)
   if (el.id === 'effects') sound.setEffects(el.checked)
 })
+// Whoever walks the buttons with Tab presses them with Space. For everybody else Space
+// is Drop, also when a click or a closed card has left the focus on a button.
+let walking = false
+addEventListener('pointerdown', () => (walking = false), true)
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') walking = true
   if (party.isOpen()) return
   if (live && !dialog.open && ['ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
     if (e.key === 'ArrowDown' && !game.physics) return
@@ -1417,8 +1432,9 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault()
     if (aiming()) go(e.key === 'ArrowLeft' ? 'left' : 'right')
   }
-  if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+  if (e.key === ' ' && !(walking && e.target instanceof HTMLButtonElement)) {
     e.preventDefault()
+    if (e.target instanceof HTMLButtonElement) e.target.blur()
     go('drop')
   }
 })

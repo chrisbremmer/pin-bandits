@@ -47,6 +47,8 @@ export interface Twist {
   /** A look round, and no heist: two drops from this one on, 0 or 2. The board is
    * the one those drops always have, and no door opens after them. */
   look?: number
+  /** The chute the watchman sits at. It is shut for the whole setup. */
+  watch?: number
   /** Every award behind these doors, or behind all of them, at this percentage. */
   bonus?: { percent: number; modes?: Mode[] }
   /** The Getaway's own percentage. It is the one door that nobody has to open. */
@@ -85,7 +87,7 @@ export const nudgesLeft = (g: Pick<Table, 'twist' | 'nudged' | 'physics'>) =>
   Math.min(g.twist?.nudges ?? setupDrops(g.twist), g.physics ? (level(g.twist) ? 0 : saves) : Infinity) -
   g.nudged
 export const chuteShut = (g: Table, lane: number) =>
-  g.phase === 'setup' && !!g.twist?.once && g.chutes.includes(lane)
+  g.phase === 'setup' && (g.twist?.watch === lane || (!!g.twist?.once && g.chutes.includes(lane)))
 /** Whether the house lets this setup drop through. */
 export const allows = (g: Table, lane: number, nudge: number, rail?: number) =>
   !chuteShut(g, lane) && (!nudge || nudgesLeft(g) > 0) && (!rail || rail === (g.twist?.rail ?? rail))
@@ -113,6 +115,7 @@ export const onBoard = (g: Table & { step: number; mode: Mode | null }) => ({
   machines: g.twist?.machines,
   shut: [0, 1, 2, 3, 4].filter((lane) => chuteShut(g, lane)),
   last: g.phase === 'setup' && g.step === setupDrops(g.twist) - 1,
+  ...(g.phase === 'setup' && g.twist?.watch !== undefined && { watch: g.twist.watch }),
   ...(rate(g.twist, g.mode) !== 100 && { percent: rate(g.twist, g.mode) }),
   ...(g.twist?.job?.kind === 'cups' && !jobMet(g.twist.job, g) && { wanted: g.twist.job.cups }),
 })
@@ -290,6 +293,7 @@ export function checkTwist(value: unknown): Twist {
     'once',
     'rail',
     'look',
+    'watch',
     'bonus',
     'getaway',
     'shut',
@@ -316,6 +320,7 @@ export function checkTwist(value: unknown): Twist {
   put('rail', (v) => (v === -1 || v === 1 ? v : bad('rail')))
   put('look', (v) => (v === 0 || v === 2 ? v + 0 : bad('look')))
   if (t.look !== undefined && t.drops !== undefined) bad('a look round is two drops')
+  put('watch', (v) => whole(v, 0, 4, 'watch'))
   put('bonus', (v) => {
     const part = fields(v, 'bonus', ['percent', 'modes'])
     const percent = part('percent', (n) => whole(n, 0, 300, 'bonus.percent')) ?? bad('bonus.percent')

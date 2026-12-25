@@ -8,7 +8,14 @@ import { gateY, lanes } from './physics'
 export interface Asks {
   chutes: number[]
   nudge: number[]
+  /** What each side of the rail would add, which its own button says. */
+  rail: { points: number }[]
+  /** What both marks pay on top: nudged to the left, not nudged, nudged to the right. */
+  raise: number[]
+  /** Chutes used so far, where the kit minds. */
+  used: number[]
 }
+type Sums = Pick<Asks, 'chutes' | 'nudge'>
 export interface Spot {
   x: number
   y: number
@@ -50,19 +57,22 @@ export interface Chances {
   /** The symbol with the ring. */
   ringed?: number
   shut?: number[]
+  /** The chute that holds the ball. */
+  chosen: number
 }
 /** The one slip under each chute: what the kit pays through it and, beside that,
  * the symbols its line lights. The ringed one is there lit or not, for its ring
  * pays both ways. A chute with neither has no slip, and a shut one never has.
  * All five hang in one row between the numbers and the marks. The paper reaches
  * under the waiting ball and the gold pins, and the print keeps to the gap
- * between those. The highest pay stands out, unless every chute pays the same. */
-export function chuteSlips({ pays, lines, lit, ringed, shut = [] }: Chances): Slip[] {
+ * between those. The highest pay stands out. Where every open chute pays the same
+ * there is nothing to choose, and the one that holds the ball says it for all. */
+export function chuteSlips({ pays, lines, lit, ringed, shut = [], chosen }: Chances): Slip[] {
   const open = [0, 1, 2, 3, 4].filter((lane) => !shut.includes(lane))
   const most = Math.max(...open.map((lane) => pays[lane])),
     apart = open.some((lane) => pays[lane] < most)
   return open.flatMap((lane) => {
-    const points = pays[lane],
+    const points = apart || lane === chosen ? pays[lane] : 0,
       ids = lines[lane].filter((id) => id === ringed || !lit.includes(id))
     if (!points && !ids.length) return []
     const look = points && apart && points === most ? 'best' : ''
@@ -80,16 +90,40 @@ export function chuteSlips({ pays, lines, lit, ringed, shut = [] }: Chances): Sl
     return [{ x, y, w, h: 28, text, size, at: left + type / 2, look, signs }]
   })
 }
+/** An arrow of a nudge, with the cap of its key and its slip. */
+interface Arrow extends Spot {
+  cap: Spot
+  slip: Spot
+}
+/** The arrows stand either side of the ball. On the side where a wall leaves no room
+ * one slides over the ball, or under it near the top, so that all three are always
+ * seen. Its slip hangs over it and its cap under it, and once it has left the side
+ * of the ball both keep to the sides that are free. */
+export const arrowSpots = (ball: Spot): Arrow[] =>
+  [-1, 1].map((way) => {
+    const [low, high] = way < 0 ? [44, 460] : [140, 556]
+    const x = Math.min(high, Math.max(low, ball.x + way * 78)),
+      off = Math.min(78, Math.max(0, 4 * (52 - Math.abs(x - ball.x)))),
+      under = ball.y < 116,
+      y = ball.y + (under ? off : -off),
+      gone = off > 40
+    return {
+      x,
+      y,
+      cap: gone ? { x: x - way * 48, y } : { x, y: y + 56 },
+      slip: { x, y: gone && under ? y + 49 : y - 49 },
+    }
+  })
 /** The ring round a marked symbol, and the tag above it. */
 const hides = (s: Spot, mark: Spot) => Math.abs(s.x - mark.x) < 72 && s.y > mark.y - 95 && s.y < mark.y + 46
 /** What a nudge would change, a slip each way: on the wall, under the mark of the
  * gate that closes it, and over the arrow once that is up. It stays on the wall
  * where it would hide the marked symbol from a player who is aiming at it. */
-export const nudgeSlips = ({ nudge }: Asks, arrows?: Spot[], mark?: Spot): Slip[] =>
+export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Spot): Slip[] =>
   nudge.flatMap((points, i) => {
     if (!points) return []
     const wall = { x: i ? 569 : 31, y: gateY + 35 },
-      over = arrows && { x: arrows[i].x, y: arrows[i].y - 49 }
-    const at = over && !(mark && hides(over, mark)) ? over : wall
+      over = arrows?.[i].slip
+    const at = over && over.y > 16 && !(mark && hides(over, mark)) ? over : wall
     return [{ ...at, ...printed(points, 53), w: 56, h: 30, look: points < 0 ? 'cost' : 'best' }]
   })
