@@ -374,6 +374,10 @@ p.chips.none,
   opacity: 0.45;
   pointer-events: none;
 }
+/* They came up under the finger a moment ago. Hold is what a finger there may well want. */
+#controls.fresh :is(.launch, .offer, .tilt > :not(.hold)) {
+  pointer-events: none;
+}
 .offer {
   display: grid;
   grid-template-columns: 1fr 1fr;

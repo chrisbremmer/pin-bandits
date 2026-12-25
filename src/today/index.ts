@@ -120,6 +120,8 @@ interface Seat {
   opening?: Promise<void>
   /** The next ball of the plan, about to go by itself. */
   beat?: ReturnType<typeof setTimeout>
+  /** Which buttons were last put under the board. */
+  row?: string
   state: page.End['state']
 }
 const store = 'pb-vault'
@@ -461,6 +463,18 @@ export function createToday(house: House, ticket: HTMLElement) {
     clearTimeout(s?.beat)
     if (s) s.beat = undefined
   }
+  let settling: ReturnType<typeof setTimeout> | undefined
+  /** A button that comes up under a finger is not what that finger went for. It may be the
+   * second tap of two, or one for a ball that has landed meanwhile, and Drop would throw a
+   * ball that counts. So what is new under the board takes no tap for a moment. */
+  function fresh(s: Seat, row: string) {
+    if (s.row === row) return
+    s.row = row
+    const { classList } = document.querySelector('#controls')!
+    classList.add('fresh')
+    clearTimeout(settling)
+    settling = setTimeout(() => classList.remove('fresh'), 600)
+  }
 
   const lastBall = (r: Run) => JSON.stringify([r.who, r.day, r.kind, r.actions.length])
   function sit(run: Run) {
@@ -555,6 +569,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         return page.tabs({ ...glass, lit: lit(g) }) + page.chips(glass)
       },
       panel(g, lane, rail) {
+        fresh(s, s.away ? 'away' : !s.going ? 'offer' : s.at !== g.step ? 'back' : [g.step, s.beat].join())
         if (s.away) return page.away(g.step)
         if (!s.going) return page.offer(nights.get(on)!.glass!, ends(g, planOf(on)))
         if (s.at !== g.step) return page.back(g.step)
