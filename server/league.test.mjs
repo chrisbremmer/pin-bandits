@@ -1309,6 +1309,10 @@ test('half a record is refused before anything is saved over the other half', ()
     'a score in words': (r) => (r.days[day].runs[ada.id].best = 'high'),
     'a run without a time': (r) => delete r.days[day].runs[ada.id].blind.at,
     'inputs that are none': (r) => (r.days[day].runs[ada.id].blind.actions = [null]),
+    'a run under way without inputs': (r) => (r.days[day].runs[ada.id].log = [{}]),
+    'a run at no place in a crew': (r) => (r.days[day].runs[ada.id].blind.crews[crew] = null),
+    'a namesake without a number': (r) => (r.crews[crew].numbers = { [ada.id]: 'two' }),
+    'house rules the game would refuse': (r) => (r.days[day].rules = { id: 'free-money', cups: [1e9] }),
   }
   for (const [what, spoil] of Object.entries(damage)) {
     const record = JSON.parse(good)
