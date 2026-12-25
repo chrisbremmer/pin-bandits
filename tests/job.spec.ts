@@ -585,11 +585,11 @@ test('three alarms end a job plainly, on a front page of its own', async ({ page
 
 // ─────────────── the target line
 
-/** Seed 138: 350 of 650 with the wheel open. Its second spin of three crosses. */
+/** Seed 138: 500 of 800 with the wheel open. Its second spin of three crosses. */
 const wheel = [drop(4, 1), drop(4, -1), drop(0, 1), drop(0, -1)]
-/** Seed 574: 415 of 550 with the reels and the lock open. The reels end 15 short. */
+/** Seed 574: 615 of 700 with the reels and the lock open. Seed 522: the reels end 15 short. */
 const short = [drop(0, 1), drop(2, 1), drop(4, -1), drop(2, -1)]
-/** Seed 34: 310 of 600 with nothing open but the Getaway. */
+/** Seed 34: 310 of 750 with nothing open but the Getaway. */
 const poor = [drop(4, 1), drop(4, -1), drop(0, 1), drop(0, -1)]
 
 test('the bar climbs with what the room has shown, and the target falls there and then, never sooner', async ({
@@ -717,16 +717,16 @@ test('a vault that is missed is never cheered, whatever its drops paid and which
   page,
 }) => {
   test.setTimeout(150000)
-  const errors = await open(page, { job: desk(job.open(27, 0)) })
+  const errors = await open(page, { job: desk(job.open(246, 0)) })
   const quiet = async () => {
     const { banners, cues } = await seen(page)
     expect(banners).toBe(0)
     expect(cues.filter((cue) => ['win', 'fanfare'].includes(cue))).toEqual([])
   }
-  // A first ball worth 470 of the 550 is well over what earns a banner on an ordinary heist.
-  const v = job.deal(27, 0, 0, 0, [], cased)
-  const g = advance(start(v.seed, undefined, v.twist), drop(4, 1))
-  expect([g.setup, v.target]).toEqual([470, 550])
+  // A first ball worth 615 of the 700 is well over what earns a banner on an ordinary heist.
+  const v = job.deal(246, 0, 0, 0, [], cased)
+  const g = advance(start(v.seed, undefined, v.twist), drop(2, 1))
+  expect([g.setup, v.target]).toEqual([615, 700])
   await play(page, v, g)
   await quiet()
 
@@ -735,7 +735,7 @@ test('a vault that is missed is never cheered, whatever its drops paid and which
     steer = (lane: number): Action => ({ type: 'steer', lane })
   for (const [dealt, before, room, buttons] of [
     [
-      574,
+      522,
       [...short, choose('reels')],
       [{ type: 'spin' }, { type: 'spin' }, { type: 'spin' }],
       [spin, spin, spin],
@@ -950,9 +950,9 @@ test('each door says how often it pays what the vault still needs, from the meas
 
   // When nothing behind them is likely to be enough, the card says that as plainly.
   const far = played(34, ...poor)
-  expect(chance('getaway', job.vault(far, cased).venue, job.vault(far, cased).twist, 290)).toBeLessThan(0.15)
+  expect(chance('getaway', job.vault(far, cased).venue, job.vault(far, cased).twist, 440)).toBeLessThan(0.15)
   await put(page, desk(far))
-  await expect(dialog(page).locator('.jobdoor')).toContainText('290 to go. Every open door is a long shot.')
+  await expect(dialog(page).locator('.jobdoor')).toContainText('440 to go. Every open door is a long shot.')
   await expect(command(page, 'job:go')).toHaveCount(0)
 
   // Cracked already: a door says what it pays half of the time, and the card what the tin still takes.
