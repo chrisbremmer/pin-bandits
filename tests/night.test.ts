@@ -301,3 +301,100 @@ test('a friend’s go is told by how it came out, and set beside one’s own wit
     { took: undefined, rang: 3 },
   ])
 })
+
+// ─────────────── a go, ball by ball
+
+/** The deals that rang an alarm. */
+const lost = (sheet: job.Sheet) => sheet.log.filter((e) => !job.cracked(e))
+
+test('a go is told ball by ball from its inputs, and comes to what the sheet says', () => {
+  for (const { sheet } of goes) {
+    const all = night.deals(sheet, cased)
+    assert.deepEqual(
+      all.map(({ stop, target, score }) => ({ stop, target, score })),
+      sheet.log.map(({ stop, target, score }) => ({ stop, target, score })),
+    )
+    for (const [i, { balls, mode, score }] of all.entries()) {
+      const sum = balls.reduce((n, ball) => n + ball.points, 0)
+      // Without a room after them the balls are all there is.
+      assert.ok(mode ? sum <= score : sum === score)
+      const marks = sheet.log[i].lines.filter(([label]) => label.startsWith('Marked '))
+      assert.equal(
+        balls.reduce((n, ball) => n + ball.marks, 0),
+        marks.reduce((n, [label, points]) => n + points / (label === 'Marked cup' ? 200 : 150), 0),
+      )
+    }
+  }
+})
+
+test('goes stand in the order of vaults, then alarms, then what the balls alone made', () => {
+  const order = night.ranked(goes, cased).map(({ sheet }) => sheet)
+  assert.equal(order.length, goes.length)
+  for (const [i, b] of order.slice(1).entries()) {
+    const a = order[i]
+    if (night.paid(a) !== night.paid(b)) assert.ok(night.paid(a) > night.paid(b))
+    else if (a.alarms !== b.alarms) assert.ok(a.alarms < b.alarms)
+    else assert.ok(night.aimed(a, cased) >= night.aimed(b, cased))
+  }
+})
+
+test('a score between two friends counts the nights both have finished, and no other', () => {
+  const days = nights('2026-12-25', 4)
+  const by = (seed: number, steady: number, of: string[]) =>
+    Object.fromEntries(of.map((day, i) => [day, played(day, dice(seed + i), steady)]))
+  const mine = by(300, 95, days.slice(0, 3)),
+    theirs = by(400, 0, days.slice(1))
+  const score = night.standing(mine, theirs, cased)
+  assert.equal(score.nights, 2)
+  assert.deepEqual(night.standing(theirs, mine, cased), {
+    nights: 2,
+    mine: score.theirs,
+    theirs: score.mine,
+  })
+  // A go beside itself is a draw, and a night half done is no night.
+  assert.deepEqual(night.standing(mine, mine, cased), { nights: 3, mine: 0, theirs: 0 })
+  const half = { [days[0]]: job.open(night.seed(days[0]), job.tonight) }
+  assert.deepEqual(night.standing(mine, half, cased), { nights: 0, mine: 0, theirs: 0 })
+})
+
+test('what a vault was short of is the true number, once for every alarm', () => {
+  for (const { sheet } of goes) {
+    const all = night.stuck(sheet)
+    assert.equal(all.length, sheet.alarms)
+    assert.deepEqual(
+      all,
+      lost(sheet).map((e) => ({ stop: e.stop, short: e.target - e.score })),
+    )
+    assert.ok(all.every(({ short }) => short > 0))
+  }
+})
+
+test('a story says where a lost go ended and what was missing, whatever the number', () => {
+  for (const { day, sheet } of ended('off')) {
+    const end = lost(sheet).at(-1)!
+    assert.equal(
+      night.story(sheet, cased),
+      `${n(end.target - end.score)} short at ${night.crew(day)[end.stop]}’s`,
+    )
+  }
+  assert.ok(ended('done').some(({ sheet }) => night.story(sheet, cased)))
+})
+
+test('two goes are set side by side in one sentence', () => {
+  for (const [i, { day, sheet }] of goes.entries()) {
+    const text = night.between(sheet, { name, sheet: played(day, dice(900 + i), 80) }, cased)
+    assert.match(text, /^[A-Z].*\.$/, text)
+  }
+  assert.equal(night.between(goes[0].sheet, { name, sheet: goes[0].sheet }, cased).includes('Nothing'), true)
+})
+
+test('a night says what it has: where it goes, its rule and a name', () => {
+  for (const day of nights('2026-12-25', 60)) {
+    const text = night.special(day)
+    assert.match(text, /^[A-Z].*\.$/, text)
+    assert.ok(
+      night.crew(day).some((who) => text.includes(who)),
+      text,
+    )
+  }
+})

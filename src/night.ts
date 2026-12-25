@@ -8,9 +8,11 @@ import { draw } from './games/setup'
 import * as job from './job'
 import { first, isAlias, second } from './names'
 import { shift } from './payroll'
+import { advance, start, type Game, type Mode } from './rules'
 import { shoot, type Shoot } from './shot'
 import * as tin from './tin'
 import { count, dateline, list, low, nth } from './today/day'
+import { venues } from './tricks'
 
 export { nth }
 
@@ -126,6 +128,98 @@ export function unpack(hash: string, shots: Shoot = shoot): Go {
   }
 }
 
+// ─────────────── a go, ball by ball
+
+/** One deal of a vault as it was played. The sheet has no more than its sum. */
+export interface Deal {
+  stop: number
+  target: number
+  score: number
+  /** What each of its balls scored, and how many of the two marks it struck. */
+  balls: { points: number; marks: number }[]
+  /** The room after them, if it came to one. */
+  mode: Mode | null
+}
+const played = new Map<string, Deal[]>()
+/** Every deal of a go in the order played, from the inputs alone. Give it the table where there
+ * is one, as `unpack` is given it. A link that was unpacked has been played already. */
+export function deals(sheet: job.Sheet, shots: Shoot = shoot): Deal[] {
+  const key = [sheet.seed, sheet.tier, written(sheet)].join()
+  const known = played.get(key)
+  if (known) return known
+  const all: Deal[] = []
+  let s = job.open(sheet.seed, sheet.tier),
+    g: Game | undefined
+  for (const input of sheet.inputs) {
+    if (input.type === 'gadget') {
+      s = job.pick(s, input.id)
+      continue
+    }
+    const v = job.vault(s, shots)
+    g ??= start(v.seed, undefined, v.twist)
+    if (input.type === 'go' || input.type === 'quit') s = job[input.type](job.settle(s, g, shots), shots)
+    else {
+      g = advance(g, input)
+      if (g.phase !== 'done') continue
+      s = job.settle(s, g, shots)
+    }
+    const { events, mode, landed } = g,
+      { stop, score, target } = s.log.at(-1)!
+    const balls = landed.map((_, ball) => {
+      const lines = events.filter((e) => e.action === ball)
+      return {
+        points: lines.reduce((n, e) => n + e.points, 0),
+        marks: lines.filter((e) => e.label.startsWith('Marked ')).length,
+      }
+    })
+    all.push({ stop, target, score, balls, mode })
+    g = undefined
+  }
+  played.set(key, all)
+  return all
+}
+const made = ({ balls }: Deal) => balls.reduce((n, ball) => n + ball.points, 0)
+/** What the balls alone made on the vaults that were cracked. What a last room paid is luck. */
+export const aimed = (sheet: job.Sheet, shots?: Shoot) =>
+  deals(sheet, shots)
+    .filter((d) => d.score >= d.target)
+    .reduce((n, d) => n + made(d), 0)
+
+/** Which of two goes went better: more vaults cracked, then fewer alarms, then the points of the
+ * balls alone. Above 0 it is the first. */
+function against(a: job.Sheet, b: job.Sheet, shots?: Shoot) {
+  return paid(a) - paid(b) || b.alarms - a.alarms || aimed(a, shots) - aimed(b, shots)
+}
+/** Goes at one job in the order of how they went, the best first. */
+export const ranked = <T extends { sheet: job.Sheet }>(goes: T[], shots?: Shoot): T[] =>
+  [...goes].sort((a, b) => against(b.sheet, a.sheet, shots))
+/** How two players stand over the nights that both have finished, so that a night somebody missed
+ * costs nothing: how many those are, and who did better on how many. The rest went alike. */
+export function standing(mine: Record<string, job.Sheet>, theirs: Record<string, job.Sheet>, shots?: Shoot) {
+  const both = Object.keys(mine).filter((day) => theirs[day] && over(mine[day]) && over(theirs[day])),
+    better = both.map((day) => against(mine[day], theirs[day], shots))
+  return {
+    nights: both.length,
+    mine: better.filter((n) => n > 0).length,
+    theirs: better.filter((n) => n < 0).length,
+  }
+}
+/** What every vault that held was short of, in the order they rang. On a job that is off the last
+ * of them is the one that ended it. */
+export const stuck = (sheet: job.Sheet) =>
+  sheet.log.filter((e) => !job.cracked(e)).map(({ stop, score, target }) => ({ stop, short: target - score }))
+
+const nightOf = new Map<number, string | undefined>()
+/** The night a job was dealt for. A sheet has the seed and not the date. */
+function dayOf({ seed: dealt }: job.Sheet) {
+  if (!nightOf.has(dealt)) {
+    let n = 20800
+    while (n < 46656 && seed(dated(n)) !== dealt) n++
+    nightOf.set(dealt, n < 46656 ? dated(n) : undefined)
+  }
+  return nightOf.get(dealt)
+}
+
 // ─────────────── the words
 
 const figure = (n: number) => n.toLocaleString('en-US')
@@ -140,6 +234,22 @@ export const heard = ({ name, sheet }: Pick<Go, 'name' | 'sheet'>) =>
   paid(sheet)
     ? `${name} has done this job: ${outcome(sheet)}.`
     : `${name} has done this job, and the bells rang before anybody was paid.`
+
+/** The best thing that happened on a go, in a few words, or nothing where nothing stands out. */
+export function story(sheet: job.Sheet, shots?: Shoot): string {
+  const all = deals(sheet, shots),
+    end = all.at(-1)
+  if (!end) return ''
+  if (sheet.state === 'off') {
+    const day = dayOf(sheet),
+      short = figure(end.target - end.score)
+    return day ? `${short} short at ${crew(day)[end.stop]}’s` : `${short} short on the last one`
+  }
+  if (made(end) < end.target) return 'the last chance came off'
+  if (made(end) - end.balls.at(-1)!.points < end.target) return 'the last vault went on the very last ball'
+  if (!sheet.alarms) return 'not one alarm'
+  return sheet.alarms === job.alarms - 1 ? 'two alarms, and still through' : ''
+}
 
 /** What goes in a chat ahead of the link. It says how the job went, and nothing about how it is
  * done or how much a vault that held was short of. */
@@ -177,4 +287,26 @@ export function sum(mine: job.Sheet, friends: Pick<Go, 'name' | 'sheet'>[]) {
     return `${a > b ? `${did('You', a)}, and ${did(name, b)}` : `${did(name, b)}, and ${did('you', a)}`}.`
   if (!a) return `The ${low(stops)} are still owed, by both of you.`
   return `Both paid ${all(a)}. ${more ? `${more > 0 ? 'You' : name} took ${figure(Math.abs(more))} more.` : 'You took the same, to the point.'}`
+}
+
+/** Two goes at one job in a sentence, by what decided it. */
+export function between(mine: job.Sheet, { name, sheet }: Pick<Go, 'name' | 'sheet'>, shots?: Shoot): string {
+  const [a, b] = [paid(mine), paid(sheet)],
+    first = against(mine, sheet, shots) > 0
+  if (a !== b)
+    return `${first ? 'You' : name} got further: ${low(Math.max(a, b))} vaults to ${low(Math.min(a, b))}.`
+  if (mine.alarms !== sheet.alarms) {
+    const [few, more] = [mine.alarms, sheet.alarms].sort()
+    return `The same vaults for both of you. ${first ? 'You' : name} rang ${few ? low(few) : 'no'} alarm${few === 1 ? '' : 's'}, against ${low(more)}.`
+  }
+  const ahead = Math.abs(aimed(mine, shots) - aimed(sheet, shots))
+  if (!ahead) return 'Nothing between you, not a point.'
+  return `Level on vaults and alarms. ${first ? 'Your' : name + '’s'} balls made ${figure(ahead)} more.`
+}
+
+/** What a night has that others have not, in one sentence. */
+export function special(day: string): string {
+  const plan = job.tour(seed(day), job.tonight),
+    [from, to] = [plan[0], plan.at(-1)!].map(({ venue }) => venues[venue].name)
+  return `From ${from} to ${to}, and the last vault is ${crew(day).at(-1)}’s, under ${plan.at(-1)!.contract!.name}.`
 }
