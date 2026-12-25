@@ -191,7 +191,7 @@ test('when the only door left cannot pay what a vault needs, the card says so an
         g = job.heist(s, cased),
         need = job.vault(s, cased).target - g.setup
       const rest: Mode[] = ['reels', 'dynamite', 'diamond', 'wheel', 'motherlode']
-      if (need > 0 && !rest.some(opens(g)) && !getawayHere(g, cased)(need)) return { s, need }
+      if (need > 0 && !rest.some(opens(g)) && !getawayHere(g, cased).chance(need)) return { s, need }
     }
   }
   const { s, need } = lost()

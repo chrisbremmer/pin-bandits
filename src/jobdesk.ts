@@ -385,12 +385,10 @@ export function jobDesk(host: Host) {
     const need = (g: Game) => v.target - job.sure(g)
     /** How often a door pays this much. The Getaway is asked on this very board, where 0 is
      * never. The count of the other rooms ends at one play in a hundred. */
-    let asked: Game | undefined, here: (points: number) => number
-    const likely = (g: Game, m: NonNullable<Game['mode']>, points: number) => {
-      if (m !== 'getaway') return Math.max(chance(m, v.venue, g.twist, points), 0.005)
-      if (asked !== g) here = getawayHere((asked = g), cased)
-      return here(points)
-    }
+    let asked: Game | undefined, there: ReturnType<typeof getawayHere>
+    const here = (g: Game) => (asked === g ? there : (there = getawayHere((asked = g), cased)))
+    const likely = (g: Game, m: NonNullable<Game['mode']>, points: number) =>
+      m === 'getaway' ? here(g).chance(points) : Math.max(chance(m, v.venue, g.twist, points), 0.005)
     /** What the tin still takes once this vault has paid into it, and whom it pays then. */
     const tinAfter = (g: Game) => {
       const { crew, books } = desk!,
@@ -503,7 +501,8 @@ export function jobDesk(host: Host) {
         const to = need(g),
           ways = openDoors(g.tags, g.twist),
           reach = (points: number, m = door) => likely(g, m, points),
-          even = `${n(half(door, v.venue, g.twist))} or more: half of the time`
+          evenly = door === 'getaway' ? here(g).half : half(door, v.venue, g.twist),
+          even = `${n(evenly)} or more: half of the time`
         // Doors that would all do are told apart by what else they bring in.
         const alike = ways.every((m) => reach(to, m) > 0.95)
         const how = (p: number) => (p ? often(p) : 'never on this board')

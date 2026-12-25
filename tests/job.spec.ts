@@ -906,7 +906,9 @@ test('each door says how often it pays what the vault still needs, measured and 
     need = v.target - job.heist(s, cased).setup
   /** The Getaway is asked on the board it stands behind, the other rooms in the measured table. */
   const share = (mode: Mode, g: Game, points: number) =>
-    mode === 'getaway' ? getawayHere(g, cased)(points) : chance(mode, g.seed % 5, g.twist, points)
+    mode === 'getaway' ? getawayHere(g, cased).chance(points) : chance(mode, g.seed % 5, g.twist, points)
+  const evenly = (mode: Mode, g: Game) =>
+    mode === 'getaway' ? getawayHere(g, cased).half : half(mode, g.seed % 5, g.twist)
   const errors = await open(page, { job: desk(s) })
   const door = (mode: string) => dialog(page).locator(`.doorlist > [data-cmd="choose:${mode}"]`)
   const card = async () => {
@@ -932,18 +934,18 @@ test('each door says how often it pays what the vault still needs, measured and 
   const near = () => {
     for (let dealt = 1; ; dealt++) {
       const s = played(dealt, ...short),
-        { target, venue, twist } = job.vault(s, cased),
+        { target, twist } = job.vault(s, cased),
         g = job.heist(s, cased),
         ways = openDoors(g.tags, twist)
       const sure = ways.every((m) => share(m, g, target - g.setup) > 0.95)
-      if (g.setup < target && ways.length > 1 && sure) return { s, venue, twist, ways }
+      if (g.setup < target && ways.length > 1 && sure) return { s, g, ways }
     }
   }
-  const { ways, venue, twist, ...close } = near()
+  const close = near()
   await put(page, desk(close.s))
-  for (const m of ways) {
+  for (const m of close.ways) {
     await expect(door(m)).toContainText('or more: nearly every time')
-    await expect(door(m)).toContainText(`${n(half(m, venue, twist))} or more: half of the time`)
+    await expect(door(m)).toContainText(`${n(evenly(m, close.g))} or more: half of the time`)
   }
 
   // When nothing behind them is likely to be enough, the card says that as plainly.
@@ -969,7 +971,7 @@ test('each door says how often it pays what the vault still needs, measured and 
   const signed = tin.sign(tin.blank(), crew)
   await doors(signed)
   await expect(door('getaway')).toContainText(
-    `${n(half('getaway', open4.venue, open4.twist))} or more: half of the time`,
+    `${n(evenly('getaway', job.heist(at4, cased)))} or more: half of the time`,
   )
   // With the tin in reach of a room, that is what the doors are weighed by.
   const left = await doors({ ...signed, tin: tin.full - over - 100 })

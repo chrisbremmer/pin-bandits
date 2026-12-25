@@ -42,7 +42,7 @@ const sides = [-1, 1],
   drops: Action[] = sides.flatMap((rail) => [0, 1, 2, 3, 4].map((lane) => ({ type: 'drop', lane, rail }))),
   roads: Action[] = [0, 1, 2].map((lane) => ({ type: 'steer', lane }))
 /** How often the Getaway of this very board pays some points or more, for a game at its
- * doors. No luck is left behind that door once a board is dealt, so every way through it is
+ * doors, and what it pays half the time. No luck is left behind that door once a board is dealt, so every way through it is
  * gone, as often as somebody with no plan goes it: a volley half of the time, and else a
  * quiet crack or a pursuit. Taken over all boards that is the table above. On one it is
  * mostly either a fair chance or none, and nobody should drive off after none. */
@@ -58,7 +58,10 @@ export function getawayHere(g: Game, shots: Shoot) {
     go(advance(door, { type: 'quiet' }), drops, 0.25)
     go(advance(door, { type: 'chase' }), roads, 0.25)
   })
-  return (points: number) => ends.reduce((sum, [bonus, share]) => sum + (bonus >= points ? share : 0), 0)
+  const chance = (points: number) =>
+    ends.reduce((sum, [bonus, share]) => sum + (bonus >= points ? share : 0), 0)
+  const paid = [...new Set(ends.map(([bonus]) => bonus))].sort((a, b) => b - a)
+  return { chance, half: paid.find((bonus) => chance(bonus) >= 0.5)! }
 }
 
 const times: [number, string][] = [

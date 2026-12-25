@@ -51,10 +51,12 @@ test('the most a Getaway can pay is known before it is opened, and one point mor
       most = Math.max(...all)
     // Four volleys, a thousand quiet cracks, and as many drives as nobody is caught on.
     assert.ok(all.length > 1004, all.length + '')
-    const here = getawayHere(g, cased)
-    assert.ok(here(most) > 0, 'seed ' + seed)
-    assert.equal(here(most + 1), 0, 'seed ' + seed)
-    assert.ok(Math.abs(here(0) - 1) < 1e-9)
+    const { chance, half } = getawayHere(g, cased)
+    assert.ok(chance(most) > 0, 'seed ' + seed)
+    assert.equal(chance(most + 1), 0, 'seed ' + seed)
+    assert.ok(Math.abs(chance(0) - 1) < 1e-9)
+    // And what it pays half of the time is so on this board, not on the average of all.
+    assert.ok(chance(half) >= 0.5 && chance(half + 1) < 0.5, 'seed ' + seed)
     // Asking leaves the shots of the game itself as they were.
     assert.ok(shoot(g.seed, 0, 2, 1).frames.length > 0)
   }
@@ -69,7 +71,7 @@ test('taken over many boards, what each Getaway pays is what the measured table 
       g = using(cased, () => doors(v))
     const here = getawayHere(g, cased)
     needs.forEach((need, k) => {
-      seen[k] += here(need) / boards
+      seen[k] += here.chance(need) / boards
       said[k] += chance('getaway', v.venue, v.twist, need) / boards
     })
   }
