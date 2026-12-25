@@ -394,6 +394,54 @@ test('whoever picks the chute where a nudged line starts gets a ball of their ow
   expect(playing!.actions).toEqual([{ type: 'drop', lane: line.lane, rail: line.rail }])
 })
 
+test('however many names a ball has, the buttons under them stay in a low window', async ({ browser }) => {
+  const ann = await wire('Copper Fox')
+  const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
+  await look(ann)
+  // Whoever goes back for a vault reads all that was thrown at it, on every ball.
+  const names = ['Dapper Magpie', 'Nimble Moth', 'Quiet Walnut', 'Velvet Magpie', 'Silver Pigeon']
+  for (const [k, name] of names.entries()) {
+    const friend = await wire(name, crew)
+    await look(friend)
+    await crack(friend, await planned(4, [], k + 1))
+  }
+  await crack(ann, await planned(0, [], 3))
+  await wait(24 * hour)
+  const page = await visit(browser, ann, { viewport: { width: 1366, height: 768 }, hasTouch: false })
+  await dialog(page).locator('.shut:not([data-cmd="close"])').first().click({ timeout: 30000 })
+  await command(page, 'today:glass').click()
+  await expect(command(page, 'today:crack')).toBeVisible({ timeout: 30000 })
+  const chips = page.locator('.chip')
+  const busy = async () => {
+    const all = await page
+      .locator('.tabs button')
+      .evaluateAll((tabs) => tabs.map((t) => t.querySelectorAll('i').length))
+    return all.indexOf(Math.max(...all))
+  }
+  await command(page, 'today:ball:' + (await busy())).click()
+  expect(await chips.count()).toBeGreaterThan(5)
+  for (const height of [860, 768, 700]) {
+    await page.setViewportSize({ width: 1366, height })
+    for (const id of ['frame:exit', 'today:crack', 'today:later', 'today:odds'])
+      await expect(command(page, id)).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThan(2)
+  }
+  await page.setViewportSize({ width: 1366, height: 768 })
+  // The last of them is there as well, and stays under the pointer that picks it.
+  const last = page.locator('.chip:enabled').last()
+  await last.scrollIntoViewIfNeeded()
+  const before = await last.boundingBox()
+  await last.click()
+  await expect(last).toHaveAttribute('aria-pressed', 'true')
+  await expect(last).toBeInViewport({ ratio: 1 })
+  expect(Math.abs((await last.boundingBox())!.y - before!.y)).toBeLessThan(30)
+  await command(page, 'today:crack').click()
+  await command(page, 'today:hold')
+    .click({ timeout: 1500 })
+    .catch(() => {})
+  await expect(command(page, 'drop')).toBeInViewport({ ratio: 1, timeout: 30000 })
+})
+
 test('a card left open hears of a friend, and nothing on it moves', async ({ browser }) => {
   const ann = await wire('Copper Fox')
   const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })

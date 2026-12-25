@@ -764,12 +764,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         }
         const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
         const now = s.at === g.step ? s.on : undefined
-        // On a phone the row is longer than the screen, and Drop goes by a name in it.
-        queueMicrotask(() =>
-          document
-            .querySelector('.chip[aria-pressed="true"]')
-            ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
-        )
+        room()
         const next = s.going ? undefined : nights.get(on)!.glass!.next
         const row = page.chips({ ...glass, on: now, works: works(on), next })
         return page.tabs({ ...glass, lit: lit(g) }) + row
@@ -991,6 +986,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         )
       },
       brief(g) {
+        room()
         const glass = { game: g, at: s.at, lines: all(), crew: crowd(on) }
         return (
           page.tabs({ ...glass, lit: [], back: true }) +
@@ -1610,15 +1606,25 @@ export function createToday(house: House, ticket: HTMLElement) {
    * the plan may be another one now, so Drop is set anew unless the player has set it. */
   function reprint() {
     const row = () => document.querySelector('.chips')
-    const place = row()?.scrollLeft ?? 0
+    const { scrollLeft: left = 0, scrollTop: top = 0 } = row() ?? {}
     const s = seat
     const ball = s?.at
     if (s?.going && s.run?.kind === 'crack' && !s.hand && s.game?.phase === 'setup') {
       const { lane, rail } = aimFor(s)
       house.point(lane, rail)
     } else house.redraw()
-    if (row() && ball === seat?.at) row()!.scrollLeft = place
+    if (row() && ball === seat?.at) Object.assign(row()!, { scrollLeft: left, scrollTop: top })
     else bring()
+  }
+  /** There may be more names than there is room for: on a phone the row is longer than the
+   * screen, and in a low window there are more rows than fit over the buttons. The name that
+   * Drop goes by is in view. */
+  function room() {
+    queueMicrotask(() => {
+      const row = document.querySelector('.chips')
+      row?.classList.toggle('more', row.scrollHeight > row.clientHeight + 1)
+      row?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
   }
   /** The shot that is picked out may hang further along than the screen is wide. */
   function bring() {
