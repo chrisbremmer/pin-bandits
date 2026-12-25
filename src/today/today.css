@@ -275,6 +275,7 @@ p.chips.none,
   width: 100%;
   margin: 0 0 9px;
   text-align: center;
+  text-wrap: balance;
 }
 /* A line of chalk, in the colour it has on the glass. */
 .chip {
