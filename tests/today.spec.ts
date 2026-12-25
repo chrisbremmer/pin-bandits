@@ -149,11 +149,11 @@ test.describe('with a league', () => {
     // One tap to the paper and one to the board. Nothing is asked before the first ball.
     await command(page, 'today:open').click()
     await expect(dialog(page).locator('h2')).toContainText('Light the')
-    await expect(dialog(page).locator('.lock .want')).toHaveCount(3)
+    await expect(dialog(page).locator('.nine .want')).toHaveCount(3)
     await expect(command(page, 'today:look')).toBeInViewport({ ratio: 1 })
     await expect(dialog(page)).not.toContainText('times in 10')
     await command(page, 'today:look').click()
-    await expect(page.locator('.aside')).toHaveText(/^You have balls 1 and.2\. Nobody has seen them\.$/)
+    await expect(page.locator('.tell')).toHaveText(/^You have balls 1 and.2\. Nobody has seen them\.$/)
     await expect(command(page, 'drop')).toBeInViewport({ ratio: 1 })
     const day = await tonight(page)
     const daily = await ask<Daily>(page, 'daily', day)
@@ -222,7 +222,7 @@ test.describe('with a league', () => {
       )
     }
     expect([g.phase, g.landed.length]).toEqual(['doors', plan.length])
-    await expect(dialog(page).locator('.stamp')).toHaveText('Cracked on ball ' + plan.length, {
+    await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball ' + plan.length, {
       timeout: 30000,
     })
     await expect(dialog(page).locator('.telegram')).toContainText('weeks, paid')
@@ -245,7 +245,7 @@ test.describe('with a league', () => {
     await page.reload()
     await expect(command(page, 'today:open')).toContainText('Done for today', { timeout: 30000 })
     await command(page, 'today:open').click()
-    await expect(dialog(page).locator('.stamp')).toHaveText('Cracked on ball ' + plan.length)
+    await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball ' + plan.length)
     await expect(command(page, 'today:crack')).toHaveCount(0)
     await expect(dialog(page).locator('.stamps .open')).toHaveCount(1)
     expect(await books(page)).toBe(before)
@@ -279,7 +279,7 @@ test.describe('with a league', () => {
     await command(page, 'today:later').click()
     await expect(dialog(page)).toContainText('With the chalk on the glass now')
     await command(page, 'today:evening').click()
-    await expect(dialog(page).locator('.wire')).toContainText(/Since you left[^]*\(stand-in\)/, {
+    await expect(dialog(page).locator('.news')).toContainText(/Since you left[^]*\(stand-in\)/, {
       timeout: 30000,
     })
     await command(page, 'today:glass').click()

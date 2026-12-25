@@ -159,6 +159,10 @@ export function createToday(house: House, ticket: HTMLElement) {
   let asked = 0
   let down = false
   let problem = ''
+  /** Something the paper has to say of itself, once. */
+  let notice = ''
+  /** The crew behind an invitation, for somebody who has signed already. */
+  let host: Crew | undefined
   /** News the player has not read, and what this visit to the paper has printed of it. */
   let unread: string[] = []
   let printed: string[] = []
@@ -168,25 +172,31 @@ export function createToday(house: House, ticket: HTMLElement) {
 
   // ---- Asking the league ----------------------------------------------------
   const invitation = () => kept.invite ?? demo?.crew.code
+  /** The paper as a stranger reads it, with the crew behind an invitation on it.
+   * The invitation can be old or mistyped, and the paper is for everybody. */
+  async function front(on: string): Promise<Daily> {
+    const code = invitation()
+    try {
+      return await ask('daily', { day: on, ...(code ? { crew: code } : {}) })
+    } catch (error) {
+      if (!kept.invite || !(error instanceof Fault) || error.code !== 'crew') throw error
+      keep({ invite: undefined })
+      notice = 'No crew has that invitation any more.'
+      return front(on)
+    }
+  }
   /** Everything the pages print of one night. */
   async function load(on: string): Promise<void> {
     asked = now()
-    if (!signed()) {
-      const code = invitation()
-      try {
-        nights.set(on, { daily: await ask('daily', { day: on, ...(code ? { crew: code } : {}) }) })
-      } catch (error) {
-        // An invitation can be old or mistyped. The paper is for everybody.
-        if (!kept.invite || !(error instanceof Fault) || error.code !== 'crew') throw error
-        keep({ invite: undefined })
-        house.toast('No crew has that code any more.')
-        return load(on)
-      }
-    } else {
+    if (!signed()) nights.set(on, { daily: await front(on) })
+    else {
       if (!crew) {
         const { crews } = await mine('me', {})
         crew = crews.find((c) => c.code === kept.crew) ?? crews[0]
       }
+      if (kept.invite && kept.invite === crew?.code) keep({ invite: undefined })
+      const asks = kept.invite ? (await front(on)).crew : undefined
+      host = kept.invite ? asks : undefined
       const seated = crew ? { crew: crew.code } : {}
       const daily = await mine('daily', { day: on })
       const [glass, table, w] = await Promise.all([
@@ -312,7 +322,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     s.state = 'other'
     if (s.game?.phase === 'done') return house.redraw()
     leave()
-    house.toast('This vault has been done somewhere else.')
+    printed = ['This vault was done in another tab or browser.']
     paper()
   }
   /** What each ball so far lit for the first time. */
@@ -340,7 +350,7 @@ export function createToday(house: House, ticket: HTMLElement) {
 
   function sit(run: Run, sure = run.kind === 'look' || run.actions.length > 0) {
     const why = house.shut()
-    if (why) return house.toast(why)
+    if (why) return tell(why)
     const { day: on, kind } = run
     const n = nights.get(on)!
     const looking = kind === 'look'
@@ -463,12 +473,12 @@ export function createToday(house: House, ticket: HTMLElement) {
       // Kept under rules this page no longer has. The night is still there.
       seat = undefined
       keep({ run: undefined })
-      return house.toast('That run could not be picked up. Start it again.')
+      return tell('That run could not be picked up. Start it again.')
     }
     if (run.air) {
       // The page went while a ball was falling. It had left the chute, so it counts.
       book(run.actions, false)
-      house.toast('That ball had already left. It counts as it fell.')
+      tell('That ball had already left. It counts as it fell.')
     }
     if (run.actions.length) void hand(s)
   }
@@ -576,9 +586,11 @@ export function createToday(house: House, ticket: HTMLElement) {
       now: now(),
       midnight: midnight(new Date(now())),
       demo: !!demo,
-      down,
+      notice: down ? 'The wire is down. This is the last we heard.' : notice,
+      host: old ? undefined : host,
       line: line({ day: on, ball: n.daily.crack?.ball ?? 0, crew: crew?.name, url: base() + '#today' }),
       copied,
+      invite: crew ? base() + '#today/' + crew.code : '',
     }
   }
   let drawn = ''
@@ -592,6 +604,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     const place = again ? box.scrollTop : 0
     const opened = again ? [...box.querySelectorAll('details')].map((d) => d.open) : []
     drawn = text
+    // With a run on the table the space bar drops the ball. It would open the
+    // paper again if closing it led back to the button that did.
+    if (seat && !again) (document.activeElement as HTMLElement | null)?.blur()
     house.pop(html, 'paper')
     for (const [i, d] of [...box.querySelectorAll('details')].entries()) d.open = opened[i] ?? d.open
     const to = (held && box.querySelector<HTMLElement>(`[data-cmd="${held}"]`)) || box.querySelector('.main')
@@ -622,10 +637,16 @@ export function createToday(house: House, ticket: HTMLElement) {
       printed = []
       was = kept.seen?.day === on ? kept.seen.odds : undefined
     }
-    if (nights.has(on)) paper()
+    // What is known is printed at once, and its button works at once. What is new
+    // goes in when it comes, unless the paper has been closed by then.
+    if (nights.has(on)) {
+      paper()
+      void refresh(on).then(() => house.modal() === 'paper' && day() === on && paper(true))
+      return
+    }
     await refresh(on)
     // Whatever was opened meanwhile is what the player wants to read.
-    if (!house.modal() || house.modal() === 'paper') paper(house.modal() === 'paper')
+    if (!house.modal() || house.modal() === 'paper') paper()
   }
   /** The glass of a night, before its first ball. */
   async function toGlass(on: string) {
@@ -652,6 +673,11 @@ export function createToday(house: House, ticket: HTMLElement) {
   }
 
   // ---- Signing on ---------------------------------------------------------------
+  async function join(code: string) {
+    crew = await mine('join', { code })
+    keep({ crew: crew.code, invite: undefined })
+    host = undefined
+  }
   async function sign(how: string) {
     try {
       if (!signed()) {
@@ -662,10 +688,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         crew = undefined
       }
       const code = invitation()
-      if (how === 'crew' && code) {
-        crew = await mine('join', { code })
-        keep({ crew: crew.code, invite: undefined })
-      }
+      if (how === 'crew' && code) await join(code)
       sound('chalk')
     } catch (error) {
       return complain(error)
@@ -704,6 +727,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     try {
       switch (cmd) {
         case 'open':
+          arrive()
+          notice = ''
           if (!open) await boot(true)
           else if (house.shut()) house.toast(house.shut())
           else await visit()
@@ -760,13 +785,14 @@ export function createToday(house: House, ticket: HTMLElement) {
           await sign(arg)
           break
         case 'copy':
-          // Said on the button itself. A toast would be under the card.
-          copied = await copy(document.querySelector('#line')!.textContent!)
-          if (copied) document.querySelector('[data-cmd="today:copy"]')!.textContent = page.copied
+          copied = await copy(cmd, '#line', page.copied)
           break
         case 'invite':
-          if (await copy(`Crack today’s vault with ${crew!.name}: ${base()}#today/${crew!.code}`))
-            document.querySelector('[data-cmd="today:invite"]')!.textContent = 'Copied. Send it to a friend.'
+          await copy(cmd, '#invitation', 'Copied. Send it to a friend.')
+          break
+        case 'join':
+          await join(kept.invite!)
+          await visit()
           break
         case 'found':
           crew = await mine('crew', { name: gang(R) })
@@ -788,15 +814,19 @@ export function createToday(house: House, ticket: HTMLElement) {
           break
       }
     } catch (error) {
-      complain(error)
+      // The glass on the table is out of date: this one was done in another tab.
+      if (cmd === 'crack' && seat && error instanceof Fault && error.code === 'counted') await elsewhere(seat)
+      else complain(error)
     } finally {
       asking = false
     }
   }
-  /** What went wrong, where the player is looking: on the card, or over the board. */
   function complain(error: unknown) {
-    const text = error instanceof Fault ? error.message : 'Something went wrong. Try again.'
     if (!(error instanceof Fault)) console.error(error)
+    tell(error instanceof Fault ? error.message : 'Something went wrong. Try again.')
+  }
+  /** Says something where the player is looking: on the card, or over the board. */
+  function tell(text: string) {
     const box = document.querySelector('dialog[open]')
     if (!box) return house.toast(text)
     box.querySelector('.problem')?.remove()
@@ -808,17 +838,22 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (main) main.after(p)
     else box.append(p)
   }
-  async function copy(text: string) {
+  /** Copies a line off the card, and says so on the button itself: a toast would
+   * be under the card. */
+  async function copy(cmd: string, from: string, done: string) {
+    const line = document.querySelector(from)!
     try {
-      await navigator.clipboard.writeText(text)
-      return true
+      await navigator.clipboard.writeText(line.textContent!)
     } catch {
-      // No clipboard here. Show the text, ready to be copied by hand.
-      const box = document.querySelector('#line')
-      if (box && box.textContent === text) getSelection()?.selectAllChildren(box)
-      house.toast(box ? 'Copy the line that is now selected.' : text)
-      return false
+      // Browsers hide the clipboard on plain http, which is how a LAN party runs.
+      getSelection()?.selectAllChildren(line)
+      if (!document.execCommand('copy')) {
+        tell('Copy the line that is selected now.')
+        return false
+      }
     }
+    document.querySelector(`[data-cmd="today:${cmd}"]`)!.textContent = done
+    return true
   }
 
   // ---- Coming and going ------------------------------------------------------------
@@ -828,13 +863,17 @@ export function createToday(house: House, ticket: HTMLElement) {
     ahead = demo ? demo.now - Date.now() : 0
     dated = today()
   }
+  /** A link has done its work once it is read. Left in the address, a refresh
+   * would open the paper again. */
+  function arrive() {
+    const code = link.exec(location.hash)?.[1]
+    if (code) keep({ invite: code.toUpperCase() })
+    if (addressed(location.hash)) history.replaceState(null, '', base())
+  }
   /** Finds out whether there is a league here at all. Without one this module
    * leaves no trace. `linked` is somebody who came for today's vault. */
   async function boot(linked: boolean) {
-    const code = link.exec(location.hash)?.[1]
-    if (code) keep({ invite: code.toUpperCase() })
-    // The address has done its work. Left there, a refresh would open the paper again.
-    if (addressed(location.hash)) history.replaceState(null, '', base())
+    arrive()
     try {
       await hello()
     } catch {

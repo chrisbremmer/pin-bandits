@@ -4,7 +4,6 @@
 import { titles, type Game, type Twist } from '../rules'
 import type { Chalk, Crew, Daily, Glass, Table, Week } from '../league'
 import { button, icon, scenes } from '../panels'
-import { spelled } from '../party/screens'
 import { cupY, type Path } from '../physics'
 import { shoot } from '../shot'
 import { fit, site, venues } from '../tricks'
@@ -62,7 +61,7 @@ export function lock(cells: Cell[], read = false) {
           ? ' not found yet'
           : (c.state === 'pencil' ? ' pencilled in on ball ' : ' chalked on ball ') + note(c))
   const asked = cells.filter((c) => c.want)
-  return `<span class="lock" role="img" aria-label="Wanted: ${asked.map(speak).join(', ')}">${order
+  return `<span class="nine" role="img" aria-label="Wanted: ${asked.map(speak).join(', ')}">${order
     .map((id) => {
       const c = cells[id]
       return c.want
@@ -178,7 +177,7 @@ export function controls(o: { rules: Twist; rail: number; follow?: Chalk; seen: 
 }
 /** Another ball is in view. The next one is one tap away. */
 export const back = (ball: number) => button('today:ball:' + ball, `Back to ball ${ball + 1}`, 'launch turn')
-export const note = (text: string) => `<p class="aside">${text}</p>`
+export const note = (text: string) => `<p class="tell">${text}</p>`
 
 export function measuredPanel(day: string) {
   return `${mast(day)}<h2>How often it opens</h2>
@@ -293,22 +292,33 @@ export interface Paper {
   now: number
   midnight: number
   demo: boolean
-  down: boolean
+  /** What the paper has to say of itself. */
+  notice: string
+  /** The crew that has a seat for somebody who has signed already. */
+  host?: Crew
   line: string
   copied: boolean
+  /** The link that leads to this player's crew. */
+  invite: string
 }
 export const copied = 'Copied. Paste it to your friends.'
 const wire = (o: Pick<Paper, 'news'>) =>
   o.news.length
-    ? `<div class="wire" role="status"><b>Since you left</b>${o.news.map((x) => `<p>${x}</p>`).join('')}</div>`
+    ? `<div class="news" role="status"><b>Since you left</b>${o.news.map((x) => `<p>${x}</p>`).join('')}</div>`
     : ''
 function scene(o: Paper) {
   const { house } = words(o.daily.rules)
   return `<div class="scene" style="background-image:url('${scenes[site(o.daily.seed)]}')">${lock(bare(o.daily.rules))}<p><b>${place(o.daily.seed)}</b>${house ? `<span>${house}</span>` : ''}${o.daily.hard ? '<span>A hard lock. There is one a week.</span>' : ''}</p></div>`
 }
+/** What goes over any page of tonight's. */
+const top = (o: Paper) =>
+  mast(o.daily.day, o.old ? 'Back issue · ' : '') +
+  (o.host
+    ? `<div class="news"><b>An invitation</b><p>There is a seat for you in ${o.host.name}. You would read each other’s chalk.</p>${button('today:join', 'Join ' + o.host.name, 'ink strong')}</div>`
+    : '')
 const lead = (o: Paper) =>
-  `${mast(o.daily.day, o.old ? 'Back issue · ' : '')}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
-  <p class="owed">${inside(o.daily.day)}</p>`
+  `${top(o)}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
+  <p class="inside">${inside(o.daily.day)}</p>`
 export function frontPage(o: Paper) {
   const { daily, glass } = o
   const crew = daily.crew?.name ?? o.crew?.name
@@ -322,7 +332,7 @@ export function frontPage(o: Paper) {
     glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">Four balls, one go. It is the only run that counts.</p>`,
     cracking: `${main('today:resume')}<p class="fine">Ball ${o.ball} of four is next.</p>`,
   }
-  return `<div class="paper">${lead(o)}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${lost(o)}</div>${first ? how : ''}${rest(o)}`
+  return `<div class="racket">${lead(o)}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${lost(o)}</div>${first ? how : ''}${rest(o)}`
 }
 function odds(o: Paper, glass: Glass) {
   const { now, mabel = 0 } = glass.odds
@@ -334,15 +344,15 @@ function odds(o: Paper, glass: Glass) {
 const leaveIt = button('today:home', 'Leave it for now. It keeps.', 'plain')
 const lost = (o: Paper) =>
   (o.left
-    ? `<div class="wire"><b>Still open</b><p>Your run of ${dateline(o.left)} is where you left it.</p>${button('today:finish', 'Finish it', 'ink')}</div>`
-    : '') + (o.down ? '<p class="fine" role="status">The wire is down. This is the last we heard.</p>' : '')
+    ? `<div class="news"><b>Still open</b><p>Your run of ${dateline(o.left)} is where you left it.</p>${button('today:finish', 'Finish it', 'ink')}</div>`
+    : '') + (o.notice ? `<p class="fine" role="status">${o.notice}</p>` : '')
 const how = `<h3>How it goes</h3><ol class="how"><li><b>Look round.</b> Two free balls, half of the vault. Your crew sees the other half.</li>
   <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. Plan your four balls.</li>
   <li><b>Crack it.</b> One go. Light the whole picture and the vault opens.</li></ol>
   <p class="fine">Free to play. No chips in, none out. Miss a day and nothing happens.</p>`
 
 // ---- The end of a run --------------------------------------------------------------------
-const stamp = (ball: number) => `<p class="stamp${ball ? '' : ' held'}">${outcome(ball)}</p>`
+const stamp = (ball: number) => `<p class="verdict${ball ? '' : ' held'}">${outcome(ball)}</p>`
 function telegram(day: string) {
   const who = owing(day)
   return `<section class="telegram"><small>Telegram</small><b>${who.name}, ${who.shop}</b><p>“${who.says}”</p><em>${count(who.weeks)} weeks, paid</em></section>`
@@ -386,15 +396,15 @@ export function clipping(o: Paper, end?: { state: 'sending' | 'in' | 'failed' | 
   const day = daily.day
   const state =
     end?.state === 'sending'
-      ? '<p class="wire" role="status">On the wire…</p>'
+      ? '<p class="news" role="status">On the wire…</p>'
       : end?.state === 'failed'
-        ? `<p class="wire" role="status">${end.problem} Your run is kept in this browser.</p>${button('frame:retry', 'Hand it in again', 'red main')}`
+        ? `<p class="news" role="status">${end.problem} Your run is kept in this browser.</p>${button('frame:retry', 'Hand it in again', 'red main')}`
         : end?.state === 'other'
-          ? '<p class="wire" role="status">This vault had been done in another tab. That run stands.</p>'
+          ? '<p class="news" role="status">This vault had been done in another tab. That run stands.</p>'
           : ''
   if (!crack) return `${mast(day)}${state}`
   const next = daily.next
-  return `<div class="paper">${mast(day, o.old ? 'Back issue · ' : '')}${stamp(crack.ball)}${crack.ball ? telegram(day) : waits(day)}
+  return `<div class="racket">${top(o)}${stamp(crack.ball)}${crack.ball ? telegram(day) : waits(day)}
   ${state}
   <p class="credit">${credit(crack.by, o.me, table?.rows ?? daily.looks)}</p>
   ${crack.take === undefined ? button('today:resume', 'Back to the vault', 'red main', 'autofocus') : `<p class="fine">The take: <b>${crack.take.toLocaleString('en-US')}</b>${crack.late ? '. Played late, so it is between you and the paper.' : '.'}</p>`}
@@ -458,7 +468,7 @@ function drawer(o: Paper) {
 function people(o: Paper) {
   if (!o.me) return ''
   return o.crew
-    ? `<details class="more"><summary>${o.crew.name}</summary><p class="fine">Anybody with this code can join. Only names off our list are ever shown.</p><p class="code">${spelled(o.crew.code)}</p>${button('today:invite', 'Copy an invitation', 'ink')}${button('today:quit', 'Leave this crew', 'plain')}</details>`
+    ? `<details class="more"><summary>${o.crew.name}</summary><p class="fine">Anybody with this link can join. Only names off our list are ever shown.</p><p class="link" id="invitation">${o.invite}</p>${button('today:invite', 'Copy the invitation', 'ink')}${button('today:quit', 'Leave this crew', 'plain')}</details>`
     : `<h3>A crew</h3><p class="fine">Friends see the half of the vault you do not. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
 }
 function rest(o: Paper) {

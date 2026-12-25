@@ -322,9 +322,10 @@ const paper = (more: Partial<Paper> = {}): Paper => ({
   now: Date.UTC(2026, 11, 28, 15),
   midnight: Date.UTC(2026, 11, 29),
   demo: false,
-  down: false,
+  notice: '',
   line: '',
   copied: false,
+  invite: '',
   ...more,
 })
 
@@ -339,6 +340,17 @@ test('a front page has one main button, and tells an old issue from today’s', 
   }
   assert.doesNotMatch(frontPage(paper()), /Back issue/)
   assert.match(frontPage(paper({ old: true })), /Back issue · /)
+})
+
+test('a friend’s invitation is offered to somebody who has signed already', () => {
+  const host = { code: 'ABCDEFGHJK', name: 'Lucky Owls' }
+  const crack = { ...went(2, [2, 1]), take: 120, actions: [] }
+  for (const html of [
+    frontPage(paper({ host })),
+    clipping(paper({ host, step: 'done', daily: daily({ stage: 'done', crack }) })),
+  ])
+    assert.match(html, /data-cmd="today:join"[^>]*>Join Lucky Owls</)
+  assert.doesNotMatch(frontPage(paper()), /today:join/)
 })
 
 test('a vault that held is told without a word of how near it was', () => {

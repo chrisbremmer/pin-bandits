@@ -1,6 +1,5 @@
 /* Today's Vault: the ticket on the cabinet, the lock and the chalk round the
-   board, and the paper with its cards. Everything of it is named here, so no
-   other screen can pick any of it up. */
+   board, and the paper with its cards. No class here is used by another screen. */
 #today {
   position: fixed;
   z-index: 5;
@@ -53,12 +52,12 @@
 }
 
 /* ---- The lock ---- */
-.lock {
+.nine {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 5px;
 }
-.lock > span {
+.nine > span {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,13 +65,13 @@
   min-width: 0;
   height: var(--cell, 34px);
 }
-.lock svg {
+.nine svg {
   flex: none;
   width: calc(var(--cell, 34px) * 0.42);
   height: calc(var(--cell, 34px) * 0.42);
   opacity: 0.3;
 }
-.lock .want svg {
+.nine .want svg {
   width: calc(var(--cell, 34px) * 0.86);
   height: calc(var(--cell, 34px) * 0.86);
   padding: calc(var(--cell, 34px) * 0.15);
@@ -85,16 +84,16 @@
     0 0 0 3.5px #dd9b3b,
     0 0 0 4.5px #3a1c06;
 }
-.lock b {
+.nine b {
   font: 400 calc(var(--cell, 34px) * 0.55) / 1 'Lilita One';
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
-.lock b:empty {
+.nine b:empty {
   display: none;
 }
 /* Three balls or four stand in twos, or they would run into the next symbol. */
-.lock .many b {
+.nine .many b {
   width: 1.6em;
   font-size: calc(var(--cell, 34px) * 0.47);
   line-height: 0.95;
@@ -103,20 +102,20 @@
   white-space: normal;
   text-align: left;
 }
-.lock .blank b {
+.nine .blank b {
   opacity: 0.75;
 }
 /* Pencil is grey and has not happened yet. */
-.lock .pencil svg {
+.nine .pencil svg {
   box-shadow: 0 0 0 1px #3a1c06;
   outline: 2.5px dashed #dfe5e8;
   outline-offset: 1px;
 }
-.lock .pencil b {
+.nine .pencil b {
   color: #dfe5e8;
   font-style: italic;
 }
-.lock .lit svg {
+.nine .lit svg {
   color: #3a1802;
   fill: currentColor;
   background: radial-gradient(circle at 35% 28%, #fff6c4, #ffc546 60%, #d98a1b);
@@ -125,10 +124,10 @@
     0 0 0 3.5px #fff0b0,
     0 0 12px 5px #ff9b2f99;
 }
-.lock .lit b {
+.nine .lit b {
   display: none;
 }
-.lock .now svg {
+.nine .now svg {
   animation: lit 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 @keyframes lit {
@@ -259,14 +258,14 @@
   margin: 0 0 9px;
 }
 p.chips.none,
-.aside {
+.tell {
   min-height: 40px;
   align-content: center;
   color: #cfe6e3;
   font-size: 17px;
   line-height: 1.15;
 }
-.aside {
+.tell {
   width: 100%;
   margin: 0 0 9px;
   text-align: center;
@@ -529,12 +528,12 @@ dialog:has(.mast) .close {
   box-shadow: none;
 }
 .close ~ .mast,
-.close ~ .paper .mast {
+.close ~ .racket .mast {
   padding-right: 48px;
   text-align: left;
 }
 .close ~ .mast b,
-.close ~ .paper .mast b {
+.close ~ .racket .mast b {
   font-size: 24px;
 }
 dialog:has(.mast) h2 {
@@ -630,11 +629,11 @@ dialog p.problem:empty {
   gap: 12px;
   min-height: 124px;
   padding: 10px 12px;
-  background: center 24% / cover no-repeat;
+  background: #26343b center 24% / cover no-repeat;
   border: 1.5px solid #2a1509;
   box-shadow: inset 0 0 0 200px #0b070566;
 }
-.scene .lock {
+.scene .nine {
   --cell: 32px;
   padding: 9px 8px;
   color: #ffe9b8;
@@ -660,14 +659,14 @@ dialog .scene p {
   font-weight: 700;
   line-height: 1.1;
 }
-dialog p.owed {
+dialog p.inside {
   font: 400 17px/1.25 'Rye';
   text-wrap: balance;
 }
 dialog p.seen b {
   white-space: nowrap;
 }
-.wire {
+.news {
   margin: 10px 0;
   padding: 8px 12px;
   text-align: left;
@@ -675,15 +674,18 @@ dialog p.seen b {
   border: 2px solid #a3200f;
   border-left-width: 8px;
 }
-.wire b {
+.news b {
   font: 400 18px/1.2 'Rye';
   color: #a3200f;
 }
-dialog .wire p {
+dialog .news p {
   margin: 3px 0 0 !important;
 }
-dialog p.wire {
+dialog p.news {
   text-align: center;
+}
+.news button {
+  margin-top: 8px;
 }
 .how {
   margin: 8px 0 12px;
@@ -811,7 +813,7 @@ dialog p.signed {
 }
 
 /* ---- The end of a run ---- */
-dialog p.stamp {
+dialog p.verdict {
   width: max-content;
   max-width: 100%;
   margin: 12px auto 14px;
@@ -824,17 +826,17 @@ dialog p.stamp {
   rotate: -4deg;
   mix-blend-mode: multiply;
 }
-#app:not(.still) p.stamp:not(.held) {
-  animation: stamp 0.34s 0.12s cubic-bezier(0.3, 0, 0.6, 1.2) backwards;
+#app:not(.still) p.verdict:not(.held) {
+  animation: verdict 0.34s 0.12s cubic-bezier(0.3, 0, 0.6, 1.2) backwards;
 }
-@keyframes stamp {
+@keyframes verdict {
   from {
     scale: 2.4;
     rotate: 5deg;
     opacity: 0;
   }
 }
-dialog p.stamp.held {
+dialog p.verdict.held {
   color: #6f5a45;
   font-size: 28px;
   border-width: 3px;
@@ -988,8 +990,9 @@ dialog table.crew {
 .stamps .late b {
   opacity: 0.55;
 }
-.code {
-  font: 400 24px/1 'Rye';
+.link {
+  overflow-wrap: anywhere;
+  font-weight: 700;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -1041,7 +1044,7 @@ dialog .demo p {
     grid-template-columns: 150px 1fr;
     gap: 10px;
   }
-  .scene .lock {
+  .scene .nine {
     --cell: 28px;
     padding: 10px 7px;
   }
@@ -1051,7 +1054,7 @@ dialog .demo p {
 }
 @media (max-width: 380px) {
   .close ~ .mast b,
-  .close ~ .paper .mast b {
+  .close ~ .racket .mast b {
     font-size: 21px;
   }
   .scene {
@@ -1059,7 +1062,7 @@ dialog .demo p {
     gap: 8px;
     padding: 9px;
   }
-  .scene .lock {
+  .scene .nine {
     --cell: 25px;
     padding: 9px 5px;
   }
@@ -1075,7 +1078,7 @@ dialog .demo p {
     font-size: 22px;
   }
   .close ~ .mast b,
-  .close ~ .paper .mast b {
+  .close ~ .racket .mast b {
     font-size: 19px;
   }
   dialog:has(.mast) h2 {
@@ -1108,7 +1111,7 @@ dialog .demo p {
     margin: 0;
     padding: 6px 8px;
   }
-  .lock {
+  .nine {
     gap: 2px 4px;
   }
   .lockplate p {
@@ -1245,14 +1248,14 @@ dialog .demo p {
     max-height: 94dvh;
     padding: 12px 18px 14px;
   }
-  .paper {
+  .racket {
     columns: 2;
     column-gap: 20px;
   }
-  .paper > * {
+  .racket > * {
     break-inside: avoid;
   }
-  .paper > :is(.mast, h2) {
+  .racket > :is(.mast, h2) {
     column-span: all;
   }
   dialog:has(.mast) h2 small {
@@ -1324,7 +1327,7 @@ dialog .demo p {
   .lockplate p {
     font-size: 12px;
   }
-  .lock {
+  .nine {
     gap: 3px;
   }
   .tabs {
