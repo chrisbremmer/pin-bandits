@@ -4,6 +4,43 @@ A play-money vault heist for friends. Buy in, drop four balls, nudge them mid-fl
 
 Chips are play money. They cannot be bought, sold, sent or cashed out. There are no accounts, ads, analytics or purchases.
 
+## Trying the 3.0 prototypes
+
+```sh
+npm ci
+npm run pb3
+```
+
+Open `http://127.0.0.1:4190/#preview`. It shows a card with a button for each prototype. None of them moves a chip or touches a record. A small “3.0 preview” ticket then stays on the cabinet and brings you back to the card.
+
+**Today’s Vault**
+
+- What it is: one vault a day, the same for your whole crew. First a look round with two balls that do not count, then one go that does.
+- How to try it: not in this build yet. Its button comes first on the card and opens it once it is here.
+- Pay attention to: whether you wait for your crew’s chalk before you go, and whether you want to come back tomorrow.
+
+**The Job**
+
+- What it is: five vaults in a row, each with a target. Two marks on every board pay extra, every cracked vault adds a gadget, and the third alarm ends the job.
+- How to try it: press **The Job**, then **To work**. The middle scale is chosen for you; Apprentice is there for people new to the game. Tap anywhere under a chute to pick it. **Park the job** keeps it for later.
+- Pay attention to: whether you pick other chutes than you would in the ordinary game, whether a gadget changes your aim, and whether the odds on the doors help you choose one.
+
+**The readable drop**
+
+- What it is: the same drop with two aids. An aim line shows each chute’s first bounces, and two saves a heist push a ball from its cup into the one next door.
+- How to try it: press **The readable drop** and play the vault. On the result, press **Same vault, other feel** to play it again as it drops today.
+- Pay attention to: how often the ball did what you meant, and whether the wait over the cups is exciting or slow.
+
+**The Lab**
+
+- What it is: twelve heists, each with one rule of the house bent.
+- How to try it: press **The Lab** and pick one. **Again** deals the same twist on a new vault.
+- Pay attention to: which twist makes you aim somewhere new, and which one you would play twice.
+
+**Drop feel**, the switch on the card, sets the drop for the Job and the Lab: today’s drop, the aim line, or the line and the save. It starts on the aim line and is remembered. The save is for the Lab only: in the Job that setting shows the line. Today’s Vault always has today’s drop.
+
+Stop it with Ctrl+C. The same command picks everything up again. For another port: `npm run pb3 -- --port 4191`. For phones on your own Wi-Fi: `HOST=0.0.0.0 npm run pb3`, which prints the address to open there. Your progress is kept by the browser, so a private window is a new player.
+
 ## Play
 
 | Step | What happens |
@@ -95,7 +132,9 @@ Rapier runs the balls at 120 fixed steps per second. A replay depends on the phy
 
 A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A twist earns its place by spoiling the setup a regular already knows by heart; `scripts/aim.ts` measures that with perfect play. Inside a boosted door the rooms and the board show every prize at tonight’s rate, so what they show is what the score adds. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
 
-A heist may also name its physics: `start(seed, practice, twist, physics)`. With none named, nothing changes. The one there is, `'save'`, has no nudge at the gate. A push carries the launched ball from the mouth of its cup into the one next door instead (`saveGate` and `hop` in `src/physics.ts`), twice a heist (`saves` in `src/games/twist.ts`), never into a wall, and not at all in a twist where every cup pays the same. While one is left, a ball hangs over its cup for a second and a half wherever a push could gain something (`hover` in `src/flight.ts`), and the buttons name what each cup pays. Where no cup next door is worth more it draws breath for a third of a second (`breath`) and drops. That is all the board may do because of what a ball is about to pay: no other slowing down, no word, no line. `tests/glass.spec.ts` holds it to that. The neon marker in Vegas waits as well: whichever way the ball goes, it is paid by the marker it would have met left alone. The name is part of the game state, so a seed, its physics and its inputs replay exactly wherever the real physics runs. The hosted shot table holds only the printed game and turns such a heist away, and it has no challenge code. A vault of the Job can be dealt for either physics (`deal` in `src/job.ts`), and its marks are only ones that a drop on that physics can be sure to reach. The Job itself plays the printed one, aimed by the chalk line (`src/aim.ts`), which is drawing only and moves no ball. A frame can also ask for the aim line (`src/aim.ts`, drawn by `src/chalk.ts`): chalk that shows each chute’s real flight as far as nothing can bend it, rings the symbols the chosen chute will tag and hangs the others’ under their numbers. It only draws. In the Lab, “The readable drop” plays both, a switch sets the feel of every heist, and the results offer the same vault on the other feel.
+A heist may also name its physics: `start(seed, practice, twist, physics)`. With none named, nothing changes. The one there is, `'save'`, has no nudge at the gate. A push carries the launched ball from the mouth of its cup into the one next door instead (`saveGate` and `hop` in `src/physics.ts`), twice a heist (`saves` in `src/games/twist.ts`), never into a wall, and not at all in a twist where every cup pays the same. While one is left, a ball hangs over its cup for a second and a half wherever a push could gain something (`hover` in `src/flight.ts`), and the buttons name what each cup pays. Where no cup next door is worth more it draws breath for a third of a second (`breath`) and drops. That is all the board may do because of what a ball is about to pay: no other slowing down, no word, no line. `tests/glass.spec.ts` holds it to that. The neon marker in Vegas waits as well: whichever way the ball goes, it is paid by the marker it would have met left alone. The name is part of the game state, so a seed, its physics and its inputs replay exactly wherever the real physics runs. The hosted shot table holds only the printed game and turns such a heist away, and it has no challenge code. A vault of the Job can be dealt for either physics (`deal` in `src/job.ts`), and its marks are only ones that a drop on that physics can be sure to reach. The Job itself plays the printed one, whatever the drop feel. A frame can also ask for the aim line (`aimLine`; `src/aim.ts`, drawn by `src/chalk.ts`), which shows each chute’s real flight as far as nothing can bend it, rings the symbols the chosen chute will tag and hangs the others’ under their numbers. It only draws, and moves no ball. The drop feel is one setting for both (`src/feel.ts`). Its switch is on the preview card and in the Lab. It is kept once a browser has been to `#preview`; without that visit the Lab’s switch lasts as long as the page, and nothing is written down.
+
+Every heist on a frame has a few things in common, whoever supplies it. Between drops a tap anywhere on the glass picks the chute above it, and the other chutes glow until one has been picked (`src/choice.ts`). A frame that prints a goal says through `short` that it has not been reached. Until then the cabinet plays no win sound, shows no banner and lets nobody cheer, however much a ball paid. `tests/frame.spec.ts` holds this. The card at `#preview` is `src/preview.ts`: another prototype is another line in its list.
 
 The Job is a run of five vaults, one at each location, on a card in the Lab or at `#job`. Each vault holds what one person of the old night shift is owed, and that is its target. Two marks on each drop pay extra, vaults three and five carry a contract from the twist catalogue, and each cracked vault adds a gadget to the kit. From the moment the target falls the player may take it and go. A lost vault can be called off for the alarm it would have cost, and the third alarm ends the job. What is over the target goes in the tin, and every full tin pays one more person. `src/job.ts` holds the rules and nothing else: a job follows from its seed, its scale and the player’s inputs, so it replays. Raise its `edition` with any change that would deal a saved job differently, and an older save is put away instead of played on. `src/tin.ts` has the people and the tin. Marks and gadgets are two optional fields of a twist (`src/games/kit.ts`), paid inside the rules on ledger lines of their own. `src/jobdesk.ts` has the screens and the save, and keeps every chip out of it. Set targets, the tin and gadget pay with `npm run job`, never by feel.
 
