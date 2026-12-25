@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import * as bank from '../src/bank'
 import { encode } from '../src/challenge'
-import { initPhysics } from '../src/physics'
+import { cues } from '../src/flight'
+import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { drive, escapePay, startGap, type Chase } from '../src/games/chase'
-import { gadget, kitPays, raised } from '../src/games/kit'
+import { gadget, kitPays, marked, markPay, raised } from '../src/games/kit'
 import { asks, awake, fights, food, lost } from '../src/games/hints'
-import { allows, type Twist } from '../src/games/twist'
+import { allows, onBoard, openDoors, type Twist } from '../src/games/twist'
 import { chance, half, often } from '../src/games/odds'
 import { venues } from '../src/tricks'
 import * as job from '../src/job'
@@ -922,6 +923,24 @@ test('each door says how often it pays what the vault still needs, from the meas
   await tap(page, 'job:next')
   await card()
 
+  // Doors that would all do say what each brings in half of the time as well.
+  const near = () => {
+    for (let dealt = 1; ; dealt++) {
+      const s = played(dealt, ...short),
+        { target, venue, twist } = job.vault(s, cased),
+        { setup, tags } = job.heist(s, cased),
+        ways = openDoors(tags, twist)
+      const sure = ways.every((m) => chance(m, venue, twist, target - setup) > 0.95)
+      if (setup < target && ways.length > 1 && sure) return { s, venue, twist, ways }
+    }
+  }
+  const { ways, venue, twist, ...close } = near()
+  await put(page, desk(close.s))
+  for (const m of ways) {
+    await expect(door(m)).toContainText('or more: nearly every time')
+    await expect(door(m)).toContainText(`${n(half(m, venue, twist))} or more: half of the time`)
+  }
+
   // When nothing behind them is likely to be enough, the card says that as plainly.
   const far = played(34, ...poor)
   expect(chance('getaway', job.vault(far, cased).venue, job.vault(far, cased).twist, 290)).toBeLessThan(0.15)
@@ -1636,6 +1655,50 @@ test('a nudge says what it is worth to the kit, wakes its token, and the kit is 
   expect(kitPays(last.from, { lane: 3, rail: 1, nudge: 0 }).filter(Boolean).length).toBeGreaterThan(1)
   expect(quick.at(-1)!.at - quick[0].at).toBeLessThan(120)
   await expect(page.locator('#score')).toHaveText(pad(last.to.setup))
+  expect(errors).toEqual([])
+})
+
+test('a struck mark pays on the spot what its tag says, and the rest when a nudge wakes a gadget', async ({
+  page,
+}) => {
+  const kit = ['right-boot', 'door-shim'],
+    next = { type: 'drop' as const, lane: 3, rail: 1, nudge: 1 }
+  // The ball strikes the ringed symbol well before the nudge, with the boot
+  // paying and the shim still asleep, and nothing else pays in between.
+  let s: job.Sheet, now: Game, struck: number
+  holding(kit, (dealt) => {
+    if ([2, 3].includes(job.watched(dealt, 2)!)) return false
+    s = job.act(standing(2, dealt, 0, kit), [drop(2, 1)], cased)
+    now = job.heist(s, cased)
+    const { seed, step, tags } = now
+    const list = cues([shoot(seed, step, next.lane, next.rail, next.nudge)], {
+      ...{ seed, step, tags, hits: [], gold: -1, theme: 'setup' },
+      ...onBoard(now),
+    })
+    const hit = list.find((c) => c.pin?.id === marked(now).mark![0]),
+      gate = list.find((c) => c.kind === 'gate')!
+    if (!hit || hit.time > gate.time - 45) return false
+    const early = list.filter((c) => c.points && c.time < gate.time)
+    struck = early.reduce((sum, c) => sum + c.points, now.setup) + markPay.symbol
+    return early.every((c) => c.time === hit.time || c.time < hit.time - 20)
+  })
+  const v = job.vault(s!, cased)
+  const [asleep, woken] = [0, 1].map((nudge) => raised(kitPays(now, { ...next, nudge })))
+  expect([asleep, woken]).toEqual([markPay.raise, 2 * markPay.raise])
+  const errors = await open(page, { still: false, job: desk(s!) })
+  await settled(page)
+  await page.keyboard.press('4')
+  await page.keyboard.press('ArrowRight')
+  await forget(page)
+  await command(page, 'drop').click()
+  await expect(command(page, 'nudge:1')).toBeVisible()
+  const bars = async () => (await seen(page)).frames.map((f) => f.bar)
+  const says = (points: number) => `${n(points)} of ${n(v.target)} owed to ${crew[v.stop]}`
+  await expect.poll(bars).toContain(says(struck! + asleep))
+  await command(page, 'nudge:1').click()
+  await expect.poll(bars).toContain(says(struck! + woken))
+  await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
+  await expect(bar(page)).toHaveText(said(v, advance(now!, next)))
   expect(errors).toEqual([])
 })
 

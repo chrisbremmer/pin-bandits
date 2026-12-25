@@ -466,13 +466,17 @@ export function jobDesk(host: Host) {
       },
       odds(g, door) {
         const to = need(g),
-          says = (points: number) => often(chance(door, v.venue, g.twist, points))
-        if (to > 0) return `${n(to)} or more: ${says(to)}`
+          ways = openDoors(g.tags, g.twist),
+          reach = (points: number, m = door) => chance(m, v.venue, g.twist, points),
+          even = `${n(half(door, v.venue, g.twist))} or more: half of the time`
+        // Doors that would all do are told apart by what else they bring in.
+        const alike = ways.every((m) => reach(to, m) > 0.95)
+        if (to > 0) return `${n(to)} or more: ${often(reach(to))}${alike ? `<br>${even}` : ''}`
         // With the target down the tin is what is left to play for, once a room can fill it.
         const { left } = tinAfter(g)
-        return openDoors(g.tags, g.twist).some((m) => chance(m, v.venue, g.twist, left) >= 0.1)
-          ? `${n(left)} or more fills the tin: ${says(left)}`
-          : `${n(half(door, v.venue, g.twist))} or more: half of the time`
+        return ways.some((m) => reach(left, m) >= 0.1)
+          ? `${n(left)} or more fills the tin: ${often(reach(left))}`
+          : even
       },
     })
   }
