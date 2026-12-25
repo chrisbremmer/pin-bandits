@@ -11,6 +11,7 @@
 // your own blind run and the latecomers play their inside jobs with your
 // drops in hand, which is how you earn scout marks.
 import { version } from '../src/challenge'
+import { cast, home, onDuty, skills } from './cast'
 import { twistById } from '../src/games/twist'
 import type { Calls, Identity } from '../src/league'
 import { dice, sensible, shownBy } from '../src/moves'
@@ -35,23 +36,6 @@ const { fileStore, leaguePath } = (await import(String('../server/store.mjs'))) 
   fileStore: (path: string) => { load(): unknown; save(state: unknown): void; close(): void }
   leaguePath: () => string
 }
-
-// How many shots a player can tell apart before dropping, as in scripts/economy.ts.
-const skills = { Newcomer: 1, Regular: 2, Sharp: 4 }
-// `inside` is when a stand-in comes back for the inside job: `early` as soon
-// as the crew has routes to read, `late` once a real player has been in, so
-// that player's drops can be the ones repeated. `off` is days missed in seven:
-// a week's take is the best four, so the table should show that gaps are free.
-const cast: { name: string; skill: keyof typeof skills; inside: 'early' | 'late' | 'never'; off: number }[] =
-  [
-    { name: 'Mabel', skill: 'Sharp', inside: 'early', off: 1 },
-    { name: 'Otis', skill: 'Regular', inside: 'early', off: 2 },
-    { name: 'Pearl', skill: 'Newcomer', inside: 'never', off: 0 },
-    { name: 'Gus', skill: 'Regular', inside: 'late', off: 3 },
-    { name: 'Dot', skill: 'Sharp', inside: 'late', off: 1 },
-    { name: 'Lefty', skill: 'Newcomer', inside: 'never', off: 2 },
-  ]
-const home = 'Night Shift'
 
 const dayLong = 24 * 60 * 60 * 1000
 const two = (n: number) => String(n).padStart(2, '0')
@@ -109,8 +93,7 @@ function play() {
     // A day that is over is played as it would have been: from noon, a few minutes apart.
     clock = open ? Date.now() : n * dayLong + dayLong / 2
     const at = { day, crew: code }
-    // Each takes their own days off, the same ones however often this runs.
-    const here = crowd.filter((who) => (n * 3 + who.seat * 2) % 7 >= who.off)
+    const here = crowd.filter((who) => onDuty(n, who.seat))
     const vault = ask('daily', { token: crowd[0].token, day })
     const fresh = () => start(vault.seed, undefined, vault.twist ? twistById(vault.twist) : null)
     const stage = (who: Identity) => ask('daily', { token: who.token, day }).stage

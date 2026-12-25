@@ -6,11 +6,16 @@
 // A tunnel or reverse proxy needs its public name listed: PARTY_HOSTS=game.example
 // The league file is data.nosync/league.json unless LEAGUE_DATA names another,
 // and the lookouts take LEAGUE_LOOKOUT_MINUTES (180, or 0 for no wait).
+//   npm run today
+// is this server with --demo: a house crew of stand-ins, a one-minute lookout
+// wait and a way to turn the day, on a file of its own. See server/demo.mjs.
+// Add -- --fresh to start that file over.
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { initPhysics } from '../src/physics.ts'
+import { demo } from './demo.mjs'
 import { createLeague } from './league.mjs'
 import { createLobby, PartyError } from './lobby.mjs'
 import { meter } from './meter.mjs'
@@ -71,13 +76,15 @@ export async function partyServer({
   // when this server has no league. Left alone the league lives in memory:
   // it is `npm run party` that keeps it in a file.
   league: record = {},
+  // Something to stand between requests and the league. Only the demo does.
+  wrap = (league) => league,
   // Deal each day's vault before anybody asks for it.
   warm = false,
   log = console.error,
 } = {}) {
   await initPhysics()
   const handle = createLobby({ now: clock, maxRooms })
-  const league = typeof record === 'string' ? undefined : createLeague({ now: clock, ...record })
+  const league = typeof record === 'string' ? undefined : wrap(createLeague({ now: clock, ...record }))
   const files = site(root)
   const allowed = new Set([hostname().toLowerCase(), ...hosts.map((h) => h.trim().toLowerCase())])
   const mayAsk = meter(requests.burst, requests.perSecond, clock)
@@ -200,12 +207,27 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.error('Use a port between 1 and 65535, for example: npm run party -- --port 4174')
     process.exit(1)
   }
-  let file, league
+  const demoing = process.argv.includes('--demo')
+  let file, league, wrap
   try {
-    file = fileStore(leaguePath())
+    const path =
+      demoing && !process.env.LEAGUE_DATA
+        ? fileURLToPath(new URL('../data.nosync/demo.json', import.meta.url))
+        : leaguePath()
+    file = fileStore(path)
     // Read now, so a damaged file stops the server here with a sentence and not a stack.
-    const record = file.load()
-    league = { load: () => record, save: file.save, lookoutWait: lookoutWait() }
+    if (demoing) {
+      const { record, wrap: around } = demo(file, {
+        wait: lookoutWait(),
+        fresh: process.argv.includes('--fresh'),
+      })
+      league = record
+      wrap = around
+      console.log('The stand-ins are playing the week so far. This takes a few seconds.')
+    } else {
+      const record = file.load()
+      league = { load: () => record, save: file.save, lookoutWait: lookoutWait() }
+    }
   } catch (error) {
     if (!(error instanceof Taken)) {
       console.error(error.message)
@@ -219,6 +241,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     hosts: (process.env.PARTY_HOSTS ?? '').split(',').filter(Boolean),
     ...(process.env.PARTY_DIST ? { root: process.env.PARTY_DIST } : {}),
     league,
+    ...(wrap ? { wrap } : {}),
     warm: true,
   })
   // Ctrl+C must not cost the league its last quarter second: exiting writes it.
@@ -238,5 +261,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       console.log('Anyone on this network can open it. Rooms still need an invite code.')
     }
     if (file) console.log('The league is kept in ' + file.path)
+    if (demoing) console.log(`Today's job: http://${loopback(host) ? 'localhost' : host}:${actual}/#today`)
   })
 }
