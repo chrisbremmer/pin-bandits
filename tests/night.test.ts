@@ -1,0 +1,299 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { advance, atTunnels, start, type Action, type Game } from '../src/rules'
+import { allows, openDoors } from '../src/games/twist'
+import { alphabet } from '../src/challenge'
+import { first, second } from '../src/names'
+import { shift } from '../src/payroll'
+import { supply } from '../src/shot'
+import { worker } from '../src/tin'
+import * as job from '../src/job'
+import * as night from '../src/night'
+import { reader } from '../worker/shots'
+import table from '../worker/shots.json'
+
+// Every ball of every board is worked out ahead. A link is replayed from the same table.
+const cased = reader(table.shots)
+supply(cased)
+
+const nights = (from: string, n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    new Date(Date.parse(from + 'T00:00:00Z') + i * 86400000).toISOString().slice(0, 10),
+  )
+const dice = (seed: number) => (n: number) => {
+  seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) | 0
+  return (seed >>> 8) % n
+}
+type Roll = ReturnType<typeof dice>
+/** One input of somebody who aims well as often as `steady` says, and has no plan for the rooms. */
+function input(g: Game, roll: Roll, steady: number): Action {
+  switch (g.phase) {
+    case 'setup': {
+      const all = [0, 1, 2, 3, 4].flatMap((lane) =>
+        [-1, 1].flatMap((rail) =>
+          [0, -1, 1]
+            .filter((nudge) => allows(g, lane, nudge))
+            .map((nudge) => ({ type: 'drop' as const, lane, rail, ...(nudge && { nudge }) })),
+        ),
+      )
+      if (roll(100) >= steady) return all[roll(all.length)]
+      const pays = (a: Action) => job.sure(advance(g, a))
+      return all.reduce((a, b) => (pays(b) > pays(a) ? b : a))
+    }
+    case 'doors': {
+      const doors = openDoors(g.tags, g.twist)
+      return { type: 'choose', mode: doors[roll(doors.length)] }
+    }
+    case 'quiet':
+      return { type: 'drop', lane: roll(5), rail: roll(2) ? 1 : -1 }
+    case 'getaway':
+      if (roll(3)) return { type: roll(2) ? 'chase' : 'quiet' }
+      return { type: 'volley', wide: !!roll(2), rail: roll(2) ? 1 : -1 }
+    case 'gold':
+      return { type: 'volley', wide: !!roll(2), rail: roll(2) ? 1 : -1 }
+    case 'gild':
+      return { type: 'gild', cup: roll(7) }
+    case 'chase':
+      return { type: 'steer', lane: roll(3) }
+    case 'reels':
+      return g.spins && roll(2) ? { type: 'spin', hold: roll(5) } : { type: 'spin' }
+    case 'wheel':
+      return { type: 'wheel' }
+    case 'diamond':
+      return g.offer.length ? { type: 'upgrade', tool: g.offer[roll(g.offer.length)] } : { type: 'respin' }
+    case 'dynamite': {
+      if (atTunnels(g)) return { type: 'tunnel', room: roll(3) }
+      const sealed = (g.tunnel < 0 ? g.safes : g.chamber).flatMap((n, i) => (n ? [] : [i]))
+      return { type: 'pick', index: sealed[roll(sealed.length)] }
+    }
+    default:
+      throw Error(g.phase)
+  }
+}
+/** A night's job from the first ball to the front page. A vault may be left as soon as its
+ * target falls, or called off once it is under way. */
+function played(day: string, tier: number, roll: Roll, steady = 80): job.Sheet {
+  let s = job.open(night.seed(day), tier)
+  while (s.state === 'vault' || s.state === 'offer') {
+    if (s.state === 'offer') {
+      const cards = job.offer(s)
+      s = job.pick(s, cards[roll(cards.length)])
+      continue
+    }
+    const v = job.vault(s, cased),
+      hurry = roll(2)
+    let g = start(v.seed, undefined, v.twist)
+    while (g.phase !== 'done') {
+      g = advance(g, input(g, roll, steady))
+      if (g.phase === 'done' || !hurry) continue
+      const fell = job.sure(g) >= v.target
+      if (!fell && (g.phase !== 'doors' || roll(4))) continue
+      s = fell ? job.go(job.settle(s, g, cased), cased) : job.quit(job.settle(s, g, cased), cased)
+      break
+    }
+    if (g.phase === 'done') s = job.settle(s, g, cased)
+  }
+  return s
+}
+const name = 'Smoky Pigeon'
+/** Whole jobs over sixty nights, on every scale, by hands of every kind. */
+const goes: night.Go[] = nights('2026-12-25', 60).map((day, i) => ({
+  day,
+  name: `${first[i % first.length]} ${second[(7 * i) % second.length]}`,
+  sheet: played(day, i % 3, dice(i + 1), [95, 80, 40][Math.floor(i / 3) % 3]),
+}))
+const ended = (state: string) => goes.filter((g) => g.sheet.state === state)
+
+// ─────────────── the night
+
+test('two devices on one date have the same job, whatever else is on them, and another date has another', () => {
+  // Worked out here once and written down, so that nobody's night can change by accident.
+  assert.equal(night.seed('2026-12-25'), 3784526568)
+  const zones = ['Pacific/Kiritimati', 'America/New_York', 'Pacific/Pago_Pago'],
+    was = process.env.TZ
+  try {
+    const seen = zones.map((zone) => {
+      process.env.TZ = zone
+      const s = job.open(night.seed('2026-12-25'), 1)
+      return JSON.stringify([s, job.vault(s, cased), job.tour(s.seed, 1), night.crew('2026-12-25')])
+    })
+    assert.equal(new Set(seen).size, 1)
+  } finally {
+    if (was === undefined) delete process.env.TZ
+    else process.env.TZ = was
+  }
+  const year = nights('2026-12-25', 366)
+  assert.equal(new Set(year.map(night.seed)).size, year.length)
+  // The three scales have the same vaults, boards and marks, and ask for different sums.
+  const [easy, , hard] = [0, 1, 2].map((tier) => job.deal(night.seed(year[0]), tier, 3, 0, [], cased))
+  assert.deepEqual({ ...easy, target: 0 }, { ...hard, target: 0 })
+  assert.ok(easy.target < hard.target)
+})
+
+test('five names a night, from five shops, and all thirty in six nights', () => {
+  const week = nights('2026-12-25', 6).map(night.crew)
+  for (const five of week) assert.equal(new Set(five.map((n) => worker(n).shop)).size, job.stops)
+  assert.deepEqual(week.flat().sort(), shift.map((w) => w.name).sort())
+  assert.deepEqual(night.crew('2026-12-31'), week[0])
+})
+
+test('every vault of the nights to come can be dealt, after an alarm or two as well', () => {
+  for (const day of nights('2026-12-25', 120))
+    for (let stop = 0; stop < job.stops; stop++)
+      for (let attempt = 0; attempt < job.alarms; attempt++)
+        assert.equal(job.deal(night.seed(day), 0, stop, attempt, [], cased).twist.marks!.length > 0, true)
+})
+
+test('a day is a date of the calendar and nothing else', () => {
+  assert.equal(night.date('2026-12-25'), '25 December')
+  for (const day of ['2026-02-30', '2026-1-5', 'tonight', '', 20812, undefined, '<b>2026-12-25'])
+    assert.equal(night.isDay(day), false, String(day))
+  assert.equal(night.isDay('2028-02-29'), true)
+})
+
+// ─────────────── the link
+
+test('a link of a whole job comes back as the same sheet, whatever was done on it', () => {
+  const types = new Set<string>()
+  for (const go of goes) {
+    const link = night.pack(go)
+    assert.deepEqual(night.unpack(link, cased), go)
+    // Short enough for a chat, and nothing in it that a chat would cut off.
+    assert.match(link, /^#job\.[a-z0-9-]+\.[a-z0-9]{3}\.[a-zA-Z0-9!_~-]+z$/)
+    assert.ok(link.length < 200, link)
+    assert.ok(night.ours(link) && night.sent(link))
+    for (const { type } of go.sheet.inputs) types.add(type)
+  }
+  assert.ok(ended('done').length > 9 && ended('off').length > 9, 'both kinds of front page')
+  for (const type of ['drop', 'choose', 'gadget', 'go', 'quit', 'quiet', 'chase', 'steer', 'volley', 'spin'])
+    assert.ok(types.has(type), type)
+  for (const type of ['pick', 'tunnel', 'upgrade', 'respin', 'wheel']) assert.ok(types.has(type), type)
+})
+
+test('a link with one character changed is refused, wherever it was', () => {
+  const [done] = ended('done'),
+    link = night.pack(done)
+  // The first five name the kind of link. Without them it is not one of these at all.
+  for (let at = 5; at < link.length; at++)
+    for (const other of [alphabet[(at * 7) % 64], '0', 'z', '!', '.']) {
+      if (link[at] === other) continue
+      const changed = link.slice(0, at) + other + link.slice(at + 1)
+      assert.throws(() => night.unpack(changed, cased), /^Error: That link is /, changed)
+    }
+  for (const cut of [link.slice(0, -1), link.slice(0, -9), link + 'z', '#job.', '#job.' + job.edition, ''])
+    assert.throws(() => night.unpack(cut, cased), { message: night.broken })
+})
+
+test('a link from another edition says so, and an unfinished job or a name of one’s own is never sent', () => {
+  const [go] = goes,
+    link = night.pack(go)
+  assert.throws(() => night.unpack(link.replace(job.edition, 'pb3-job1'), cased), { message: night.foreign })
+  assert.equal(night.ours(link.replace(job.edition, 'pb3-job1')), false)
+  assert.throws(() => night.pack({ ...go, sheet: job.open(night.seed(go.day), 0) }))
+  assert.throws(() => night.pack({ ...go, name: 'My Own Name' }))
+  // The sheet of one night does not go out under another's date.
+  assert.throws(() => night.pack({ ...go, day: '2026-12-26' }))
+})
+
+test('the same go is known again under another name', () => {
+  const [a, b] = goes
+  assert.ok(night.same(a.sheet, night.unpack(night.pack({ ...a, name }), cased).sheet))
+  assert.equal(night.same(a.sheet, b.sheet), false)
+})
+
+// ─────────────── the words
+
+const n = (x: number) => x.toLocaleString('en-US')
+/** Every figure in a sentence but the day of the month. */
+const figures = (text: string): string[] => text.replace(/\d+ [A-Z][a-z]+/, '').match(/\d[\d,]*\d|\d/g) ?? []
+
+test('the line for the chat says how it went, and never how many points somebody was short', () => {
+  for (const { day, sheet } of goes)
+    for (const tonight of [true, false]) {
+      const line = night.line({ day, sheet }, tonight)
+      assert.ok(line.startsWith((tonight ? 'Tonight’s job, ' : 'The job of ') + night.date(day) + ': '), line)
+      assert.match(line, /\. The same five vaults are waiting for you:$/)
+      assert.deepEqual(figures(line), night.paid(sheet) ? [n(job.take(sheet))] : [], line)
+      for (const e of sheet.log.filter((e) => !job.cracked(e)))
+        for (const points of [e.score, e.target - e.score])
+          if (points !== job.take(sheet)) assert.ok(!figures(line).includes(n(points)), line)
+      assert.doesNotMatch(line, /short|almost|nearly|only|just|lost|fail|\p{Extended_Pictographic}/iu)
+    }
+  const told = (sheet: Partial<job.Sheet>) =>
+    night.line({ day: '2026-12-25', sheet: sheet as job.Sheet }, true)
+  const log = (...scores: number[]) => scores.map((score, stop) => ({ stop, score, target: 1000, lines: [] }))
+  assert.equal(
+    told({ tier: 2, alarms: 1, state: 'done', log: log(1000, 2000, 2000, 2000, 2460) }),
+    'Tonight’s job, 25 December: all five paid, 9,460, one alarm, on the hardest scale. The same five vaults are waiting for you:',
+  )
+  assert.equal(
+    told({ tier: 1, alarms: 3, state: 'off', log: log(1000, 2000, 900, 800, 700) }),
+    'Tonight’s job, 25 December: two of five paid, 3,000, and then the third alarm, on the middle scale. The same five vaults are waiting for you:',
+  )
+  assert.equal(
+    told({ tier: 0, alarms: 3, state: 'off', log: log(900, 800, 700) }),
+    'Tonight’s job, 25 December: three alarms before anybody was paid, on the first scale. The same five vaults are waiting for you:',
+  )
+})
+
+/** A go made of what its vaults took. 0 is a vault that held, for the third alarm. */
+const took = (...takes: number[]) =>
+  ({
+    tier: 1,
+    state: takes.length === job.stops && takes.every(Boolean) ? 'done' : 'off',
+    log: takes.flatMap((score, stop) =>
+      score
+        ? [{ stop, score, target: 100, lines: [] }]
+        : Array.from({ length: 3 }, () => ({ stop, score: 40, target: 100, lines: [] })),
+    ),
+  }) as unknown as job.Sheet
+
+test('a friend’s go is told by how it came out, and set beside one’s own without scorn', () => {
+  const five = took(1000, 1500, 2000, 2200, 2760),
+    more = took(1000, 1500, 2000, 2200, 3370),
+    three = took(1000, 1500, 2000, 0),
+    none = took(0)
+  assert.equal(night.heard({ name, sheet: five }), 'Smoky Pigeon has done this job: all five paid, 9,460.')
+  assert.equal(
+    night.heard({ name, sheet: three }),
+    'Smoky Pigeon has done this job: three of five paid, 4,500.',
+  )
+  assert.equal(
+    night.heard({ name, sheet: none }),
+    'Smoky Pigeon has done this job, and the bells rang before anybody was paid.',
+  )
+  const beside = (mine: job.Sheet, sheet: job.Sheet) => night.sum(mine, [{ name, sheet }])
+  assert.equal(beside(five, more), 'Both paid all five. Smoky Pigeon took 610 more.')
+  assert.equal(beside(more, five), 'Both paid all five. You took 610 more.')
+  assert.equal(beside(five, five), 'Both paid all five. You took the same, to the point.')
+  assert.equal(beside(three, five), 'Smoky Pigeon paid all five, and you paid three.')
+  assert.equal(beside(five, none), 'You paid all five, and Smoky Pigeon paid nobody yet.')
+  assert.equal(beside(none, none), 'The five are still owed, by both of you.')
+  assert.equal(
+    beside({ ...five, tier: 2 }, more),
+    'Both paid all five, you on the hardest scale and Smoky Pigeon on the middle. Smoky Pigeon took 610 more.',
+  )
+  // Several at one table have one line between them.
+  const others = [
+    { name, sheet: three },
+    { name: 'Rusty Fox', sheet: more },
+  ]
+  assert.equal(
+    night.sum(five, others),
+    'Three of you have done this job, and two paid all five. Rusty Fox took the most, 10,070.',
+  )
+  assert.equal(
+    night.sum(none, [
+      { name, sheet: none },
+      { name: 'Rusty Fox', sheet: none },
+    ]),
+    'Three of you have done this job.',
+  )
+  assert.deepEqual(night.vaults(three), [
+    { took: 1000, rang: 0 },
+    { took: 1500, rang: 0 },
+    { took: 2000, rang: 0 },
+    { took: undefined, rang: 3 },
+    { took: undefined, rang: 0 },
+  ])
+})

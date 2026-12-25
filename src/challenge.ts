@@ -3,9 +3,9 @@ import { advance, start, type Action, type Game, type Mode } from './rules'
 // Each character is a discrete input, never a score or an RNG outcome.
 // Keep the version tied to the physics, schedule, tables and action mapping.
 export const version = 'pb3'
-const alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_~!'
+export const alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_~!'
 const doors: Mode[] = ['getaway', 'reels', 'dynamite', 'diamond', 'wheel', 'motherlode']
-const table: Action[] = []
+export const table: Action[] = []
 for (let lane = 0; lane < 5; lane++) for (const rail of [-1, 1]) table.push({ type: 'drop', lane, rail })
 for (const mode of doors) table.push({ type: 'choose', mode })
 table.push({ type: 'quiet' })
@@ -19,7 +19,7 @@ table.push({ type: 'respin' }, { type: 'wheel' })
 
 // The last alphabet character escapes to a second table for 2.0 inputs.
 // Append only. Reordering either table breaks every shared code.
-const extra: Action[] = [{ type: 'wheel' }, { type: 'chase' }]
+export const extra: Action[] = [{ type: 'wheel' }, { type: 'chase' }]
 for (let lane = 0; lane < 3; lane++) extra.push({ type: 'steer', lane })
 for (const nudge of [-1, 1])
   for (let lane = 0; lane < 5; lane++)
@@ -27,7 +27,7 @@ for (const nudge of [-1, 1])
 for (let room = 0; room < 3; room++) extra.push({ type: 'tunnel', room })
 for (let tool = 0; tool < 4; tool++) extra.push({ type: 'upgrade', tool })
 for (let cup = 0; cup < 7; cup++) extra.push({ type: 'gild', cup })
-function code(a: Action): string {
+export function code(a: Action): string {
   switch (a.type) {
     case 'chase':
       return '!1'
