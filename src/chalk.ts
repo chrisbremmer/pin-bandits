@@ -121,10 +121,11 @@ export function lean(c: Ctx, side: number) {
   }
   c.restore()
 }
-/** How many saves are left, chalked in the mouth of a cup, where they are taken. */
+/** How many saves are left, chalked in the mouth of a cup, where they are taken.
+ * With none the next ball will not stop there, so it says that too. */
 export function saves(c: Ctx, left: number, x: number) {
   c.save()
   c.globalAlpha = 0.92
-  label(c, left + (left > 1 ? ' saves' : ' save'), x, 649, 24, chalk, ink, 5)
+  label(c, (left || 'no') + (left === 1 ? ' save' : ' saves'), x, 649, 24, chalk, ink, 5)
   c.restore()
 }

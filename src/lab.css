@@ -67,13 +67,15 @@ dialog .feel button {
   font-weight: 600;
   opacity: 0.85;
 }
+#app.hinted .goal {
+  text-wrap: balance;
+}
 /* A frame's hint sits under the Drop button, where the eye is, and the menu
  * icons give way. */
 @media (max-aspect-ratio: 6/5) and (min-height: 760px) {
   #app.hinted .goal {
     grid-area: 5/1;
     max-width: 86%;
-    text-wrap: balance;
   }
   #app.hinted nav {
     grid-area: 6/1;

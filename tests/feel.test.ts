@@ -141,7 +141,7 @@ test('a heist on the save replays from its seed, option and inputs, and advance 
   )
 })
 
-test('a heist has two saves, and a twist that rations nudges rations these too', () => {
+test('a heist has two saves, fewer where nudges are rationed, and none where every cup pays the same', () => {
   const begun = start(5, undefined, null, 'save')
   assert.equal(saves, 2)
   assert.equal(nudgesLeft(begun), saves)
@@ -153,6 +153,17 @@ test('a heist has two saves, and a twist that rations nudges rations these too',
   assert.equal(nudgesLeft(start(5)), 4)
   const steady = twistById('steady-hands')!
   assert.equal(nudgesLeft(start(5, undefined, steady, 'save')), Math.min(saves, steady.nudges!))
+  // A ball hanging over a row of zeros would be a wait with nothing to decide.
+  const pockets = twistById('empty-pockets')!
+  for (const twist of [pockets, twistById('wrecking-crew')!]) {
+    const g = start(5, undefined, twist, 'save')
+    assert.equal(nudgesLeft(g), 0, twist.name)
+    assert.throws(() => advance(g, drop(2, 1, 1)), /^Error: Invalid heist action$/)
+    assert.equal(nudgesLeft(start(5, undefined, twist)), 4)
+  }
+  // Unless the job is about where a ball lands.
+  const job = { kind: 'cups', cups: [0, 6], count: 2, pay: 250 } as const
+  assert.equal(nudgesLeft(start(5, undefined, { ...pockets, job: { ...job, cups: [0, 6] } }, 'save')), saves)
 })
 
 test('the chalk line is the first part of the real flight, whatever the rail, the nudge or the physics', () => {

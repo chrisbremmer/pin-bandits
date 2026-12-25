@@ -236,6 +236,7 @@ test('the readable drop: chalk to aim by, two saves above the cups, and the book
   // Two is all. The third ball comes down without stopping, and the chalk is
   // still there to follow: whatever it rings is tagged.
   while (g.phase === 'setup') {
+    await expect(canvas(page)).toHaveAttribute('aria-label', /Saves left: 0\.$/)
     let best = 0
     for (const lane of [0, 1, 2, 3, 4]) {
       await chutes(page).nth(lane).click()

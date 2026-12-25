@@ -296,7 +296,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         o.tags.length +
         ' tags.' +
         (aiming() ? ' The chalk line from this chute tags ' + fresh().length + ' more.' : '') +
-        (saving() && o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : ''),
+        (o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -895,7 +895,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     }
     // In the middle cup, or beside it while the neon marker has the middle.
     const spot = venue === 1 && multiplier(view.step, 0) === 3 ? 4.5 : 3.5
-    if (saving() && view.saves) saves(c, view.saves, spot * well)
+    if (view.saves !== undefined) saves(c, view.saves, spot * well)
     lean(c, view.rail)
     lines.forEach((l, lane) => {
       if (lane === chosen || view.shut?.includes(lane)) return
