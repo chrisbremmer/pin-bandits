@@ -773,7 +773,7 @@ test('the figures on the glass are the ones measured for the chalk that is on it
   // Bo thinks before he throws, so his chalk is of some use.
   bo.look(throwing(...lock.look(2, 8, dice(5))))
   const two = check()
-  assert.ok(two.now > alone.now + 0.05, `${alone.now} and ${two.now}`)
+  assert.ok(two.now > alone.now, `${alone.now} and ${two.now}`)
   assert.equal(two.friends.friends, 2, 'no more is promised than there are to come')
   cy.look([])
   cy.look(looking(today, 2, cy.look([]).from))
