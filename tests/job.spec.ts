@@ -201,15 +201,17 @@ async function open(page: Page, { hash = '#job', still = true, job = {} as objec
   )
   await page.goto('/' + hash)
   await ready(page)
-  // The way in is tonight's job. These dice deal a job of one's own, which is one card further.
-  if (await dialog(page).locator('.scales').count()) await tap(page, 'job:turn:own')
   return errors
 }
-/** The page has started: a card is up, or something on the table can be pressed. */
-const ready = (page: Page) =>
-  expect(page.locator('dialog[open] h2, #app[data-phase]:not(.flight)').first()).toBeVisible({
+/** The page has started: a card is up, or something on the table can be pressed. The way in is
+ * tonight's job. These dice deal a job of one's own, which is one card further. */
+async function ready(page: Page) {
+  await expect(page.locator('dialog[open] h2, #app[data-phase]:not(.flight)').first()).toBeVisible({
     timeout: 30000,
   })
+  if (await dialog(page).locator('.scales ~ .ways [data-cmd="job:turn:own"]').count())
+    await tap(page, 'job:turn:own')
+}
 /** Puts another job in the page's hands. */
 async function put(page: Page, hand: object) {
   await page.evaluate((raw) => localStorage.setItem('pb-job', raw), JSON.stringify(hand))
