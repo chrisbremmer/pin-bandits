@@ -1273,7 +1273,7 @@ dialog .demo p {
     grid-template-rows: auto 0 auto auto 44px;
     gap: 4px;
   }
-  #app:has(.lockplate) :is(.brand, .bandit) {
+  #app:has(.lockplate) .brand {
     display: none;
   }
   #app.twisted:has(.lockplate) #vault {
@@ -1510,6 +1510,61 @@ dialog .demo p {
   }
   .offer {
     grid-template-columns: 1fr;
+  }
+}
+/* ---- The lookout ----
+   The raccoon says nothing here. What it shouts in the other game is about riches. */
+#app:has(.lockplate) .bandit-say {
+  display: none;
+}
+/* On a phone it has the room that the board leaves over, and the board gives up none for
+   it. It leans in from the edge of the screen and listens at the cabinet, over the hinge.
+   On a tall phone the board has the whole width, and it looks over the plate instead.
+   Where there is no room for a face either way, it stays out of sight. */
+@media (max-aspect-ratio: 6/5) {
+  #app:has(.lockplate) {
+    --wide: max(247px, var(--cab));
+    --room: calc((100vw - var(--wide)) / 2);
+  }
+  #app:has(.lockplate) .bandit {
+    /* The screen cuts off its back, and never its face. */
+    --w: min(var(--room) * 1.85, var(--wide) * 0.46);
+    grid-area: 3/1;
+    align-self: start;
+    z-index: 0;
+    width: clamp(0px, (var(--room) - 36px) * 999, var(--w));
+    max-height: none;
+    /* Its ledge meets the hinge, a quarter of the way down the cabinet. */
+    margin-top: calc(8px + var(--wide) * 0.297 - var(--w) * 0.64);
+    translate: calc((var(--wide) + var(--w)) / -2 + 3px);
+  }
+  /* The cabinet and the plate are in front of it, however high it hops. */
+  .lockplate {
+    z-index: 1;
+  }
+}
+@media (max-aspect-ratio: 6/5) and (max-height: 620px) {
+  #app:has(.lockplate) {
+    --wide: var(--cab);
+  }
+}
+@media (max-aspect-ratio: 1/2) {
+  #app:has(.lockplate) {
+    /* What the rows leave over. A cabinet is 1.188 times as high as it is wide. */
+    --spare: calc(100dvh - 356px - var(--pad) - var(--cab) * 1.188);
+    --up: clamp(0px, (var(--spare) - 28px) * 999, min(var(--spare), 80px));
+  }
+  .lockplate {
+    margin-top: var(--up);
+  }
+  /* The plate hides its ledge, and a little air over its ears is for the hop. */
+  #app:has(.lockplate) .bandit {
+    --w: max(96px, var(--up) * 1.7);
+    grid-area: 1/1;
+    justify-self: start;
+    width: min(var(--up) * 999, var(--w));
+    margin: max(0px, (var(--up) - 40px) * 0.3) 0 0 calc(3vw + 14px);
+    translate: none;
   }
 }
 /* A phone on its side, or a low window: everything is beside the board, and the

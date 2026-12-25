@@ -60,11 +60,8 @@ export async function opened(o: {
   ball: number
   want: number[]
   reduced: boolean
-  /** The door is about to swing. */
-  swing(): void
 }) {
   const clear = await picture(o.host, o.seed, o.ball, o.want, o.reduced)
-  o.swing()
   sound('fanfare')
   sound('open')
   await celebrate({

@@ -148,6 +148,8 @@ interface Seat {
   held?: boolean
   /** Where the run stands, as the plate over the board says it. */
   says?(): string
+  /** The raccoon, about to look at the ball again. */
+  eyes?: ReturnType<typeof setTimeout>
   state: page.End['state']
 }
 const store = 'pb-vault'
@@ -662,18 +664,26 @@ export function createToday(house: House, ticket: HTMLElement) {
       struck(tags) {
         for (const id of tags)
           document.querySelector(`.lockplate .want[data-id="${id}"]`)?.classList.add('lit', 'now')
-        if (looking || s.opening || !want.every((id) => tags.includes(id))) return
+        clearTimeout(s.eyes)
+        if (looking || !want.every((id) => tags.includes(id))) {
+          // Pleased for a moment, and then the raccoon has its eyes on the ball again.
+          s.eyes = setTimeout(() => house.react('watch'), 650)
+          return
+        }
+        if (s.opening) return
         house.freeze()
+        // Now, and not before. The door that swings next covers the whole page.
+        house.react('jackpot')
         s.opening = opened({
           host: document.querySelector<HTMLElement>('.face')!,
           seed: n.daily.seed,
           ball: s.game!.step,
           want,
           reduced: house.reduced(),
-          swing: () => house.react('jackpot'),
         }).finally(house.thaw)
       },
       async landed(g) {
+        clearTimeout(s.eyes)
         const { tags } = s.game!
         s.game = g
         book(g.actions, g)
