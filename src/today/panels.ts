@@ -307,7 +307,7 @@ export function lookBack(o: {
         ? 'The league does not answer, so this is the chalk alone.'
         : o.old
           ? 'That night is over. You can go back for it from the paper.'
-          : 'Tomorrow you can go back for it, with the shots that opened it on the glass.'
+          : 'Tomorrow you can go back for it, with everybody’s chalk on the glass.'
   return note(whole(says)) + button('frame:exit', 'Back to the paper', 'launch turn')
 }
 
@@ -692,7 +692,7 @@ function weekly({ week, me, daily }: Paper) {
 function drawer(o: Paper) {
   const old = o.week?.back ?? []
   if (!old.length) return ''
-  return `<details class="more"><summary>Back issues</summary><p class="fine">The last seven nights, with the chalk that was on the glass. Play one you missed, or go back for one that held, and whoever is waiting still gets paid.</p><ul class="back">${old
+  return `<details class="more"><summary>Back issues</summary><p class="fine">The last seven nights, with the chalk that was on the glass. Play one you missed, or go back for one that held. Open it, and whoever is waiting still gets paid.</p><ul class="back">${old
     .map((b) => {
       const who = owing(b.day)
       const paid = b.paid || b.ball

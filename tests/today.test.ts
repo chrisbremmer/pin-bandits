@@ -930,7 +930,7 @@ test('the glass of a night that is done says by whom it was opened, and to whom 
   )
   assert.equal(
     says({ opened: false }),
-    'Tomorrow you can go back for it, with the shots that opened it on the glass.',
+    'Tomorrow you can go back for it, with everybody’s chalk on the glass.',
   )
   assert.equal(
     says({ opened: false, old: true }),
