@@ -57,12 +57,12 @@ export interface BoardView {
   percent?: number
   /** Chutes the house has closed for this drop. */
   shut?: number[]
+  /** What a job's kit pays on this drop, for the slips at the chutes and on the walls. */
+  kit?: Asks
   /** Setup ends with this drop, so no next deflector is previewed. */
   last?: boolean
   /** A job's marks for this drop: the symbol and the cup that pay extra. */
   mark?: number[]
-  /** What a job's kit pays on this drop, for the slips at the chutes and on the walls. */
-  kit?: Asks
 }
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
@@ -746,7 +746,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   function kit(t: number) {
     if (!view.kit) return
     if (waiting) post(chuteSlips(view.kit, view.lanes[0]))
-    else if (flight && !flight.chosen && t < flight.gate - lead) post(nudgeSlips(view.kit))
+    else if (flight && !flight.chosen && !flight.offered && t < flight.gate) post(nudgeSlips(view.kit))
   }
 
   function trailOf(r: Run, t: number, tint: string[], count: number) {
@@ -934,13 +934,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     c.strokeStyle = '#ffe08a'
     c.stroke()
     const sway = view.reduced ? 0 : 5 * Math.sin(clock * 7)
-    const spots = [-1, 1].map((way) => {
+    const spots: Point[] = []
+    for (const way of [-1, 1]) {
       // Hold both arrows on the glass even when the ball hugs a wall.
       const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
       put(c, arrow(way), x, ball.y)
       if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
-      return { x: x - way * sway, y: ball.y }
-    })
+      spots.push({ x: x - way * sway, y: ball.y })
+    }
     if (view.kit) post(nudgeSlips(view.kit, spots, marked()))
     c.globalAlpha = 1
   }
@@ -1090,12 +1091,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     if (!paths.length) return Promise.resolve(0)
     cancelAnimationFrame(idle)
     options = opts
+    waiting = false
     const { seed, step, rail } = view
     const live = !!opts.live && paths.length === 1
     const variant = (way: -1 | 1) => shoot(seed, step, view.lanes[0], rail, way)
     fitScreen()
     reset()
-    waiting = false
     flight = new Flight(
       paths,
       { ...view, tags: [...view.tags], hits: [...view.hits] },
