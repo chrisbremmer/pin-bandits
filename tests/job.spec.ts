@@ -235,14 +235,20 @@ function said(v: job.Vault, g: Game) {
     ? `${n(job.sure(g))} of ${n(v.target)} owed to ${crew[v.stop]}`
     : `${crew[v.stop]} is paid · ${n(over)} for the tin`
 }
+/** The heading of the card at the doors. It says so when the Getaway stands alone and never does it. */
+const titled = (v: job.Vault, g: Game) =>
+  openDoors(g.tags, g.twist).length > 1 || getawayHere(g, cased).chance(v.target - job.sure(g))
+    ? 'Pick a door'
+    : 'Out of reach'
 /** Plays inputs `from` to `to` of a worked-out heist on the vault on the table,
  * checking the score and the bar against the rules after each one. */
 async function play(page: Page, v: job.Vault, g: Game, from = 0, to = g.actions.length) {
   let now = g.actions.slice(0, from).reduce(advance, start(v.seed, undefined, v.twist))
   for (const a of g.actions.slice(from, to)) {
+    const was = now
     now = advance(now, a)
     if (a.type === 'choose') {
-      await expect(heading(page)).toHaveText('Pick a door')
+      await expect(heading(page)).toHaveText(titled(v, was))
       // Nothing is staked, so there is nothing to double.
       await expect(command(page, 'raise')).toHaveCount(0)
       await perform(page, command(page, 'choose:' + a.mode))
@@ -872,7 +878,7 @@ test('a vault that is lost can be called off from the job sheet, which says what
   s = job.act(s, line(job.vault(s, cased), false).actions.slice(0, 4), cased)
   expect([s.alarms, job.heist(s, cased).phase]).toEqual([2, 'doors'])
   await put(page, desk(s))
-  await expect(heading(page)).toHaveText('Pick a door')
+  await expect(heading(page)).toHaveText(titled(job.vault(s, cased), job.heist(s, cased)))
   await tap(page, 'job:sheet')
   await dialog(page).locator('.quit summary', { hasText: 'Call vault 1 off' }).click()
   await expect(dialog(page).locator('.quit').first()).toContainText('That is the third, and it ends the job.')
