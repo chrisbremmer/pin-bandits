@@ -456,6 +456,22 @@ test('a story is what decided a go: the last ball, the last chance, the alarms, 
   assert.ok(told.size > 9, [...told].join('\n'))
   // A go that is still on has none.
   assert.equal(night.story(job.open(night.seed('2026-12-25'), job.tonight)), '')
+  // One of five vaults has one once it is done. Where it ended early nobody here knows the name.
+  const five = (s: job.Sheet, roll: Roll): job.Sheet => {
+    while (s.state === 'vault' || s.state === 'offer') {
+      if (s.state === 'offer') {
+        s = job.pick(s, job.offer(s)[0])
+        continue
+      }
+      let g = start(job.vault(s, cased).seed, undefined, job.vault(s, cased).twist)
+      while (g.phase !== 'done') g = advance(g, input(g, roll, 100))
+      s = job.settle(s, g, cased)
+    }
+    return s
+  }
+  const own = Array.from({ length: 12 }, (_, i) => five(job.open(7 + i, 0), dice(i)))
+  assert.ok(own.some((s) => s.state === 'done'))
+  for (const s of own) assert.equal(!!night.story(s, cased), s.state === 'done')
 })
 
 test('two goes are set side by side in one sentence, by what decided it', () => {

@@ -235,9 +235,9 @@ export const stuck = (sheet: job.Sheet) =>
   sheet.log.filter((e) => !job.cracked(e)).map(({ stop, score, target }) => ({ stop, short: target - score }))
 
 const nightOf = new Map<number, string | undefined>()
-/** The night a job was dealt for. A sheet has the seed and not the date. */
-function dayOf({ seed: dealt }: job.Sheet) {
-  if (!nightOf.has(dealt)) {
+/** The night a job was dealt for, if it was for one. A sheet has the seed and not the date. */
+function dayOf({ seed: dealt, tier }: job.Sheet) {
+  if (tier === job.tonight && !nightOf.has(dealt)) {
     let n = 20800
     while (n < 46656 && seed(dated(n)) !== dealt) n++
     nightOf.set(dealt, n < 46656 ? dated(n) : undefined)
@@ -325,8 +325,9 @@ const where = ({ seed, tier }: job.Sheet, stop: number) => venues[job.tour(seed,
  * nobody's in particular. Of one that ended early it is where, and what was missing. Nothing
  * for a go that is still on. */
 export function story(sheet: job.Sheet, shots?: Shoot): string {
-  const day = over(sheet) && dayOf(sheet)
-  return day ? told({ day, sheet }, shots) : ''
+  // A job of one's own has no date, and no names here to say where it ended.
+  const day = dayOf(sheet) ?? (sheet.state === 'done' ? dated(sheet.seed % 20000) : '')
+  return day && over(sheet) ? told({ day, sheet }, shots) : ''
 }
 
 /** What goes in a chat ahead of the link, as whoever sends it would put it: the game by its name, because
