@@ -4,8 +4,8 @@
 // nudged. Awake, it makes both marks of that ball worth more, and pays nothing by
 // itself: a ball that strikes neither mark earns nothing from the kit. So what a
 // gadget does is up to the aim, and all of it is printed beside the marks before the
-// ball is let go. Two of them ask for one thing over the whole vault instead, and
-// pay their sum with its last drop, because they leave every chute free.
+// ball is let go. That goes for all twenty. Two of them ask for one thing over the
+// whole vault and wake for its last ball alone, because they leave every chute free.
 // Everything here adds points and nothing multiplies, so a kit can grow to four
 // without running away.
 import type { Action } from '../rules'
@@ -29,14 +29,12 @@ export interface Gadget {
   id: string
   name: string
   family: Family
-  /** The number on the card: what both marks are worth more, or for a whole vault the sum. */
+  /** The number on the card: how much more both marks are worth. */
   pay: number
   /** The card. Nothing a gadget does is left off it. */
   text: string
   /** Whether a drop wakes it: the drop, the ones before it, and whether setup ends with it. */
   earns?(now: Thumb, past: Thumb[], last: boolean): boolean
-  /** Asks for one thing over the whole vault, and pays outright with the last drop. */
-  whole?: true
   /** A kit gadget: the families it reads, and how often it adds its number when that many of them are awake. */
   reads?: Family[]
   times?(paid: number): number
@@ -93,8 +91,7 @@ export const gadgets: Gadget[] = [
   make('foot', 'Return Ticket', 390, 'Come back to a chute you have left' + more, {
     earns: (d, past) => moved(d, past) > 0 && past.some((e) => e.lane === d.lane),
   }),
-  make('foot', 'Floor Plan', 620, 'A different chute on every drop pays # with the last ball.', {
-    whole: true,
+  make('foot', 'Floor Plan', 900, 'The last ball, with a different chute on every drop' + more, {
     earns: (d, past, last) => last && new Set([...past, d].map((e) => e.lane)).size > past.length,
   }),
   make('hand', 'Door Shim', 140, 'Rail and nudge the same way' + more, {
@@ -106,8 +103,7 @@ export const gadgets: Gadget[] = [
   make('hand', 'Metronome', 200, 'Nudge the other way from your last nudge' + more, {
     earns: (d, past) => !!d.nudge && d.nudge === -(nudges(past).at(-1)?.nudge ?? 0),
   }),
-  make('hand', 'Rubber Mallet', 490, 'Exactly one nudge in the vault pays # with the last ball.', {
-    whole: true,
+  make('hand', 'Rubber Mallet', 650, 'The last ball, with exactly one nudge in the vault' + more, {
     earns: (d, past, last) => last && nudges([...past, d]).length === 1,
   }),
   // These five read the fifteen above and never each other, so the order of a kit changes nothing.
@@ -127,13 +123,13 @@ export const twins = [
 ]
 
 /** What each gadget of a kit makes of one drop, in the kit's order: how much more both
- * marks are worth, or for a whole vault what it pays. Asleep it is nothing. */
+ * marks are worth. Asleep it is nothing. */
 export function pays(kit: string[], now: Thumb, past: Thumb[], last: boolean): number[] {
   const cards = kit.map((id) => gadget(id)!)
   const paid = cards.filter((g) => g.earns?.(now, past, last))
   return cards.map((g) =>
     g.reads
-      ? g.pay * g.times!(paid.filter((p) => !p.whole && g.reads!.includes(p.family)).length)
+      ? g.pay * g.times!(paid.filter((p) => g.reads!.includes(p.family)).length)
       : paid.includes(g)
         ? g.pay
         : 0,
@@ -150,15 +146,8 @@ export const thumbs = (g: Heist) => (g.actions.slice(0, g.landed.length) as Drop
 export const kitPays = (g: Heist, now: Thumb) =>
   pays(g.twist?.kit ?? [], now, thumbs(g), g.landed.length === (g.twist?.drops ?? 4) - 1)
 
-/** What a drop is worth to a kit: what it pays whatever the ball does, and what it
- * adds to both marks for that ball alone. */
-export type Worth = { sure: number; lift: number }
-export const halves = (kit: string[], paid: number[]): Worth => {
-  let sure = 0,
-    lift = 0
-  kit.forEach((id, i) => (gadget(id)!.whole ? (sure += paid[i]) : (lift += paid[i])))
-  return { sure, lift }
-}
+/** What a drop is worth to a whole kit: how much more both marks pay for that ball alone. */
+export const lifts = (g: Heist, now: Thumb) => kitPays(g, now).reduce((sum, more) => sum + more, 0)
 
 /** Ledger lines a job adds to one setup drop: the marks, then the kit in the
  * order it was picked. The rules award each as its own event. A gadget has its line
@@ -180,10 +169,7 @@ export function extras(
   return [
     ['Marked symbol', ring ? markPay.symbol : 0],
     ['Marked cup', frame ? markPay.cup : 0],
-    ...paid.map((points, i): [string, number] => {
-      const { name, whole } = gadget(kit![i])!
-      return [name, whole ? points : points * struck]
-    }),
+    ...paid.map((points, i): [string, number] => [gadget(kit![i])!.name, points * struck]),
   ]
 }
 /** A drop paid on several lines of the ledger goes on a banner under its own

@@ -14,7 +14,7 @@ import {
 import { fit } from '../src/tricks'
 import { advance, start } from '../src/rules'
 import { aim, aimY, saveAimY } from '../src/aim'
-import { gadgets, halves, pays } from '../src/games/kit'
+import { gadgets, pays } from '../src/games/kit'
 import { asks } from '../src/games/hints'
 import {
   arrowSpots,
@@ -59,16 +59,17 @@ const paper = (what: string, { x, y, w, h }: Spot & { w: number; h: number }): B
 })
 const slip = (s: Slip) => paper(`the slip ${s.text} at ${s.x}, ${s.y}`, s)
 /** What is printed on a slip: the pay, at the widest the type gets, and each symbol. */
-const print = ({ x, y, text, size, at = x, signs = [] }: Slip): Box[] => [
+const print = ({ x, y, text, size, type, at = x, signs = [] }: Slip): Box[] => [
   ...(text
     ? [
         {
           what: 'the pay ' + text,
-          left: at - 0.31 * size * text.length,
-          right: at + 0.31 * size * text.length,
-          // Figures reach from 0.42 of the size over the middle to 0.33 under it, drawn one unit down.
-          top: y + 1 - 0.42 * size,
-          bottom: y + 1 + 0.34 * size,
+          left: at - type / 2,
+          right: at + type / 2,
+          // Figures reach from 0.42 of the size over the middle to 0.33 under it, drawn one
+          // unit down, and the ring with the sign in it 0.435 either way.
+          top: y - 0.435 * size,
+          bottom: y + Math.max(0.435 * size, 1 + 0.34 * size),
         },
       ]
     : []),
@@ -88,19 +89,16 @@ const framed = (cup: number, doubled = false) => [
   paper('the frame', { x: ((cup + 0.5) * 600) / 7, y: 689.5, w: 82, h: 55 }),
   paper('the tag over the frame', { ...cupTag(cup, doubled), w: 78, h: 32 }),
 ]
-const up = (lift: number) => ({ sure: 0, lift }),
-  out = (sure: number, lift = 0) => ({ sure, lift })
-/** As full as a board gets: every chute wakes something, one with a sum for the whole
- * vault on top, and a nudge costs one way and pays the other. No four gadgets make more of
- * one drop than the highest of these. */
+/** As full as a board gets: every chute wakes something, and a nudge costs one way and pays
+ * the other. No four gadgets make more of one drop than the highest of these. */
 const full = {
-  chutes: [up(290), up(1700), out(620), out(620, 450), up(130)],
-  nudge: [out(-490, 540), out(490, 340)],
+  chutes: [290, 2500, 900, 1350, 130],
+  nudge: [-650, 1240],
 }
 /** A line reaches two symbols at most, and one of them may have the ring. */
 const none = lanes.map((): number[] => [])
 const under = (more: Partial<Chances>) =>
-  chuteSlips({ pays: lanes.map(() => up(0)), lines: none, lit: [], chosen: 2, ...more })
+  chuteSlips({ pays: lanes.map(() => 0), lines: none, lit: [], chosen: 2, ...more })
 const drops: Partial<Chances>[] = [none, lanes.map((_, i) => [i]), lanes.map((_, i) => [i, i + 1])].flatMap(
   (lines) => [
     { pays: full.chutes, lines, ringed: 2 },
@@ -253,17 +251,27 @@ test('the arrows of a nudge never cover the ball, along a wall and under the chu
   assert.ok(beside > 5 * over && over > 0, `${beside} beside the ball, ${over} over or under it`)
 })
 
-test('the most a kit can pay fits on its slip', () => {
-  // The widest sign or figure of the type is 0.62 of its size, and the edge takes 3.
-  for (const s of nudgeSlips(full)) {
-    assert.ok(0.62 * s.size * s.text.length <= s.w - 3, `${s.text} at ${s.size} on ${s.w}`)
-    // Only the last ball can have a sum and an arrow on one slip.
-    assert.ok(s.size >= (s.text.length > 4 ? 17 : 19), `${s.text} at ${s.size}`)
+test('the most a kit can pay fits on its slip, and no sum is printed smaller than a smaller one', () => {
+  const read = (slips: Slip[], where: string) => {
+    for (const { text, size, type, w } of slips) {
+      if (!text) continue
+      // The widest figure of the type is 0.62 of its size, the ring 0.9, and the edge takes 3.
+      assert.ok(type >= size * (0.9 + 0.62 * (text.length - 1)) - 1e-9 && type <= w - 3, where)
+      assert.ok(size >= 14, `${where}: ${text} at ${size}`)
+      const points = Number(text.slice(1))
+      for (const other of slips)
+        if (other.text && Number(other.text.slice(1)) < points)
+          assert.ok(other.size <= size, `${where}: ${text} at ${size}, ${other.text} at ${other.size}`)
+    }
   }
+  read(nudgeSlips(full), 'the nudges')
   // Two symbols beside a sum of four figures is the most one slip ever carries.
-  for (const drop of drops)
-    for (const { text, size, signs } of under(drop))
-      if (text) assert.ok(size >= (text.length > 4 && signs!.length > 1 ? 16 : 20), `${text} at ${size}`)
+  for (const drop of drops) read(under(drop), JSON.stringify(drop))
+  // Where nothing is that tight, the type stays as large as it gets.
+  assert.deepEqual(
+    under({ pays: [290, 0, 0, 450, 0] }).map((s) => s.size),
+    [24, 24],
+  )
 })
 
 test('no four gadgets make more of a drop than the slips are measured for', () => {
@@ -277,34 +285,41 @@ test('no four gadgets make more of a drop than the slips are measured for', () =
           // From every chute to every one, back to one used before, nudging the other way.
           for (const from of [0, 1, 2, 3, 4])
             for (const lane of [0, 1, 2, 3, 4]) {
-              const before = [lane, from].map((at) => ({ lane: at, rail: 1, nudge: -1 }))
-              most = Math.max(most, halves(kit, pays(kit, { lane, rail: 1, nudge: 1 }, before, false)).lift)
+              // Or the last ball of a vault with four chutes and one nudge in it.
+              const back = [lane, from].map((at) => ({ lane: at, rail: 1, nudge: -1 })),
+                rest = [0, 1, 2, 3, 4].filter((at) => at !== lane && at !== from),
+                walk = [...rest.slice(0, 2), from].map((at) => ({ lane: at, rail: 1, nudge: 0 }))
+              for (const [past, last] of [
+                [back, false],
+                [walk, true],
+              ] as const) {
+                const paid = pays(kit, { lane, rail: 1, nudge: 1 }, [...past], last)
+                most = Math.max(
+                  most,
+                  paid.reduce((a, b) => a + b, 0),
+                )
+              }
             }
         }
-  assert.ok(most > 1200 && most <= Math.max(...full.chutes.map((one) => one.lift)), String(most))
+  assert.ok(most > 2000 && most <= Math.max(...full.chutes), String(most))
 })
 
-test('an arrow up raises the marks and a plus is certain, a cost looks like one, and nothing is said where nothing changes', () => {
-  const looks = (pays: { sure: number; lift: number }[], shut?: number[]) =>
-    under({ pays, shut }).map((s) => [s.text, s.look])
+test('a slip says how much more the marks pay, a cost looks like one, and nothing is said where nothing changes', () => {
+  const looks = (pays: number[], shut?: number[]) => under({ pays, shut }).map((s) => [s.text, s.look])
   // No chute is told to be the best one: the marks have a say in that.
-  assert.deepEqual(looks([up(290), up(0), up(0), up(450), up(0)]), [
-    ['↑290', 'up'],
-    ['↑450', 'up'],
-  ])
-  assert.deepEqual(looks([out(620), up(0), up(0), up(0), out(620, 450)]), [
-    ['+620', 'up'],
-    ['+620↑', 'up'],
+  assert.deepEqual(looks([290, 0, 0, 450, 0]), [
+    ['+290', 'up'],
+    ['+450', 'up'],
   ])
   // The same from everywhere is no reason to choose, so it is said once, where the ball waits.
-  assert.deepEqual(looks([75, 75, 75, 75, 75].map(up)), [['↑75', 'up']])
+  assert.deepEqual(looks([75, 75, 75, 75, 75]), [['+75', 'up']])
   // A chute that is shut wakes nothing, and that is no difference either.
-  assert.deepEqual(looks([75, 75, 75, 0, 75].map(up), [3]), [['↑75', 'up']])
-  assert.deepEqual(looks([0, 0, 0, 0, 0].map(up)), [])
-  const [left, right] = nudgeSlips({ chutes: [], nudge: [out(-490, 140), up(140)] })
-  assert.deepEqual([left.text, left.look, right.text, right.look], ['−490', 'cost', '↑140', 'up'])
+  assert.deepEqual(looks([75, 75, 75, 0, 75], [3]), [['+75', 'up']])
+  assert.deepEqual(looks([0, 0, 0, 0, 0]), [])
+  const [left, right] = nudgeSlips({ chutes: [], nudge: [-650, 140] })
+  assert.deepEqual([left.text, left.look, right.text, right.look], ['−650', 'cost', '+140', 'up'])
   assert.ok(left.x < right.x)
-  assert.deepEqual(nudgeSlips({ chutes: [], nudge: [up(0), up(0)] }), [])
+  assert.deepEqual(nudgeSlips({ chutes: [], nudge: [0, 0] }), [])
 })
 
 /** What a slip says, short: the pay, then the symbols with an o on the ringed one. */
@@ -312,7 +327,7 @@ const said = (s: Slip) => [s.text, ...s.signs!.map((p) => p.id + (p.ringed ? 'o'
 
 test('each chute has one slip for its pay and the symbols its line lights, and none for neither', () => {
   const slips = under({
-    pays: [210, 210, 0, 0, 0].map(up),
+    pays: [210, 210, 0, 0, 0],
     lines: [[3, 4], [], [4, 7], [0], [1]],
     // Symbol 1 is lit, so chute 5 has nothing new. Neither is symbol 4, but it has the ring.
     lit: [1, 4],
@@ -321,8 +336,8 @@ test('each chute has one slip for its pay and the symbols its line lights, and n
   assert.deepEqual(
     slips.map((s) => [lanes.indexOf(s.x) + 1, said(s)]),
     [
-      [1, '↑210 3 4o'],
-      [2, '↑210'],
+      [1, '+210 3 4o'],
+      [2, '+210'],
       [3, '4o 7'],
       [4, '0'],
     ],
@@ -331,7 +346,7 @@ test('each chute has one slip for its pay and the symbols its line lights, and n
   assert.equal(new Set(slips.map((s) => s.y)).size, 1)
   assert.equal(slips[3].signs![0].x, lanes[3])
   // A chute that is shut says nothing, whatever its line would light.
-  assert.deepEqual(under({ pays: [90, 0, 0, 0, 0].map(up), lines: [[0], [0], [], [], []], shut: [0, 1] }), [])
+  assert.deepEqual(under({ pays: [90, 0, 0, 0, 0], lines: [[0], [0], [], [], []], shut: [0, 1] }), [])
 })
 
 test('what a slip says is what a drop through that chute does, with or without the lines', () => {
@@ -370,18 +385,14 @@ test('what a slip says is what a drop through that chute does, with or without t
           h.events
             .filter((e) => e.action === g.actions.length && labels.includes(e.label))
             .reduce((n, e) => n + e.points, 0)
-        // What pays outright is on the ledger, and what raises the marks is there once for
-        // each mark this ball struck.
-        const struck = Number(paid(now, 'Marked symbol') > 0) + Number(paid(now, 'Marked cup') > 0)
-        const names = (whole: boolean) =>
-          kit.filter((card) => !!card.whole === whole).map((card) => card.name)
-        const { sure, lift } = chutes[lane]
-        assert.equal(paid(now, ...names(true)), sure)
-        assert.equal(paid(now, ...names(false)), lift * struck)
-        assert.equal(slip?.text ?? '', figure({ sure, lift }))
+        // The kit is on the ledger once for each mark this ball struck, and not at all for none.
+        const struck = Number(paid(now, 'Marked symbol') > 0) + Number(paid(now, 'Marked cup') > 0),
+          lift = chutes[lane]
+        assert.equal(paid(now, ...kit.map((card) => card.name)), lift * struck)
+        assert.equal(slip?.text ?? '', figure(lift))
         // Without the lines, on today's drop, the pay is the same and stands alone.
         assert.equal(bare.find((s) => s.x === x)?.text ?? '', slip?.text ?? '')
-        pays += Number(sure + lift > 0)
+        pays += Number(lift > 0)
         // Everything new on the line is on the slip, and whichever way the ball is
         // nudged once the line has ended, it is lit and the ring pays.
         const signs = slip?.signs ?? []

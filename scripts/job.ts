@@ -93,7 +93,7 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
       score: g.setup + g.bonus,
       marks: paidBy(g, 'Marked symbol') + paidBy(g, 'Marked cup'),
       kit: sum(kit.map((id) => paidBy(g, gadget(id)!.name))),
-      sure: sum(known.flat()),
+      sure: sum(known),
       pulls,
     })
     sheet = desk.settle(sheet, g, cased)

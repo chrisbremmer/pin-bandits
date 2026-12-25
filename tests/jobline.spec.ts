@@ -4,7 +4,7 @@ import { aim, aimY } from '../src/aim'
 import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { asks } from '../src/games/hints'
-import { halves, kitPays } from '../src/games/kit'
+import { lifts } from '../src/games/kit'
 import { allows } from '../src/games/twist'
 import { figure } from '../src/slips'
 import * as job from '../src/job'
@@ -185,9 +185,9 @@ for (const feel of ['line', 'save', 'today'])
       await page.keyboard.press(String(best + 1))
       const slip = said(1, best)[best].split(' ').slice(1)
       const next = advance(g, { type: 'drop', lane: best, rail: 1 })
-      const says = figure(halves(kit, kitPays(g, { lane: best, rail: 1, nudge: 0 })))
-      if (/[↑+]/.test(slip.join())) expect(slip[0]).toBe(says)
-      for (const id of slip.filter((s) => !/[↑+]/.test(s))) expect(next.tags).toContain(parseInt(id))
+      const says = figure(lifts(g, { lane: best, rail: 1, nudge: 0 }))
+      if (slip.join().includes('+')) expect(slip[0]).toBe(says)
+      for (const id of slip.filter((s) => !s.includes('+'))) expect(next.tags).toContain(parseInt(id))
       await command(page, 'drop').click()
       await expect(canvas(page)).not.toHaveAttribute('data-slips')
       await expect(page.locator('#score')).toHaveText(String(next.setup).padStart(4, '0'), { timeout: 20000 })
@@ -201,40 +201,3 @@ for (const feel of ['line', 'save', 'today'])
     await expect(canvas(page)).not.toHaveAttribute('data-slips')
     expect(errors).toEqual([])
   })
-
-test.describe('while a sum for the whole vault is counted up', () => {
-  test.use({ hasTouch: true })
-  /** Drops the last ball of a vault that a gadget pays for, and holds the clock on its token. */
-  async function counting(page: Page) {
-    await page.clock.install()
-    const [last, ...before] = [3, 0, 1, 2].map((lane) => ({ type: 'drop', lane, rail: 1 }) as const)
-    // A cracked vault would hold the table for its own moment.
-    await open(page, holding(['floor-plan'], before, [0, 1, 2, 3], last, 2), 'line')
-    // The first moment on the table may be deaf to a key.
-    await expect(async () => {
-      await page.keyboard.press('4')
-      await expect(chutes(page).nth(3)).toHaveAttribute('aria-pressed', 'true', { timeout: 500 })
-    }).toPass()
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
-    await command(page, 'drop').click()
-    const skip = (await command(page, 'skip').boundingBox())!
-    for (let i = 0; i < 400 && !(await page.locator('.token.hop').count()); i++) await page.clock.runFor(20)
-    await expect(page.locator('.token.hop')).toHaveCount(1)
-    await expect(page.locator('#app')).toHaveClass(/flight/)
-    return { x: skip.x + skip.width / 2, y: skip.y + skip.height / 2 }
-  }
-  for (const [how, press] of [
-    ['mouse', (page: Page, x: number, y: number) => page.mouse.click(x, y)],
-    ['finger', (page: Page, x: number, y: number) => page.touchscreen.tap(x, y)],
-  ] as const)
-    test(`a press with a ${how} hurries it along, and picks none of the doors that come up under it`, async ({
-      page,
-    }) => {
-      const at = await counting(page)
-      await press(page, at.x, at.y)
-      await expect(page.locator('.token.hop')).toHaveCount(0)
-      await page.clock.resume()
-      await expect(dialog(page).locator('h2')).toHaveText(/^(One way|Two ways) out$/)
-      await expect(page.locator('#app')).toHaveAttribute('data-phase', 'doors')
-    })
-})

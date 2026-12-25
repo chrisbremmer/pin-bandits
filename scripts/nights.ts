@@ -283,6 +283,8 @@ function fit() {
     })
     return seeds.map((_, night) => plans.map((plan) => plan[night]))
   })
+  // The vaults below are dealt again under each sum, and a vault that is owed nothing is none.
+  scale.targets = targets
   const people: [Player, number][] = [
     [newcomer, 0],
     [regular, 0],

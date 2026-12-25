@@ -1013,9 +1013,9 @@ test('contracts and the kit together: the contract prices the board, and the mar
       'Skipping Rope': on(310, 1, 3),
       'Long Rope': on(370, 2),
       'Door Shim': on(140, 1),
-      // One nudge in the vault, whatever the balls strike. No other gadget reads it.
-      'Rubber Mallet': 490,
-      'Strong Arm': on(100, 1),
+      // One nudge in the vault, so the last ball wakes it, and the arm reads both.
+      'Rubber Mallet': on(650, 3),
+      'Strong Arm': on(100, 1, 3),
     }
     assert.ok(on(1, 1, 2, 3) > 0)
     for (const label of ['Marked symbol', 'Marked cup', ...kit.map((id) => gadget(id)!.name)])

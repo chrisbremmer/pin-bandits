@@ -7,12 +7,12 @@ import { button, icon, rooms } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
-import { asks, awake, fights, food, kitPaid, lost, slipped, woken } from './games/hints'
+import { asks, awake, fights, food, lost, slipped, woken } from './games/hints'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
-import { countUp, kind, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
+import { kind, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
 import { count, low } from './today/day'
@@ -416,12 +416,6 @@ export function jobDesk(host: Host) {
         set = { ...at, nudge: 0 }
         return { kit: asks(g, at) }
       },
-      tally: (g) =>
-        countUp(kitPaid(g), still(), (points) => {
-          // The ball's own tune goes on, a note a gadget.
-          chime('tag')
-          climbTo(line.shown + points)
-        }),
       taken(points, what) {
         if (what === 'gate') unstick()
         climbTo(line.shown + points)
@@ -514,9 +508,8 @@ export function jobDesk(host: Host) {
     if (desk!.jobs > 1 || g.phase !== 'setup') return ''
     if (v.stop === 1) {
       const card = gadget(v.twist.kit![0])!
-      // A card for the whole vault says all there is to say. Its slip has a plus and is certain.
-      return slip && !card.whole
-        ? 'An arrow up on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
+      return slip
+        ? 'A ring on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
         : `<em>${card.name}</em>. ${card.text}`
     }
     if (v.stop) return ''
@@ -752,7 +745,7 @@ export function jobDesk(host: Host) {
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
     ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
-    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, with an arrow up, how much more both marks pay from there.</p>' : ''}
+    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, behind a ring, how much more both marks pay from there.</p>' : ''}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red')}${out()}
     ${

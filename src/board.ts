@@ -26,6 +26,7 @@ import {
   figure,
   nudgeSlips,
   rim,
+  ringed,
   type Asks,
   type Sign,
   type Slip,
@@ -389,6 +390,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     const done = o.want
       ? o.want.filter((id) => o.tags.includes(id)).length + ' of ' + o.want.length + ' lit.'
       : o.tags.length + ' tags.'
+    const raised = (o.kit?.chutes ?? []).flatMap((more, i) => (more ? `${more} from chute ${i + 1}` : []))
     canvas.setAttribute(
       'aria-label',
       `${venues[venue].name} board.${from} ${done}` +
@@ -398,16 +400,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
           ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol + lift()} more, and cup ${o.mark[1] + 1} ${markPay.cup + lift()} more.`
           : '') +
         (o.watch === undefined ? '' : ` The watchman sits at chute ${o.watch + 1}.`) +
-        (['lift', 'sure'] as const)
-          .map((what) => {
-            const from = (o.kit?.chutes ?? []).flatMap((n, i) =>
-              n[what] ? `${n[what]} from chute ${i + 1}` : [],
-            )
-            return !from.length
-              ? ''
-              : ` ${what === 'lift' ? 'Both marks go up by' : 'Your kit pays'} ${from.join(', ')}.`
-          })
-          .join(''),
+        (raised.length ? ` Both marks go up by ${raised.join(', ')}.` : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -1025,7 +1018,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
   /** What each chute is worth before the ball is let go, on the slip under it. */
   function hang() {
     hung = chuteSlips({
-      pays: view.kit?.chutes ?? lanes.map(() => ({ sure: 0, lift: 0 })),
+      pays: view.kit?.chutes ?? lanes.map(() => 0),
       lines: lanes.map((_, lane) => lines[lane]?.pins.map((p) => p.id) ?? []),
       lit: glowing(),
       ringed: view.mark?.[0],
@@ -1039,42 +1032,36 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     if (hung.length) canvas.dataset.slips = said.map((s) => s.join(' ')).join(', ')
     else delete canvas.dataset.slips
   }
-  /** Points that are certain are on brass. A slip that only raises the marks is chalk white
-   * like them, with an arrow up in place of the plus, and one with nothing but symbols on it
-   * is plain paper. */
+  /** A slip that raises the marks is chalk white like them, and its plus stands in their
+   * dashed ring: it is the mark that pays the sum, not the chute. One that costs something
+   * is red, and one with nothing but symbols on it is plain paper. */
   function post(slips: Slip[]) {
-    for (const { x, y, w, h, text, size, look, at = x, signs = [] } of slips) {
-      const paper = look === 'cost' ? '#e9a48c' : text.includes('+') ? '#ffd25e' : text ? chalk : '#d9c79a'
+    for (const { x, y, w, h, text, size, type, look, at = x, signs = [] } of slips) {
+      const paper = look === 'cost' ? '#e9a48c' : text ? chalk : '#d9c79a'
       box(c, x - w / 2, y - h / 2, w, h, 8, paper, '#1a0d08', 3)
-      const [before, after] = text.split('↑'),
-        step = 0.62 * size
-      if (after === undefined) label(c, text, at, y + 1, size, '#1a0d08')
-      else {
-        // The arrow takes one place at either end, and is drawn, since the type has none.
-        const left = !before
-        label(c, before || after, at + (left ? step / 2 : -step / 2), y + 1, size, '#1a0d08')
-        rise(at + ((left ? -1 : 1) * step * (text.length - 1)) / 2, y, size)
+      if (text) {
+        sum(text[0], at - type / 2 + (size * ringed) / 2, y, size)
+        label(c, text.slice(1), at + (size * ringed) / 2, y + 1, size, '#1a0d08')
       }
       signs.forEach(inked)
     }
   }
-  /** An arrow up, a figure high. */
-  function rise(x: number, y: number, size: number) {
-    const h = size * 0.36,
-      w = size * 0.27
-    poly(
-      c,
-      [
-        [x, y - h],
-        [x + w, y],
-        [x + w * 0.42, y],
-        [x + w * 0.42, y + h],
-        [x - w * 0.42, y + h],
-        [x - w * 0.42, y],
-        [x - w, y],
-      ],
-      '#1a0d08',
-    )
+  /** The ring of a mark with a plus or a minus in it, a little higher than the figures. */
+  function sum(sign: string, x: number, y: number, size: number) {
+    const r = size * 0.38,
+      arm = size * 0.19
+    c.setLineDash([(r * round) / 14, (r * round) / 22])
+    ring(c, x, y, r, '#1a0d08', size * 0.11)
+    c.setLineDash([])
+    c.lineWidth = size * 0.12
+    c.beginPath()
+    c.moveTo(x - arm, y)
+    c.lineTo(x + arm, y)
+    if (sign === '+') {
+      c.moveTo(x, y - arm)
+      c.lineTo(x, y + arm)
+    }
+    c.stroke()
   }
   /** A symbol printed on a slip. The one with the ring on this drop wears it here too. */
   function inked({ x, y, id, size, ringed }: Sign) {
@@ -1124,7 +1111,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     }
     if (!view.kit) return
     // The rail's own slips say which nudge they take. One that is wanted either way is said here.
-    const early = hung && !view.kit.rail.some((side) => side.sure || side.lift)
+    const early = hung && !view.kit.rail.some((side) => side.lift)
     if (early || (flight && !flight.chosen && !flight.offered && t < flight.gate)) post(nudgeSlips(view.kit))
   }
 
