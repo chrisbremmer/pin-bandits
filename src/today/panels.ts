@@ -396,7 +396,7 @@ export function measuredPanel(day: string) {
   return `${mast(day)}<h2>How often it opens</h2>
   <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
   <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the glass says in how many balls. It does not say with which lines. That is for you to find out.</p>
-  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown. The figure is the chance of exactly that. Plan your four balls and you can do better.</p>
+  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown. The figure is the chance of exactly that, with your own lines wherever you have pencilled some in. Plan all four balls and you can often do better.</p>
   <p>Nobody knows yet what friends and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: the line that lights the most now can take the chute that a later ball needs.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }

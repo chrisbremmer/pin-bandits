@@ -1431,6 +1431,13 @@ dialog .demo p {
     margin-bottom: 5px;
     font-size: 15px;
   }
+  /* Two pushes, Hold and Skip, side by side on the narrowest of them. */
+  .wait:has(.hold) .nudges button {
+    width: 64px;
+  }
+  .wait:has(.hold) .skip {
+    padding: 8px 10px;
+  }
   /* On the rim, clear of the lowest symbols. */
   .riddle {
     bottom: -3px;
@@ -1599,6 +1606,7 @@ dialog .demo p {
     min-height: 0;
     overflow-x: auto;
     margin: 0 0 5px;
+    scroll-padding: 0 30px;
     scrollbar-width: none;
   }
   div.chips {
@@ -1615,6 +1623,24 @@ dialog .demo p {
   }
   .offer small {
     font-size: 12px;
+  }
+  /* Two pushes, Hold and Skip have to share the width of the column. */
+  .wait:has(.hold) {
+    flex-direction: row;
+    gap: 5px;
+  }
+  .wait:has(.hold) .nudges {
+    gap: 6px;
+  }
+  .wait:has(.hold) .nudges button {
+    width: 46px;
+  }
+  .wait:has(.hold) .skip {
+    padding: 6px 7px;
+    font-size: 15px;
+  }
+  .wait:has(.hold) .skip svg {
+    display: none;
   }
 }
 /* Wherever there is no height to spare, a tab is a number over a row of ticks. */
