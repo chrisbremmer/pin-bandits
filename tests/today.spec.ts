@@ -664,7 +664,7 @@ test.describe('with a league', () => {
   }) => {
     const { base } = await serve()
     const page = await visit(browser, 'about:blank')
-    // Its words have no room on a phone. They still tell when it cheers, and what was in view.
+    // Its words are not shown here. They still tell when it cheers, and what was in view.
     await page.addInitScript(() =>
       new MutationObserver((all) => {
         for (const node of all.flatMap((m) => [...m.addedNodes]))

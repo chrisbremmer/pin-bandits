@@ -1391,7 +1391,11 @@ dialog .demo p {
   }
 }
 /* ---- The lookout ----
-   The raccoon has the room that the board leaves over, and the board gives up none for
+   The raccoon says nothing here. What it shouts in the other game is about riches. */
+#app:has(.lockplate) .bandit-say {
+  display: none;
+}
+/* On a phone it has the room that the board leaves over, and the board gives up none for
    it. It leans in from the edge of the screen and listens at the cabinet, over the hinge.
    On a tall phone the board has the whole width, and it looks over the plate instead.
    Where there is no room for a face either way, it stays out of sight. */
@@ -1410,10 +1414,6 @@ dialog .demo p {
     max-height: none;
     margin-top: calc(8px + var(--wide) * 0.297 - var(--w) * 0.64);
     translate: calc((var(--wide) + var(--w)) / -2 + 3px);
-  }
-  /* It is a lookout. It says nothing, and there is no room to say it in. */
-  #app:has(.lockplate) .bandit-say {
-    display: none;
   }
   /* The cabinet and the plate are in front of it, however high it hops. */
   .lockplate {
