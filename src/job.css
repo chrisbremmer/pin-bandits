@@ -469,6 +469,12 @@ body:has(.jobplate) #toast {
 .nudges button {
   position: relative;
 }
+/* The narrowest phones have no room for two arrows, their word and Skip at full width. */
+@media (max-width: 350px) {
+  .framed .nudges:not(.saves) button {
+    width: 68px;
+  }
+}
 :is(.tilt, .nudges) .slip {
   top: -14px;
 }
@@ -1127,7 +1133,21 @@ dialog:has(.press) > .actions {
   bottom: 0;
   z-index: 1;
   padding-top: 16px;
-  background: linear-gradient(#0000, #061f2d 14px);
+}
+/* The strip has the colours of the card's own foot, and is there while something passes under
+ * it: a card that fits has nothing to scroll. A browser that cannot tell keeps it. */
+dialog:has(.paper) {
+  --foot: linear-gradient(90deg, #092a3d, #061b2b);
+}
+:is(dialog:has(.press) > .actions, .begin)::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+  z-index: -1;
+  background: var(--foot);
+  -webkit-mask: linear-gradient(#0000, #000 14px);
+  mask: linear-gradient(#0000, #000 14px);
+  pointer-events: none;
 }
 
 /* Rubber stamps, one to a scale. */
@@ -1233,12 +1253,15 @@ dialog:has(.gadgets, .docket):after {
   display: block;
   height: 22px;
   margin-top: -8px;
-  background: linear-gradient(#0000, #061f2d);
+  background: var(--foot);
+  -webkit-mask: linear-gradient(#0000, #000);
+  mask: linear-gradient(#0000, #000);
   pointer-events: none;
 }
 /* One that fits has nothing to scroll, so this never runs and the foot stays clean. */
 @supports (animation-timeline: scroll()) {
-  dialog:has(.gadgets, .docket):after {
+  dialog:has(.gadgets, .docket):after,
+  :is(dialog:has(.press) > .actions, .begin)::before {
     opacity: 0;
     animation: goes-on linear;
     animation-timeline: scroll();
