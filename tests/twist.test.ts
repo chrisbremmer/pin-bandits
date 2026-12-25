@@ -7,6 +7,7 @@ import { decode, encode, replay, version } from '../src/challenge'
 import { cups as faces, draw } from '../src/games/setup'
 import { gildPay } from '../src/games/gild'
 import { cues } from '../src/flight'
+import { dice, stroll } from '../src/moves'
 import {
   checkTwist,
   chuteShut,
@@ -560,14 +561,23 @@ test('a twisted heist replays from its seed, twist and inputs, and advance chang
   assert.throws(() => encode(dull), /^Error: A heist with a twist has no challenge code$/)
 })
 
-test('the hosted shot table can referee a twist that leaves prices alone, and says so when it cannot', () => {
+test('the hosted shot table referees every twist as the physics would', () => {
   const house = twist({ tag: [30, 0, 10], nudges: 1, once: true, job: { kind: 'tags', count: 1, pay: 40 } })
-  const real = advance(start(3, undefined, house), drop(2))
-  assert.deepEqual(paid(real), { Tags: 10, Cup: 100, 'Job done': 40 })
+  assert.deepEqual(paid(advance(start(3, undefined, house), drop(2))), { Tags: 10, Cup: 100, 'Job done': 40 })
+  const nights = [house, twist({ cups: odd, machines: 3 }), ...twists]
+  const heists = nights.map((t, i) => stroll(start(3, undefined, t), dice(i)))
   supply(reader(table.shots))
   try {
-    assert.deepEqual(advance(start(3, undefined, house), drop(2)).events, real.events)
-    // It keeps totals only, so it cannot say what a cup or a machine paid.
+    for (const g of heists) {
+      const again = g.actions.reduce(advance, start(3, undefined, g.twist))
+      assert.deepEqual(again.events, g.events, g.twist!.name)
+    }
+  } finally {
+    supply(shoot)
+  }
+  // A table of totals could not say what a cup or a machine paid, and must not guess.
+  supply((...shot) => ({ ...shoot(...shot), value: 0 }))
+  try {
     for (const priced of [twist({ cups: odd }), twist({ machines: 2 })])
       assert.throws(
         () => advance(start(3, undefined, priced), drop(2)),

@@ -28,7 +28,7 @@
 // Nothing here touches the network or the disk. A host passes `load` and
 // `save`, and server/store.mjs keeps the one file the local server uses.
 import { createHash, createHmac, randomBytes } from 'node:crypto'
-import { start, advance } from '../src/rules.ts'
+import { advance, Illegal, start } from '../src/rules.ts'
 import { version } from '../src/challenge.ts'
 import { shoot } from '../src/shot.ts'
 import { checkTwist, setupDrops, twistById, twists } from '../src/games/twist.ts'
@@ -655,7 +655,10 @@ export function createLeague({
       verify(g.phase !== 'done', 'That run is already finished.', 'illegal')
       try {
         g = advance(g, a)
-      } catch {
+      } catch (error) {
+        // The rules turn a move down, and the source of shots one off the board.
+        // Anything else is a fault here, and a player must not be blamed for it.
+        if (!(error instanceof Illegal || error instanceof RangeError)) throw error
         throw new PartyError('That move is not allowed here.', 'illegal')
       }
     }

@@ -15,10 +15,13 @@ import { partyServer } from './party.mjs'
 import { fileStore, leaguePath, lookoutWait, Taken } from './store.mjs'
 import * as page from '../src/league.ts'
 import { initPhysics, shoot } from '../src/physics.ts'
+import { supply } from '../src/shot.ts'
 import { version } from '../src/challenge.ts'
 import { twistById, twists } from '../src/games/twist.ts'
 import { dice, stroll } from '../src/moves.ts'
 import { advance, start, titles, unlocked } from '../src/rules.ts'
+import { reader } from '../worker/shots.ts'
+import table from '../worker/shots.json'
 
 await initPhysics()
 
@@ -425,6 +428,30 @@ test('a run is replayed on the server, under the house rules of the day', () => 
   // The same day without its twist takes the run the house refused.
   const printed = league({ at: noon(bridges) }).enroll('Ed')
   assert.equal(printed.play(plan([2, 1, 2, 0]), once.day).kind, 'blind')
+})
+
+test('a hosted league deals and checks every kind of day from the shot table alone', () => {
+  // The plain day and each twist, all on one board: the par of the day, and a run handed in.
+  const kinds = () =>
+    [null, ...twists].map((rules, k) => {
+      const ada = league({ twist: () => rules ?? undefined }).enroll('Ada')
+      const { seed, par } = ada.ask('daily', { day })
+      return [rules?.id, par, ada.play(wander(seed, k, rules)).score]
+    })
+  const played = kinds()
+  const l = league()
+  const ada = l.enroll('Ada')
+  ada.ask('daily', { day })
+  supply(reader(table.shots))
+  try {
+    assert.deepEqual(kinds(), played)
+    // A table without the shot is this server's fault, and nobody made an illegal move.
+    supply(() => assert.fail('No such shot'))
+    assert.throws(() => ada.play(plan()), { message: 'No such shot' })
+  } finally {
+    supply(shoot)
+  }
+  assert.equal(ada.play(plan()).kind, 'blind', 'nor has the run been spent')
 })
 
 test('a tampered, truncated or over-long run is refused and changes nothing', () => {
