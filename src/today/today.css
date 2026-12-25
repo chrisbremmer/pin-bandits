@@ -569,12 +569,12 @@ dialog .chosen p {
 .shots p,
 dialog .shots button {
   display: grid;
-  grid-template-columns: 26px 34px 34px 1fr 46px 36%;
+  grid-template-columns: 26px 30px 32px minmax(52px, 1fr) 44px 33%;
   align-items: center;
   justify-items: center;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
-  padding: 2px 8px;
+  padding: 2px 6px;
 }
 dialog .shots p {
   margin: 0;

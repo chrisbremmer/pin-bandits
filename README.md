@@ -85,7 +85,7 @@ npm run dev
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
 | `npm run today` | Today’s job with a stand-in crew, to try alone. See below |
-| `npm run cracks` | How often crews of each size crack a vault. `npm run cracks -- 26 100` is 26 days of 100 nights |
+| `npm run cracks` | How often crews of each size crack a vault |
 | `npm run standins` | Stand-in players for the league. See the top of `scripts/standins.ts` |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
