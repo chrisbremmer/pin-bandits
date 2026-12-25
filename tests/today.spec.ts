@@ -250,7 +250,8 @@ const retell = (page: Page, tell: (body: Asked, said: () => Promise<Said>) => Pr
 async function anyLook(page: Page) {
   await command(page, 'today:look').click({ timeout: 30000 })
   await expect(page.locator('.tell')).toContainText('You have balls')
-  const from = (await next(page, 3).isVisible()) ? 2 : 0
+  // On some nights it is balls 2 and 3.
+  const from = Number(await page.locator('.tabs .next b').innerText()) - 1
   for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
   return from
 }
@@ -1077,7 +1078,13 @@ test.describe('with a league', () => {
     await command(friend, 'today:crack').click()
     await expect(friend.locator('.lockplate')).toContainText('Once it drops, no new chalk comes in.')
     await command(third, 'today:look').click()
-    for (const lane of [4, 3]) await throwing(third, { lane, rail: 1 })
+    // Down a chute that has no chalk on that ball yet, or it would hang under a line that is there.
+    const { lines } = await night(friend)
+    const from = Number(await third.locator('.tabs .next b').innerText()) - 1
+    const [one, two] = [4, 3, 2, 1, 0].filter(
+      (lane) => !lines.some((l) => l.ball === from && l.lane === lane),
+    )
+    for (const lane of [one, two]) await throwing(third, { lane, rail: 1 })
     await command(third, 'today:sign:crew').click({ timeout: 30000 })
     await expect.poll(() => chalk.count(), { timeout: 30000 }).toBeGreaterThan(before)
     await expect(command(friend, 'drop')).toBeVisible()
@@ -1528,6 +1535,7 @@ test.describe('with a league', () => {
       const page = await west(browser, base + '/#today')
       await anyLook(page)
       await command(page, 'today:sign:alone').click()
+      await command(page, 'frame:glass').click({ timeout: 30000 })
       await command(page, 'today:crack').click({ timeout: 30000 })
       await through(page, planned(await ask<Daily>(page, 'daily', { day: await dated(page) }), [], [0]))
       await expect(dialog(page)).toContainText('Tomorrow you can go back')
@@ -1570,6 +1578,7 @@ test.describe('with a league', () => {
     await mate.look(day)
     const from = await anyLook(page)
     await command(page, 'today:sign:crew').click()
+    await command(page, 'frame:glass').click({ timeout: 30000 })
     await expect(page.locator('.offer')).toBeVisible({ timeout: 30000 })
     const { lines } = await ask<Glass>(page, 'glass', { day })
     const mine = lines.filter((l) => l.you || l.also?.some((p) => p.you))
@@ -1619,6 +1628,7 @@ test.describe('with a league', () => {
     await arrive(crews[0].code)
     await anyLook(page)
     await command(page, 'today:sign:crew').click()
+    await command(page, 'frame:glass').click({ timeout: 30000 })
     await expect(page.locator('.offer')).toBeVisible({ timeout: 30000 })
     await arrive(crews[1].code)
     await command(page, 'today:join').click({ timeout: 30000 })

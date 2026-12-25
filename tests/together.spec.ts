@@ -375,10 +375,10 @@ test('nothing points at a chute that is crossed out, and a tap on the glass leav
   await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
   await settled(page)
   await expect(chutes(page).nth(0)).toBeDisabled()
-  // On some nights there is chalk that helps on ball 2, and Drop is set on it. Rubbed out, the
-  // ball is for its player to point.
+  // On some nights there is chalk that helps on ball 2, and Drop is set on it. A tap pencils that
+  // in and another rubs it out, and then the ball is for its player to point.
   const on = page.locator('.chip[aria-pressed="true"]')
-  if (await on.count()) await on.click()
+  for (let i = 0; i < 2 && (await on.count()); i++) await on.click()
   await expect(on).toHaveCount(0)
   const at = await chutes(page).evaluateAll((all) => all.findIndex((b) => b.ariaPressed === 'true'))
   expect(at).toBeGreaterThan(0)
