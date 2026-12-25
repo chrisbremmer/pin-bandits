@@ -12,6 +12,16 @@ const dialog = (page: Page) => page.locator('dialog[open]')
 const drop = (lane: number, rail = 1): Action => ({ type: 'drop', lane, rail })
 const pad = (n: number) => String(n).padStart(4, '0')
 
+const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
+const canvas = (page: Page) => page.locator('#board canvas')
+/** A tap on the glass, in parts of its width and height. */
+async function tap(page: Page, x: number, y: number) {
+  const box = (await canvas(page).boundingBox())!
+  await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
+}
+const aimed = (page: Page, lane: number) =>
+  expect(chutes(page).nth(lane)).toHaveAttribute('aria-pressed', 'true')
+
 test.beforeAll(() => initPhysics())
 
 /** A phone whose dice always fall on `n`, so the rules can say what is on the table. */
@@ -169,20 +179,11 @@ test('a heist with nothing to reach still cheers a big ball', async ({ page }) =
 })
 
 test.describe('the thumb', () => {
-  const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
-  const canvas = (page: Page) => page.locator('#board canvas')
-  /** A tap on the glass, in parts of its width and height. */
-  async function tap(page: Page, x: number, y: number) {
-    const box = (await canvas(page).boundingBox())!
-    await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
-  }
   /** What the aim line says for a chute: its number, then the symbols it rings. */
   const line = (g: Game, lane: number) =>
     [lane + 1, ...aim(shoot(g.seed, g.step, lane, 1, 0), aimY).pins.map((p) => p.id)]
       .filter((id, i) => !i || !g.tags.includes(id))
       .join(' ')
-  const aimed = (page: Page, lane: number) =>
-    expect(chutes(page).nth(lane)).toHaveAttribute('aria-pressed', 'true')
 
   test('between drops a tap low on the glass picks the chute above it, and its line follows', async ({
     page,
@@ -288,6 +289,54 @@ test.describe('the thumb', () => {
     await aimed(page, 2)
     await chutes(page).nth(4).click()
     await aimed(page, 4)
+    // Nor does it ask for one.
+    await expect(page.locator('#app')).not.toHaveClass(/choosing/)
+    await expect(page.locator('.pickone')).toHaveCount(0)
+    await expect(command(page, 'drop')).toHaveText('Drop')
     expect(errors).toEqual([])
   })
+})
+
+test('every drop asks for its chute, the first time in words, and DROP names the one it would use', async ({
+  page,
+}) => {
+  const errors = await open(page, '#job', 100)
+  await firstVault(page)
+  const app = page.locator('#app'),
+    strip = page.locator('.pickone'),
+    button = command(page, 'drop')
+  const landed = async () => {
+    await page.waitForTimeout(450)
+    await command(page, 'skip')
+      .click({ timeout: 1000 })
+      .catch(() => {})
+    await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
+    await settled(page)
+  }
+  await expect(app).toHaveClass(/choosing/)
+  await expect(strip).toHaveText('Five ways down. Tap under a chute to pick it.')
+  await expect(button).toHaveText('Dropchute 3')
+  await tap(page, 0.88, 0.8)
+  await expect(app).not.toHaveClass(/choosing/)
+  await expect(strip).toHaveCount(0)
+  await expect(button).toHaveText('Dropchute 5')
+
+  // The next ball keeps the chute and asks again, by its lamps alone.
+  await button.click()
+  await expect(app).not.toHaveClass(/choosing/)
+  await landed()
+  await expect(app).toHaveClass(/choosing/)
+  await expect(strip).toHaveCount(0)
+  await aimed(page, 4)
+  // It never has to be answered.
+  await expect(button).toHaveText('Dropchute 5')
+  await button.click()
+  await landed()
+  const actions = await page.evaluate(() => JSON.parse(localStorage.getItem('pb-job')!).sheet.actions)
+  expect(actions).toEqual([drop(4), drop(4)])
+  // A key is as good an answer as a tap.
+  await page.keyboard.press('2')
+  await expect(app).not.toHaveClass(/choosing/)
+  await expect(button).toHaveText('Dropchute 2')
+  expect(errors).toEqual([])
 })

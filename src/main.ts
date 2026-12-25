@@ -50,6 +50,7 @@ import type { Cabinet, Frame } from './frame'
 import { labPanel, labPick } from './lab'
 import { jobDesk } from './jobdesk'
 import { calls, previewDesk } from './preview'
+import { choice } from './choice'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -86,6 +87,8 @@ let aside: { game: Game; frame: Frame } | undefined
 let busy = false,
   watching = false,
   lane = 2,
+  // Whether this drop's chute was picked, or only stands where it was left.
+  picked = false,
   rail = 1,
   wide = true,
   live = false
@@ -350,7 +353,7 @@ function HUD(g: Game) {
       : `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
   <div class="tilt">${btn('left', icon('ArrowLeft'), rail === -1 ? 'on' : '', `aria-label="Tilt left" aria-pressed="${rail === -1}"`)}
     <span>Rail</span>${btn('right', icon('ArrowRight'), rail === 1 ? 'on' : '', `aria-label="Tilt right" aria-pressed="${rail === 1}"`)}</div>
-  ${btn('drop', volley ? 'Launch' : 'Drop', 'launch')}
+  ${btn('drop', volley ? 'Launch' : frame ? `<span>Drop<small>chute ${lane + 1}</small></span>` : 'Drop', 'launch')}
   ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`
   app.dataset.phase = g.phase
   app.dataset.venue = String(site(g.seed))
@@ -365,6 +368,7 @@ function HUD(g: Game) {
   app.classList.toggle('hinted', setup && !!frame?.hint)
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
+  choice(app, !!frame && moving && !volley && !busy && !picked)
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
   sound.mood(g.phase, site(g.seed))
 }
@@ -453,6 +457,7 @@ function fresh(g: Game, outside?: Frame) {
   const last = outside && g.phase === 'setup' ? g.actions.at(-1) : undefined
   lane = last?.type === 'drop' ? last.lane : 2
   rail = last?.type === 'drop' ? last.rail : 1
+  picked = false
   wide = true
   watching = false
   busy = false
@@ -659,6 +664,7 @@ async function act(a: Action) {
   }
   if (run !== epoch) return
   game = after
+  picked = false
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
   const added = total(after) - total(before)
@@ -1267,6 +1273,7 @@ document.addEventListener('keydown', (e) => {
     return
   if (/^[1-5]$/.test(e.key) && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
     lane = Number(e.key) - 1
+    picked = true
     display(game)
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -1298,6 +1305,7 @@ async function boot() {
   board = await createBoard($('#board'), (n) => {
     if (game && !busy && physical(game) && !side(game)) {
       lane = n
+      picked = true
       display(game)
     }
   })

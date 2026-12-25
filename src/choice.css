@@ -1,0 +1,91 @@
+/* A ring of lamplight round every chute that could still be picked, one after
+ * the other: bright until a chute has been picked once, and low from then on.
+ * It sits on the chutes' own buttons, over the brass as it is drawn. */
+.choosing #board button:not([aria-pressed='true'], :disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0 17% 55%;
+  border-radius: 0 0 7px 7px;
+  box-shadow:
+    inset 0 0 9px #ffc55a,
+    0 0 0 2px #ffe7a0,
+    0 0 13px 4px #ffb23e;
+  opacity: 0.12;
+  animation: pickme 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.choosing #board button:nth-of-type(2)::after {
+  animation-delay: 0.22s;
+}
+.choosing #board button:nth-of-type(3)::after {
+  animation-delay: 0.44s;
+}
+.choosing #board button:nth-of-type(4)::after {
+  animation-delay: 0.66s;
+}
+.choosing #board button:nth-of-type(5)::after {
+  animation-delay: 0.88s;
+}
+@keyframes pickme {
+  0%,
+  50%,
+  100% {
+    opacity: 0.12;
+  }
+  20% {
+    opacity: var(--lamp, 0.55);
+  }
+}
+.choosing:has(.pickone) {
+  --lamp: 1;
+}
+.still.choosing #board button::after {
+  opacity: calc(var(--lamp, 0.55) * 0.7);
+  animation: none;
+}
+/* Said once, on the brass under the glass: near the thumb, and over nothing that counts. */
+.pickone {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: 50%;
+  width: max-content;
+  margin: 0;
+  padding: 2px 9px 3px;
+  translate: -50% 32%;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#fff6d8, #ecd9a2);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 2px 5px #000b;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  pointer-events: none;
+}
+.pickone b {
+  color: #8c2c10;
+  font-weight: 700;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pickone b::after {
+    content: ' Or press 1 to 5.';
+  }
+}
+/* A cabinet that is narrower than the strip gets only what to do. */
+@media (orientation: landscape) and (max-height: 620px), (max-width: 340px) {
+  .pickone span,
+  .pickone b::after {
+    display: none;
+  }
+}
+/* The chute DROP would use, on the button that uses it. */
+.launch small {
+  display: block;
+  margin-top: 1px;
+  font: 700 0.46em/1 'Barlow Condensed';
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px #7d1707;
+  text-transform: none;
+}
