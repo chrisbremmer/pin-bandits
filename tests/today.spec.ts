@@ -193,7 +193,7 @@ async function night(page: Page) {
 }
 async function skipTo(page: Page, when: 'evening' | 'tomorrow') {
   const date = dialog(page).locator('.mast small').first()
-  const was = await date.innerText()
+  const was = (await date.textContent())!
   await command(page, 'today:' + when).click()
   if (when === 'evening')
     return expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
