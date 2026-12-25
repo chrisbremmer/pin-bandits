@@ -1019,6 +1019,17 @@ test('lookouts keep to the house rules, and repeat a shot only when every shot i
   for (const shot of lookouts.shots) assert.ok(shot.step < 3 && shot.nudge === 0)
 })
 
+test('lookouts bring other shots on another day', () => {
+  const l = league({ lookoutWait: 0 })
+  const ada = l.enroll('Ada')
+  const crew = l.crew('Owls', ada)
+  const [one, other] = [day, dayName(today + 1)].map((on) => {
+    ada.play(plan(), on)
+    return ada.ask('intel', { day: on, crew }).lookouts.shots
+  })
+  assert.notDeepEqual(one, other)
+})
+
 test('whoever made a drop first is its scout when a crewmate repeats it inside', () => {
   const l = league()
   const [ada, bo, cy, di] = ['Ada', 'Bo', 'Cy', 'Di'].map(l.enroll)
@@ -1077,7 +1088,8 @@ test('a mark once earned stays where it is, whoever comes or goes', () => {
   const crew = l.crew('Owls', mabel, otis)
   mabel.play(plan())
   otis.play(plan([4, 4, 4, 4], -1))
-  otis.play(plan())
+  // No nudge, spelled out. It is still the drop that Mabel made.
+  otis.play(plan().map((a) => (a.type === 'drop' ? { ...a, nudge: 0 } : a)))
   const marks = () => Object.fromEntries(mabel.ask('table', { day, crew }).rows.map((r) => [r.name, r.scout]))
   const week = () =>
     Object.fromEntries(mabel.ask('week', { day, crew }).members.map((r) => [r.name, r.scout]))
@@ -1194,6 +1206,11 @@ test('the week shows seven days, seals only what can still be played and counts 
     [true, false, false, false, false, false, true],
   )
   assert.deepEqual(fresh.days[6].rows[0], { id: ada.id, blind: true, inside: false })
+  assert.deepEqual(
+    fresh.members.map((m) => m.played),
+    [5, 6, 0],
+    'a sealed day still says who has been in',
+  )
   const before = days.slice(1, -1)
   assert.deepEqual(sums(cy), [sum(top(ada, before.slice(1))), sum(top(bo, before)), 0])
   assert.equal(cy.ask('table', { day: days[1], crew }).rows[1].blind, scores[bo.id][days[1]])
@@ -1940,6 +1957,16 @@ test('a server deals vaults ahead of its players, and one without a league says 
   assert.equal((await ahead.post('hello')).day, dayName(today - 1))
   assert.deepEqual(ahead.log, [])
 
+  // A vault that cannot be dealt is reported and does not take the server along.
+  const stuck = await listen(t, {
+    clock: () => day0,
+    warm: true,
+    league: { secret, twist: () => assert.fail('/secret/path') },
+  })
+  for (let i = 0; i < 500 && !stuck.log.length; i++) await pause(10)
+  assert.deepEqual(stuck.log, ['League vault failed: AssertionError'])
+  assert.equal((await stuck.post('hello')).day, dayName(today - 1))
+
   const closed = await listen(t, { league: 'The league is open on another server on this computer.' })
   const answer = await closed.raw(JSON.stringify({ version, op: 'hello' }))
   assert.equal(answer.status, 503)
@@ -2141,7 +2168,11 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const dir = await folder(t)
   const path = join(dir, 'kept', 'league.json')
   const serve = () => command(t, { LEAGUE_DATA: path, LEAGUE_LOOKOUT_MINUTES: '0', PARTY_DIST: dir })
+  const read = () => JSON.parse(readFileSync(path, 'utf8'))
   const first = await serve()
+  // It deals the vaults ahead by itself, before anybody has asked for one.
+  for (let i = 0; i < 3000 && !(existsSync(path) && Object.keys(read().days).length); i++) await pause(10)
+  assert.ok(Object.keys(read().days).length)
   const on = (await first.post('hello')).day
   const ada = await first.post('enroll', { name: 'Ada' })
   const { code: crew } = await first.post('crew', { token: ada.token, name: 'Owls' })
@@ -2161,10 +2192,10 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   await second.stop()
   assert.ok(existsSync(path + '.lock'), 'and the first keeps its lock')
 
-  // Stopped the ordinary way, it writes what it has and lets go of the file.
-  await first.stop()
+  // Stopped with Ctrl+C, it writes what it has and lets go of the file.
+  await first.stop('SIGINT')
   assert.deepEqual(readdirSync(join(dir, 'kept')), ['league.json'])
-  const record = JSON.parse(readFileSync(path, 'utf8'))
+  const record = read()
   assert.equal(record.days[on].runs[ada.id].blind.score, score)
   assert.equal(statSync(path).mode & 0o777, 0o600)
 
@@ -2182,7 +2213,17 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const intel = await again.post('intel', { token: ada.token, day: on, crew })
   assert.deepEqual(intel.routes, [{ id: ada.id, name: 'Ada', kind: 'blind', score, actions: run }])
   assert.equal(intel.lookouts.ready, true, 'LEAGUE_LOOKOUT_MINUTES=0 means at once')
-  await again.stop()
+  // So it does when it is told to stop, or its window is closed, right after a change.
+  await again.post('enroll', { name: 'Bo' })
+  await again.stop('SIGTERM')
+  const last = await serve()
+  await last.post('enroll', { name: 'Cy' })
+  await last.stop('SIGHUP')
+  assert.deepEqual(readdirSync(join(dir, 'kept')), ['league.json'])
+  assert.deepEqual(
+    Object.values(read().players).map((p) => p.name),
+    ['Ada', 'Bo', 'Cy'],
+  )
 })
 
 test('a league file that cannot be used costs the league and never the party', async (t) => {
@@ -2208,6 +2249,7 @@ test('a league file that cannot be used costs the league and never the party', a
       // One line for the host, with the file in it and what became of the league.
       assert.match(server.said.err, /^The league file .+ cannot be .+ This server runs without a league\.\n$/)
       assert.ok(server.said.err.includes(path), server.said.err)
+      assert.ok(!existsSync(path + '.lock'), 'and the file is free to be mended')
       await server.stop()
     }),
   )
@@ -2222,9 +2264,12 @@ test('a league file that cannot be used costs the league and never the party', a
 
 test('npm run standins seats a flagged crew, plays its days and takes it away again', async (t) => {
   const path = join(await folder(t), 'league.json')
-  // A league that exists already, with a secret the test knows. These days are long over.
+  // A league that exists already, with a secret the test knows. These days are
+  // long over: a plain one, whatever the catalogue holds, and the day before it.
   writeFileSync(path, JSON.stringify({ v: 1, version, secret, serial: 0, players: {}, crews: {}, days: {} }))
-  const days = ['2025-01-01', '2025-01-02']
+  let n = Date.parse('2025-01-02') / dayLong
+  while (vault(secret, n).twist) n++
+  const days = [n - 1, n].map(dayName)
   const script = fileURLToPath(new URL('../scripts/standins.ts', import.meta.url))
   const run = (...args) =>
     new Promise((resolve) => {
@@ -2276,7 +2321,7 @@ test('npm run standins seats a flagged crew, plays its days and takes it away ag
   }
   assert.deepEqual(
     days.map((on) => record.days[on].twist),
-    ['burned-bridges', null],
+    [vault(secret, n - 1).twist, null],
   )
   assert.ok(marks > 0, 'somebody was the scout')
 
@@ -2297,4 +2342,113 @@ test('npm run standins seats a flagged crew, plays its days and takes it away ag
     Object.values(after.days).map((d) => d.runs),
     [{}, {}],
   )
+})
+
+/** The stand-ins script at a given time, on a file of its own. It looks its
+ * shots up, so four weeks of boards take it a second or two. */
+async function script(t, at) {
+  const dir = await folder(t)
+  const path = join(dir, 'league.json')
+  const from = (file) => JSON.stringify(new URL(file, import.meta.url).href)
+  const setup = join(dir, 'setup.mjs')
+  writeFileSync(
+    setup,
+    `import ${from('../src/physics.ts')}
+     import { supply } from ${from('../src/shot.ts')}
+     import { reader } from ${from('../worker/shots.ts')}
+     import table from ${from('../worker/shots.json')}
+     supply(reader(table.shots))
+     Date.now = () => ${at}`,
+  )
+  const file = fileURLToPath(new URL('../scripts/standins.ts', import.meta.url))
+  const run = (...args) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, ['--import', 'tsx', '--import', setup, file, ...args], {
+        env: { ...process.env, LEAGUE_DATA: path },
+      })
+      let out = ''
+      for (const pipe of [child.stdout, child.stderr]) pipe.on('data', (chunk) => (out += chunk))
+      child.on('exit', (status) => resolve({ status, out }))
+    })
+  /** What the server does to the file while the script is not running. */
+  const serve = (work) => {
+    let record = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
+    const l = createLeague({ now: () => at, secret, load: () => record, save: (state) => (record = state) })
+    const answer = work((op, body) => l({ version, op, ...body }))
+    writeFileSync(path, JSON.stringify(record))
+    return answer
+  }
+  return { path, run, serve }
+}
+
+test('stand-ins play today in the crew they are given, and latecomers wait for a real player', async (t) => {
+  const at = noon(today) + 90 * 60 * 1000
+  const { path, run, serve } = await script(t, at)
+  const { token, code } = serve((ask) => {
+    const { token } = ask('enroll', { name: 'Ada' })
+    return { token, ...ask('crew', { token, name: 'Owls' }) }
+  })
+  const table = () => serve((ask) => ask('table', { token, day, crew: code }))
+  const inside = () =>
+    table()
+      .rows.filter((r) => r.inside)
+      .map((r) => r.name)
+  const first = await run('--day', day, '--crew', code)
+  assert.equal(first.status, 0, first.out)
+  assert.ok(first.out.startsWith(`Crew Owls, code ${code}.`), first.out)
+  assert.match(first.out, /^Gus and Dot will play the inside job once a real player has made a blind run\./m)
+  assert.deepEqual(
+    table().rows.map((r) => [r.name, r.blind]),
+    // Mabel has this day off.
+    [
+      ['Ada', false],
+      ['Mabel', false],
+      ...['Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((name) => [name, true]),
+    ],
+  )
+  assert.deepEqual(inside(), ['Otis'])
+  const { crews, days } = JSON.parse(readFileSync(path, 'utf8'))
+  assert.deepEqual(Object.keys(crews), [code], 'and founded no crew of their own')
+  for (const { blind } of Object.values(days[day].runs)) assert.equal(blind.at, at, 'played now, not at noon')
+
+  serve((ask) => {
+    const { seed, rules } = ask('daily', { token, day })
+    ask('submit', { token, day, kind: 'blind', actions: wander(seed, 1, rules) })
+  })
+  const second = await run('--day', day, '--crew', code)
+  assert.ok(second.status === 0 && !second.out.includes('once a real player'), second.out)
+  assert.deepEqual(inside(), ['Otis', 'Gus', 'Dot'])
+
+  // A slip at the keyboard changes nothing.
+  const before = readFileSync(path, 'utf8')
+  const slips = [
+    [['--day', dayName(today + 2)], 'That day has not begun anywhere yet.'],
+    [['--day', '2026-02-30'], 'Write the day as YYYY-MM-DD.'],
+    [['--days', '29'], 'Use --days with a number from 1 to 28.'],
+    [['--dya', day], 'Use --day YYYY-MM-DD, --days N, --crew CODE or --remove.'],
+  ]
+  for (const [args, says] of slips) {
+    const slip = await run(...args)
+    assert.ok(slip.status === 1 && slip.out.startsWith(says), args.join(' ') + ': ' + slip.out)
+  }
+  assert.equal(readFileSync(path, 'utf8'), before)
+})
+
+test('over four weeks the sharper stand-ins bring home more', async (t) => {
+  const { path, run } = await script(t, noon(today))
+  const played = await run('--day', '2025-02-28', '--days', '28')
+  assert.equal(played.status, 0, played.out)
+  const { players, days } = JSON.parse(readFileSync(path, 'utf8'))
+  assert.equal(Object.keys(days).length, 28)
+  const mean = (...names) => {
+    const ids = Object.values(players)
+      .filter((p) => names.includes(p.name))
+      .map((p) => p.id)
+    const scores = Object.values(days).flatMap(({ runs }) =>
+      ids.map((id) => runs[id]?.blind.score ?? []).flat(),
+    )
+    return scores.reduce((sum, n) => sum + n, 0) / scores.length
+  }
+  const [newcomers, regulars, sharps] = [mean('Pearl', 'Lefty'), mean('Otis', 'Gus'), mean('Mabel', 'Dot')]
+  assert.ok(newcomers < regulars && regulars < sharps, [newcomers, regulars, sharps].join())
 })
