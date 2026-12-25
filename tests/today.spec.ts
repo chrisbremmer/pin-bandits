@@ -674,7 +674,7 @@ test.describe('with a league', () => {
     for (const way of [shut, command(page, 'today:look')]) await expect(way).toBeInViewport({ ratio: 1 })
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
     // And the front page has one before it.
-    await expect(dialog(page).locator('.news')).toContainText('Your vault held.')
+    await expect(dialog(page).locator('.news')).toContainText('is still shut, and you can go back for it.')
     const issue = dialog(page).locator(`.back [data-cmd="today:issue:${day}"]`)
     await expect(issue).toContainText(/Owed: .*Held/)
     const sunday = new Date(day).getUTCDay() === 0
@@ -883,7 +883,7 @@ test.describe('with a league', () => {
     let ball = 0
     for (; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
       await expect(next(page, ball + 1)).toBeVisible({ timeout: 30000 })
-      const may = lock.button(at, ball, glass[ball])
+      const may = lock.button(at, ball, glass)
       const line = lines.find((l) => l.ball === ball && shotAt(l) === may[0])
       const lit = page.locator('.chip[aria-pressed="true"]')
       await expect(lit).toHaveCount(line ? 1 : 0)

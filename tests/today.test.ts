@@ -49,6 +49,9 @@ import {
   tally,
   thanks,
   unfound,
+  list,
+  the,
+  wanting,
 } from '../src/today/day'
 import {
   aimed,
@@ -388,12 +391,17 @@ test('a ball 1 of your own is set on no line and in no chute of the plan, and th
       }
       const taken = plan.flatMap((l) => (l ? [l.lane] : []))
       const free = shots.filter((s) => !s.nudge && lock.free(0)[shotAt(s)] && !taken.includes(s.lane))
-      // Drawn by lot from every shot that is left for it, and none of them is anybody's.
-      const [first, any] = [() => 0, R].map((lot) =>
-        aimed(g, lines, plan, (n) => (assert.equal(n, free.length), lot(n))),
+      // Drawn by lot from what is left for it, and none of that is anybody's. It leaves the
+      // quickest sure way that the plan and the chalk have together.
+      const { line, ...any } = aimed(g, lines, plan, (n) => (assert.ok(n && n <= free.length), R(n)))
+      assert.equal(line, undefined)
+      assert.ok(free.some((s) => shotAt(s) === shotAt(any)))
+      const on = [0, 1, 2, 3].map((ball) =>
+        (plan[ball] ? [plan[ball]] : lines.filter((l) => l.ball === ball)).map(shotAt),
       )
-      assert.deepEqual(first, { ...free[0], line: undefined })
-      assert.equal(any.line, undefined)
+      const way = lock.sure(on, 0, 1)
+      const left = lock.sure(on, lock.after(0, 0, shotAt(any)), 1)
+      assert.ok(!way || (left && left <= way), `${way} before it, and ${left} after`)
       // Whatever it lights, the plan opens the lock on the ball it said or sooner.
       const ball = ends(g, plan)
       if (!ball) continue
@@ -554,7 +562,10 @@ test('where ball 1 is your own its tab, its glass, the plate and the help say so
   assert.match(text(page.guidePanel(day)), /Two free balls: 1 and 2, or 3 and 4\./)
   assert.match(text(page.guidePanel(day, true)), /Two free balls: 2 and 3, or 3 and 4\./)
   assert.match(text(page.measuredPanel(day, true)), /The way works whatever your ball lights, as long as/)
-  assert.match(text(page.measuredPanel(day, true)), /Ball 1 is set on any shot .* Plan balls 2 to 4 and/)
+  assert.match(
+    text(page.measuredPanel(day, true)),
+    /set by lot .* stays out of the chutes .* Plan balls 2 to 4 and/,
+  )
   assert.doesNotMatch(text(page.measuredPanel(day)), /ball 1/i)
 })
 
@@ -1507,6 +1518,30 @@ test('a vault that held is told without a word of how near it was', () => {
   }
 })
 
+test('a vault that held says what stayed dark, and whether the chalk had a way', () => {
+  const night = daily()
+  const want = wanted({ twist: night.rules })
+  const says = (actions: Action[], sure?: number) => wanting(night, { actions, sure })
+  const all = list(want.map((id) => the(id, want))).replace('t', 'T')
+  assert.equal(says([], 4), all + ' stayed dark, though the chalk could open this lock in four.')
+  assert.equal(says([], 0), all + ' stayed dark, and the chalk had no sure way to open this lock.')
+  assert.equal(says([]), all + ' stayed dark.')
+  // What a ball did light is not among them.
+  const lights = (s: (typeof shots)[number]) => shoot(night.seed, 0, s.lane, s.rail, s.nudge).hits
+  const shot = shots.find((s) => want.filter((id) => lights(s).includes(id)).length === 1)!
+  const left = want.filter((id) => !lights(shot).includes(id))
+  const { lane, rail, nudge } = shot
+  assert.equal(
+    says([{ type: 'drop', lane, rail, nudge }]),
+    list(left.map((id) => the(id, want))).replace('t', 'T') + ' stayed dark.',
+  )
+  assert.match(
+    text(done(went(0, [2, 1, null, null], { sure: 3 }))),
+    / stayed dark, though the chalk could open/,
+  )
+  assert.doesNotMatch(text(done(went(2, [2, 1], { sure: 3 }))), /stayed dark/)
+})
+
 test('one card ends a night: the stamp, the telegram, whose chalk, the crew and that it is done', () => {
   const next = { place: 2, blurb: 'Light the V.' }
   const html = done(
@@ -1551,7 +1586,12 @@ test('a vault that held can be gone back for from the next day on, and paid late
   assert.match(turned, /data-cmd="frame:glass"[^>]*>Go back for it</)
   assert.doesNotMatch(text(turned), /Tomorrow|That’s today done|opens at midnight/)
   // A second go that holds is nobody's to keep. Its card offers another.
-  const again = done(held, { old: true }, {}, { state: 'in', problem: '', again: went(0, [1, 1, 1, 1]) })
+  const again = done(
+    held,
+    { old: true },
+    {},
+    { state: 'in', problem: '', again: { ...went(0, [1, 1, 1, 1]), actions: [] } },
+  )
   assert.match(text(again), /Four balls on your own\./)
   assert.match(again, /data-cmd="frame:glass"[^>]*>Try it again</)
   // One that opened it pays, in lighter ink, and the night stays what it was.

@@ -1043,7 +1043,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     // told before the run.
     if (nights.get(s.day)?.daily.crack && s.day === today()) caught()
     // A second go that held is nobody's to keep. This card is all there is of it.
-    const again = run.again && !run.ball ? came(nights.get(s.day)!, run) : undefined
+    const again =
+      run.again && !run.ball ? { ...came(nights.get(s.day)!, run), actions: run.actions } : undefined
     const p = print(s.day)
     const unsent = p.unsent.filter((day) => day !== s.day)
     return page.clipping({ ...p, news: [], eve: undefined, unsent }, { state: s.state, problem, again })

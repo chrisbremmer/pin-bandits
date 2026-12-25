@@ -337,7 +337,7 @@ test('the odds of a glass are worked out, and a thousand players agree with them
     for (let i = 0; i < times; i++) {
       let at = 0
       for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
-        const next = lock.choices(at, ball, glass[ball], player)
+        const next = lock.choices(at, ball, glass, player)
         at = lock.after(at, ball, next[R(next.length)])
       }
       const missing = lock.whole & ~at
@@ -359,6 +359,15 @@ test('the odds of a glass are worked out, and a thousand players agree with them
   }
 })
 
+type Lines = (number | undefined)[]
+/** Where Drop is set with this chalk on its ball, and none on the others. */
+const drop = (on: ReturnType<typeof lockOf>, at: number, ball: number, chalk: number[], plan?: Lines) =>
+  on.button(
+    at,
+    ball,
+    [0, 1, 2, 3].map((k) => (k === ball ? chalk : [])),
+    plan,
+  )
 test('Drop goes down the line that lights the most, and leaves the plan what it needs', () => {
   const [moon, star, bolt] = [1, 2, 4]
   const lock = lockOf(seed, lockRules(3, 'none'))
@@ -366,38 +375,58 @@ test('Drop goes down the line that lights the most, and leaves the plan what it 
   const lit: Record<number, number> = { 0: moon, 1: star | bolt, 6: moon, 12: moon | star, 18: star | bolt }
   for (const { lights } of [lock, nudge])
     for (const row of lights) row.splice(0, 30, ...shots.map((_, shot) => lit[shot] ?? 0))
-  assert.deepEqual(lock.button(0, 0, [0, 6, 12, 18]), [12], 'the first in the row of two that light two')
-  assert.deepEqual(lock.button(0, 0, [18, 12, 0]), [18])
-  assert.deepEqual(lock.button(moon, 1, [0, 6, 12]), [12], 'what is lit already is no reason')
+  assert.deepEqual(drop(lock, 0, 0, [0, 6, 12, 18]), [12], 'the first in the row of two that light two')
+  assert.deepEqual(drop(lock, 0, 0, [18, 12, 0]), [18])
+  assert.deepEqual(drop(lock, moon, 1, [0, 6, 12]), [12], 'what is lit already is no reason')
   // A chute that has been used is shut, and so is a nudge that has been spent.
-  assert.deepEqual(lock.button(lock.after(0, 0, 13), 1, [12, 0]), [0])
-  assert.deepEqual(nudge.button(nudge.after(0, 0, 7), 1, [1, 0]), [0])
+  assert.deepEqual(drop(lock, lock.after(0, 0, 13), 1, [12, 0]), [0])
+  assert.deepEqual(drop(nudge, nudge.after(0, 0, 7), 1, [1, 0]), [0])
   // The plan goes first, whatever its line lights. No ball before it takes its chute or its nudge.
-  assert.deepEqual(lock.button(0, 1, [12, 0], [undefined, 24]), [24])
-  assert.deepEqual(lock.button(0, 0, [12, 6], [undefined, undefined, 13]), [6])
-  assert.deepEqual(nudge.button(0, 0, [1, 6], [undefined, 13]), [6])
+  assert.deepEqual(drop(lock, 0, 1, [12, 0], [undefined, 24]), [24])
+  assert.deepEqual(drop(lock, 0, 0, [12, 6], [undefined, undefined, 13]), [6])
+  assert.deepEqual(drop(nudge, 0, 0, [1, 6], [undefined, 13]), [6])
+  assert.deepEqual(drop(lock, 0, 0, [1, 6], [undefined, 13]), [1], 'on most nights nobody runs out of nudges')
   assert.deepEqual(
-    lock.button(0, 0, [1, 6], [undefined, 13]),
-    [1],
-    'on most nights nobody runs out of nudges',
-  )
-  assert.deepEqual(
-    lock.button(lock.after(0, 0, 13), 1, [18, 0], [, , 12]),
+    drop(lock, lock.after(0, 0, 13), 1, [18, 0], [, , 12]),
     [18],
     'a line that is lost needs nothing',
   )
   // Where no chalk helps it is a shot nobody has seen, without a nudge, and clear of the plan.
   const plain = (skip: number[], lanes: number[]) =>
     shots.flatMap((s, i) => (!s.nudge && lanes.includes(s.lane) && !skip.includes(i) ? [i] : []))
-  assert.deepEqual(lock.button(0, 0, []), plain([], [0, 1, 2, 3, 4]))
-  assert.deepEqual(lock.button(0, 0, [24, 3, 7]), plain([24, 3], [0, 1, 2, 3, 4]))
-  assert.deepEqual(lock.button(0, 0, [12], [undefined, undefined, 13]), plain([], [0, 1, 3, 4]))
+  assert.deepEqual(drop(lock, 0, 0, []), plain([], [0, 1, 2, 3, 4]))
+  assert.deepEqual(drop(lock, 0, 0, [24, 3, 7]), plain([24, 3], [0, 1, 2, 3, 4]))
+  assert.deepEqual(drop(lock, 0, 0, [12], [undefined, undefined, 13]), plain([], [0, 1, 3, 4]))
   // With every one of those on the glass it is any of them, and there is always one.
   const stuck = lockOf(seed, lockRules(3, 'left'))
   for (const row of stuck.lights) row.fill(0)
   const late = [0, 6, 12].reduce((at, shot, ball) => stuck.after(at, ball, shot), 0)
-  assert.deepEqual(stuck.button(late, 3, [18]), [24])
-  assert.deepEqual(stuck.button(late, 3, [18, 24]), [18, 24])
+  assert.deepEqual(drop(stuck, late, 3, [18]), [24])
+  assert.deepEqual(drop(stuck, late, 3, [18, 24]), [18, 24])
+})
+
+test('a ball thrown by lot keeps out of the chutes that a sure way still needs', () => {
+  const lock = lockOf(seed, lockRules(3, 'none'))
+  const nudge = lockOf(seed, lockRules(3, 'nudge'))
+  const lit: Record<number, number> = { 12: 1, 13: 1, 18: 6, 24: 7 }
+  for (const { lights } of [lock, nudge])
+    for (const row of lights) row.splice(0, 30, ...shots.map((_, shot) => lit[shot] ?? 0))
+  const chutes = (glass: Glass, at = 0, ball = 0, plan?: Lines) =>
+    [...new Set(lock.button(at, ball, glass, plan).map((shot) => shots[shot].lane + 1))].sort()
+  const two: Glass = [[], [12], [18], []]
+  assert.deepEqual(chutes(two), [1, 2, 5])
+  assert.equal(lock.run(two, 'button').open, 1, 'so whoever only presses Drop gets what the slip says')
+  // Of several ways it guards the quickest, which is the one the slip has counted.
+  assert.deepEqual(chutes([[], [24, 12], [18], []]), [1, 2, 3, 4])
+  // It stays off a chalked shot only while that leaves the way open.
+  assert.deepEqual(chutes([[0, 6, 25], [12], [18], []]), [1, 2, 5])
+  // What the plan needs comes first, and the chalk has to make do with the rest.
+  assert.deepEqual(chutes([[], [12], [18, 24], []], 0, 0, [undefined, undefined, 24]), [1, 2, 3, 4])
+  // With no sure way, or none any more, there is nothing to guard.
+  assert.deepEqual(chutes([[], [12], [], []]), [1, 2, 3, 4, 5])
+  assert.deepEqual(chutes(two, lock.after(0, 0, 21), 1), [3], 'and chalk that helps goes first')
+  assert.deepEqual(chutes([[], [], [18], [12]], lock.after(0, 0, 21), 1), [1, 2, 3, 5])
+  assert.deepEqual(chutes([[], [], [], [24]], 0, 3, []), [5])
 })
 
 test('what is still to come is measured for the player it is printed for, on a row in its real order', () => {

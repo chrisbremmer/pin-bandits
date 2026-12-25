@@ -96,11 +96,11 @@ export function lockOf(
     }
     return list
   }
-  const after = (at: number, ball: number, shot: number) =>
-    at |
-    lights[ball][shot] |
+  /** The chute and the nudge that a shot uses up, whatever it lights. */
+  const took = (shot: number) =>
     (rules.once ? 1 << (5 + shots[shot].lane) : 0) |
     (rules.nudges !== undefined && shots[shot].nudge ? 1 << 10 : 0)
+  const after = (at: number, ball: number, shot: number) => at | lights[ball][shot] | took(shot)
   const gain = (at: number, ball: number, shot: number) => ones(lights[ball][shot] & ~at)
 
   /** A ball thrown where nobody has been: down a chute without chalk, if there is one. */
@@ -125,29 +125,44 @@ export function lockOf(
     )
   }
   /** A ball that Drop has no chalk for: a shot without a nudge that nobody has thrown on
-   * it, while there is one. */
-  function unseen(at: number, ball: number, chalk: number[], plan: Plan = []) {
+   * it, while there is one. What it lights nobody knows, but everybody knows which chute it
+   * takes. So where the balls after it can open the lock for certain, plan first and then
+   * chalk, it stays out of the chutes of the quickest way they have. */
+  function unseen(at: number, ball: number, glass: Glass, plan: Plan = []) {
     const may = spare(at, ball, plan)
     const plain = shots.flatMap((s, shot) => (!s.nudge && may[shot] ? [shot] : []))
-    const fresh = plain.filter((shot) => !chalk.includes(shot))
-    return fresh.length ? fresh : plain
+    const rest = glass.map((lines, k) => {
+      const mine = plan[k]
+      return mine === undefined ? lines : [mine]
+    })
+    const ends = new Map<number, number>()
+    if (sure(rest, at, ball + 1))
+      for (const shot of plain) {
+        const left = at | took(shot)
+        if (!ends.has(left)) ends.set(left, sure(rest, left, ball + 1) || 5)
+      }
+    const first = Math.min(...ends.values())
+    const safe = ends.size ? plain.filter((shot) => ends.get(at | took(shot)) === first) : plain
+    const fresh = safe.filter((shot) => !glass[ball].includes(shot))
+    return fresh.length ? fresh : safe
   }
   /** Where Drop goes when nobody touches anything, each as likely as the others. A line
    * pencilled in for this ball comes first. Else it is the chalk that lights the most of
    * what is missing, and of two that light as much the first in the row, unless a later
    * line of the plan needs its chute or the nudge. The page aims by this and by nothing else. */
-  function button(at: number, ball: number, chalk: number[], plan: Plan = []) {
+  function button(at: number, ball: number, glass: Glass, plan: Plan = []) {
     const mine = plan[ball]
     if (mine !== undefined && free(at)[mine]) return [mine]
     const may = spare(at, ball, plan)
     let [best, most] = [-1, 0]
-    for (const shot of chalk)
+    for (const shot of glass[ball])
       if (may[shot] && gain(at, ball, shot) > most) [best, most] = [shot, gain(at, ball, shot)]
-    return most ? [best] : unseen(at, ball, chalk, plan)
+    return most ? [best] : unseen(at, ball, glass, plan)
   }
   /** What a player may throw next, each as likely as the others. */
-  function choices(at: number, ball: number, chalk: number[], player: Hand, plan?: Plan) {
-    if (player === 'button') return button(at, ball, chalk, plan)
+  function choices(at: number, ball: number, glass: Glass, player: Hand, plan?: Plan) {
+    if (player === 'button') return button(at, ball, glass, plan)
+    const chalk = glass[ball]
     const may = free(at)
     const good = chalk.filter((shot) => may[shot] && gain(at, ball, shot))
     if (!good.length) return blind(at, player === 'careful' ? chalk : [])
@@ -166,13 +181,15 @@ export function lockOf(
       const key = at * 4 + ball
       let sum = known.get(key)
       if (!sum) {
-        const next = choices(at, ball, glass[ball], player, plan)
+        const next = choices(at, ball, glass, player, plan)
         sum = [0, 0]
         for (const shot of next) {
           const [open, short] = from(after(at, ball, shot), ball + 1)
-          sum[0] += open / next.length
-          sum[1] += short / next.length
+          sum[0] += open
+          sum[1] += short
         }
+        // Shared out at the end, so that what is certain comes to 1 and no hair less.
+        sum = [sum[0] / next.length, sum[1] / next.length]
         known.set(key, sum)
       }
       return sum
@@ -184,12 +201,14 @@ export function lockOf(
    * line a ball, in order, and a ball may also be thrown away, since there are more
    * chutes than balls and the house never asks for a nudge. So a first ball that nobody
    * has chalk for takes nothing from it, whatever it lights, as long as it stays out of the
-   * chutes that the lines need. 0 when there is no such way. */
-  function sure(glass: Glass): number {
-    const ways = new Set([0])
-    for (const [ball, chalk] of glass.entries()) {
+   * chutes that the lines need. 0 when there is no such way. It counts from any ball of a
+   * run on, `from` being where that run stands. */
+  function sure(glass: Glass, from = 0, next = 0): number {
+    const ways = new Set([from])
+    for (let ball = next; ball < 4; ball++) {
       for (const at of [...ways])
-        for (const shot of chalk) if (free(at)[shot] && gain(at, ball, shot)) ways.add(after(at, ball, shot))
+        for (const shot of glass[ball])
+          if (free(at)[shot] && gain(at, ball, shot)) ways.add(after(at, ball, shot))
       if ([...ways].some((at) => (at & whole) === whole)) return ball + 1
     }
     return 0

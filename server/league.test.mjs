@@ -619,9 +619,30 @@ test('a look is two balls of that half, once, and counts for nothing', () => {
 })
 
 /** Somebody who only presses Drop, played by hand and many times over: down the chalk that lights
- * the most, the first in the row first, or else where nobody has been. It opens as often as `said`. */
+ * the most, the first in the row first, or else where nobody has been, but not down a chute that the
+ * quickest sure way through the rest of the chalk needs. It opens as often as `said`. */
 function pressing(lock, glass, said) {
   const R = dice(9)
+  /** The balls it takes from here if every one goes down chalk or is thrown away. */
+  const way = (at, ball) => {
+    if ((at & lock.whole) === lock.whole) return ball
+    if (ball === 4) return 9
+    const next = glass[ball].filter((shot) => lock.free(at)[shot])
+    return Math.min(way(at, ball + 1), ...next.map((shot) => way(lock.after(at, ball, shot), ball + 1)))
+  }
+  const lots = new Map()
+  const lot = (at, ball) => {
+    const key = at * 4 + ball
+    if (!lots.has(key)) {
+      const plain = shots.flatMap((s, shot) => (lock.free(at)[shot] && !s.nudge ? [shot] : []))
+      // Nobody knows what it will light, so it is counted as if it lit nothing.
+      const then = plain.map((shot) => way(lock.after(at, ball, shot) & (~lock.whole | at), ball + 1))
+      const safe = plain.filter((_, i) => then[i] === Math.min(...then))
+      const fresh = safe.filter((shot) => !glass[ball].includes(shot))
+      lots.set(key, fresh.length ? fresh : safe)
+    }
+    return lots.get(key)
+  }
   let open = 0
   for (let i = 0; i < 20000; i++) {
     let at = 0
@@ -630,9 +651,7 @@ function pressing(lock, glass, said) {
       const more = (shot) =>
         may[shot] ? lock.want.filter((_, i) => lock.lights[ball][shot] & ~at & (1 << i)).length : 0
       const [best] = glass[ball].filter(more).sort((a, b) => more(b) - more(a))
-      const any = shots.flatMap((s, shot) =>
-        may[shot] && !s.nudge && !glass[ball].includes(shot) ? [shot] : [],
-      )
+      const any = best === undefined ? lot(at, ball) : []
       at = lock.after(at, ball, best ?? any[R(any.length)])
     }
     if ((at & lock.whole) === lock.whole) open++
@@ -698,7 +717,8 @@ test('nobody gets a line for a ball that is their own before their run is over, 
   const lock = lockOf(vault(secret, theirOwn).seed, vault(secret, theirOwn).rules)
   const glass = [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball).map(shotAt))
   assert.deepEqual([from, glass[0], odds.now], [1, [], lock.run(glass, 'button').open])
-  // Whoever only presses Drop throws that ball too, anywhere at all, and the figure is theirs.
+  // Whoever only presses Drop throws that ball too, out of the way of the others, and the figure
+  // is theirs.
   pressing(lock, glass, odds.now)
   assert.equal(odds.sure, lock.sure(glass))
 
@@ -3127,7 +3147,8 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const back = await mine(again, 'daily')
   assert.deepEqual([back.seed, back.rules, back.stage], [daily.seed, daily.rules, 'done'])
   assert.deepEqual([back.crack.ball, back.look], [done.ball, look])
-  assert.deepEqual(back.mabel, { lines: [0, 0, 2, 2], works: true })
+  // Hers are for the balls that nobody in an empty crew has looked at, and never a ball 1 of one's own.
+  assert.deepEqual(back.mabel.lines, [0, 0, from ? 0 : 2, 2])
   // So it does when it is told to stop, or its window is closed, right after a change.
   await again.post('enroll', { name: BO })
   await again.stop('SIGTERM')

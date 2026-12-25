@@ -1,7 +1,22 @@
 // The parts of a night that need no page: what to do next, what changed while
 // you were out, whose wages are inside and what goes in the group chat.
-import type { Chalk, Daily, Face, Glass, Kind, Odds, Openings, Result, Sum, Table, Week } from '../league'
+import type {
+  Board,
+  Chalk,
+  Daily,
+  Face,
+  Glass,
+  Kind,
+  Odds,
+  Openings,
+  Result,
+  Sum,
+  Table,
+  Week,
+} from '../league'
 import { nightly, owed } from '../payroll'
+import type { Action } from '../rules'
+import { shoot } from '../shot'
 import { wanted } from './glass'
 
 const many =
@@ -149,6 +164,25 @@ export function thanks(by: Result['by'], me: number, crew: (Face & { you?: boole
   const own = by.length - parts.reduce((all, { n }) => all + n, 0)
   if (own) parts.push({ n: own, on: 'of my own' })
   return 'with ' + list(parts.map(({ n, on }, i) => (i ? low(n) : balls(n)) + ' ' + on))
+}
+/** What a vault that held was left without: the symbols that stayed dark, and whether the
+ * chalk had a way to light them. It is said as it was, and not as a thing that nearly came off. */
+export function wanting(
+  { seed, rules }: Pick<Board, 'seed' | 'rules'>,
+  { actions, sure }: Pick<Result, 'sure'> & { actions: Action[] },
+) {
+  const want = wanted({ twist: rules })
+  const lit = actions.flatMap((a, ball) =>
+    a.type === 'drop' ? shoot(seed, ball, a.lane, a.rail, a.nudge ?? 0).hits : [],
+  )
+  const dark = list(want.filter((id) => !lit.includes(id)).map((id) => the(id, want)))
+  if (!dark) return ''
+  const chalk = sure
+    ? `, though the chalk could open this lock in ${low(sure)}`
+    : sure === 0
+      ? ', and the chalk had no sure way to open this lock'
+      : ''
+  return dark.replace('t', 'T') + ' stayed dark' + chalk + '.'
 }
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {

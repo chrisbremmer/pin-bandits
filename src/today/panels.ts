@@ -1,7 +1,7 @@
 // Today's Vault as print: the evening paper, the lock plate over the board, the
 // chalk's chips under it, and the cards between them. Plain strings, like every
 // other panel. Nothing here asks the league or remembers anything.
-import type { Game, Twist } from '../rules'
+import type { Action, Game, Twist } from '../rules'
 import type {
   Chalk,
   Crew,
@@ -52,6 +52,7 @@ import {
   the,
   type Seen,
   type Step,
+  wanting,
 } from './day'
 import { open, wanted, word, yours, type Cell, type Plan } from './glass'
 
@@ -442,7 +443,7 @@ export function measuredPanel(day: string, own = false) {
   <p>Worked out on this very vault, with the chalk that is on the glass at this moment.</p>
   <p>The same shot on the same ball always runs the same way. So where the chalk can light the whole picture, the glass says in how many balls. It does not say with which lines. That is for you to find out.</p>
   ${own ? '<p>None of those lines is on ball 1, which is your own. The way works whatever your ball lights, as long as it goes down a chute that the others do not need.</p>' : ''}
-  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set on a shot nobody has thrown.${own ? ' Ball 1 is set on any shot at all that stays out of the chutes of your plan.' : ''} The figure is the chance of exactly that, with your own lines wherever you have pencilled some in. Plan ${own ? 'balls 2 to 4' : 'all four balls'} and you can often do better.</p>
+  <p><b>Just drop</b> is for somebody who presses Drop four times and touches nothing else. Every ball is set for them, on the line that lights the most of what is missing. Where no chalk helps, it is set by lot on a shot nobody has thrown, and stays out of the chutes that a sure way still needs. The figure is the chance of exactly that, with your own lines wherever you have pencilled some in. Plan ${own ? 'balls 2 to 4' : 'all four balls'} and you can often do better.</p>
   <p>Nobody knows yet what your crew will bring, so their figures are typical ones. New chalk can lower a figure: the line that lights the most now can take the chute that a later ball needs.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }
@@ -820,7 +821,7 @@ export interface End {
   state: 'sending' | 'in' | 'failed' | 'other'
   problem: string
   /** Somebody went back for a vault, and it held again. Nothing keeps that but this card. */
-  again?: Result
+  again?: Result & { actions: Action[] }
 }
 /** The late edition: what a night came to. It is the card a run ends on, and the
  * front page for as long as the night lasts. */
@@ -853,7 +854,7 @@ export function clipping(o: Paper, end?: End) {
         : ''
   return `<div class="racket">${top(o)}${end ? '' : wire(o)}${stamp(run.ball, !!paid || !!crack.late)}
   ${run.ball ? telegram(day, daily.payroll) : waits(day, held)}${state}
-  <p class="credit">${whole(credit(run.by, o.me, table?.rows ?? daily.looks, daily.rules.own))}${brag(run) ? ` <b>${brag(run)}</b>` : ''} ${par(run.ball, daily.best)}</p>
+  <p class="credit">${whole(credit(run.by, o.me, table?.rows ?? daily.looks, daily.rules.own))}${brag(run) ? ` <b>${brag(run)}</b>` : ''} ${run.ball ? '' : wanting(daily, run) + ' '}${par(run.ball, daily.best)}</p>
   ${back ? button(glass, end?.again ? 'Try it again' : 'Go back for it', 'red main', 'autofocus') : ''}
   ${small ? `<p class="fine">${small}</p>` : ''}
   ${!back && (o.glass || o.openings) ? button(glass, o.openings ? 'See how it was opened' : 'See the glass again', 'ink wide') : ''}

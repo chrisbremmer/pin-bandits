@@ -335,7 +335,7 @@ test('a card left open hears of a friend, and nothing on it moves', async ({ bro
   const strip = dialog(page).locator('.just')
   await expect(strip).toHaveCount(0)
 
-  // Somewhere down the page, with a drawer open.
+  // Somewhere down the page, with the drawer shut that a finished night has open.
   const back = dialog(page).locator('summary', { hasText: 'Back issues' })
   await back.click()
   const top = () => back.evaluate((el) => Math.round(el.getBoundingClientRect().top))
@@ -343,12 +343,12 @@ test('a card left open hears of a friend, and nothing on it moves', async ({ bro
   const before = await top()
   await heard()
   await look(bob)
-  await crack(bob, await planned(2, [], 3))
+  await crack(bob, await planned(3, [], 3))
   await wait(61000)
-  await expect(strip.locator('p')).toHaveText([/^Dapper Magpie cracked it on ball 2/])
+  await expect(strip.locator('p')).toHaveText([/^Dapper Magpie cracked it on ball 3/])
   await expect(strip.getByRole('button')).toBeInViewport({ ratio: 1 })
   expect(Math.abs((await top()) - before)).toBeLessThan(2)
-  await expect(dialog(page).locator('details', { hasText: 'Back issues' })).toHaveAttribute('open')
+  await expect(dialog(page).locator('details', { hasText: 'Back issues' })).not.toHaveAttribute('open')
   await expect(dialog(page).locator('.crew .due')).toHaveCount(1)
   expect(await heard()).toEqual(['chalk'])
   // Nothing new is nothing to print, and nothing to hear.

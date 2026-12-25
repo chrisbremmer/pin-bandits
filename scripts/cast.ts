@@ -30,14 +30,14 @@ export const ways = {
     return spare.length ? spare : blind
   },
   /** Takes the biggest chalk there is, whatever that leaves for later. */
-  Grabber: ({ lock, glass, at, ball }) => lock.choices(at, ball, glass[ball], 'careful'),
+  Grabber: ({ lock, glass, at, ball }) => lock.choices(at, ball, glass, 'careful'),
   /** Goes down a friend's chalk wherever it helps. */
   Copycat({ lock, glass, friend, at, ball }) {
     const helps = friend[ball].filter((shot) => lock.free(at)[shot] && lock.lights[ball][shot] & ~at)
-    return helps.length ? helps : lock.choices(at, ball, glass[ball], 'casual')
+    return helps.length ? helps : lock.choices(at, ball, glass, 'casual')
   },
   /** Is there first and goes in at once, by the little chalk there is. */
-  Hasty: ({ lock, glass, at, ball }) => lock.choices(at, ball, glass[ball], 'casual'),
+  Hasty: ({ lock, glass, at, ball }) => lock.choices(at, ball, glass, 'casual'),
   /** Throws where nobody has been, while the chalk leaves a fair way in after that. */
   Scout({ lock, glass, at, ball }) {
     const { value, next } = planner(lock, glass)

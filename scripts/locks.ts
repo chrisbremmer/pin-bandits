@@ -91,7 +91,7 @@ function thrown(
   const run: number[] = []
   for (let at = 0; run.length < 4 && (at & lock.whole) !== lock.whole;) {
     const ball = run.length
-    let next = lock.choices(at, ball, glass[ball], 'casual')
+    let next = lock.choices(at, ball, glass, 'casual')
     if (plan) {
       const best = plan.value(at, ball) - 1e-9
       const worth = (shot: number, lit = 0) => plan.value(lock.after(at, ball, shot) & ~lit, ball + 1)

@@ -68,7 +68,7 @@ export function aimed(g: Game, lines: Chalk[], plan: Plan, lot: (size: number) =
     (at, a, ball) => (a.type === 'drop' ? lock.after(at, ball, shotAt({ ...a, nudge: a.nudge ?? 0 })) : at),
     0,
   )
-  const may = lock[own ? 'unseen' : 'button'](at, g.step, glass[g.step], places(plan))
+  const may = lock[own ? 'unseen' : 'button'](at, g.step, glass, places(plan))
   const shot = may[lot(may.length)]
   return { ...shots[shot], line: lines.find((l) => l.ball === g.step && shotAt(l) === shot) }
 }
@@ -80,7 +80,7 @@ export function pressed(g: Game, lines: Chalk[], plan: Plan, printed?: number) {
   const open = printed ?? lock.run(glass, 'button', places(plan)).open
   let [at, ball] = [0, 0]
   while (ball < 4 && (at & lock.whole) !== lock.whole) {
-    const next = lock.button(at, ball, glass[ball], places(plan))
+    const next = lock.button(at, ball, glass, places(plan))
     if (next.length > 1) return { open, ball: 0 }
     at = lock.after(at, ball++, next[0])
   }
