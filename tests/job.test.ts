@@ -679,7 +679,7 @@ test('five cracked vaults finish the job with a kit of four, and it cannot be pl
   assert.throws(() => job.open(-1, 0), /Invalid job/)
   assert.throws(() => job.open(1.5, 0), /Invalid job/)
   assert.throws(() => job.open(2 ** 32, 0), /Invalid job/)
-  assert.throws(() => job.open(1, 3), /Invalid job/)
+  assert.throws(() => job.open(1, job.scales.length), /Invalid job/)
 })
 
 /** The first vault of a job after one ball worth exactly this much, both marks missed. */
@@ -1092,7 +1092,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
   }
   const bad: [string, (save: Record<string, any>) => void][] = [
     ['a seed out of range', (x) => (x.seed = -1)],
-    ['a tier nobody offers', (x) => (x.tier = 3)],
+    ['a tier there is not', (x) => (x.tier = job.scales.length)],
     ['a state nobody knows', (x) => (x.state = 'won')],
     ['a sixth stop', (x) => (x.stop = 5)],
     ['a fourth alarm', (x) => (x.alarms = 4)],

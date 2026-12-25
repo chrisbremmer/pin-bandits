@@ -614,6 +614,10 @@ dialog .howto p {
   gap: 7px;
   margin: 0 0 12px;
 }
+/* A night's job has one scale for everybody, so there is nothing to pick. */
+.scales[hidden] {
+  display: none;
+}
 dialog .scale {
   display: grid;
   align-content: start;
@@ -1064,6 +1068,17 @@ dialog:has(.press) > .actions {
   border: 4px double;
   border-radius: 50%;
 }
+.stamp.s3 {
+  color: #14604a;
+  border: 3px solid;
+  border-radius: 14px 4px;
+}
+/* On two lines, so that it stays on the paper of a narrow phone. */
+.stamp.s3 b {
+  width: min-content;
+  margin: auto;
+  white-space: normal;
+}
 /* On the front page the stamp is the last thing to land. */
 .press .stamp {
   margin: 6px 6px 7px 0;
@@ -1082,6 +1097,9 @@ dialog:has(.press) > .actions {
 }
 .press .stamp.s2 b {
   font-size: 16px;
+}
+.press .stamp.s3 b {
+  font-size: min(20px, 5.2vw);
 }
 .press.counting .stamp {
   opacity: 0;
@@ -1243,6 +1261,9 @@ dialog:has(.gadgets, .docket):after {
   }
   .press .stamp.s2 b {
     font-size: 21px;
+  }
+  .press .stamp.s3 b {
+    font-size: 24px;
   }
 }
 /* A night that ended early gets its front page too, and a stamp that is a promise. */

@@ -1,7 +1,8 @@
 // The Job: five vaults, one at each location, cracked in a row with a kit that
-// grows by a gadget a vault. Everything follows from the job's seed, its tier
-// and the player's inputs, so a job can be replayed here and, one day, checked
-// by a server. Nothing in this file touches the page, the bank or a clock.
+// grows by a gadget a vault. A night's job is three, at three of the locations.
+// Everything follows from the job's seed, its tier and the player's inputs, so a
+// job can be replayed here and, one day, checked by a server. Nothing in this
+// file touches the page, the bank or a clock.
 import { advance, start, type Action, type Game } from './rules'
 import { version } from './challenge'
 import { draw } from './games/setup'
@@ -28,7 +29,7 @@ export interface Tier {
   /** What the cleared job is stamped. */
   stamp: string
   /** What each vault has to score, first stop to last, before its location
-   * and its contract move it. */
+   * and its contract move it. A job has as many vaults as its scale has sums. */
   targets: number[]
 }
 // Set with `npm run job`, never by feel. See the tables it prints. The odds of a
@@ -58,7 +59,26 @@ export const tiers: Tier[] = [
   },
 ]
 
-/** Contracts for the third and fifth vaults: the catalogue's twists that move
+/** Every scale there is. The `tier` of a sheet is a place in this list. Behind the three
+ * to pick from stands the one of a night's job, the same for everybody: nearly everybody
+ * pays the first name, most the second, and only a good night the third. */
+export const scales: Tier[] = [
+  ...tiers,
+  {
+    id: 'night',
+    name: 'Night Rate',
+    blurb: 'Three vaults, and the same sums for everybody.',
+    stamp: 'Paid\u00a0by morning',
+    // Set with `npm run nights -- fit`, with the aim line on, as a job starts.
+    targets: [1150, 2100, 3150],
+  },
+]
+/** The place of the night's. */
+export const tonight = tiers.length
+/** How many vaults a job on this scale has: `stops`, but for a night's. */
+export const stopsOn = (tier: number) => scales[tier].targets.length
+
+/** Contracts for the third and the last vault: the catalogue's twists that move
  * the best line on the most boards. Burned Bridges is left out because a mark
  * could not be promised on its last drops, when most chutes are boarded up. */
 export const contracts = [
@@ -116,27 +136,28 @@ export interface Stop {
   target: number
   contract?: Twist
 }
-/** The five stops of a job: where each is, what it has to score and the contract it carries. */
+/** The stops of a job: where each is, what it has to score and the contract it carries. */
 export function tour(seed: number, tier: number): Stop[] {
+  const { targets } = scales[tier],
+    end = targets.length - 1
   const rules = shuffled(seed, 'contract', 0, contracts.length).slice(0, 2)
   // Dead Centre takes the most off a target. The last door should not look the smaller for it.
   if (contracts[rules[1]] === 'dead-centre') rules.reverse()
-  const order = shuffled(seed, 'tour', 0, stops)
+  const order = shuffled(seed, 'tour', 0, pitch.length)
   // The Underworld is a stop on the way, never the last door of the night.
   const deep = order.indexOf(4)
-  if (deep === stops - 1) {
-    const earlier = draw(seed, 'tour', 1, 0, stops - 1)
+  if (deep === end) {
+    const earlier = draw(seed, 'tour', 1, 0, end)
     ;[order[deep], order[earlier]] = [order[earlier], order[deep]]
   }
-  const plan: Stop[] = order.map((venue, i) => {
-    const id = i === 2 ? contracts[rules[0]] : i === 4 ? contracts[rules[1]] : ''
+  const plan: Stop[] = order.slice(0, end + 1).map((venue, i) => {
+    const id = i === end ? contracts[rules[1]] : i === 2 ? contracts[rules[0]] : ''
     // To the nearest 50, like every other figure on the sheet.
-    const target =
-      Math.round((tiers[tier].targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
+    const target = Math.round((targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
     return id ? { venue, target, contract: twistById(id)! } : { venue, target }
   })
   // A location and a contract can leave a stop asking less than one before it. Never the last.
-  const last = plan[stops - 1]
+  const last = plan[end]
   last.target = Math.max(last.target, 50 + Math.max(...plan.slice(0, -1).map((at) => at.target)))
   return plan
 }
@@ -317,7 +338,7 @@ export interface Sheet {
   /** Every input so far. With the seed and the tier it is the whole job. */
   inputs: Input[]
   /** `vault`: a heist is on the table. `offer`: it was cracked and a gadget
-   * is owed. `done`: all five are cracked. `off`: the third alarm ended it. */
+   * is owed. `done`: all of them are cracked. `off`: the third alarm ended it. */
   state: 'vault' | 'offer' | 'done' | 'off'
   /** The vault on the table or just cracked, and how often it has been dealt again. */
   stop: number
@@ -334,7 +355,7 @@ export const cracked = (e: Entry) => e.score >= e.target
 export const take = (s: Sheet) => s.log.filter(cracked).reduce((n, e) => n + e.score, 0)
 
 export function open(seed: number, tier: number): Sheet {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !tiers[tier]) throw Error('Invalid job')
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !scales[tier]) throw Error('Invalid job')
   return {
     edition,
     seed,
@@ -401,7 +422,7 @@ export function settle(s: Sheet, g: Game, shots: Shoot = shoot): Sheet {
 function close(s: Sheet, v: Vault, g: Game, inputs: Input[]): Sheet {
   const entry = { stop: s.stop, score: sure(g), target: v.target, lines: ledger(g) }
   const next = { ...s, inputs, actions: [], log: [...s.log, entry] }
-  if (cracked(entry)) return { ...next, state: s.stop === stops - 1 ? 'done' : 'offer' }
+  if (cracked(entry)) return { ...next, state: s.stop === stopsOn(s.tier) - 1 ? 'done' : 'offer' }
   return s.alarms + 1 === alarms
     ? { ...next, alarms: alarms, state: 'off' }
     : { ...next, alarms: s.alarms + 1, attempt: s.attempt + 1 }
@@ -509,7 +530,7 @@ function follow(s: Sheet) {
   for (const e of s.log) {
     if (state === 'offer') on()
     if (state !== 'vault' || e.stop !== stop || e.target !== plan[stop].target) return
-    if (cracked(e)) state = stop === stops - 1 ? 'done' : 'offer'
+    if (cracked(e)) state = stop === plan.length - 1 ? 'done' : 'offer'
     else if (++rung === alarms) state = 'off'
     else attempt++
   }
@@ -527,14 +548,14 @@ export function restore(saved: unknown, shots: Shoot = shoot): Sheet | undefined
     const ok =
       s.edition === edition &&
       whole(s.seed, 0, 0xffffffff) &&
-      whole(s.tier, 0, tiers.length - 1) &&
+      whole(s.tier, 0, scales.length - 1) &&
       Array.isArray(s.inputs) &&
       Array.isArray(s.actions) &&
       Array.isArray(s.kit) &&
       Array.isArray(s.log) &&
       s.log.every(
         (e) =>
-          whole(e.stop, 0, stops - 1) &&
+          whole(e.stop, 0, stopsOn(s.tier) - 1) &&
           whole(e.score, 0, 1e6) &&
           Array.isArray(e.lines) &&
           e.lines.every(line),
