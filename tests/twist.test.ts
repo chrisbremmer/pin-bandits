@@ -436,14 +436,14 @@ test('a bricked-up door stays shut whatever the tags say', () => {
     () => {
       const g = play(start(5, undefined, t), drop(0), drop(1), drop(2), drop(3))
       assert.deepEqual(unlocked(g.tags), ['getaway', 'reels', 'wheel'])
-      assert.deepEqual(openDoors(g.tags, g.twist), ['getaway'])
+      assert.deepEqual(openDoors(g), ['getaway'])
       illegal(g, choose('reels'))
       illegal(g, choose('wheel'))
       illegal(g, choose('diamond'))
       assert.equal(advance(g, choose('getaway')).phase, 'getaway')
       const plain = play(start(5), drop(0), drop(1), drop(2), drop(3))
       assert.equal(advance(plain, choose('reels')).phase, 'reels')
-      assert.deepEqual(openDoors(plain.tags, null), unlocked(plain.tags))
+      assert.deepEqual(openDoors(plain), unlocked(plain.tags))
     },
   )
   // Nor can it be walked into for practice.

@@ -53,6 +53,9 @@ async function settled(page: Page) {
 async function firstVault(page: Page, scale = 0) {
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
   await settled(page)
+  // The dice deal a job of one's own. Tonight's is the same for everybody.
+  await command(page, 'job:turn:own').click()
+  await settled(page)
   await command(page, 'job:tier:' + scale).click()
   await dialog(page).locator('[data-cmd="job:start"]').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
@@ -127,18 +130,21 @@ test.describe('a goal in print', () => {
   const big = 400
 
   test('a big ball on the way to a miss is counted, and never cheered', async ({ page }) => {
+    // Most of it goes into looking for the vault.
+    test.setTimeout(150000)
     const { dice, target, games } = find(2, (g, target) => {
       const games = [drops(g)[0]]
+      if (games[0].setup < big) return
       while (games.at(-1)!.phase === 'setup') games.push(drops(games.at(-1)!).at(-1)!)
       const way: Action[] = [
         { type: 'choose', mode: 'getaway' },
         { type: 'volley', wide: false, rail: -1 },
       ]
       games.push(way.reduce(advance, games.at(-1)!))
-      return games[0].setup >= big && total(games.at(-1)!) < target ? games : undefined
+      return total(games.at(-1)!) < target ? games : undefined
     })
-    const [first, ...rest] = games,
-      score = total(rest.pop()!)
+    const [first, ...rest] = games.slice(0, -1),
+      score = total(games.at(-1)!)
 
     const errors = await open(page, '#job', dice)
     await firstVault(page, 2)
@@ -151,7 +157,8 @@ test.describe('a goal in print', () => {
       await settled(page)
       await ball(page, g)
     }
-    await expect(dialog(page).locator('h2').first()).toHaveText(/^(Pick a door|Out of reach)$/)
+    // The sum is not made, so the card counts the ways out that are left, if one can make it.
+    await expect(dialog(page).locator('h2').first()).toHaveText(/^((One way|Two ways) out|Out of reach)$/)
     await settled(page)
     await command(page, 'choose:getaway').click()
     await settled(page)
@@ -159,9 +166,9 @@ test.describe('a goal in print', () => {
     await command(page, 'left').click()
     await command(page, 'drop').click()
     await expect(dialog(page).locator('h2').first()).toHaveText('Alarm 1 of 3', { timeout: 30000 })
-    // It says what rang and who still waits, and not how close it was.
-    await expect(dialog(page)).toContainText('Still owed: ')
-    await expect(dialog(page)).not.toContainText(/\bshort\b|\bscored\b|\bneeded\b/)
+    // Who is still owed, and not by how much it was missed.
+    await expect(dialog(page).locator('.debt')).toHaveText(/^Still owed: .+\.$/)
+    await expect(dialog(page)).not.toContainText(/\bshort\b|\bscored\b|\bneeded\b|almost|nearly/i)
     await expect(dialog(page)).not.toContainText(new RegExp(`(?<![\\d,])${n(target - score)}(?![\\d,])`))
     expect(await cheers(page)).toEqual(silence)
     expect(errors).toEqual([])

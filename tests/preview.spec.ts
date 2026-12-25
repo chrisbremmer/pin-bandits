@@ -103,13 +103,17 @@ test('each button reaches its prototype, and the ticket leads back from there', 
   // The Job, for somebody who can play already. Its cards have no way to close
   // them, so the ticket is on the card.
   await job(page)
+  await expect(command(page, 'job:start')).toHaveText('Tonight’s job')
+  // Tonight's is the same for everybody. A job of one's own has scales, and opens on the middle one.
+  await command(page, 'job:turn:own').click()
+  await settled(page)
   await expect(command(page, 'job:tier:1')).toHaveAttribute('aria-pressed', 'true')
   await expect(command(page, 'job:tier:1')).toContainText('Journeyman')
   await pinned(page).click()
   await expect(card(page)).toBeVisible()
   await job(page)
   await command(page, 'job:start').click()
-  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
   await expect(dialog(page)).toHaveCount(0)
   await back(page)
 
@@ -134,7 +138,7 @@ test('each button reaches its prototype, and the ticket leads back from there', 
   await expect(page.locator('#tracker .twist b')).toHaveText('Moonshine Run')
   await back(page)
   await act(page, 'job').click()
-  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
   await expect(dialog(page)).toHaveCount(0)
   expect(errors).toEqual([])
 })
@@ -192,6 +196,8 @@ test('without that address there is no ticket, no card and nothing written down'
   // A card without a way to close it is where a ticket would be pinned.
   await command(page, 'job').click()
   await expect(heading(page)).toHaveText('The Job')
+  await settled(page)
+  await command(page, 'job:turn:own').click()
   await expect(command(page, 'job:tier:0')).toHaveAttribute('aria-pressed', 'true')
   await expect(command(page, 'preview')).toHaveCount(0)
   expect((await kept(page)).filter((key) => ['pb-preview', 'pb-feel'].includes(key))).toEqual([])
@@ -220,10 +226,10 @@ test('the drop feel is one setting for the Job and the Lab, and it is remembered
   await command(page, 'lab:feel-today').click()
   await expect(on(page)).toHaveText('Today’s')
   await dialog(page).locator('[data-cmd="close"]').click()
-  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
   await expect(glass(page)).not.toHaveAttribute('data-aim')
   await page.reload()
-  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5', { timeout: 30000 })
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3', { timeout: 30000 })
   await expect(glass(page)).not.toHaveAttribute('data-aim')
 
   // The Lab goes by it as well.

@@ -18,7 +18,20 @@ import {
 } from './rules'
 import { decode, encode, replay, version } from './challenge'
 import { room, reveal, skipRoom } from './rooms'
-import { icon, button as btn, doors, meters, guide, keys, records, total, places, twistPlate } from './panels'
+import {
+  icon,
+  button as btn,
+  doors,
+  meters,
+  guide,
+  keys,
+  news,
+  records,
+  total,
+  places,
+  twistPlate,
+  ways,
+} from './panels'
 import { site, venues } from './tricks'
 import { sound } from './sound'
 import { canRecord, playCard, record, saveClip, shareClip, type Clip } from './clips'
@@ -46,7 +59,7 @@ import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
-import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops } from './games/twist'
+import { chuteShut, nudgesLeft, onBoard, scaled, setupDrops } from './games/twist'
 import { dropName, marked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labBack, labPanel, labPick, labTable } from './lab'
@@ -370,7 +383,7 @@ function HUD(g: Game) {
     : `
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
-  ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
+  ${setup ? `<button class="openlist" data-cmd="keys">${ways(g)}</button>` : ''}
   <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
   $('#controls').innerHTML =
     brief +
@@ -592,6 +605,7 @@ const desk = jobDesk({
   score: roll,
   // The preview runs on an address of its own, where a regular has no record.
   regular: () => vault.heists >= 20 || preview.visited(),
+  day: () => today.day(),
 })
 const preview = previewDesk({
   read,
@@ -783,7 +797,6 @@ async function act(a: Action) {
     const nudge = await animate(before, after)
     // The display previews the unnudged ball. Only the chosen one is scored.
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
-    if (run === epoch) await frame?.tally?.(after)
   } finally {
     live = false
     pending = undefined
@@ -833,7 +846,9 @@ async function act(a: Action) {
     })
     if (run !== epoch) return
     busy = false
-  } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
+    // A throw that leaves a vault short throws no gold, whatever it paid.
+  } else if (added && physical(before) && !(short && after.phase === 'done'))
+    burst($('.face'), 0.5, 0.92, 'coins')
   const show = frame?.landed?.(after)
   if (show) {
     busy = true
@@ -867,10 +882,9 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   display(after)
-  const known = openDoors(before.tags, before.twist)
-  const news = openDoors(after.tags, after.twist).filter((m) => !known.includes(m))
-  if (news.length) {
-    toast('Unlocked • ' + news.map((m) => titles[m]).join(' + '))
+  const opened = news(before, after)
+  if (opened) {
+    toast(opened)
     sound.play('lock')
   } else if (a.type === 'spin') {
     if (!added) toast('No matching line')
@@ -1118,8 +1132,8 @@ function go(id: string) {
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
       else {
-        // Whoever came for today's vault has never seen the game that is under its paper.
-        const came = ['paper', 'wire'].includes(modal) && !frame && !preview.visited()
+        // Whoever came for today's vault or a night's job has never seen the game that is under it.
+        const came = ['paper', 'wire', 'waits'].includes(modal) && !frame && !preview.visited()
         close()
         if (came) welcome()
       }
@@ -1522,6 +1536,7 @@ async function boot() {
   app.classList.toggle('still', reduced)
   skin()
   const invite = party.takeInvite()
+  desk.mail()
   // This address is a door and not a place, so it is gone before the first board reads it.
   const called = calls(location.hash)
   if (called) clearHash()
@@ -1532,6 +1547,11 @@ async function boot() {
   if (!location.hash && !riding() && game.phase !== 'done') visit?.()
   if (called) enter()
   if (location.hash === '#job') go('job:resume')
+  // A night's job put down half way is what somebody at the plain address has come back for.
+  else if (!location.hash && !invite && !frame && !dialog.open && !vault.ride && !today.waiting()) {
+    const left = desk.back()
+    if (left) pop(left, 'waits', false)
+  }
   party.init({
     launch(seed, actions) {
       stepAside()
@@ -1605,6 +1625,7 @@ async function boot() {
       return
     }
     const code = party.takeInvite()
+    desk.mail()
     if (code) party.open(code)
     else if (calls(location.hash)) {
       // A job or a friend's challenge that stood in the address stays there.

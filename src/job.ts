@@ -1,7 +1,8 @@
 // The Job: five vaults, one at each location, cracked in a row with a kit that
-// grows by a gadget a vault. Everything follows from the job's seed, its tier
-// and the player's inputs, so a job can be replayed here and, one day, checked
-// by a server. Nothing in this file touches the page, the bank or a clock.
+// grows by a gadget a vault. A night's job is three, at three of the locations.
+// Everything follows from the job's seed, its tier and the player's inputs, so a
+// job can be replayed here and, one day, checked by a server. Nothing in this
+// file touches the page, the bank or a clock.
 import { advance, start, type Action, type Game } from './rules'
 import { version } from './challenge'
 import { draw } from './games/setup'
@@ -13,7 +14,7 @@ import { shoot, type Physics, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job7'
+export const edition = version + '-job11'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -28,38 +29,56 @@ export interface Tier {
   /** What the cleared job is stamped. */
   stamp: string
   /** What each vault has to score, first stop to last, before its location
-   * and its contract move it. */
+   * and its contract move it. A job has as many vaults as its scale has sums. */
   targets: number[]
 }
 // Set with `npm run job`, never by feel. See the tables it prints. The odds of a
 // miss climb from stop to stop, so the way in is the easiest vault and the last
-// door the hardest. The first two are set without the aim line, for whoever has
-// turned it off, and the last with it, as a job starts.
+// door the hardest. All three are set with the aim line on, as a job starts.
 export const tiers: Tier[] = [
   {
     id: 'apprentice',
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [600, 950, 1350, 1700, 2050],
+    targets: [650, 750, 900, 950, 1100],
   },
   {
     id: 'journeyman',
     name: 'Journeyman Scale',
     blurb: 'Honest targets for a steady hand.',
     stamp: 'Paid in full',
-    targets: [800, 1200, 1700, 2300, 2950],
+    targets: [850, 1050, 1250, 1400, 1650],
   },
   {
     id: 'master',
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1250, 1900, 2500, 3100, 3650],
+    targets: [1100, 1300, 1650, 1850, 2300],
   },
 ]
 
-/** Contracts for the third and fifth vaults: the catalogue's twists that move
+/** Every scale there is. The `tier` of a sheet is a place in this list. Behind the three
+ * to pick from stands the one of a night's job, the same for everybody: nearly everybody
+ * pays the first name, most the second, and only a good night the third. */
+export const scales: Tier[] = [
+  ...tiers,
+  {
+    id: 'night',
+    name: 'Night Rate',
+    blurb: 'Three vaults, and the same sums for everybody.',
+    stamp: 'Paid\u00a0by morning',
+    // Set with `npm run nights -- fit`, with the aim line on, as a job starts.
+    targets: [950, 1350, 2250],
+  },
+]
+/** The place of the night's. */
+export const tonight = tiers.length
+/** How many vaults a job on this scale has: `stops`, but for a night's. */
+export const stopsOn = (tier: number) => scales[tier].targets.length
+
+/** Contracts for the third and the last vault: the catalogue's twists that move
  * the best line on the most boards. Burned Bridges is left out because a mark
  * could not be promised on its last drops, when most chutes are boarded up. */
 export const contracts = [
@@ -86,6 +105,7 @@ export const getaway = 50
 /** Percent a location moves a target, in venue order: Neon Vegas scores low and
  * the Underworld high, and a job must not be won or lost on where it ends. */
 export const pitch = [3, -9, -1, 2, 5]
+const lanes = [0, 1, 2, 3, 4]
 const plain = { id: 'no-contract', name: 'No Contract', blurb: 'The vault as it was built.' }
 /** What the Wrecking Crew's machines are, in venue order. */
 const machines = [
@@ -116,27 +136,28 @@ export interface Stop {
   target: number
   contract?: Twist
 }
-/** The five stops of a job: where each is, what it has to score and the contract it carries. */
+/** The stops of a job: where each is, what it has to score and the contract it carries. */
 export function tour(seed: number, tier: number): Stop[] {
+  const { targets } = scales[tier],
+    end = targets.length - 1
   const rules = shuffled(seed, 'contract', 0, contracts.length).slice(0, 2)
   // Dead Centre takes the most off a target. The last door should not look the smaller for it.
   if (contracts[rules[1]] === 'dead-centre') rules.reverse()
-  const order = shuffled(seed, 'tour', 0, stops)
+  const order = shuffled(seed, 'tour', 0, pitch.length)
   // The Underworld is a stop on the way, never the last door of the night.
   const deep = order.indexOf(4)
-  if (deep === stops - 1) {
-    const earlier = draw(seed, 'tour', 1, 0, stops - 1)
+  if (deep === end) {
+    const earlier = draw(seed, 'tour', 1, 0, end)
     ;[order[deep], order[earlier]] = [order[earlier], order[deep]]
   }
-  const plan: Stop[] = order.map((venue, i) => {
-    const id = i === 2 ? contracts[rules[0]] : i === 4 ? contracts[rules[1]] : ''
+  const plan: Stop[] = order.slice(0, end + 1).map((venue, i) => {
+    const id = i === end ? contracts[rules[1]] : i === 2 ? contracts[rules[0]] : ''
     // To the nearest 50, like every other figure on the sheet.
-    const target =
-      Math.round((tiers[tier].targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
+    const target = Math.round((targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
     return id ? { venue, target, contract: twistById(id)! } : { venue, target }
   })
   // A location and a contract can leave a stop asking less than one before it. Never the last.
-  const last = plan[stops - 1]
+  const last = plan[end]
   last.target = Math.max(last.target, 50 + Math.max(...plan.slice(0, -1).map((at) => at.target)))
   return plan
 }
@@ -147,23 +168,108 @@ export function tour(seed: number, tier: number): Stop[] {
 export const watched = (seed: number, stop: number, attempt = 0) =>
   stop ? shuffled(seed, 'watch', 0, 5)[(3 * stop + attempt) % 5] : undefined
 
-/** What some legal shot is sure to reach on a setup drop, whatever was played
- * before it, though every nudge may be spent by then. */
-export function reach(seed: number, step: number, house?: Twist, shots: Shoot = shoot, physics?: Physics) {
+/** Every legal shot of a setup drop, whatever was played before it, though every nudge
+ * may be spent by then: how many each chute has, and how many of them find each symbol
+ * and each cup. */
+function sweep(seed: number, step: number, house: Twist | undefined, shots: Shoot, physics?: Physics) {
   // The rules know how many nudges a vault has, and a vault always has marks.
   const twist = { ...(house ?? plain), marks: [] }
   const nudges = nudgesLeft({ twist, nudged: step, physics }) > 0 ? [0, 1, -1] : [0]
-  const cups = new Set<number>(),
-    symbols = new Set<number>()
-  for (let lane = 0; lane < 5; lane++)
-    for (const rail of lane === house?.watch ? [] : [-1, 1])
+  const symbols = new Map<number, number[]>(),
+    cups = new Map<number, number[]>()
+  const count = (all: Map<number, number[]>, id: number, lane: number) => {
+    if (!all.has(id))
+      all.set(
+        id,
+        lanes.map(() => 0),
+      )
+    all.get(id)![lane]++
+  }
+  for (const lane of lanes.filter((lane) => lane !== house?.watch))
+    for (const rail of [-1, 1])
       for (const nudge of nudges) {
         const ball = shots(seed, step, lane, rail, nudge, physics)
-        cups.add(ball.cup)
-        for (const id of ball.hits) symbols.add(id)
+        count(cups, ball.cup, lane)
+        for (const id of new Set(ball.hits)) count(symbols, id, lane)
       }
-  const inOrder = (all: Set<number>) => [...all].sort((a, b) => a - b)
-  return { symbols: inOrder(symbols), cups: inOrder(cups) }
+  return {
+    each: 2 * nudges.length,
+    tried: 2 * nudges.length * (house?.watch === undefined ? 5 : 4),
+    symbols,
+    cups,
+  }
+}
+/** What some legal shot is sure to reach on a setup drop. */
+export function reach(seed: number, step: number, house?: Twist, shots: Shoot = shoot, physics?: Physics) {
+  const { symbols, cups } = sweep(seed, step, house, shots, physics)
+  const sorted = (all: Map<number, number[]>) => [...all.keys()].sort((a, b) => a - b)
+  return { symbols: sorted(symbols), cups: sorted(cups) }
+}
+const known = new Map<string, { symbols: Set<number>; cups: Set<number> }>()
+/** Where somebody who knows the place can send a ball: some shot finds them on four or
+ * more of its six layouts. */
+function findable(venue: number, step: number, shots: Shoot) {
+  const key = venue + ' ' + step
+  if (!known.has(key)) {
+    const best = { symbols: new Set<number>(), cups: new Set<number>() }
+    for (const lane of lanes)
+      for (const rail of [-1, 1])
+        for (const nudge of [0, 1, -1]) {
+          const balls = [0, 1, 2, 3, 4, 5].map((n) => shots(venue + 5 * n, step, lane, rail, nudge))
+          const often = (id: number, found: (ball: (typeof balls)[number]) => boolean) =>
+            balls.filter(found).length > 3
+          for (let id = 0; id < 9; id++) if (often(id, (ball) => ball.hits.includes(id))) best.symbols.add(id)
+          for (let id = 0; id < 7; id++)
+            if (often(id, (ball) => ball.cup === id || ball.branches.some((b) => b.cup === id)))
+              best.cups.add(id)
+        }
+    known.set(key, best)
+  }
+  return known.get(key)!
+}
+/** The chutes a kit pays for by themselves, whatever came before. */
+const favoured = (kit: string[]) =>
+  lanes.filter((lane) =>
+    gadgets.some(
+      (g) =>
+        g.family === 'chute' &&
+        kit.includes(g.id) &&
+        lanes.every(
+          (from) =>
+            from === lane ||
+            g.earns!({ lane, rail: 1, nudge: 0 }, [{ lane: from, rail: 1, nudge: 0 }], false),
+        ),
+    ),
+  )
+/** Where a drop's marks may hang. Of what the drop can be sure to reach, only what few of
+ * its shots find is a reason to aim, and of that only what an eye that knows the place
+ * finds. A chute that a gadget rewards by itself never comes with a mark that nearly all
+ * its shots strike: that would be a recipe. Where nothing is left, the rule gives way. */
+export function spots(
+  seed: number,
+  step: number,
+  house: Twist,
+  kit: string[],
+  shots: Shoot = shoot,
+  physics?: Physics,
+) {
+  const { each, tried, symbols, cups } = sweep(seed, step, house, shots, physics),
+    seen = findable(seed % 5, step, shots),
+    paid = favoured(kit)
+  const pick = (all: Map<number, number[]>, share: number, known: Set<number>) => {
+    let left = [...all.keys()].sort((a, b) => a - b)
+    const only = (may: (id: number) => boolean) => {
+      const some = left.filter(may)
+      if (some.length) left = some
+    }
+    const hits = (id: number) => all.get(id)!.reduce((n, k) => n + k, 0)
+    only((id) => !paid.some((lane) => all.get(id)![lane] >= (5 / 6) * each))
+    const limit = Math.max(share * tried, Math.min(...left.map(hits)))
+    only((id) => hits(id) <= limit)
+    only((id) => known.has(id))
+    return left
+  }
+  return { symbols: pick(symbols, 1 / 3, seen.symbols), cups: pick(cups, 1 / 4, seen.cups) }
 }
 
 export interface Vault extends Stop {
@@ -177,7 +283,7 @@ export interface Vault extends Stop {
 }
 /** One vault as dealt. A second or third deal of the same stop is a board not
  * yet seen there: the next of the six deflector schedules, in a shuffled order.
- * Each drop's marks are drawn evenly from what that drop can be sure to reach. */
+ * Each drop's marks are drawn evenly from where they may hang. */
 export function deal(
   seed: number,
   tier: number,
@@ -194,7 +300,7 @@ export function deal(
   const watch = watched(seed, stop, attempt)
   const house: Twist = { ...(at.contract ?? plain), ...(watch !== undefined && { watch }) }
   const marks = Array.from({ length: setupDrops(house) }, (_, step) => {
-    const { symbols, cups } = reach(board, step, house, shots, physics)
+    const { symbols, cups } = spots(board, step, house, kit, shots, physics)
     if (!symbols.length || !cups.length) throw Error('Nothing to mark on drop ' + (step + 1))
     return [
       symbols[draw(board, 'mark', step, 0, symbols.length)],
@@ -205,7 +311,7 @@ export function deal(
     ...at,
     stop,
     seed: board,
-    twist: { ...house, getaway, marks, ...(kit.length ? { kit } : {}) },
+    twist: { ...house, getaway, marks, ...(kit.length ? { kit } : {}), owed: at.target },
     ...(physics && { physics }),
   }
 }
@@ -232,7 +338,7 @@ export interface Sheet {
   /** Every input so far. With the seed and the tier it is the whole job. */
   inputs: Input[]
   /** `vault`: a heist is on the table. `offer`: it was cracked and a gadget
-   * is owed. `done`: all five are cracked. `off`: the third alarm ended it. */
+   * is owed. `done`: all of them are cracked. `off`: the third alarm ended it. */
   state: 'vault' | 'offer' | 'done' | 'off'
   /** The vault on the table or just cracked, and how often it has been dealt again. */
   stop: number
@@ -249,7 +355,7 @@ export const cracked = (e: Entry) => e.score >= e.target
 export const take = (s: Sheet) => s.log.filter(cracked).reduce((n, e) => n + e.score, 0)
 
 export function open(seed: number, tier: number): Sheet {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !tiers[tier]) throw Error('Invalid job')
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !scales[tier]) throw Error('Invalid job')
   return {
     edition,
     seed,
@@ -316,7 +422,7 @@ export function settle(s: Sheet, g: Game, shots: Shoot = shoot): Sheet {
 function close(s: Sheet, v: Vault, g: Game, inputs: Input[]): Sheet {
   const entry = { stop: s.stop, score: sure(g), target: v.target, lines: ledger(g) }
   const next = { ...s, inputs, actions: [], log: [...s.log, entry] }
-  if (cracked(entry)) return { ...next, state: s.stop === stops - 1 ? 'done' : 'offer' }
+  if (cracked(entry)) return { ...next, state: s.stop === stopsOn(s.tier) - 1 ? 'done' : 'offer' }
   return s.alarms + 1 === alarms
     ? { ...next, alarms: alarms, state: 'off' }
     : { ...next, alarms: s.alarms + 1, attempt: s.attempt + 1 }
@@ -424,7 +530,7 @@ function follow(s: Sheet) {
   for (const e of s.log) {
     if (state === 'offer') on()
     if (state !== 'vault' || e.stop !== stop || e.target !== plan[stop].target) return
-    if (cracked(e)) state = stop === stops - 1 ? 'done' : 'offer'
+    if (cracked(e)) state = stop === plan.length - 1 ? 'done' : 'offer'
     else if (++rung === alarms) state = 'off'
     else attempt++
   }
@@ -442,14 +548,14 @@ export function restore(saved: unknown, shots: Shoot = shoot): Sheet | undefined
     const ok =
       s.edition === edition &&
       whole(s.seed, 0, 0xffffffff) &&
-      whole(s.tier, 0, tiers.length - 1) &&
+      whole(s.tier, 0, scales.length - 1) &&
       Array.isArray(s.inputs) &&
       Array.isArray(s.actions) &&
       Array.isArray(s.kit) &&
       Array.isArray(s.log) &&
       s.log.every(
         (e) =>
-          whole(e.stop, 0, stops - 1) &&
+          whole(e.stop, 0, stopsOn(s.tier) - 1) &&
           whole(e.score, 0, 1e6) &&
           Array.isArray(e.lines) &&
           e.lines.every(line),

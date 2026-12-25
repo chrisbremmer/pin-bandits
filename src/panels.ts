@@ -37,7 +37,7 @@ import {
 } from 'lucide'
 import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
-import { jobMet, jobProgress, nudgesLeft, openDoors, rate, setupDrops } from './games/twist'
+import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate, setupDrops, waiting } from './games/twist'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
 import cove from './media/scene-cove.webp'
@@ -107,14 +107,27 @@ const pitches: Record<Mode, string> = {
 const details = Object.fromEntries(
   modes.map((m) => [m, [pictures[m], helpText[m].key, pitches[m]]]),
 ) as Record<Mode, [Icon, string, string]>
+/** What a door pays of its points, in words where a percentage would look like a bonus. */
+export const share = (pays: number) => (pays === 50 ? 'half' : pays + '%')
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
+const named = (all: Mode[]) =>
+  all
+    .map((m) => titles[m])
+    .join(', ')
+    .replace(/, (?=[^,]*$)/, ' and ')
+/** The machines of a vault that is still short: lit, in sight, and shut until its sum is made. */
+const machines = (all: Mode[]) =>
+  all.length
+    ? `<p class="waits">${icon('LockKeyhole')} <b>${named(all)}</b> ${all.length > 1 ? 'are' : 'is'} lit. The machines open once the sum is made.</p>`
+    : ''
 /** `held` is a vault that pays nothing yet, so it is not called open. */
 export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string, held = !!odds) {
   // Practice plays the printed game, whatever twist is on the table.
   const twist = practice ? null : g.twist
   const shut = twist?.shut ?? []
-  const opened = practice ? modes : openDoors(g.tags, twist)
+  const opened = practice ? modes : openDoors(g),
+    later = practice ? [] : waiting(g)
   const c = counts(g.tags)
   const progress = {
     getaway: '',
@@ -138,7 +151,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
     const note = bricked
       ? 'Bricked up · ' + twist!.name
       : ok
-        ? (pays === 100 ? '' : `<em${pays < 100 ? ' class="less"' : ''}>Pays ${pays}%.</em> `) +
+        ? (pays === 100 ? '' : `<em${pays < 100 ? ' class="less"' : ''}>Pays ${share(pays)}.</em> `) +
           (odds?.(m) ?? tip)
         : key + ' · ' + progress[m]
     return button(
@@ -148,19 +161,45 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
       ok ? '' : 'disabled',
     )
   }
-  const locked = modes.filter((m) => !opened.includes(m) && !shut.includes(m))
+  const locked = modes.filter((m) => ![...opened, ...later, ...shut].includes(m))
   const head = practice
     ? '<h2>Practice</h2><p>Try any bonus. Your scores stay off the record.</p>'
     : held
-      ? '<h2>Pick a door</h2>'
+      ? `<h2>${missing(g) ? (opened.length > 1 ? 'Two ways out' : 'One way out') : 'Pick a door'}</h2>`
       : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
-  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
+  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later)}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
+}
+/** How the doors stand while the balls are dropped, beside the lights of the symbols. A vault
+ * that is still short counts its ways out, and says what lights the second. */
+export function ways(g: Game) {
+  const open = openDoors(g).length
+  if (missing(g) && open < 2) return 'Three bolts light a second way out'
+  const says = missing(g) ? 'Two ways out' : `${open} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked`
+  return icon('LockKeyhole') + ' ' + says
+}
+/** What an input has just opened, or lit for later. */
+export function news(before: Game, after: Game) {
+  const fresh = (of: typeof openDoors) => of(after).filter((m) => !of(before).includes(m))
+  const all = (doors: Mode[]) => doors.map((m) => titles[m]).join(' + ')
+  const [open, lit] = [fresh(openDoors), fresh(waiting)]
+  if (open.length) return 'Unlocked • ' + all(open) + (missing(after) ? ', a second way out' : '')
+  return lit.length ? 'Lit • ' + all(lit) + ', for once the sum is made' : ''
 }
 export function keys(g: Game) {
-  const open = openDoors(g.tags, g.twist)
+  const open = openDoors(g),
+    later = waiting(g)
   const key = (m: Mode) =>
-    open.includes(m) ? 'Open' : g.twist?.shut?.includes(m) ? 'Bricked up' : details[m][1]
-  return `<h2>Bonus keys</h2><p>Collect distinct pins. Each lit door stays open until you choose one after ${setupDrops(g.twist) === 3 ? 'three' : 'four'} drops.</p>
+    open.includes(m)
+      ? 'Open'
+      : later.includes(m)
+        ? 'Lit, and waits'
+        : g.twist?.shut?.includes(m)
+          ? 'Bricked up'
+          : details[m][1]
+  const how = missing(g)
+    ? 'Short after four drops, a hand has to make the rest: a throw in the Getaway, or a safe you pick in Dynamite. The machines open once the sum is made.'
+    : `Collect distinct pins. Each lit door stays open until you choose one after ${setupDrops(g.twist) === 3 ? 'three' : 'four'} drops.`
+  return `<h2>Bonus keys</h2><p>${how}</p>
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
@@ -187,7 +226,7 @@ export function guide(door = false) {
  <li><b>Crack it.</b> After four drops, choose one bonus, or double down first. Your score sets the payout.</li></ol>
  <h3>The bonuses</h3>${rooms()}
  <h3>The locations</h3>${venues.map((v) => `<p class="venue-line"><b>${v.name}</b> ${v.blurb}</p>`).join('')}
- <h3>The Job</h3><p>Five vaults in a row, and each holds what somebody is owed. Score that much to crack it. Fall short and an alarm rings, and the third ends the job. What you take over the target goes in the tin and pays more people. No chips, no clock. Find it ${door ? 'behind the 3.0 ticket on the cabinet' : 'in the Lab, under Settings'}.</p>
+ <h3>The Job</h3><p>Three vaults a night, the same for everybody, or five of your own whenever you like. Each holds what somebody is owed. Score that much to crack it. Fall short and an alarm rings, and the third ends the job. What you take over the target goes in the tin and pays more people. No chips, no clock. Find it ${door ? 'behind the 3.0 ticket on the cabinet' : 'in the Lab, under Settings'}.</p>
  <h3>With friends</h3><p>Party opens live rooms for duels and five-round tournaments. Or finish a heist and send the challenge link. Everyone gets the same board and the same luck.</p>
  <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. Play chips only, no cash value.</p>`
 }

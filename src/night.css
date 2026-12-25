@@ -1,0 +1,623 @@
+/* Tonight's job: a friend's letter, the other ways on, and the goes of one night
+ * side by side. Everything else on these cards is dressed by job.css. */
+dialog .refused,
+dialog .practice {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  color: #ffe9b4;
+  background: #0003;
+  border: 1px dashed #ffdd99;
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+/* A letter that is still sealed. */
+.letter {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#fdf8ea, #f1e3bd);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 4px 9px #0009;
+  text-align: left;
+}
+.letter svg {
+  flex: none;
+  width: 58px;
+  overflow: visible;
+  rotate: -4deg;
+  fill: none;
+  stroke: #2a1a10;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.letter .sheet {
+  fill: #fffdf4;
+}
+.letter .wax {
+  fill: #b3261a;
+}
+.letter .mark {
+  stroke: #ffe9b4;
+}
+dialog .letter p {
+  margin: 0;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+.letter small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+/* The smaller choices, under the big one. */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 8px 0;
+}
+dialog .way {
+  flex: 1 1 42%;
+  display: block;
+  padding: 6px 10px 7px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#f4dc8e, #e7c66b);
+  border: 0;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 7px #000a;
+  line-height: 1.1;
+}
+.way b {
+  display: block;
+  font: 400 17px/1.1 'Lilita One';
+}
+.way small {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+}
+dialog .actions .sendoff {
+  /* Its two lines stay two lines on a phone. */
+  flex: 2.1;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+}
+/* Another name, for as long as nobody has read this one. */
+dialog .actions .reroll {
+  flex: 0 0 46px;
+  padding-inline: 0;
+}
+/* With three of them in a row the words keep to their lines. */
+@media (max-width: 760px) {
+  dialog .actions:has(.reroll) {
+    gap: 7px;
+  }
+  dialog .actions:has(.reroll) button {
+    padding-inline: 5px;
+  }
+  .actions:has(.reroll) .sendoff svg {
+    display: none;
+  }
+}
+.reroll svg {
+  width: 22px;
+}
+.sendoff small {
+  display: block;
+  margin-top: 2px;
+  font: 600 14px 'Barlow Condensed';
+}
+/* Where a browser lends no clipboard: the line itself, to be picked up by hand. */
+dialog .chatline {
+  padding: 8px 10px;
+  color: #2a1a10;
+  background: #fdf8ea;
+  font-size: 15px;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* What there is to know before the first ball, over the button that starts it. The two stay in
+ * reach together, however long the card is. */
+.begin {
+  position: sticky;
+  bottom: -14px;
+  z-index: 1;
+  padding: 14px 0 16px;
+  background: linear-gradient(#0000, #061f2d 14px);
+}
+.begin .red {
+  width: 100%;
+  padding: 12px 16px;
+}
+dialog .once {
+  margin: 0 0 8px;
+  color: #ffdd99;
+  font-size: 17px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.once b {
+  color: #fff6de;
+}
+dialog .wire .weeks {
+  margin: 6px 2px 0;
+  font-size: 14px;
+  line-height: 1.2;
+}
+/* Other nights, in one quiet row under everything else. */
+.past {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+dialog .past button {
+  flex: 0 1 25%;
+  display: block;
+  padding: 5px 4px 6px;
+  color: #ffdd99;
+  background: #0003;
+  border: 1px solid #ffdd9955;
+  border-radius: 6px;
+  box-shadow: none;
+  line-height: 1.05;
+}
+.past b,
+.past small {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.past small {
+  color: #cfe0dc;
+  font-size: 13px;
+}
+
+/* ─── the front page of a night ─── */
+/* The three names are what the night was about. The points are the small print. */
+.names li {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
+  padding: 5px 2px 6px;
+}
+.names li:last-child {
+  border-bottom: 0;
+}
+.names b {
+  display: block;
+  font: 400 min(25px, 6.4vw) / 1.05 'Lilita One';
+  letter-spacing: 0.01em;
+}
+.names li small {
+  margin-top: 1px;
+  font:
+    600 14px/1.15 'Barlow Condensed',
+    sans-serif;
+}
+.names .held {
+  color: inherit;
+}
+.names .held b {
+  opacity: 0.72;
+}
+.press .names .stamp {
+  margin: 0 4px 0 0;
+  padding: 4px 9px 3px;
+  font: 400 17px/1 'Lilita One';
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.press .names .stamp.early {
+  padding-inline: 7px;
+  font-size: 14px;
+}
+.press.counting .names .in .stamp {
+  opacity: 0.92;
+  scale: 1;
+}
+/* The names are larger than the headline over them. */
+dialog .press.nightly h2 {
+  margin: 7px 0 4px;
+  font-size: min(20px, 5.2vw);
+}
+.nightly .lede {
+  grid-template-columns: 62px 1fr;
+  align-items: center;
+  margin: 4px 0 2px;
+}
+dialog .press.nightly .deck {
+  font-size: 15px;
+}
+dialog .press .also {
+  margin: 2px 2px 6px;
+  font:
+    600 15px/1.2 'Barlow Condensed',
+    sans-serif;
+}
+.nightly .deck i {
+  white-space: nowrap;
+}
+
+/* A friend's letter. It is read lying open, and once with the envelope coming off it. */
+.reply {
+  position: relative;
+  margin: 8px 0;
+  padding: 7px 11px 8px;
+  background: #fffdf4;
+  box-shadow:
+    0 0 0 1px #5a3a1c66,
+    0 2px 5px #0005;
+  font-family: 'Barlow Condensed', sans-serif;
+}
+.reply > b,
+.since > b {
+  display: block;
+  font: 400 19px/1.1 'Lilita One';
+}
+dialog .press .reply p {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.reply > small,
+.since > small {
+  display: block;
+  margin-top: 4px;
+  color: #9c1f14;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.reply table,
+.beside table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+:is(.reply, .beside) :is(th, td) {
+  padding: 3px 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: right;
+  vertical-align: top;
+}
+:is(.reply, .beside) th[scope='row'] {
+  padding-left: 4px;
+  font: 400 16px/1.1 'Lilita One';
+  text-align: left;
+}
+:is(.reply, .beside) thead th {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.reply th i {
+  display: inline-block;
+  width: 14px;
+  font-style: normal;
+  opacity: 0.6;
+}
+.reply .me > * {
+  padding-block: 3px 2px;
+  background: #f4dc8e;
+}
+
+/* The envelope over it. The seal goes, the flap lifts, and it slips down off the letter. */
+.cover {
+  position: absolute;
+  inset: -4px -3px;
+  overflow: hidden;
+  background: var(--grain), linear-gradient(#e9cf93, #d3b06a);
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 8px #0008;
+}
+.cover b {
+  position: absolute;
+  inset: auto 0 6px;
+  color: #2a1a10;
+  font: 400 18px/1 'Lilita One';
+  text-align: center;
+}
+.cover .flap {
+  position: absolute;
+  inset: 0 0 46%;
+  background: linear-gradient(#f3dca6, #dcbb78);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: top;
+}
+.cover .wax {
+  position: absolute;
+  left: calc(50% - 14px);
+  top: calc(54% - 22px);
+  width: 28px;
+  height: 28px;
+  background: radial-gradient(circle at 40% 35%, #d9483a, #8f1a10);
+  border-radius: 48% 52% 46% 54%;
+  box-shadow: 0 1px 3px #0009;
+}
+.press:not(.counting) .cover {
+  animation: slip 0.5s 1.25s cubic-bezier(0.5, 0, 0.8, 0.5) both;
+}
+.press:not(.counting) .flap {
+  animation: lift 0.35s 0.9s ease-in both;
+}
+.press:not(.counting) .wax {
+  animation: crack 0.3s 0.6s ease-in both;
+}
+@keyframes crack {
+  40% {
+    scale: 1.25;
+  }
+  to {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+@keyframes lift {
+  to {
+    transform: scaleY(0);
+  }
+}
+@keyframes slip {
+  to {
+    translate: 0 70%;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Tomorrow, and everything else about tonight. */
+dialog .press .morrow {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+.rest {
+  border-top: 1px solid #2a1a1088;
+}
+dialog .rest summary {
+  padding: 5px 0 3px;
+  color: inherit;
+  font:
+    700 15px 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.beside {
+  margin-top: 4px;
+}
+dialog .press .beside p {
+  margin: 5px 0 0;
+  font:
+    500 15px/1.25 'Barlow Condensed',
+    sans-serif;
+}
+.beside tbody tr:first-child > * {
+  border-top: 1px dotted #2a1a1088;
+}
+.beside td small {
+  display: block;
+  color: #9c1f14;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* The gadgets have a line of their own under the figures. */
+.beside td[colspan] {
+  padding: 1px 0 4px 4px;
+  font-size: 13.5px;
+  line-height: 1.15;
+  text-align: left;
+}
+/* How the last night went between friends, over the next one's card. */
+.since {
+  margin: 0 0 10px;
+  padding: 7px 12px 8px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#fdf8ea, #f1e3bd);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 4px 9px #0009;
+  text-align: left;
+}
+dialog .since p {
+  margin: 2px 0 0;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1.2;
+}
+@media (min-width: 900px) and (min-height: 560px), (orientation: landscape) and (max-height: 500px) {
+  /* The wire keeps the left column, however many choices stand on the right. */
+  dialog[open]:has(.scales) {
+    grid-template-rows: repeat(10, auto) 1fr;
+  }
+  .press.nightly {
+    grid-template: 'head head' auto 'title title' auto 'lede lede' auto 'haul reply' auto 'haul morrow' 1fr 'rest rest' auto / 1.15fr 1fr;
+  }
+  dialog .press.nightly h2 {
+    font-size: 28px;
+  }
+  .press.nightly .lede {
+    grid-template-columns: 92px auto;
+    justify-content: center;
+    gap: 16px;
+  }
+  .press.nightly:has(.also) {
+    grid-template: 'head head' auto 'title title' auto 'lede lede' auto 'haul reply' auto 'haul morrow' 1fr 'also also' auto 'rest rest' auto / 1.15fr 1fr;
+  }
+  .nightly .also {
+    grid-area: also;
+  }
+  .nightly .reply {
+    grid-area: reply;
+    align-self: start;
+    margin-top: 14px;
+    padding: 12px 16px 14px;
+  }
+  .nightly .morrow {
+    grid-area: morrow;
+  }
+  dialog .press .morrow {
+    font-size: 17px;
+  }
+  .nightly .rest {
+    grid-area: rest;
+  }
+  .names b {
+    font-size: 29px;
+  }
+  .names li small {
+    font-size: 16px;
+  }
+  .names li {
+    padding-block: 9px;
+  }
+  .reply > b {
+    font-size: 24px;
+  }
+  dialog .press .reply p {
+    font-size: 20px;
+  }
+}
+@media (min-width: 900px) and (min-height: 560px), (orientation: landscape) and (max-height: 500px) {
+  dialog .way {
+    flex-basis: 30%;
+  }
+}
+/* On the smallest phones the letter comes before the names, or it would open out of sight. */
+@media (max-width: 760px) and (max-height: 650px) and (orientation: portrait) {
+  /* The rules are small print there, or the button would lie over the scales. */
+  dialog:has(.scales) > div.howto p {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  dialog:has(.scales) .strip.dot {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .press.nightly {
+    display: flex;
+    flex-direction: column;
+  }
+  .nightly > .names,
+  .nightly > .also,
+  .nightly > .morrow,
+  .nightly > .rest {
+    order: 1;
+  }
+}
+@media (max-width: 350px) {
+  dialog .actions .sendoff {
+    padding-inline: 6px;
+  }
+  .sendoff svg {
+    display: none;
+  }
+}
+/* The strip the next step stands on reaches the edge of the card, so nothing shows under it. The
+ * other ways on come after it, where it cannot lie over them. */
+dialog:has(.press) > .actions {
+  --edge: 14px;
+  bottom: calc(-1 * var(--edge));
+  margin-bottom: calc(-1 * var(--edge));
+  padding-bottom: var(--edge);
+}
+.actions + .ways {
+  margin-top: 24px;
+}
+@media (min-width: 761px) {
+  dialog:has(.press) > .actions {
+    --edge: 24px;
+  }
+  .actions + .ways {
+    margin-top: 32px;
+  }
+}
+/* A phone held sideways has the width and not the height. The paper gives up its picture there, so
+ * that the names, what a friend did with them and the next step share the first screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  dialog:has(.nightly, .gadgets) {
+    padding: 12px 20px;
+  }
+  dialog:has(.nightly) > .actions {
+    --edge: 12px;
+    padding-top: 10px;
+  }
+  .press.nightly {
+    padding: 6px 16px 8px;
+  }
+  .press.nightly header b {
+    font-size: 21px;
+  }
+  dialog .press.nightly h2 {
+    margin: 4px 0 2px;
+    font-size: 17px;
+  }
+  .press.nightly .lede {
+    grid-template-columns: auto;
+    margin: 0;
+  }
+  .nightly .lede figure {
+    display: none;
+  }
+  .names li {
+    padding-block: 3px;
+  }
+  .names b {
+    font-size: 20px;
+  }
+  .names li small {
+    font-size: 14px;
+  }
+  .nightly .reply {
+    margin-top: 5px;
+    padding: 6px 11px 7px;
+  }
+  .reply > b {
+    font-size: 19px;
+  }
+  dialog .press .reply p {
+    font-size: 17px;
+  }
+  dialog .press .morrow {
+    font-size: 14px;
+  }
+  /* The slip over the three gadgets is as low as it can be, so that what they do is in view. */
+  .wages {
+    padding-block: 6px;
+  }
+  .wages header {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    justify-content: center;
+    padding-bottom: 2px;
+  }
+}

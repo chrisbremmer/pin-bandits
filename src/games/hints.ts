@@ -2,48 +2,54 @@
 // rail, the tokens on the plate and the cards worth offering. The rules never
 // read this file. It asks the function they pay from, so nothing here can
 // promise what a drop does not pay.
-import { gadget, kitPays, raised, thumbs, type Gadget, type Heist, type Thumb } from './kit'
+import { gadget, kitPays, lifts, pays, thumbs, type Gadget, type Heist, type Thumb } from './kit'
 import { allows, setupDrops } from './twist'
-import type { Game } from '../rules'
 
 const lanes = [0, 1, 2, 3, 4]
-const sum = (all: number[]) => all.reduce((n, points) => n + points, 0)
 
-/** What the kit pays for the drop as it is set and for each way to set it
- * otherwise. This drop only: the plan for the vault is the player's. */
+/** The gadgets that raise both marks on this drop, and by how much each. */
+const raises = (g: Heist, d: Thumb): [name: string, lift: number][] => {
+  if (g.phase !== 'setup' || !allows(g, d.lane, d.nudge)) return []
+  const paid = kitPays(g, d)
+  return (g.twist?.kit ?? []).flatMap((id, i): [string, number][] => {
+    return paid[i] ? [[gadget(id)!.name, paid[i]]] : []
+  })
+}
+/** What the kit makes of the drop as it is set and of each way to set it otherwise: how much
+ * more both marks pay. This drop only: the plan for the vault is the player's. */
 export function asks(g: Heist, { lane, rail }: Pick<Thumb, 'lane' | 'rail'>) {
-  const paid = (lane: number, rail: number, nudge = 0) =>
-    g.phase === 'setup' && allows(g, lane, nudge) ? kitPays(g, { lane, rail, nudge }) : []
-  const pay = (lane: number, rail: number, nudge = 0) => sum(paid(lane, rail, nudge))
-  const flat = pay(lane, rail)
-  const gain = (way: number) => (allows(g, lane, way) ? pay(lane, rail, way) - flat : 0)
+  const worth = (lane: number, rail: number, nudge = 0) =>
+    g.phase === 'setup' && allows(g, lane, nudge) ? lifts(g, { lane, rail, nudge }) : 0
+  const flat = worth(lane, rail)
+  const gain = (way: number) => (allows(g, lane, way) ? worth(lane, rail, way) - flat : 0)
   // The rail is set before anybody can nudge, so each side counts with the nudge
   // that suits it best, against the drop as it is set: who does what the slip says
   // gets that much more. Where the other side would do as well, the rail is not the point.
   const side = (to: number) => {
-    const { points, nudge } = [0, -1, 1]
-      .map((nudge) => ({ points: pay(lane, to, nudge), nudge }))
-      .reduce((a, b) => (b.points > a.points ? b : a))
-    return points > Math.max(flat, pay(lane, -to, nudge))
-      ? { points: points - flat, nudge }
-      : { points: 0, nudge: 0 }
+    const { lift, nudge } = [0, -1, 1]
+      .map((nudge) => ({ lift: worth(lane, to, nudge), nudge }))
+      .reduce((a, b) => (b.lift > a.lift ? b : a))
+    return lift > Math.max(flat, worth(lane, -to, nudge))
+      ? { lift: lift - flat, nudge }
+      : { lift: 0, nudge: 0 }
   }
   return {
     /** From each chute, with the rail as it stands and no nudge. */
-    chutes: lanes.map((lane) => pay(lane, rail)),
+    chutes: lanes.map((lane) => worth(lane, rail)),
     /** What the rail to the left and to the right would add, and the nudge it takes. */
     rail: [side(-1), side(1)],
     /** What a nudge to the left and one to the right would add, or take away. */
     nudge: [gain(-1), gain(1)],
-    /** What both marks pay on top: with a nudge to the left, with none and with one to the right. */
-    raise: [-1, 0, 1].map((way) => raised(paid(lane, rail, allows(g, lane, way) ? way : 0))),
+    /** What both marks are worth on top, gadget by gadget: with a nudge to the left, with
+     * none and with one to the right. */
+    raise: [-1, 0, 1].map((way) => raises(g, { lane, rail, nudge: allows(g, lane, way) ? way : 0 })),
     /** The chutes used so far, where the kit minds: a used one is a move back, or the end of a plan. */
     used: awake(g).some((c) => c.family === 'foot') ? lanes.filter((lane) => g.chutes.includes(lane)) : [],
   }
 }
-/** Whether some way to make this drop pays, and so has its slip before the ball is let go. */
+/** Whether some way to make this drop wakes a gadget, and so has its slip before the ball is let go. */
 export const slipped = ({ chutes, rail, nudge }: ReturnType<typeof asks>) =>
-  [...chutes, ...rail.map((r) => r.points), ...nudge].some((points) => points > 0)
+  [...chutes, ...rail.map((side) => side.lift), ...nudge].some((lift) => lift > 0)
 /** Gadgets that could still pay on this vault and never will again after this drop.
  * One that this very drop pays has not been lost. */
 export function lost(g: Heist, d: Thumb): Gadget[] {
@@ -56,15 +62,14 @@ export function lost(g: Heist, d: Thumb): Gadget[] {
   return awake(g).filter((c) => !up.includes(c) && !paid[kit.indexOf(c)])
 }
 
-/** What each gadget in hand paid on the input just settled, read back off the ledger. */
-export const kitPaid = (g: Pick<Game, 'twist' | 'events' | 'actions'>) =>
-  (g.twist?.kit ?? []).map((id) =>
-    sum(
-      g.events
-        .filter((e) => e.action === g.actions.length - 1 && e.label === gadget(id)!.name)
-        .map((e) => e.points),
-    ),
-  )
+/** Whether one gadget reads another. */
+const fed = (card: Gadget, by: Gadget) => !!card.reads?.includes(by.family)
+
+/** What each gadget in hand made of the drop just settled, whatever the ball did with it. */
+export const woken = (g: Heist) => {
+  const all = thumbs(g)
+  return pays(g.twist?.kit ?? [], all.at(-1)!, all.slice(0, -1), all.length === setupDrops(g.twist))
+}
 
 /** The heist one drop further on, as far as a gadget can see it. */
 const after = (g: Heist, d: Thumb): Heist => ({
@@ -100,7 +105,7 @@ export function awake(g: Heist): Gadget[] {
   const thumbed = kit.filter((c) => c.earns && possible(g, [c]))
   return kit.filter((c) => {
     if (!c.reads) return thumbed.includes(c)
-    const food = thumbed.filter((o) => c.reads!.includes(o.family))
+    const food = thumbed.filter((o) => fed(c, o))
     // One that takes two at a time needs two that can pay on the same drop.
     return c.times!(1)
       ? food.length > 0
@@ -129,7 +134,7 @@ const pair = (a: Gadget, b: Gadget) => once('pair ' + [a.id, b.id].sort(), () =>
 /** What a kit gadget has to read in a kit. One that takes two at a time reads only
  * those that can pay on the same drop as another. */
 export function food(card: Gadget, kit: string[]) {
-  const all = kit.map((id) => gadget(id)!).filter((c) => card.reads?.includes(c.family))
+  const all = kit.map((id) => gadget(id)!).filter((c) => fed(card, c))
   return !card.reads || card.times!(1) ? all : all.filter((a) => all.some((b) => a !== b && pair(a, b)))
 }
 /** Whether a card is any use to somebody who holds this kit. Only a gadget that reads

@@ -31,7 +31,7 @@ function R(n: number) {
 const modes = Object.keys(mean) as Mode[]
 const behind: Mode[] = ['reels', 'diamond', 'dynamite']
 const pick = (g: Game) =>
-  openDoors(g.tags, g.twist).reduce((a, b) => (doorWorth(g.twist, b) > doorWorth(g.twist, a) ? b : a))
+  openDoors(g).reduce((a, b) => (doorWorth(g.twist, b) > doorWorth(g.twist, a) ? b : a))
 
 /** What a sharp player reads off a checkpoint, as in the bankroll report: the
  * points banked, 25 a tag and 20 an open door. Under a twist a tag is worth
@@ -46,7 +46,7 @@ function worth(h: Game) {
   const job = t?.job
   const { have, need } = job ? jobProgress(job, h) : { have: 0, need: 1 }
   const owed = job && !jobMet(job, h) ? ((job.pay ?? 0) * have) / need : 0
-  return h.setup + tags + 20 * openDoors(h.tags, t).length + owed
+  return h.setup + tags + 20 * openDoors(h).length + owed
 }
 function next(g: Game): Action {
   switch (g.phase) {
@@ -87,7 +87,7 @@ function heist(twist: Twist | null, skill: number) {
     }
     g = best
   }
-  const open = openDoors(g.tags, g.twist)
+  const open = openDoors(g)
   // Casual players take a random open door half of the time.
   g = advance(g, { type: 'choose', mode: skill === 1 && R(2) ? open[R(open.length)] : pick(g) })
   if (g.mode === 'getaway' && R(2)) g = advance(g, { type: 'chase' })

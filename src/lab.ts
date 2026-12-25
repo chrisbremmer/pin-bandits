@@ -19,7 +19,7 @@ const row = (id: string, name: string, blurb: string, style: string) =>
 export function labPanel(why: keyof typeof closed | '', door = false) {
   if (why) return `<h2>The Lab</h2><p>${closed[why]}</p>${button('close', 'Back to the heist', 'red')}`
   return `<h2>The Lab</h2><p>One rule bent per heist. No chips in, no chips out, nothing on the record.</p>
-  ${door ? '' : button('job', `<span><b>The Job</b><small>Five vaults in a row, marks to aim at and a kit that grows.</small></span>${icon('Play')}`, 'jobcard')}
+  ${door ? '' : button('job', `<span><b>The Job</b><small>Three vaults a night, the same for everybody, or five of your own.</small></span>${icon('Play')}`, 'jobcard')}
   ${row('readable', 'The readable drop', feels.save.hint, 'labfirst red')}
   ${feelSwitch('lab', `How a drop handles in ${kept() ? 'the Job and in ' : ''}every heist below`)}
   <div class="lab">${row('any', 'Deal me one', 'The house picks one of the twelve below.', 'labplain labany')}${row('plain', 'No twist', 'The house rules as printed.', 'labplain')}${twists

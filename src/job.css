@@ -316,15 +316,15 @@ body:has(.jobplate) #toast {
 .jobplate > b {
   order: -2;
 }
-/* A tab to pull it down by. It takes no room from what is printed. */
+/* A tab to pull it down by. It takes no room from what is printed, and no chute is under
+ * it for a thumb that lands a little high. */
 .jobplate:after {
   content: '▾';
   position: absolute;
+  right: 12px;
   bottom: -8px;
-  left: 50%;
   width: 38px;
   height: 10px;
-  translate: -50%;
   color: #7a3a10;
   background: #f0b75d;
   border-radius: 0 0 9px 9px;
@@ -401,17 +401,7 @@ body:has(.jobplate) #toast {
   background: #e2573c;
   box-shadow: 0 0 0 1px #1c0c04;
 }
-.token.hop {
-  z-index: 1;
-  animation: hop 0.26s ease-out;
-}
-@keyframes hop {
-  40% {
-    translate: 0 -7px;
-    scale: 1.18;
-  }
-}
-/* Brass slips: what the kit pays, stuck where the thumb would go. A mark's tag is white. */
+/* Slips: how much more the marks pay, stuck where the thumb would go. */
 .slip {
   position: absolute;
   z-index: 2;
@@ -429,17 +419,32 @@ body:has(.jobplate) #toast {
 .slip.cost {
   background: #e9a48c;
 }
-.slip svg {
+/* White like the price of a mark, for it is the mark that pays. */
+.slip.raise {
+  background: #fff6df;
+}
+.slip svg,
+.nudges .slip svg {
   width: 0.95em;
   height: 0.95em;
   stroke-width: 4;
 }
-/* Over the token, so that the bar under it can be watched as it climbs. */
-.token .slip {
-  bottom: 80%;
-  padding: 1px;
+/* The way to nudge, after how far the marks go up. */
+.slip svg + svg {
+  margin-left: 4px;
+}
+/* What the red ring round a token says, stuck over the title beside it. No rule is under it,
+ * and the plate stays as high as it was. */
+.jobplate > b {
+  position: relative;
+}
+.jobplate .slip.ends {
+  inset: -3px -5px;
+  justify-content: center;
   border-width: 1.5px;
-  font-size: calc(var(--coin) * 0.46);
+  font-size: 14px;
+  text-transform: none;
+  white-space: nowrap;
 }
 .tilt button,
 .nudges button {
@@ -504,6 +509,19 @@ dialog .ring {
 }
 .jobdoor .fine {
   color: #d8c193;
+}
+/* Lit doors that wait for the sum: in sight, and nothing to press. */
+dialog .waits {
+  margin: 10px auto 4px;
+  color: #d8c193;
+  font-size: 16px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.waits svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2px;
 }
 
 /* Period paper: the telegram, the job sheet and the front page. */
@@ -651,6 +669,10 @@ dialog .howto p {
   grid-template-columns: repeat(3, 1fr);
   gap: 7px;
   margin: 0 0 12px;
+}
+/* A night's job has one scale for everybody, so there is nothing to pick. */
+.scales[hidden] {
+  display: none;
 }
 dialog .scale {
   display: grid;
@@ -1130,6 +1152,17 @@ dialog:has(.press) > .actions {
   border: 4px double;
   border-radius: 50%;
 }
+.stamp.s3 {
+  color: #14604a;
+  border: 3px solid;
+  border-radius: 14px 4px;
+}
+/* On two lines, so that it stays on the paper of a narrow phone. */
+.stamp.s3 b {
+  width: min-content;
+  margin: auto;
+  white-space: normal;
+}
 /* On the front page the stamp is the last thing to land. */
 .press .stamp {
   margin: 6px 6px 7px 0;
@@ -1148,6 +1181,9 @@ dialog:has(.press) > .actions {
 }
 .press .stamp.s2 b {
   font-size: min(19px, 4.5vw);
+}
+.press .stamp.s3 b {
+  font-size: min(20px, 5.2vw);
 }
 .press.counting .stamp {
   opacity: 0;
@@ -1241,7 +1277,7 @@ dialog:has(.gadgets, .docket):after {
   }
 }
 /* A front page has columns where there is room for them, and so has an offer. */
-@media (min-width: 900px) and (min-height: 560px) {
+@media (min-width: 900px) and (min-height: 560px), (orientation: landscape) and (max-height: 500px) {
   /* The wire stands beside the rules, so that both ways on are in view. */
   dialog[open]:has(.scales) {
     display: grid;
@@ -1323,6 +1359,9 @@ dialog:has(.gadgets, .docket):after {
   }
   .press .stamp.s2 b {
     font-size: 21px;
+  }
+  .press .stamp.s3 b {
+    font-size: 24px;
   }
 }
 /* A night that ended early gets its front page too, and a stamp that is a promise. */

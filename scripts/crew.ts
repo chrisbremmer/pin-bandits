@@ -9,9 +9,9 @@
 import { aim } from '../src/aim'
 import { initPhysics } from '../src/physics'
 import { advance, atTunnels, start, type Action, type Game, type Mode } from '../src/rules'
-import { shoot } from '../src/shot'
+import { shoot, supply } from '../src/shot'
 import { counts } from '../src/games/setup'
-import { gadgets, kitPays, markPay, thumbs, type Family, type Gadget, type Thumb } from '../src/games/kit'
+import { gadgets, lifts, markPay, thumbs, type Family, type Gadget, type Thumb } from '../src/games/kit'
 import { allows, jobMet, openDoors, price, twistById, type Twist } from '../src/games/twist'
 import { chance, half } from '../src/games/odds'
 import * as job from '../src/job'
@@ -26,9 +26,9 @@ export interface Player {
   /** Drops played without looking at a thing, in a hundred. */
   blind: number
   /** What the others go by: nothing but the Drop button, the slips on the chutes,
-   * the board alone, the board and what the kit pays on this drop, or the kit's
-   * whole route as well. */
-  by: 'button' | 'slips' | 'board' | 'kit' | 'route'
+   * the highest tag with whatever rail and nudge it takes, the board alone, the board
+   * and what the kit makes of this drop, or the kit's whole route as well. */
+  by: 'button' | 'slips' | 'tags' | 'board' | 'kit' | 'route'
   /** Has the aim line on, and reads what it lights. */
   line?: boolean
   /** Reads the kit and never the board. */
@@ -45,6 +45,9 @@ export const heedless: Player = { name: 'Regular, kit ignored', blind: 20, by: '
  * by the number on it alone, or with the symbols the line puts beside it. */
 export const counter: Player = { name: 'Highest number', blind: 0, by: 'slips' }
 export const follower: Player = { ...counter, name: 'Follows the line', line: true }
+/** The same thumb with the rail and the nudge in it: whatever the tags ask for, on every
+ * ball, and never a look at the marks. */
+export const metronome: Player = { name: 'Metronome', blind: 0, by: 'tags' }
 /** The regular who does whatever the kit pays best, and never looks at the board. */
 export const hooded: Player = { name: 'Regular, board ignored', blind: 20, by: 'kit', hooded: true }
 /** Taps Drop, and nothing else. Picks the gadgets that pay the most for that. */
@@ -81,6 +84,8 @@ const line = range(30 * steps * 5).map((at) =>
 )
 const lined = (board: number, step: number, drop: number) =>
   line[(board * steps + step) * 5 + Math.floor(drop / 6)]
+// From here on the rules look their shots up as well. Nothing below draws a ball.
+supply(cased)
 /** The top row. A ball meets it above the gate or not at all, and the line goes that far. */
 const top = bits([0, 3, 6])
 const found = shots.map((s) => bits([s.cup, ...s.branches.map((b) => b.cup)]))
@@ -122,16 +127,20 @@ const walks = memo((venue: number) => {
   })
 })
 /** What the best door pays on average once the drops are done, and with it what a
- * contract about tags pays, from any tags and with so many drops to go. */
+ * contract about tags pays, from any tags and with so many drops to go. The door is one that
+ * can still make a sum, so of all the tags only the bolts light anything. Whoever counted on
+ * the machines cracked 7 vaults in 100 fewer. */
 const prospects = memo(
   ([venue, id]: [number, string]) => {
-    const twist = contract(id)
+    const twist = { ...contract(id), owed: 1 }
     const average = memo((mode: Mode) =>
       range(700).reduce((sum, i) => sum + 10 * chance(mode, venue, twist, 10 * i + 10), 0),
     )
     const bank = ids.map((tags) => {
       const met = twist.job && jobMet(twist.job, { tags, setup: 0, landed: [] })
-      return Math.max(...openDoors(tags, twist).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
+      return (
+        Math.max(...openDoors({ tags, twist, setup: 0 }).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
+      )
     })
     return range(steps).map((left) => {
       if (!left) return bank
@@ -167,18 +176,21 @@ export const spot = (v: job.Vault): Spot => ({
   nudges: v.contract?.nudges ?? steps,
   watch: v.twist.watch,
 })
-/** What these symbols pay on this drop: each new one, and the one with the ring. Every
- * gadget that pays raises both marks. */
-const signs = (at: Spot, step: number, tags: number, mask: number, paying: number) =>
-  20 * ids[mask & ~tags].length +
-  (mask & (1 << at.marks[step][0]) ? markPay.symbol + paying * markPay.raise : 0)
-/** What a shot pays on this drop, kit aside, and the tags it leaves. */
-const outcome = (at: Spot, step: number, tags: number, shot: number, paying = 0): [number, number] => [
-  priced(at.contract)[shot] +
-    signs(at, step, tags, struck[shot], paying) +
-    (found[shot] & (1 << at.marks[step][1]) ? markPay.cup + paying * markPay.raise : 0),
-  tags | struck[shot],
-]
+/** What these symbols pay on this drop: each new one, and the one with the ring, with
+ * what the kit adds to both marks. */
+const signs = (at: Spot, step: number, tags: number, mask: number, lift: number) =>
+  20 * ids[mask & ~tags].length + (mask & (1 << at.marks[step][0]) ? markPay.symbol + lift : 0)
+/** What a shot pays on this drop and how many marks it found, and the tags it leaves. */
+function outcome(at: Spot, step: number, tags: number, shot: number) {
+  const [symbol, cup] = at.marks[step],
+    ring = (struck[shot] >> symbol) & 1,
+    frame = (found[shot] >> cup) & 1
+  return {
+    points: priced(at.contract)[shot] + signs(at, step, tags, struck[shot], 0) + frame * markPay.cup,
+    marks: ring + frame,
+    tags: tags | struck[shot],
+  }
+}
 /** The twenty times each drop was seen here before: every ball on the five layouts
  * of the location that are not on the table tonight. */
 const seen = memo((board: number) =>
@@ -223,16 +235,20 @@ const habit = memo(
   (key) => key.join(),
 )
 /** What each of the thirty drops is worth on the board, as somebody who knows the
- * location would put it, with the line or without, and with so many gadgets paying on it. */
-function board(p: Player, at: Spot, step: number, tags: number, paying = (_drop: number) => 0): number[] {
+ * location would put it, with the line or without: all it pays, what the marks alone
+ * pay of that, and how many of the two it finds. */
+function board(p: Player, at: Spot, step: number, tags: number) {
   const [symbol, cup] = at.marks[step]
   const ring = rate([at.board, step, symbol, p.line]),
     frame = cupRate([at.board, cup])
-  return habit([at.contract, at.board, step, tags, p.line]).map((worth, drop) => {
-    const more = paying(drop) * markPay.raise
-    return worth + ring[drop] * (markPay.symbol + more) + frame[drop] * (markPay.cup + more)
-  })
+  const marks = ring.map((often, drop) => often * markPay.symbol + frame[drop] * markPay.cup)
+  return {
+    worth: habit([at.contract, at.board, step, tags, p.line]).map((rest, drop) => rest + marks[drop]),
+    marks,
+    finds: ring.map((often, drop) => often + frame[drop]),
+  }
 }
+type View = ReturnType<typeof board>
 
 // ─────────────── what a kit asks for
 
@@ -250,20 +266,22 @@ type Tree = typeof chuteTree
 const child = ({ width }: Tree, node: number, k: number) => node * width + 1 + k
 const spent = (past: Thumb[]) => past.filter((d) => d.nudge).length
 
+/** How many of its two marks a ball finds that somebody aims, for whoever plans ahead:
+ * the marks of the balls to come are not on the board yet. */
+export const finds = 0.7
 /** The gadgets that read one family at a time. */
 const singles = gadgets.filter((g) => g.reads && g.times!(1))
-/** One tree under one kit: what each step pays, how many gadgets pay it and which
- * of those that read one family pay with them, what it costs to put a gadget to
- * sleep, and the most that can still follow. */
+/** One tree under one kit: what each step adds to both marks, how many gadgets raise them,
+ * what it costs to put a gadget to sleep, and the most that can still follow. */
 function grown(tree: Tree, cards: Gadget[], nudges: number, watch?: number) {
   const { width, past, thumb } = tree
   const each = range(width)
   const readers = cards.filter((g) => singles.includes(g)),
     mine = cards.filter((g) => g.earns)
-  const pay = past.map(() => new Array<number>(width).fill(0)),
-    count = past.map(() => new Array<number>(width).fill(0)),
-    loss = past.map(() => new Array<number>(width).fill(0)),
-    read = past.map(() => new Array<number>(width).fill(0)),
+  const blank = () => past.map(() => new Array<number>(width).fill(0))
+  const lift = blank(),
+    count = blank(),
+    loss = blank(),
     open = past.map((so) =>
       each.map((k) => spent([...so, thumb(k)]) <= nudges && !(tree === chuteTree && k === watch)),
     )
@@ -274,30 +292,29 @@ function grown(tree: Tree, cards: Gadget[], nudges: number, watch?: number) {
     return top
   }
   for (const card of mine) {
-    const extra = readers.reduce((sum, g) => sum + (g.reads!.includes(card.family) ? g.pay : 0), 0)
+    const number = readers.reduce((sum, g) => sum + (g.reads!.includes(card.family) ? g.pay : 0), card.pay)
     const alone = past.map((so) =>
-      each.map((k) => (card.earns!(thumb(k), so, so.length === steps - 1) ? card.pay + extra : 0)),
+      each.map((k) => (card.earns!(thumb(k), so, so.length === steps - 1) ? number : 0)),
     )
     const later = best(alone)
     for (const n of past.keys())
       for (const k of each) {
-        pay[n][k] += alone[n][k]
+        lift[n][k] += alone[n][k]
         count[n][k] += Number(alone[n][k] > 0)
-        if (alone[n][k])
-          read[n][k] |= bits(
-            readers.filter((g) => g.reads!.includes(card.family)).map((g) => singles.indexOf(g)),
-          )
         const rest = each.map((j) => (open[n][j] ? (later[child(tree, n, j)] ?? 0) : 0))
-        if (!rest[k]) loss[n][k] += Math.max(...rest)
+        if (!rest[k]) loss[n][k] += Math.max(...rest) * finds
       }
   }
-  // The best step from each node by how many gadgets it pays: none, one, or more.
+  const worth = past.map((_, n) => each.map((k) => finds * lift[n][k]))
+  // The best step from each node by how many gadgets it wakes: none, one, or more.
   const tops = past.map((_, n) =>
     [0, 1, 2].map((many) =>
-      Math.max(...each.map((k) => (open[n][k] && Math.min(count[n][k], 2) === many ? pay[n][k] : -Infinity))),
+      Math.max(
+        ...each.map((k) => (open[n][k] && Math.min(count[n][k], 2) === many ? worth[n][k] : -Infinity)),
+      ),
     ),
   )
-  return { pay, count, read, loss, open, tops, later: best(pay) }
+  return { lift, count, loss, open, tops, later: best(worth) }
 }
 /** Neither tree minds the gadgets that look at the other one, so the same few come
  * up in kit after kit. */
@@ -316,12 +333,13 @@ export function read(kit: string[], nudges: number, watch?: number) {
   const chutes = branch([chuteTree, look(['chute', 'foot']), steps, watch]),
     hands = branch([gripTree, look(['hand']), nudges])
   const pair = cards.reduce((sum, g) => sum + (g.reads && !g.times!(1) ? g.pay : 0), 0)
-  const pays = (a: number, b: number, drop: number) => {
+  /** What a drop adds to both marks. */
+  const lift = (a: number, b: number, drop: number) => {
     const lane = Math.floor(drop / 6),
       grip = drop % 6
     return (
-      chutes.pay[a][lane] +
-      hands.pay[b][grip] +
+      chutes.lift[a][lane] +
+      hands.lift[b][grip] +
       (pair && chutes.count[a][lane] + hands.count[b][grip] > 1 ? pair : 0)
     )
   }
@@ -339,30 +357,24 @@ export function read(kit: string[], nudges: number, watch?: number) {
     if (top) return top
     if (left === 1) {
       for (const [i, x] of chutes.tops[a].entries())
-        for (const [j, y] of hands.tops[b].entries()) top = Math.max(top, x + y + (i + j > 1 ? pair : 0))
+        for (const [j, y] of hands.tops[b].entries())
+          top = Math.max(top, x + y + (i + j > 1 ? finds * pair : 0))
       return top
     }
     for (let drop = 0; drop < 30; drop++)
       if (open(a, b, drop)) {
         const on = route(child(chuteTree, a, Math.floor(drop / 6)), child(gripTree, b, drop % 6))
-        top = Math.max(top, pays(a, b, drop) + on)
+        top = Math.max(top, finds * lift(a, b, drop) + on)
       }
     joint.set(key, top)
     return top
   }
   return {
-    pays,
-    /** How many gadgets pay on this drop, the ones that read others among them. */
-    paying: (a: number, b: number, drop: number) => {
-      const lane = Math.floor(drop / 6),
-        grip = drop % 6,
-        many = chutes.count[a][lane] + hands.count[b][grip]
-      return many + ids[chutes.read[a][lane] | hands.read[b][grip]].length + Number(!!pair && many > 1)
-    },
-    /** The most the kit can still pay on this vault. */
+    lift,
+    /** What the kit is still worth on this vault down its best route. */
     route,
     open,
-    /** What the gadgets this drop puts to sleep could still have paid. */
+    /** What the gadgets this drop puts to sleep could still have been worth. */
     loss: (a: number, b: number, drop: number) =>
       chutes.loss[a][Math.floor(drop / 6)] + hands.loss[b][drop % 6],
   }
@@ -395,7 +407,7 @@ const follow = (h: Hand, drop: number, tags: number): Hand => ({
 })
 /** The next drop. The dice fall the same way whatever the kit, so that two kits
  * can be compared on the same luck. */
-function choose(p: Player, at: Spot, h: Hand, kit: Kit, roll: Dice): number {
+function choose(p: Player, at: Spot, h: Hand, kit: Kit, roll: Dice, view: View): number {
   // The page puts the ball over chute 3, or over the nearest one that is open.
   if (p.by === 'button') return index({ lane: at.watch === 2 ? 1 : 2, rail: 1, nudge: 0 })
   const blind = roll(100) < p.blind
@@ -405,24 +417,24 @@ function choose(p: Player, at: Spot, h: Hand, kit: Kit, roll: Dice): number {
   if (!kit.open(h.a, h.b, any)) any = index({ ...all[any], nudge: 0 })
   const which = roll(60)
   if (blind) return any
+  const tag = (drop: number) => kit.lift(h.a, h.b, drop)
+  if (p.by === 'tags') {
+    const open = range(30).filter((drop) => kit.open(h.a, h.b, drop)),
+      top = Math.max(...open.map(tag)),
+      best = open.filter((drop) => tag(drop) === top)
+    return top ? best[which % best.length] : any
+  }
   if (p.by === 'slips') {
     // The chute with the highest slip, with the rail as it stands and no nudge.
     const slips = lanes.map((lane) => {
       const drop = index({ lane, rail: h.rail, nudge: 0 }),
         on = p.line ? lined(at.board, h.step, drop) : 0
-      return kit.pays(h.a, h.b, drop) + signs(at, h.step, h.tags, on, kit.paying(h.a, h.b, drop))
+      return tag(drop) + signs(at, h.step, h.tags, on, tag(drop))
     })
     const top = Math.max(...slips),
       best = lanes.filter((_, i) => slips[i] === top)
     return top ? index({ lane: best[which % best.length], rail: h.rail, nudge: 0 }) : any
   }
-  const worths = board(
-    p,
-    at,
-    h.step,
-    h.tags,
-    p.by === 'board' ? undefined : (drop) => kit.paying(h.a, h.b, drop),
-  )
   const chutes = range(5).map(() => -Infinity)
   let best = -1,
     top = -Infinity
@@ -430,8 +442,8 @@ function choose(p: Player, at: Spot, h: Hand, kit: Kit, roll: Dice): number {
     // Of drops that are worth the same, whichever the dice point at first.
     const drop = (i * 7 + which) % 30
     if (!kit.open(h.a, h.b, drop)) continue
-    let worth = p.hooded ? 0 : worths[drop]
-    if (p.by !== 'board') worth += kit.pays(h.a, h.b, drop)
+    let worth = p.hooded ? 0 : view.worth[drop]
+    if (p.by !== 'board') worth += kit.lift(h.a, h.b, drop) * (p.hooded ? finds : view.finds[drop])
     // One drop at a time, but never glad to lose a gadget for the rest of the vault.
     if (p.by === 'kit') worth -= kit.loss(h.a, h.b, drop) / 2
     if (p.by === 'route') {
@@ -451,24 +463,21 @@ let leads: number[] | undefined
  * player who makes it sees them. */
 export const watchLeads = (into?: number[]) => (leads = into)
 
-/** Where the board and the kit would each send the ball in hand, and which of them
- * it followed: `quiet` when the kit has no chute in mind, `agree` when both want
- * the same one, and otherwise the one that was obeyed. */
-export type Pull = 'quiet' | 'agree' | 'kit' | 'board' | 'neither'
-function pull(p: Player, at: Spot, h: Hand, kit: Kit, drop: number): Pull {
-  const open = range(30).filter((d) => kit.open(h.a, h.b, d)),
-    worths = board(p, at, h.step, h.tags)
+/** Which chute the marks alone and the kit alone would each send the ball in hand down,
+ * and which of them it took: `quiet` when the kit has no chute in mind, `agree` when
+ * both want the same one, and otherwise the one that was obeyed. */
+export type Pull = 'quiet' | 'agree' | 'kit' | 'marks' | 'neither'
+function pull(at: Spot, h: Hand, kit: Kit, drop: number, view: View): Pull {
   const lane = (d: number) => Math.floor(d / 6)
-  const wants = open.map((d) => {
-    const next = follow(h, d, 0)
-    return kit.pays(h.a, h.b, d) + kit.route(next.a, next.b)
-  })
-  const top = Math.max(...wants),
-    asked = new Set(open.filter((_, i) => wants[i] === top).map(lane)),
-    best = lane(open.reduce((a, b) => (worths[b] > worths[a] ? b : a)))
-  if (asked.size === new Set(open.map(lane)).size) return 'quiet'
+  const open = range(30).filter((d) => kit.open(h.a, h.b, d)),
+    ways = new Set(open.map(lane)).size
+  const tags = open.map((d) => kit.lift(h.a, h.b, d)),
+    top = Math.max(...tags),
+    asked = new Set(open.filter((_, i) => tags[i] === top).map(lane)),
+    best = lane(open.reduce((a, b) => (view.marks[b] > view.marks[a] ? b : a)))
+  if (asked.size === ways) return 'quiet'
   if (asked.has(best)) return 'agree'
-  return asked.has(lane(drop)) ? 'kit' : lane(drop) === best ? 'board' : 'neither'
+  return asked.has(lane(drop)) ? 'kit' : lane(drop) === best ? 'marks' : 'neither'
 }
 
 /** The four drops of a vault, priced from the tables. */
@@ -476,25 +485,28 @@ function dropsOf(p: Player, at: Spot, kit: Kit, roll: Dice) {
   let hand = opening,
     paid = 0,
     points = 0,
-    given = 0,
+    gain = 0,
     moved = 0
   while (hand.step < steps) {
-    const drop = choose(p, at, hand, kit, roll)
-    const extra = kit.pays(hand.a, hand.b, drop)
-    const paying = (d: number) => kit.paying(hand.a, hand.b, d)
-    const worths = board(p, at, hand.step, hand.tags).map((worth, d) =>
-        Math.floor(d / 6) === at.watch ? -Infinity : worth,
-      ),
-      best = Math.max(...worths)
-    given += best - board(p, at, hand.step, hand.tags, paying)[drop]
-    moved += Number(Math.floor(worths.indexOf(best) / 6) !== Math.floor(drop / 6)) / steps
-    const shot = (at.board * steps + hand.step) * 30 + drop
-    const [more, tags] = outcome(at, hand.step, hand.tags, shot, paying(drop))
-    points += more + extra
-    paid += extra
-    hand = follow(hand, drop, tags)
+    const { step, tags, a, b } = hand,
+      view = board(p, at, step, tags),
+      drop = choose(p, at, hand, kit, roll, view)
+    const lift = kit.lift(a, b, drop)
+    let best = 0
+    for (let d = 1; d < 30; d++)
+      if (
+        Math.floor(d / 6) !== at.watch &&
+        (Math.floor(best / 6) === at.watch || view.worth[d] > view.worth[best])
+      )
+        best = d
+    gain += lift * view.finds[drop] - (view.worth[best] - view.worth[drop])
+    moved += Number(Math.floor(best / 6) !== Math.floor(drop / 6)) / steps
+    const got = outcome(at, step, tags, (at.board * steps + step) * 30 + drop)
+    points += got.points + lift * got.marks
+    paid += lift * got.marks
+    hand = follow(hand, drop, got.tags)
   }
-  return { points, paid, given, moved }
+  return { points, paid, gain, moved }
 }
 /** Vaults without a contract, every layout of every location as often as the next,
  * with the watchman at every chute as often as at the next. */
@@ -503,16 +515,15 @@ const bench = memo((n: number) =>
     const roll = dice(board + 1),
       watch = Math.floor(board / 30) % 5
     const marks = range(steps).map((step) => {
-      const { symbols, cups } = job.reach(board, step, { ...contract(''), watch }, cased)
+      const { symbols, cups } = job.spots(board, step, { ...contract(''), watch }, [], cased)
       return [symbols[roll(symbols.length)], cups[roll(cups.length)]]
     })
     return { board: board % 30, contract: '', marks, nudges: steps, watch }
   }),
 )
-/** What a kit does for a player: points on the four drops of a vault, what the kit
- * paid of them, what the player reckons to have given up on the board for it, the
- * marks it raised among it, and the share of drops that left the chute the board
- * alone would have had. */
+/** What a kit does for a player: points on the four drops of a vault, what the kit paid
+ * of them, what the player reckons it was worth less what the board had to be given up
+ * for it, and the share of drops that left the chute the board alone would have had. */
 export type Trial = ReturnType<typeof dropsOf>
 /** The same vaults with the same luck, at one location or at all five, for this
  * player with this kit. */
@@ -524,7 +535,7 @@ export const trial = memo(
         : [],
     )
     const each = (of: keyof Trial) => mean(runs.map((r) => r[of]))
-    return { points: each('points'), paid: each('paid'), given: each('given'), moved: each('moved') }
+    return { points: each('points'), paid: each('paid'), gain: each('gain'), moved: each('moved') }
   },
   ([p, kit, nudges, n, venue]) =>
     [p.by, p.blind, p.line, p.hooded, ...[...kit].sort(), nudges, n, venue].join(),
@@ -535,8 +546,8 @@ export const trial = memo(
 /** At the doors people read what is printed there: the one likeliest to pay what
  * the vault still needs, and once it is cracked the one that pays the most half
  * of the time. A newcomer takes any open door half of the time. */
-function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
-  const doors = openDoors(g.tags, g.twist),
+export function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
+  const doors = openDoors(g),
     need = v.target - g.setup
   if (p.green && roll(2)) return doors[roll(doors.length)]
   const promise = (m: Mode) => (need > 0 ? chance(m, v.venue, g.twist, need) : half(m, v.venue, g.twist))
@@ -567,39 +578,55 @@ function inside(g: Game, roll: Dice): Action {
       throw Error(g.phase)
   }
 }
-/** One heist through the game's own rules, and what pulled at each of its drops. */
-export function heist(p: Player, v: job.Vault, roll: Dice): { g: Game; pulls: Pull[] } {
+/** The four balls of a heist through the game's own rules, and what pulled at each of
+ * them. Nobody plays a ball otherwise for what the vault is owed. */
+export function balls(p: Player, v: job.Vault, roll: Dice) {
   let g = start(v.seed, undefined, v.twist),
     hand = opening
   const at = spot(v),
     ids = v.twist.kit ?? [],
     kit = study([ids, at.nudges, at.watch]),
-    pulls: Pull[] = []
+    pulls: Pull[] = [],
+    known: number[] = []
   while (g.phase === 'setup') {
-    const drop = choose(p, at, hand, kit, roll)
+    const view = board(p, at, hand.step, hand.tags),
+      drop = choose(p, at, hand, kit, roll, view)
     const { lane, rail, nudge } = all[drop]
     if (!allows(g, lane, nudge)) throw Error('A drop the house does not allow')
-    const extra = kit.pays(hand.a, hand.b, drop)
+    const lift = kit.lift(hand.a, hand.b, drop)
     // The tables above price drops for the report. Here they answer to the rules.
-    if (extra !== kitPays(g, all[drop]).reduce((a, b) => a + b, 0))
+    if (lift !== lifts(g, all[drop]))
       throw Error('The report reads a gadget wrong: ' + ids + ' after ' + JSON.stringify(thumbs(g)))
-    const shot = (at.board * steps + hand.step) * 30 + drop
-    const [points, tags] = outcome(at, hand.step, hand.tags, shot, kit.paying(hand.a, hand.b, drop))
+    const got = outcome(at, hand.step, hand.tags, (at.board * steps + hand.step) * 30 + drop)
     const next = advance(g, { type: 'drop', lane, rail, nudge })
     const contracted = next.events.slice(g.events.length).find((e) => e.label === 'Job done')?.points ?? 0
-    if (next.setup - g.setup !== points + extra + contracted) throw Error('The report prices a drop wrong')
-    pulls.push(pull(p, at, hand, kit, drop))
-    hand = follow(hand, drop, tags)
+    if (next.setup - g.setup !== got.points + lift * got.marks + contracted)
+      throw Error('The report prices a drop wrong')
+    pulls.push(pull(at, hand, kit, drop, view))
+    // What nobody had to wait for the ball to know: what the line lights.
+    const on = lined(at.board, hand.step, drop)
+    known.push(p.line ? signs(at, hand.step, hand.tags, on, lift) : 0)
+    hand = follow(hand, drop, got.tags)
     g = next
   }
-  g = advance(g, { type: 'choose', mode: door(p, g, v, roll) })
+  return { g, pulls, known }
+}
+/** The door they take after that, and the room behind it. */
+export function room(p: Player, v: job.Vault, settled: Game, roll: Dice) {
+  let g = advance(settled, { type: 'choose', mode: door(p, settled, v, roll) })
   if (g.mode === 'getaway' && roll(2)) g = advance(g, { type: 'chase' })
   while (g.phase !== 'done') g = advance(g, inside(g, roll))
-  return { g, pulls }
+  return g
+}
+/** One whole heist. */
+export function heist(p: Player, v: job.Vault, roll: Dice) {
+  const { g, ...drops } = balls(p, v, roll)
+  return { g: room(p, v, g, roll), ...drops }
 }
 /** The gadget that adds the most to the kit in hand at the locations still ahead,
  * by the player's own reckoning: what it would pay, less what would be given up on
  * the board for it, which nobody can tell from a line. A newcomer takes any of the three. */
+const sample = 300
 export function take(p: Player, s: job.Sheet, roll: Dice): string {
   const cards = job.offer(s),
     any = cards[roll(cards.length)]
@@ -609,8 +636,8 @@ export function take(p: Player, s: job.Sheet, roll: Dice): string {
   const ahead = job.tour(s.seed, s.tier).slice(s.stop + 1)
   const adds = memo((id: string) =>
     ahead.reduce((sum, { venue, contract }) => {
-      const { paid, given } = trial([by, [...s.kit, id], contract?.nudges ?? steps, 300, venue])
-      return sum + paid - (['slips', 'button'].includes(p.by) ? 0 : given)
+      const { paid, gain } = trial([by, [...s.kit, id], contract?.nudges ?? steps, sample, venue])
+      return sum + (['slips', 'tags', 'button'].includes(p.by) ? paid : gain)
     }, 0),
   )
   return cards.reduce((a, b) => (adds(b) > adds(a) ? b : a))

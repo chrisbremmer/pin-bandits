@@ -36,7 +36,7 @@ const acts: Act[] = [
     name: 'The Job',
     icon: 'Bomb',
     look: 'amber',
-    what: 'Five vaults in a row, and each asks for more. Every one you crack pays somebody back.',
+    what: 'Three vaults a night, the same for everybody. Every one you crack pays somebody back.',
     watch: 'Watch if gadgets change your aim.',
   },
   {

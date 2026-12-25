@@ -1,7 +1,8 @@
 // Every name another player may ever read. Nobody types one: some of the people
 // who play this are children, and a crew is found by a link anybody can pass on.
 // A page rolls from these lists and the league takes nothing else.
-const first = [
+// Append only. A link to tonight's job names its sender by the places in the first two.
+export const first = [
   'Velvet',
   'Midnight',
   'Copper',
@@ -15,7 +16,7 @@ const first = [
   'Rusty',
   'Dusty',
 ]
-const second = [
+export const second = [
   'Magpie',
   'Fingers',
   'Otter',

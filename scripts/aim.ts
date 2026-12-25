@@ -15,7 +15,7 @@ export const mean: Record<Mode, number> = {
 }
 export const doorWorth = (t: Twist | null, m: Mode) => (mean[m] * rate(t, m)) / 100
 /** A finished setup: its points, and the average worth of its best open door. */
-const haul = (g: Game) => g.setup + Math.max(...openDoors(g.tags, g.twist).map((m) => doorWorth(g.twist, m)))
+const haul = (g: Game) => g.setup + Math.max(...openDoors(g).map((m) => doorWorth(g.twist, m)))
 
 const shots = [0, 1, 2, 3, 4].flatMap((lane) =>
   [-1, 1].flatMap((rail) => [0, 1, -1].map((nudge) => ({ type: 'drop', lane, rail, nudge }) as const)),
