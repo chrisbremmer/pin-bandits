@@ -5,7 +5,7 @@ import { shift, type Worker } from './payroll'
 
 /** Points that fill the tin. A full tin pays one more person, there and then.
  * Set with `npm run job`. */
-export const full = 1000
+export const full = 2000
 
 /** Who has been paid, kept from job to job. By name, so the list can grow. */
 export interface Books {
@@ -20,6 +20,8 @@ export const blank = (): Books => ({ turns: {}, paid: {}, tin: 0 })
 
 // The list is grouped by shop. Seven at a time, any five in a row are from five shops.
 const line = shift.map((_, i) => shift[(4 + 7 * i) % shift.length])
+/** Whether this is somebody on the list. */
+export const listed = (name: unknown) => shift.some((w) => w.name === name)
 export const worker = (name: string): Worker => {
   const found = shift.find((w) => w.name === name)
   if (!found) throw Error('Not on the payroll')

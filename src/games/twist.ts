@@ -39,6 +39,8 @@ export interface Twist {
   once?: boolean
   /** Every award behind these doors, or behind all of them, at this percentage. */
   bonus?: { percent: number; modes?: Mode[] }
+  /** The Getaway's own percentage. It is the one door that nobody has to open. */
+  getaway?: number
   /** Doors bricked up for this heist. Never the Getaway. */
   shut?: Mode[]
   job?: Job
@@ -72,6 +74,7 @@ export const openDoors = (tags: number[], twist: Twist | null) =>
   unlocked(tags).filter((m) => !twist?.shut?.includes(m))
 /** What this door's awards pay tonight, in percent. */
 export function rate(twist: Twist | null, mode: Mode | null) {
+  if (mode === 'getaway' && twist?.getaway !== undefined) return twist.getaway
   const b = twist?.bonus
   return b && mode && (!b.modes || b.modes.includes(mode)) ? b.percent : 100
 }
@@ -244,6 +247,7 @@ export function checkTwist(value: unknown): Twist {
     'nudges',
     'once',
     'bonus',
+    'getaway',
     'shut',
     'job',
     'marks',
@@ -276,6 +280,7 @@ export function checkTwist(value: unknown): Twist {
     )
     return modes ? { percent, modes } : { percent }
   })
+  put('getaway', (v) => whole(v, 0, 300, 'getaway'))
   put('shut', (v) =>
     distinct(
       list(v, 1, 5, 'shut', (m) => door(m, 'shut')),

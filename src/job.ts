@@ -3,11 +3,16 @@
 // and the player's inputs, so a job can be replayed here and, one day, checked
 // by a server. Nothing in this file touches the page, the bank or a clock.
 import { advance, start, type Action, type Game } from './rules'
+import { version } from './challenge'
 import { draw } from './games/setup'
+import { worth } from './games/diamond'
 import { gadget, gadgets, kitSize, read } from './games/kit'
-import { allows, setupDrops, twistById, type Twist } from './games/twist'
+import { allows, scaled, setupDrops, twistById, type Twist } from './games/twist'
 import { shoot, type Shoot } from './shot'
 
+/** Raise the number whenever a saved job would come back as another one: new
+ * targets, contracts, gadgets or deals. An older job is then put away whole. */
+export const edition = version + '-job2'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -34,7 +39,7 @@ export const tiers: Tier[] = [
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [950, 1050, 1250, 1350, 1550],
+    targets: [850, 1000, 1150, 1300, 1450],
   },
   {
     id: 'journeyman',
@@ -72,6 +77,10 @@ export const lean: Record<string, number> = {
   'steady-hands': 50,
   'demolition-night': -50,
 }
+/** What the Getaway pays on a job, in percent. It is always open and cannot be
+ * failed, so at the full rate it was a gift in front of every target and beat
+ * most doors a player had worked to open. See `npm run doors`. */
+export const getaway = 50
 /** Percent a location moves a target, in venue order: Neon Vegas scores low and
  * the Underworld high, and a job must not be won or lost on where it ends. */
 export const pitch = [4, -8, 0, -3, 11]
@@ -104,38 +113,34 @@ export function tour(seed: number, tier: number): Stop[] {
     const earlier = draw(seed, 'tour', 1, 0, stops - 1)
     ;[order[deep], order[earlier]] = [order[earlier], order[deep]]
   }
-  return order.map((venue, i) => {
+  const plan: Stop[] = order.map((venue, i) => {
     const id = i === 2 ? contracts[rules[0]] : i === 4 ? contracts[rules[1]] : ''
     // To the nearest 50, like every other figure on the sheet.
     const target =
       Math.round((tiers[tier].targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
     return id ? { venue, target, contract: twistById(id)! } : { venue, target }
   })
+  // A location and a contract can leave a stop asking less than one before it. Never the last.
+  const last = plan[stops - 1]
+  last.target = Math.max(last.target, 50 + Math.max(...plan.slice(0, -1).map((at) => at.target)))
+  return plan
 }
 
 /** What some legal shot is sure to reach on a setup drop, whatever was played
- * before it: every nudge may be spent by then, and under a contract whose
- * chutes work once, a chute for each earlier drop is boarded up. */
+ * before it, though every nudge may be spent by then. */
 export function reach(seed: number, step: number, contract?: Twist, shots: Shoot = shoot) {
   const nudges = (contract?.nudges ?? setupDrops(contract ?? null)) > step ? [0, 1, -1] : [0]
-  const need = contract?.once ? step + 1 : 1
-  const cups = new Map<number, Set<number>>(),
-    symbols = new Map<number, Set<number>>()
-  const from = (all: Map<number, Set<number>>, what: number, lane: number) =>
-    all.set(what, (all.get(what) ?? new Set()).add(lane))
+  const cups = new Set<number>(),
+    symbols = new Set<number>()
   for (let lane = 0; lane < 5; lane++)
     for (const rail of [-1, 1])
       for (const nudge of nudges) {
         const ball = shots(seed, step, lane, rail, nudge)
-        from(cups, ball.cup, lane)
-        for (const id of ball.hits) from(symbols, id, lane)
+        cups.add(ball.cup)
+        for (const id of ball.hits) symbols.add(id)
       }
-  const sure = (all: Map<number, Set<number>>) =>
-    [...all]
-      .filter(([, lanes]) => lanes.size >= need)
-      .map(([what]) => what)
-      .sort((a, b) => a - b)
-  return { symbols: sure(symbols), cups: sure(cups) }
+  const inOrder = (all: Set<number>) => [...all].sort((a, b) => a - b)
+  return { symbols: inOrder(symbols), cups: inOrder(cups) }
 }
 
 export interface Vault extends Stop {
@@ -172,11 +177,17 @@ export function deal(
     ...at,
     stop,
     seed: board,
-    twist: { ...(at.contract ?? plain), marks, ...(kit.length ? { kit } : {}) },
+    twist: { ...(at.contract ?? plain), getaway, marks, ...(kit.length ? { kit } : {}) },
   }
 }
 
-export type Input = Action | { type: 'gadget'; id: string }
+export type Input =
+  | Action
+  | { type: 'gadget'; id: string }
+  /** The target has fallen, and the player takes it and goes. */
+  | { type: 'go' }
+  /** The vault is lost, and the player calls it off. */
+  | { type: 'quit' }
 /** One finished heist of a job: where, what it scored against what, line by line. */
 export interface Entry {
   stop: number
@@ -185,6 +196,8 @@ export interface Entry {
   lines: [label: string, points: number][]
 }
 export interface Sheet {
+  /** The edition of the rules it was opened under. */
+  edition: string
   seed: number
   tier: number
   /** Every input so far. With the seed and the tier it is the whole job. */
@@ -209,6 +222,7 @@ export const take = (s: Sheet) => s.log.filter(cracked).reduce((n, e) => n + e.s
 export function open(seed: number, tier: number): Sheet {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !tiers[tier]) throw Error('Invalid job')
   return {
+    edition,
     seed,
     tier,
     inputs: [],
@@ -234,9 +248,20 @@ export function heist(s: Sheet, shots: Shoot = shoot): Game {
   const v = vault(s, shots)
   return s.actions.reduce(advance, start(v.seed, undefined, v.twist))
 }
+/** What a diamond tray holds before it is banked. Nothing ever leaves a tray. */
+const tray = (g: Game) => (g.phase === 'diamond' ? scaled(g.twist, g.mode, worth(g.tray)) : 0)
+/** Points nothing can take back any more. The target falls to these alone. */
+export const sure = (g: Game) => g.setup + g.bonus + tray(g)
+/** Two lines of the rules would say more on this receipt than is so: the job is
+ * not done with one contract met, and a vault that held was no clean escape. */
+const reads: Record<string, string> = { 'Job done': 'Contract met', 'Clean escape': 'Lead at the escape' }
 function ledger(g: Game) {
   const sums = new Map<string, number>()
-  for (const e of g.events) sums.set(e.label, (sums.get(e.label) ?? 0) + e.points)
+  for (const e of g.events) {
+    const label = reads[e.label] ?? e.label
+    sums.set(label, (sums.get(label) ?? 0) + e.points)
+  }
+  if (tray(g)) sums.set('Diamond tray', tray(g))
   return [...sums]
 }
 /** The heist on the table as played so far: every input of it, not only the
@@ -256,20 +281,41 @@ export function settle(s: Sheet, g: Game, shots: Shoot = shoot): Sheet {
   const actions = g.actions
   const inputs = [...s.inputs.slice(0, s.inputs.length - s.actions.length), ...actions]
   if (g.phase !== 'done') return { ...s, inputs, actions: [...actions] }
-  const entry = { stop: s.stop, score: g.setup + g.bonus, target: v.target, lines: ledger(g) }
+  return close(s, v, g, inputs)
+}
+/** One heist is over: its vault is cracked at the target, and rings an alarm below it. */
+function close(s: Sheet, v: Vault, g: Game, inputs: Input[]): Sheet {
+  const entry = { stop: s.stop, score: sure(g), target: v.target, lines: ledger(g) }
   const next = { ...s, inputs, actions: [], log: [...s.log, entry] }
   if (cracked(entry)) return { ...next, state: s.stop === stops - 1 ? 'done' : 'offer' }
   return s.alarms + 1 === alarms
     ? { ...next, alarms: alarms, state: 'off' }
     : { ...next, alarms: s.alarms + 1, attempt: s.attempt + 1 }
 }
-/** The cards on offer after a cracked vault, drawn evenly from the gadgets not yet in the kit. */
-export function offer(s: Sheet): string[] {
-  const rest = gadgets.map((g) => g.id).filter((id) => !s.kit.includes(id))
-  return shuffled(s.seed, 'offer', s.stop, rest.length)
-    .slice(0, offered)
-    .map((i) => rest[i])
+/** From the moment the target falls the player may take what is certain and
+ * go. Drops and a room still to come are then left where they are. */
+export function go(s: Sheet, shots: Shoot = shoot): Sheet {
+  if (s.state !== 'vault') throw Error('No vault is open')
+  const v = vault(s, shots),
+    g = heist(s, shots)
+  if (sure(g) < v.target) throw Error('The target still stands')
+  return close(s, v, g, [...s.inputs, { type: 'go' }])
 }
+/** Call off a vault that is lost. It costs the alarm it would have cost anyway,
+ * no more, and only once a ball has been played on it. */
+export function quit(s: Sheet, shots: Shoot = shoot): Sheet {
+  if (s.state !== 'vault' || !s.actions.length) throw Error('Nothing to call off')
+  const v = vault(s, shots),
+    g = heist(s, shots)
+  if (sure(g) >= v.target) throw Error('The target has fallen')
+  return close(s, v, g, [...s.inputs, { type: 'quit' }])
+}
+/** The cards on offer after a cracked vault. The whole box is shuffled once a
+ * job and dealt off the top, so a card passed over does not come back. */
+export const offer = (s: Pick<Sheet, 'seed' | 'stop'>) =>
+  shuffled(s.seed, 'offer', 0, gadgets.length)
+    .slice(s.stop * offered, (s.stop + 1) * offered)
+    .map((i) => gadgets[i].id)
 /** Take one offered gadget and move on to the next vault. */
 export function pick(s: Sheet, id: string): Sheet {
   if (s.state !== 'offer' || !offer(s).includes(id)) throw Error('Not on offer')
@@ -285,7 +331,18 @@ export function pick(s: Sheet, id: string): Sheet {
 /** The whole job again from its seed, its tier and what the player did. */
 export function replay(seed: number, tier: number, inputs: Input[], shots: Shoot = shoot): Sheet {
   return inputs.reduce(
-    (s, input) => (input.type === 'gadget' ? pick(s, input.id) : act(s, [...s.actions, input], shots)),
+    (s, input) => {
+      switch (input.type) {
+        case 'gadget':
+          return pick(s, input.id)
+        case 'go':
+          return go(s, shots)
+        case 'quit':
+          return quit(s, shots)
+        default:
+          return act(s, [...s.actions, input], shots)
+      }
+    },
     open(seed, tier),
   )
 }
@@ -331,44 +388,77 @@ const line = (l: unknown) =>
   typeof l[0] === 'string' &&
   /^[^<>&"\p{C}]{1,40}$/u.test(l[0]) &&
   whole(l[1], -1e6, 1e6)
-/** A saved job, or nothing if it is not one. The vaults behind it are taken as
- * written and the heist on the table is played again from its inputs, so what
- * comes back is exactly where it was left. */
+/** Where a log leaves a job, played through from its first vault, or nothing
+ * when its heists do not follow from one another. */
+function follow(s: Sheet) {
+  const plan = tour(s.seed, s.tier)
+  let state: Sheet['state'] = 'vault',
+    stop = 0,
+    attempt = 0,
+    rung = 0
+  const on = () => ([state, stop, attempt] = ['vault', stop + 1, 0])
+  for (const e of s.log) {
+    if (state === 'offer') on()
+    if (state !== 'vault' || e.stop !== stop || e.target !== plan[stop].target) return
+    if (cracked(e)) state = stop === stops - 1 ? 'done' : 'offer'
+    else if (++rung === alarms) state = 'off'
+    else attempt++
+  }
+  // The gadget has been taken, and the next vault has nothing in the log yet.
+  if (state === 'offer' && s.state === 'vault') on()
+  return { state, stop, attempt, alarms: rung }
+}
+/** A saved job, or nothing if it is not one. The heists behind it are taken as
+ * written, as long as they lead to where it says it stands, and the one on the
+ * table is played again from its inputs, so what comes back is exactly where
+ * it was left. */
 export function restore(saved: unknown, shots: Shoot = shoot): Sheet | undefined {
   try {
     const s = saved as Sheet
     const ok =
+      s.edition === edition &&
       whole(s.seed, 0, 0xffffffff) &&
       whole(s.tier, 0, tiers.length - 1) &&
-      ['vault', 'offer', 'done', 'off'].includes(s.state) &&
-      whole(s.stop, 0, stops - 1) &&
-      whole(s.attempt, 0, alarms - 1) &&
-      whole(s.alarms, 0, alarms) &&
-      Array.isArray(s.kit) &&
-      s.kit.length <= kitSize &&
-      new Set(s.kit).size === s.kit.length &&
-      s.kit.every((id) => typeof id === 'string' && gadget(id)) &&
-      // One gadget for every vault behind, and the third alarm is the end.
-      s.kit.length === s.stop &&
-      (s.state !== 'offer' || s.stop < stops - 1) &&
-      (s.state !== 'done' || s.stop === stops - 1) &&
-      (s.state === 'off') === (s.alarms === alarms) &&
-      s.attempt <= s.alarms &&
       Array.isArray(s.inputs) &&
       Array.isArray(s.actions) &&
+      Array.isArray(s.kit) &&
       Array.isArray(s.log) &&
-      s.log.length <= stops + alarms &&
       s.log.every(
         (e) =>
           whole(e.stop, 0, stops - 1) &&
           whole(e.score, 0, 1e6) &&
-          whole(e.target, 0, 1e6) &&
           Array.isArray(e.lines) &&
           e.lines.every(line),
       )
     if (!ok) return
-    const { seed, tier, inputs, state, stop, attempt, alarms: tripped, kit, log, actions } = s
-    const clean: Sheet = { seed, tier, inputs, state, stop, attempt, alarms: tripped, kit, log, actions }
+    const at = follow(s)
+    if (
+      !at ||
+      at.state !== s.state ||
+      at.stop !== s.stop ||
+      at.attempt !== s.attempt ||
+      at.alarms !== s.alarms ||
+      // One gadget for every vault behind, each from the cards that were on offer there.
+      s.kit.length !== s.stop ||
+      !s.kit.every((id, stop) => offer({ seed: s.seed, stop }).includes(id)) ||
+      // The heist on the table is the tail of everything played.
+      JSON.stringify(s.inputs.slice(s.inputs.length - s.actions.length)) !== JSON.stringify(s.actions)
+    )
+      return
+    const { seed, tier, inputs, state, stop, attempt, alarms: rung, kit, log, actions } = s
+    const clean: Sheet = {
+      edition,
+      seed,
+      tier,
+      inputs,
+      state,
+      stop,
+      attempt,
+      alarms: rung,
+      kit,
+      log,
+      actions,
+    }
     if (state === 'vault' ? heist(clean, shots).phase === 'done' : actions.length) return
     return clean
   } catch {
