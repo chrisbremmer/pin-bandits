@@ -585,7 +585,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       over: !!seat && seat.game?.phase !== 'done',
       now: now(),
       midnight: midnight(new Date(now())),
-      demo: !!demo,
+      demo,
       notice: down ? 'The wire is down. This is the last we heard.' : notice,
       host: old ? undefined : host,
       line: line({ day: on, ball: n.daily.crack?.ball ?? 0, crew: crew?.name, url: base() + '#today' }),

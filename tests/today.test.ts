@@ -321,7 +321,6 @@ const paper = (more: Partial<Paper> = {}): Paper => ({
   over: false,
   now: Date.UTC(2026, 11, 28, 15),
   midnight: Date.UTC(2026, 11, 29),
-  demo: false,
   notice: '',
   line: '',
   copied: false,

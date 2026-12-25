@@ -2,7 +2,7 @@
 // chalk's chips under it, and the cards between them. Plain strings, like every
 // other panel. Nothing here asks the league or remembers anything.
 import { titles, type Game, type Twist } from '../rules'
-import type { Chalk, Crew, Daily, Glass, Table, Week } from '../league'
+import type { Chalk, Crew, Daily, Demo, Glass, Table, Week } from '../league'
 import { button, icon, scenes } from '../panels'
 import { cupY, type Path } from '../physics'
 import { shoot } from '../shot'
@@ -292,7 +292,7 @@ export interface Paper {
   over: boolean
   now: number
   midnight: number
-  demo: boolean
+  demo?: Demo
   /** What the paper has to say of itself. */
   notice: string
   /** The crew that has a seat for somebody who has signed already. */
@@ -423,7 +423,8 @@ export function clipping(o: Paper, end?: { state: 'sending' | 'in' | 'failed' | 
   ${o.old ? button('today:front', 'Back to today’s paper', 'red main', 'autofocus') : end ? button('frame:home', 'Back to the game', 'ink wide', 'autofocus') : ''}${lost(o)}</div>${rest(o)}`
 }
 
-const turning = `<div class="demo"><p><b>Demo clock</b> Only this computer’s stand-ins are in it.</p>${button('today:evening', 'Skip to this evening', 'ink')}${button('today:tomorrow', 'Skip to tomorrow', 'ink')}</div>`
+const turning = ({ over }: Demo) =>
+  `<div class="demo"><p><b>Demo clock</b> ${over ? 'It is evening. The stand-ins have been.' : 'Only this computer’s stand-ins are in it.'}</p>${over ? '' : button('today:evening', 'Skip to this evening', 'ink')}${button('today:tomorrow', 'Skip to tomorrow', 'ink')}</div>`
 
 // ---- Under the fold ------------------------------------------------------------------------
 function weekly(o: Paper) {
@@ -475,7 +476,7 @@ function people(o: Paper) {
 function rest(o: Paper) {
   if (o.old && o.step !== 'done')
     return `<div class="rest">${button('today:front', 'Back to today’s paper', 'ink wide')}${drawer(o)}</div>`
-  return `${o.demo && o.me && !o.old ? turning : ''}<div class="rest">${weekly(o)}${drawer(o)}${people(o)}</div>`
+  return `${o.demo && o.me && !o.old ? turning(o.demo) : ''}<div class="rest">${weekly(o)}${drawer(o)}${people(o)}</div>`
 }
 export const wirePanel = (day: string, text: string, again: string) =>
   `${mast(day)}<h2>The wire is down</h2><p>${text}</p>${again ? button(again, 'Try again', 'red main', 'autofocus') : ''}`

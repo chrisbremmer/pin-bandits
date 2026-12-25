@@ -97,7 +97,9 @@ test('the evening brings everybody at once, and only a player can turn the clock
   for (const op of ['evening', 'tomorrow']) assert.throws(() => d.ask(op), { code: 'token' })
   me.look()
   const before = me.glass()
+  assert.equal(d.ask('hello').demo.over, false)
   assert.deepEqual(d.ask('evening', me.key), { day })
+  assert.equal(d.ask('hello').demo.over, true, 'the page need not offer it again')
   const evening = new Date(2026, 11, 24, 19, 30).getTime()
   assert.equal(d.ask('hello').demo.now, evening)
   const { looks } = me.night()
@@ -120,6 +122,7 @@ test('tomorrow is another lock, and Mabel rings a minute after a look', () => {
   me.crack()
   assert.deepEqual(d.ask('tomorrow', me.key), { day: next })
   assert.equal(d.ask('hello').day, next)
+  assert.equal(d.ask('hello').demo.over, false)
   const [first, second] = [me.night(day), me.night(next)]
   assert.deepEqual([first.stage, second.stage], ['done', 'look'])
   assert.notEqual(first.seed % 5, second.seed % 5)

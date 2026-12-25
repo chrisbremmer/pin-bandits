@@ -1032,8 +1032,11 @@ dialog table.crew {
   border: 1.5px dashed #6b3b16;
   border-radius: 6px;
 }
-dialog .demo p {
+dialog .demo p,
+.demo button:only-of-type {
   grid-column: 1/-1;
+}
+dialog .demo p {
   margin: 0;
   font-size: 15px;
 }

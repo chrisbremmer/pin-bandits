@@ -185,7 +185,9 @@ export function demo(file, { wait = minute, clock = Date.now, fresh = false } = 
         state.came[data.day] ??= now()
         keep()
       }
-      return data.op === 'hello' ? { ...answer, demo: { now: now(), crew: { code, name: home } } } : answer
+      if (data.op !== 'hello') return answer
+      const over = !!state.over[dayName(localDay(now()))]
+      return { ...answer, demo: { now: now(), over, crew: { code, name: home } } }
     }, league)
   }
   return {

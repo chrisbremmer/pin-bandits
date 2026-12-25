@@ -150,6 +150,8 @@ export interface Week {
  * run days ahead, and a crew of stand-ins to join. See server/demo.mjs. */
 export interface Demo {
   now: number
+  /** Tonight's stand-ins have all been, so there is no evening left to skip to. */
+  over: boolean
   crew: Crew
 }
 
