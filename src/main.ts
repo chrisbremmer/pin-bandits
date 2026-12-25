@@ -49,6 +49,7 @@ import { dropName, marked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labPanel, labPick } from './lab'
 import { jobDesk } from './jobdesk'
+import { calls, previewDesk } from './preview'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -180,6 +181,8 @@ let modal = '',
 function pop(html: string, kind: string, closable = true) {
   modal = kind
   dialog.innerHTML = (closable ? btn('close', icon('X'), 'round close', 'aria-label="Close"') : '') + html
+  // A card with no way to close it carries the way back to the preview, for whoever has been there.
+  if (!closable && !busy) dialog.insertAdjacentHTML('beforeend', preview.ticket())
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
   if (!dialog.open) dialog.showModal()
@@ -520,8 +523,10 @@ const desk = jobDesk({
   close: () => go('close'),
   toast,
   framed: () => frame,
-  regular: () => vault.heists >= 20,
+  // The preview runs on an address of its own, where a regular has no record.
+  regular: () => vault.heists >= 20 || preview.visited(),
 })
+const preview = previewDesk({ read, save, show: (html) => pop(html, 'preview') })
 /** A heist that its frame keeps makes way for another, and gets its table back after it. */
 function stepAside() {
   if (!frame?.log || game.phase === 'done') return false
@@ -850,9 +855,9 @@ async function send(native: boolean) {
     $('#copied').textContent = 'Select and copy the text above.'
   }
 }
-function clearHash() {
+function clearHash(to = location.href.split('#')[0]) {
   try {
-    history.replaceState(null, '', location.href.split('#')[0])
+    history.replaceState(null, '', to)
   } catch {
     /* local documents may restrict URL updates */
   }
@@ -1152,6 +1157,9 @@ function go(id: string) {
       // Like the Lab, the Job waits for a buy-in on the table or a party round.
       desk.go(arg, num, frame ? '' : vault.ride ? 'stake' : party.active ? 'party' : '')
       break
+    case 'preview':
+      preview.go(arg)
+      break
     case 'leave':
       if (game.practice || frame) resumePractice()
       else if (riding() && game.phase !== 'done') leaving('fresh')
@@ -1272,6 +1280,11 @@ document.addEventListener('visibilitychange', () => {
     pop('<h2>Paused</h2>' + btn('resume', 'Resume', 'red'), 'pause', false)
   }
 })
+/** Somebody came for the preview. Its ticket hangs on the cabinet from now on. */
+function enter() {
+  preview.visit()
+  go('preview')
+}
 /** An invite that waits for the introduction to be over. */
 let invited = ''
 async function boot() {
@@ -1286,7 +1299,11 @@ async function boot() {
   app.classList.toggle('still', reduced)
   skin()
   const invite = party.takeInvite()
+  // This address is a door and not a place, so it is gone before the first board reads it.
+  const called = calls(location.hash)
+  if (called) clearHash()
   begin()
+  if (called) enter()
   if (location.hash === '#job') go('job:resume')
   party.init({
     launch(seed, actions) {
@@ -1339,10 +1356,14 @@ async function boot() {
     invited = invite ?? ''
     pop(intro(vault), 'intro')
   } else if (invite) party.open(invite)
-  window.onhashchange = () => {
+  window.onhashchange = (e) => {
     const code = party.takeInvite()
     if (code) party.open(code)
-    else if (location.hash === '#job') go('job:resume')
+    else if (calls(location.hash)) {
+      // A job or a friend's challenge that stood in the address stays there.
+      clearHash(e.oldURL)
+      enter()
+    } else if (location.hash === '#job') go('job:resume')
     else if (location.hash && !party.active) begin()
   }
 }

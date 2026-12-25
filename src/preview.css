@@ -1,0 +1,191 @@
+/* The 3.0 preview: a playbill with four acts on it, and the ticket it leaves. */
+.bill header {
+  display: grid;
+  grid-template: 'kid small' 1fr 'kid title' auto / 102px 1fr;
+  gap: 2px 9px;
+  margin: -8px 34px 8px -4px;
+  text-align: left;
+}
+/* The Kid leans on his rail beside the title. */
+.bill img {
+  grid-area: kid;
+  width: 106px;
+  filter: drop-shadow(0 3px 2px #000a);
+}
+.bill header small {
+  align-self: end;
+  color: #ffdd99;
+  font-size: 14px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+dialog .bill h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 26px;
+}
+dialog .bill p {
+  margin: 0 0 10px;
+  font-size: 16px;
+  text-wrap: balance;
+}
+.acts {
+  display: grid;
+  gap: 8px;
+}
+dialog .act {
+  gap: 11px;
+  width: 100%;
+  padding: 8px 10px;
+  color: #2a1a10;
+  text-align: left;
+}
+.act i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #ffe9b8;
+  background: radial-gradient(circle at 35% 25%, #7a3214, #2a0f07 75%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #ffd88a,
+    0 0 0 4px #5a2a0c;
+}
+.act i svg {
+  width: 23px;
+  height: 23px;
+}
+.act span {
+  flex: 1;
+}
+.act b {
+  display: block;
+  font: 400 21px/1.1 'Lilita One';
+}
+.act small,
+.act em {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.14;
+  text-wrap: pretty;
+}
+.act em {
+  color: #8c2c10;
+  font-style: normal;
+  font-weight: 700;
+}
+/* Each act has its own paper: newsprint, amber telegram paper, enamel and glass. */
+dialog .act.newsprint {
+  background: var(--grain), linear-gradient(#fffaf0, #eadfc0);
+}
+dialog .act.amber {
+  background: var(--grain), linear-gradient(#ffe07c, #efb544);
+}
+dialog .act.enamel {
+  color: #fff4ce;
+  background: var(--grain), linear-gradient(#e2411f, #a81b0f);
+}
+.act.enamel em {
+  color: #ffdc8f;
+}
+dialog .act.bottle {
+  color: #fff0cf;
+  background: linear-gradient(135deg, #1f7473, #0b3a46 75%);
+}
+.act.bottle em {
+  color: #8ff6e3;
+}
+.act:disabled {
+  filter: saturate(0.5) brightness(0.82);
+  cursor: default;
+}
+dialog .bill .fine {
+  margin: 10px 0 0;
+}
+dialog .putaway {
+  min-height: 0;
+  padding: 2px 4px;
+  color: #8ff6e3;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Two acts abreast where there is room for them. */
+@media (min-width: 640px) {
+  dialog:has(.bill) {
+    width: min(760px, 94vw);
+  }
+  .acts {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .bill header {
+    width: fit-content;
+    margin: -6px auto 6px;
+  }
+  dialog .bill h2 {
+    font-size: 36px;
+  }
+}
+
+/* The ticket hangs from a rivet on the side of the cabinet, clear of the glass. */
+.pass {
+  position: absolute;
+  color: #7c1f0c;
+  background: var(--grain), linear-gradient(#fff6d8, #ecd9a2);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 6px #000b;
+  font: 400 13px/1 'Lilita One';
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+#vault > .pass {
+  z-index: 3;
+  top: 19%;
+  left: 97.2%;
+  width: 22px;
+  min-height: 0;
+  padding: 16px 0 8px;
+  rotate: 2deg;
+  writing-mode: vertical-rl;
+}
+/* On a card that cannot be closed it hangs down the side in the same way. */
+dialog > .pass {
+  z-index: 1;
+  top: 14px;
+  left: 1px;
+  width: 21px;
+  min-height: 0;
+  padding: 16px 0 8px;
+  border: 0;
+  rotate: -1deg;
+  writing-mode: vertical-rl;
+}
+/* The hole it hangs by. */
+.pass::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: #1c0d06;
+  border-radius: 50%;
+}
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) {
+  #vault > .pass {
+    left: 98%;
+    width: 28px;
+    padding: 20px 0 11px;
+    font-size: 17px;
+  }
+}
