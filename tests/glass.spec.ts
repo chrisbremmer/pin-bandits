@@ -385,13 +385,16 @@ test('chalk is drawn as far as the fall is known and no further', async ({ page 
     expect(stray, name + ' chalks nothing below ' + y).toBe(0)
     expect(drawn, name + ' is chalked').toBeGreaterThan(1500)
   }
-  // The chosen chute's line is drawn in from the top, or is there at once with reduced motion.
+  // The chosen chute's line is drawn in from the top. With reduced motion a
+  // vault not seen before has all of it at once.
   const d = { seed: 0, step: 0, lane: 1, rail: 1, physics: 'save' as const }
   const alone = { ...d, shut: [0, 2, 3, 4] }
   const [begun, whole] = [await chalk(alone, 0, 720, []), await chalk(alone, 40, 720, [])]
   expect(begun.drawn).toBeLessThan(whole.drawn * 0.8)
-  expect(await chalk({ ...alone, reduced: true }, 0, 720, [])).toEqual(whole)
-  expect(await chalk({ ...alone, reduced: true }, 40, 720, [])).toEqual(whole)
+  const calm = { ...alone, seed: 12, reduced: true }
+  const there = await chalk(calm, 0, 720, [])
+  expect(there.drawn).toBeGreaterThan(1500)
+  expect(await chalk(calm, 40, 720, [])).toEqual(there)
   // The ball rubs its own line out and leaves nothing behind. With reduced
   // motion nothing else on the two boards can move apart.
   const falls: Setup[] = [d, { ...d, seed: 7, step: 2 }, { seed: 3, step: 1, lane: 3, rail: -1 }]
@@ -400,6 +403,43 @@ test('chalk is drawn as far as the fall is known and no further', async ({ page 
     expect(first).toBeGreaterThan(400)
     expect([last, grew]).toEqual([0, 0])
     expect(low).toBeLessThanOrEqual((o.physics ? saveAimY : aimY) + 12)
+  }
+  expect(errors).toEqual([])
+})
+
+test('a ball that rattles between two pins is chalked to the end without clotting', async ({ page }) => {
+  const { errors } = await glass(page)
+  // The first of these was a scribble no one could read.
+  for (const [seed, step, lane] of [
+    [1123581321, 3, 3],
+    [1, 2, 2],
+    [1, 1, 3],
+    [0, 2, 3],
+  ]) {
+    const { line } = aim(shoot(seed, step, lane, 1, 0, 'save'), saveAimY)
+    const strokes = await page.evaluate(async (line) => {
+      const { stroke } = await import('/src/chalk.ts' as string)
+      const c = document.createElement('canvas').getContext('2d')!
+      const strokes: { w: number; points: { x: number; y: number }[] }[] = []
+      let points: { x: number; y: number }[] = []
+      c.beginPath = () => void (points = [])
+      c.moveTo = c.lineTo = (x, y) => void points.push({ x, y })
+      c.stroke = () => void strokes.push({ w: c.lineWidth, points })
+      stroke(c, line, true)
+      return strokes
+    }, line)
+    // The bold pass and its dark edge never go over the same spot twice.
+    const bold = strokes.filter((s) => s.w > 3 && s.w < 6).map((s) => s.points[1])
+    for (const [i, a] of bold.entries())
+      for (const b of bold.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(9)
+    // Yet no part of the real fall is left out: a stroke, bold or light, for
+    // every 18 px of it that is clear of the chute.
+    const seen = strokes.filter((s) => s.w < 6)
+    const clear = line.filter((q) => q.y > 64)
+    const far = clear.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - clear[i].x, q.y - clear[i].y), 0)
+    expect(Math.abs(seen.length - far / 18)).toBeLessThan(2)
+    expect(seen.length).toBeGreaterThan(bold.length)
+    for (const q of seen.flatMap((s) => s.points)) expect(line).toContainEqual(q)
   }
   expect(errors).toEqual([])
 })

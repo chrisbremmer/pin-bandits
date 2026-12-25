@@ -9,33 +9,38 @@ const chalk = '#fff4d6',
 const mouth = 64
 /** One chute's line in short chalk strokes that trail off where the knowledge
  * ends. `from` rubs out the ticks a ball has flown. `share` is how much of the
- * line the chalk has reached, for drawing it in. */
+ * line the chalk has reached, for drawing it in. Where a ball rattles between
+ * two pins only the first pass is bold, or the strokes would clot. */
 export function stroke(c: Ctx, line: Point[], bold: boolean, from = 0, share = 1) {
   const [on, gap, w] = bold ? [11, 7, 4.4] : [5, 9, 2.3]
   const far = [0]
   for (let i = 1; i < line.length; i++)
     far.push(far[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y))
   const length = far[far.length - 1]
+  const marks: Point[] = []
   c.save()
   c.lineCap = c.lineJoin = 'round'
-  for (let i = 1, dash: Point[] = []; i < line.length; i++) {
-    const inked = far[i] % (on + gap) < on && i > from && line[i].y > mouth && far[i] <= length * share
-    if (inked) dash.push(...(dash.length ? [] : [line[i - 1]]), line[i])
-    if (dash.length && (!inked || i === line.length - 1)) {
+  for (let i = 1, dash = 0; i < line.length; i++) {
+    const inked = far[i] % (on + gap) < on && line[i].y > mouth && far[i] <= length * share
+    if (inked) dash ||= i
+    if (dash && (!inked || i === line.length - 1)) {
+      const at = line[dash]
+      const heavy = bold && !marks.some((q) => Math.hypot(q.x - at.x, q.y - at.y) < 10)
+      if (heavy) marks.push(at)
       c.beginPath()
-      dash.forEach((q, k) => (k ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)))
+      for (const q of line.slice(Math.max(dash - 1, from), inked ? i + 1 : i)) c.lineTo(q.x, q.y)
       const fade = Math.min(1, 0.22 + (length - far[i]) / 70)
-      if (bold) {
+      if (heavy) {
         c.globalAlpha = 0.5 * fade
         c.strokeStyle = ink
         c.lineWidth = w + 3.4
         c.stroke()
       }
-      c.globalAlpha = (bold ? 1 : 0.5) * fade
+      c.globalAlpha = (heavy ? 1 : 0.5) * fade
       c.strokeStyle = chalk
-      c.lineWidth = w
+      c.lineWidth = heavy || !bold ? w : 2.3
       c.stroke()
-      dash = []
+      dash = 0
     }
   }
   c.restore()
