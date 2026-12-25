@@ -266,10 +266,18 @@ test('a pursuit that ends in the alarm is told what it paid, and is no escape', 
 test('the front page of a job keeps still under its stamp, whatever the scale and the phone', async ({
   page,
 }) => {
-  const errors = await open(page, '#job', desk(played(job.stops, 2, 700)))
+  const s = played(job.stops, 2, 700)
+  const errors = await open(page, '#job', {
+    ...desk(s),
+    cleared: [0, 0, 1],
+    best: [null, null, { take: job.take(s), alarms: 0 }],
+  })
   const dialog = page.locator('dialog[open]'),
     seal = dialog.locator('.press .stamp')
   await expect(dialog.locator('[data-take]')).toHaveText(/^\d\d,\d{3}$/)
+  await expect(dialog.locator('.facts')).toContainText(
+    'Your first on this scale, so that is the take to beat.',
+  )
   for (const tier of job.tiers)
     for (const width of [320, 360, 390, 414]) {
       await page.setViewportSize({ width, height: 844 })

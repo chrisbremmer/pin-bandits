@@ -840,7 +840,9 @@ export function jobDesk(host: Host) {
         ? ' The best yet on this scale.'
         : best && !(won && take === best.take)
           ? ` Best on this scale: ${n(best.take)}.`
-          : ''
+          : won
+            ? ' Your first on this scale, so that is the take to beat.'
+            : ''
     const most = (of: (e: job.Entry) => number) =>
         wins.length ? wins.reduce((a, b) => (of(b) > of(a) ? b : a)) : undefined,
       top = most((e) => e.score),
