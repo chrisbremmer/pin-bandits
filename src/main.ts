@@ -757,7 +757,6 @@ async function act(a: Action) {
     const nudge = await animate(before, after)
     // The display previews the unnudged ball. Only the chosen one is scored.
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
-    if (run === epoch) await frame?.tally?.(after)
   } finally {
     live = false
     pending = undefined

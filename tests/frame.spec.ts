@@ -129,6 +129,8 @@ test.describe('a goal in print', () => {
   const big = 400
 
   test('a big ball on the way to a miss is counted, and never cheered', async ({ page }) => {
+    // Most of it goes into looking for the vault.
+    test.setTimeout(150000)
     const { dice, games } = find(2, (g, target) => {
       const games = [drops(g)[0]]
       if (games[0].setup < big) return

@@ -267,9 +267,9 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   assert.deepEqual(
     job.tiers.map((t) => t.targets),
     [
-      [600, 700, 900, 950, 1100],
-      [900, 1050, 1300, 1450, 1750],
-      [1100, 1350, 1650, 1950, 2400],
+      [650, 750, 900, 950, 1100],
+      [850, 1050, 1250, 1400, 1650],
+      [1100, 1300, 1650, 1850, 2300],
     ],
   )
   assert.deepEqual(job.pitch, [3, -9, -1, 2, 5])
@@ -1013,9 +1013,9 @@ test('contracts and the kit together: the contract prices the board, and the mar
       'Skipping Rope': on(310, 1, 3),
       'Long Rope': on(370, 2),
       'Door Shim': on(140, 1),
-      // One nudge in the vault, whatever the balls strike. No other gadget reads it.
-      'Rubber Mallet': 490,
-      'Strong Arm': on(100, 1),
+      // One nudge in the vault, so the last ball wakes it, and the arm reads both.
+      'Rubber Mallet': on(650, 3),
+      'Strong Arm': on(100, 1, 3),
     }
     assert.ok(on(1, 1, 2, 3) > 0)
     for (const label of ['Marked symbol', 'Marked cup', ...kit.map((id) => gadget(id)!.name)])

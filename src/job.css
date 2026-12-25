@@ -312,15 +312,15 @@ body:has(.jobplate) #toast {
 .jobplate > b {
   order: -2;
 }
-/* A tab to pull it down by. It takes no room from what is printed. */
+/* A tab to pull it down by. It takes no room from what is printed, and no chute is under
+ * it for a thumb that lands a little high. */
 .jobplate:after {
   content: '▾';
   position: absolute;
+  right: 12px;
   bottom: -8px;
-  left: 50%;
   width: 38px;
   height: 10px;
-  translate: -50%;
   color: #7a3a10;
   background: #f0b75d;
   border-radius: 0 0 9px 9px;
@@ -397,17 +397,7 @@ body:has(.jobplate) #toast {
   background: #e2573c;
   box-shadow: 0 0 0 1px #1c0c04;
 }
-.token.hop {
-  z-index: 1;
-  animation: hop 0.26s ease-out;
-}
-@keyframes hop {
-  40% {
-    translate: 0 -7px;
-    scale: 1.18;
-  }
-}
-/* Brass slips: what the kit pays, stuck where the thumb would go. A mark's tag is white. */
+/* Slips: how much more the marks pay, stuck where the thumb would go. */
 .slip {
   position: absolute;
   z-index: 2;
@@ -425,7 +415,7 @@ body:has(.jobplate) #toast {
 .slip.cost {
   background: #e9a48c;
 }
-/* It raises the marks and pays nothing by itself, so it is white like them. */
+/* White like the price of a mark, for it is the mark that pays. */
 .slip.raise {
   background: #fff6df;
 }
@@ -439,12 +429,18 @@ body:has(.jobplate) #toast {
 .slip svg + svg {
   margin-left: 4px;
 }
-/* Over the token, so that the bar under it can be watched as it climbs. */
-.token .slip {
-  bottom: 80%;
-  padding: 1px;
+/* What the red ring round a token says, stuck over the title beside it. No rule is under it,
+ * and the plate stays as high as it was. */
+.jobplate > b {
+  position: relative;
+}
+.jobplate .slip.ends {
+  inset: -3px -5px;
+  justify-content: center;
   border-width: 1.5px;
-  font-size: calc(var(--coin) * 0.46);
+  font-size: 14px;
+  text-transform: none;
+  white-space: nowrap;
 }
 .tilt button,
 .nudges button {
@@ -1108,8 +1104,12 @@ dialog:has(.press) > .actions {
 .press .stamp.s2 {
   padding: 9px 16px 8px;
 }
+/* On two lines, or it does not fit beside a take of five figures on a phone. */
 .press .stamp.s2 b {
+  max-width: 6.6em;
+  margin: auto;
   font-size: 16px;
+  white-space: normal;
 }
 .press .stamp.s3 b {
   font-size: min(20px, 5.2vw);

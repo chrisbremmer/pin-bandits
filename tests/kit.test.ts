@@ -160,11 +160,11 @@ test('each gadget raises both marks by what its card says, and pays nothing by i
       ['Long Rope', 'Move three or four chutes over: both marks pay 370 more.'],
       ['Hand Mirror', 'From 1 to 5, from 2 to 4 or back: both marks pay 390 more.'],
       ['Return Ticket', 'Come back to a chute you have left: both marks pay 390 more.'],
-      ['Floor Plan', 'A different chute on every drop pays 620 with the last ball.'],
+      ['Floor Plan', 'The last ball, with a different chute on every drop: both marks pay 900 more.'],
       ['Door Shim', 'Rail and nudge the same way: both marks pay 140 more.'],
       ['Crow Bar', 'Rail one way, nudge the other: both marks pay 130 more.'],
       ['Metronome', 'Nudge the other way from your last nudge: both marks pay 200 more.'],
-      ['Rubber Mallet', 'Exactly one nudge in the vault pays 490 with the last ball.'],
+      ['Rubber Mallet', 'The last ball, with exactly one nudge in the vault: both marks pay 650 more.'],
       ['Ring of Keys', 'For each chute, footwork or nudge gadget awake: both marks pay 100 more.'],
       ['Matched Set', 'Two or more chute, footwork or nudge gadgets awake: both marks pay 300 more.'],
       ['Oil Can', 'For each chute gadget awake: both marks pay 200 more.'],
@@ -176,12 +176,8 @@ test('each gadget raises both marks by what its card says, and pays nothing by i
     Object.keys(cases),
     gadgets.map((g) => g.id),
   )
-  // The two that ask for the whole vault pay outright. No other card says it pays.
-  assert.deepEqual(
-    gadgets.filter((g) => g.whole).map((g) => g.name),
-    ['Floor Plan', 'Rubber Mallet'],
-  )
-  for (const g of gadgets) assert.equal(g.text.endsWith(`: both marks pay ${g.pay} more.`), !g.whole, g.name)
+  // One rule for all twenty: whatever a card asks for, it is the marks that pay.
+  for (const g of gadgets) assert.ok(g.text.endsWith(`: both marks pay ${g.pay} more.`), g.name)
   // The ring is round symbol 0 and the frame round cup 2, and beside each ball stands how many
   // of the two it finds. A machine, the neon marker and an empty drop change nothing.
   const marks = Array(4).fill([0, 2])
@@ -208,7 +204,7 @@ test('each gadget raises both marks by what its card says, and pays nothing by i
               route(text).reduce(advance, start(1, undefined, twist({ marks, ...(kit.length && { kit }) })))
             const bare = heist(others),
               g = heist([...others, card.id])
-            const want = times.map((n, step) => n * card.pay * (card.whole ? 1 : sky[step][1]))
+            const want = times.map((n, step) => n * card.pay * sky[step][1])
             assert.deepEqual(paid(g, card.name), want, card.name + ' on ' + text)
             // Where a gadget stands in the kit makes no difference to it.
             assert.deepEqual(paid(heist([card.id, ...others]), card.name), want)
@@ -276,14 +272,8 @@ function earned(name: string, all: Drop[], n: number, drops: number): boolean {
 }
 /** What a whole kit makes of a drop, card by card, read off those cards. */
 function owed(kit: Gadget[], all: Drop[], n: number, drops: number) {
-  // The two that pay for the whole vault raise no mark, so no other gadget reads them.
   const works = (family: string) =>
-    kit.filter(
-      (g) =>
-        g.family === family &&
-        !['Floor Plan', 'Rubber Mallet'].includes(g.name) &&
-        earned(g.name, all, n, drops),
-    ).length
+    kit.filter((g) => g.family === family && earned(g.name, all, n, drops)).length
   const every = works('chute') + works('foot') + works('hand')
   const linked: Record<string, number> = {
     'Ring of Keys': every,
@@ -326,7 +316,7 @@ test('any kit does what its cards say on every drop, nudged or not, under every 
                 Number([cup, ...branches.map((b) => b.cup)].includes(marks[n][1]))
             assert.deepEqual(
               cards.map((c) => paid(g, c.name)[n]),
-              want.map((points, i) => (cards[i].whole ? points : points * struck)),
+              want.map((points) => points * struck),
               [id, kit, struck, JSON.stringify(actions)].join(' '),
             )
             assert.deepEqual(kitPays(was, d as Thumb), want)
@@ -375,14 +365,11 @@ test('a banner for a drop paid on several lines names the drop, not its last lin
 // ─────────────── what the screen says before the drop
 
 test('what the slips say is what the drop does, on 400 dealt vaults: every chute, rail and nudge', () => {
-  type Says = { sure: number; lift: number }
   const roll = dice(7)
   let vaults = 0,
     tags = 0,
     marks: number[][] = []
   const rails = new Set<string>()
-  const worth = ({ sure, lift }: Says) => sure + lift,
-    over = (a: Says, b: Says) => ({ sure: a.sure - b.sure, lift: a.lift - b.lift })
   rigged(
     // Every ball finds the ring and misses the frame, so the ledger has each raise once.
     (step) => ({ hits: [marks[step][0]], cup: (marks[step][1] + 1) % 7 }),
@@ -398,16 +385,11 @@ test('what the slips say is what the drop does, on 400 dealt vaults: every chute
         vaults++
         marks = v.twist.marks!
         let g = start(v.seed, undefined, v.twist)
-        /** What the rules make of the kit for one drop: outright, and on top of a mark. */
-        const pay = (lane: number, rail: number, nudge: number): Says | undefined => {
+        /** What the rules make of the kit for one drop, on top of the one mark it strikes. */
+        const pay = (lane: number, rail: number, nudge: number) => {
           if (!allows(g, lane, nudge)) return undefined
           const next = advance(g, drop(lane, rail, nudge))
-          const of = (whole: boolean) =>
-            kit.reduce((n, id) => {
-              const { name, whole: all } = gadget(id)!
-              return n + (!!all === whole ? paid(next, name)[g.step] : 0)
-            }, 0)
-          return { sure: of(true), lift: of(false) }
+          return names(kit).reduce((n, name) => n + paid(next, name)[g.step], 0)
         }
         while (g.phase === 'setup') {
           for (const rail of [-1, 1])
@@ -415,41 +397,38 @@ test('what the slips say is what the drop does, on 400 dealt vaults: every chute
               // No ball can stand over a chute that is shut, and nothing is promised for one.
               if (!allows(g, lane, 0)) continue
               const said = asks(g, { lane, rail })
-              for (let c = 0; c < 5; c++)
-                assert.deepEqual(said.chutes[c], pay(c, rail, 0) ?? { sure: 0, lift: 0 })
+              for (let c = 0; c < 5; c++) assert.equal(said.chutes[c], pay(c, rail, 0) ?? 0)
               const flat = pay(lane, rail, 0)!
-              tags += Number(worth(flat) > 0)
+              tags += Number(flat > 0)
               for (const [i, way] of [-1, 1].entries())
-                assert.deepEqual(said.nudge[i], over(pay(lane, rail, way) ?? flat, flat))
+                assert.equal(said.nudge[i], (pay(lane, rail, way) ?? flat) - flat)
               for (const [i, side] of [-1, 1].entries()) {
-                const { nudge, ...more } = said.rail[i],
-                  points = worth(more)
+                const { nudge, lift: points } = said.rail[i]
                 // Whoever does what the slip on the rail says has that much more than with the drop as set.
                 if (points) {
-                  assert.deepEqual(over(pay(lane, side, nudge)!, flat), more)
+                  assert.equal(pay(lane, side, nudge)! - flat, points)
                   rails.add([side === rail, nudge].join())
                 }
                 // No nudge gets more out of that side, and none is asked for where none is needed.
                 const tried = [0, -1, 1].map((way) => pay(lane, side, way)),
-                  best = Math.max(...tried.map((one) => (one ? worth(one) : 0)))
-                const does = [0, -1, 1].filter((_, k) => tried[k] && worth(tried[k]!) === best)
-                if (points) assert.ok(does[0] === nudge && best === worth(flat) + points)
+                  best = Math.max(...tried.map((one) => one ?? 0))
+                const does = [0, -1, 1].filter((_, k) => tried[k] === best)
+                if (points) assert.ok(does[0] === nudge && best === flat + points)
                 // Without a slip there is nothing to gain, or the other side does as well.
-                else assert.ok(best <= worth(flat) || worth(pay(lane, -side, does[0])!) >= best)
+                else assert.ok(best <= flat || pay(lane, -side, does[0])! >= best)
               }
             }
           const all = legal(g)
           g = advance(g, all[roll(all.length)])
         }
         // Nothing is asked of a drop that is not to come.
-        const none = { sure: 0, lift: 0 }
         assert.deepEqual(asks(g, { lane: 0, rail: 1 }), {
-          chutes: [none, none, none, none, none],
+          chutes: [0, 0, 0, 0, 0],
           rail: [
-            { ...none, nudge: 0 },
-            { ...none, nudge: 0 },
+            { lift: 0, nudge: 0 },
+            { lift: 0, nudge: 0 },
           ],
-          nudge: [none, none],
+          nudge: [0, 0],
           raise: [[], [], []],
           used: [],
         })
@@ -490,21 +469,20 @@ test('the price beside the marks is what a struck one pays, and a ball that stri
           const lines = g.events.filter((e) => e.action === step)
           const of = (labels: string[]) =>
             lines.filter((e) => labels.includes(e.label)).reduce((n, e) => n + e.points, 0)
-          const raising = kit.map((id) => gadget(id)!).filter((c) => !c.whole)
           // The two prices as they stood, less what the mark pays by itself.
-          assert.equal(of(raising.map((c) => c.name)), more * (ring + frame))
+          assert.equal(of(names(kit)), more * (ring + frame))
           assert.equal(of(['Marked symbol', 'Marked cup']), 150 * ring + 200 * frame)
           // Each gadget has its name on the sum exactly when it had a hand in it.
-          for (const c of raising) {
-            const by = said.find(([name]) => name === c.name)
-            assert.equal(of([c.name]), (by?.[1] ?? 0) * (ring + frame))
-            if (by) seen.add(c.name)
+          for (const name of names(kit)) {
+            const by = said.find(([raises]) => raises === name)
+            assert.equal(of([name]), (by?.[1] ?? 0) * (ring + frame))
+            if (by) seen.add(name)
           }
         }
       }
     },
   )
-  assert.equal(seen.size, gadgets.filter((g) => !g.whole).length)
+  assert.equal(seen.size, gadgets.length)
 })
 
 test('a slip is printed before the drop exactly when some way to make it pays', () => {
@@ -523,7 +501,7 @@ test('a slip is printed before the drop exactly when some way to make it pays', 
             const all = legal(g) as Drop[]
             for (const d of all) {
               const said = asks(g, d),
-                rail = said.rail.filter((side) => side.sure + side.lift > 0).length
+                rail = said.rail.filter((side) => side.lift > 0).length
               // As src/board.ts and the buttons under it print them.
               const under = chuteSlips({
                 pays: said.chutes,
@@ -616,7 +594,7 @@ test('a gadget is asleep exactly when nothing that can still be dropped would ma
         drop(0, 1, 1),
       ),
   )
-  assert.deepEqual(names(awake(spent).map((c) => c.id)), ['Rubber Mallet'])
+  assert.deepEqual(names(awake(spent).map((c) => c.id)), ['Rubber Mallet', 'Strong Arm'])
   // Nobody can move to the chute the watchman sits at.
   const guarded = start(1, undefined, twist({ watch: 2, kit: ['plumb-bob', 'oil-can', 'knee-pads'] }))
   assert.deepEqual(names(awake(guarded).map((c) => c.id)), ['Oil Can', 'Knee Pads'])
@@ -668,10 +646,10 @@ test('a gadget that reads others is only offered to a kit that gives it somethin
     ['Oil Can', ['plumb-bob'], true],
     ['Oil Can', ['side-step', 'door-shim'], false],
     ['Dance Card', ['long-rope'], true],
-    // One that pays for the whole vault raises no mark, so there is nothing in it to read.
-    ['Dance Card', ['floor-plan'], false],
-    ['Strong Arm', ['rubber-mallet'], false],
-    ['Ring of Keys', ['floor-plan', 'rubber-mallet'], false],
+    // One that asks for the whole vault is awake on its last ball, and read there like the rest.
+    ['Dance Card', ['floor-plan'], true],
+    ['Strong Arm', ['rubber-mallet'], true],
+    ['Matched Set', ['floor-plan', 'rubber-mallet'], true],
     ['Dance Card', ['knee-pads', 'door-shim'], false],
     ['Strong Arm', ['metronome'], true],
     ['Strong Arm', ['knee-pads', 'right-boot'], false],
@@ -703,7 +681,7 @@ test('what a Matched Set is said to work with can pay on the same drop as someth
   const drops = [0, 1, 2, 3, 4].flatMap((lane) =>
     [-1, 1].flatMap((rail) => [-1, 0, 1].map((nudge) => ({ lane, rail, nudge }))),
   )
-  const works = gadgets.filter((g) => !g.reads && !g.whole),
+  const works = gadgets.filter((g) => !g.reads),
     met = new Set<string>()
   const roll = dice(31)
   for (let k = 0; k < 60000; k++) {
@@ -712,8 +690,6 @@ test('what a Matched Set is said to work with can pay on the same drop as someth
     for (const a of paid) for (const b of paid) if (a !== b) met.add(a.id + b.id)
   }
   const set = gadget('matched-set')!
-  for (const g of gadgets)
-    if (g.whole) assert.deepEqual(food(set, [g.id, 'knee-pads', 'door-shim']).length, 2)
   for (const a of works)
     for (const b of works)
       if (a !== b) assert.equal(food(set, [a.id, b.id]).length === 2, met.has(a.id + b.id), a.id + ' ' + b.id)

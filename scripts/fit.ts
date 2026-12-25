@@ -128,6 +128,8 @@ export function scales(jobs: number) {
           const most = first * (1 + ((last - 1) * stop) / (targets.length - 1))
           return Math.max(0, odds.filter((x) => x <= most).length - 1)
         })
+        // A kit can grow faster than the odds, but no vault asks for less than the one before it.
+        for (const i of sums.keys()) if (i) sums[i] = Math.max(sums[i], sums[i - 1])
         const shares = books.map((book) => finish(book, sums))
         // To a tenth of the way into a goal, or the next sample would fall out of it again. Where
         // two goals pull apart, each gives way a little before one gives way a lot.

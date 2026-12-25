@@ -14,7 +14,7 @@ import { shoot, type Physics, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job10'
+export const edition = version + '-job11'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -41,21 +41,21 @@ export const tiers: Tier[] = [
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [600, 700, 900, 950, 1100],
+    targets: [650, 750, 900, 950, 1100],
   },
   {
     id: 'journeyman',
     name: 'Journeyman Scale',
     blurb: 'Honest targets for a steady hand.',
     stamp: 'Paid in full',
-    targets: [900, 1050, 1300, 1450, 1750],
+    targets: [850, 1050, 1250, 1400, 1650],
   },
   {
     id: 'master',
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1100, 1350, 1650, 1950, 2400],
+    targets: [1100, 1300, 1650, 1850, 2300],
   },
 ]
 
@@ -70,7 +70,7 @@ export const scales: Tier[] = [
     blurb: 'Three vaults, and the same sums for everybody.',
     stamp: 'Paid\u00a0by morning',
     // Set with `npm run nights -- fit`, with the aim line on, as a job starts.
-    targets: [900, 1350, 2300],
+    targets: [950, 1350, 2250],
   },
 ]
 /** The place of the night's. */

@@ -19,7 +19,21 @@ import { breath, cues, Flight, hover, type Cue, type FX, type Run } from './flig
 import { aim, aimY, saveAimY, type Aim } from './aim'
 import { circled, lean, saves, stroke } from './chalk'
 import { markPay } from './games/kit'
-import { arrowSpots, chuteSlips, cupTag, figure, nudgeSlips, type Asks, type Sign, type Slip } from './slips'
+import {
+  arrowSpots,
+  chuteSlips,
+  cupTag,
+  priced,
+  ringTag,
+  figure,
+  nudgeSlips,
+  rim,
+  ringed,
+  type Asks,
+  type Price,
+  type Sign,
+  type Slip,
+} from './slips'
 import {
   arc,
   box,
@@ -148,6 +162,8 @@ type Note = {
   by?: string[]
 }
 const chalk = '#fffbe8'
+/** Why a gadget that was awake has paid nothing. */
+const unmarked = 'No mark struck'
 const calm = { x: 300, y: 360, zoom: 1 }
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
 const covers = (r: DOMRect, { clientX: x, clientY: y }: PointerEvent) =>
@@ -209,6 +225,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
   // takes them and however often one comes back.
   let struck = false
   let framed = false
+  /** Balls of this drop that are in a cup. */
+  let down = 0
   // The price at the marks as it was and as it is now, and since when, so that it can
   // be seen to change when a gadget wakes.
   let price = { board: '', from: 0, to: 0, at: 0 }
@@ -325,6 +343,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     offer = 0
     struck = false
     framed = false
+    down = 0
     camera = { ...calm }
     jolt = { x: 0, y: 0 }
   }
@@ -379,6 +398,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     const done = o.want
       ? o.want.filter((id) => o.tags.includes(id)).length + ' of ' + o.want.length + ' lit.'
       : o.tags.length + ' tags.'
+    const raised = (o.kit?.chutes ?? []).flatMap((more, i) => (more ? `${more} from chute ${i + 1}` : []))
     canvas.setAttribute(
       'aria-label',
       `${venues[venue].name} board.${from} ${done}` +
@@ -388,16 +408,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
           ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol + lift()} more, and cup ${o.mark[1] + 1} ${markPay.cup + lift()} more.`
           : '') +
         (o.watch === undefined ? '' : ` The watchman sits at chute ${o.watch + 1}.`) +
-        (['lift', 'sure'] as const)
-          .map((what) => {
-            const from = (o.kit?.chutes ?? []).flatMap((n, i) =>
-              n[what] ? `${n[what]} from chute ${i + 1}` : [],
-            )
-            return !from.length
-              ? ''
-              : ` ${what === 'lift' ? 'Both marks go up by' : 'Your kit pays'} ${from.join(', ')}.`
-          })
-          .join(''),
+        (raised.length ? ` Both marks go up by ${raised.join(', ')}.` : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -586,6 +597,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       // For tests: the cup the launched ball was shown to land in.
       if (!cue.ball) canvas.dataset.cup = String(cue.cup)
       const cx = (cue.cup! + 0.5) * well
+      down++
+      // A gadget was awake and the last ball is in without a mark. That is said once, where
+      // the sum would have gone up, and not how much it would have been.
+      if (view.mark && !struck && !framed && awake().length && down === flight?.balls.length) {
+        canvas.dataset.none = unmarked
+        if (!cue.skipped) note(unmarked, cx, 578, 25, chalk, { by: [] })
+      }
       if (!cue.skipped) {
         note(
           '+' + points,
@@ -951,13 +969,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       now = Math.round(price.from + (more - price.from) * (1 - (1 - roll) ** 3)),
       pop = 1 + (more > price.from ? 0.45 : 0.12) * Math.sin(Math.PI * roll)
     const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
-    const dashed = (trace: () => void, solid = false) => {
+    const dashed = (trace: (w: number) => void, edge: number, solid = false) => {
       for (const [w, color] of [
-        [9, '#1a0d08'],
+        [edge, '#1a0d08'],
         [4.5, chalk],
       ] as const) {
         c.beginPath()
-        trace()
+        trace(w)
         c.setLineDash(solid || w > 5 ? [] : [15, 9])
         c.lineDashOffset = view.reduced ? 0 : -clock * 22
         c.lineWidth = w
@@ -966,11 +984,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       }
       c.setLineDash([])
     }
-    const tag = (points: number, x: number, y: number, lean = 0) => {
-      const text = '+' + points,
-        // A sum of four figures is printed smaller, so that the tag never hides a symbol.
-        size = text.length > 4 ? 22 : 26,
-        paper = more ? '#ffd25e' : chalk
+    const size = priced(markPay.symbol + now, markPay.cup + now)
+    const tag = (points: number, { x, y, lean }: Price, paper = chalk) => {
       c.save()
       // It grows away from its mark, whose edge it points at.
       c.translate(clamp(x, 39 * pop + 3, width - 39 * pop - 3), y + 26)
@@ -988,7 +1003,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
         2.5,
       )
       box(c, x - 39, y - 16, 78, 32, 9, paper, '#1a0d08', 3)
-      label(c, text, x, y + 1, size, '#1a0d08')
+      label(c, '+' + points, x, y + 1, size, '#1a0d08')
       c.restore()
     }
     const pin = marked()
@@ -998,15 +1013,27 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       put(c, light('#ffffff'), pin.x, pin.y, 0.85)
       c.globalAlpha = 1
       c.globalCompositeOperation = 'source-over'
-      // On the rim itself: a ball that passes outside the ring has not touched the symbol.
-      dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
+      // Nothing of it is drawn past where a ball touches the symbol, so that no ball is
+      // ever seen on the ring and gets nothing for it.
+      dashed((w) => c.arc(pin.x, pin.y, rim(pin) - w / 2, 0, round), 7, struck)
       // What a mark has paid goes up over it. The price is off the glass by then.
-      if (!struck) tag(markPay.symbol + now, clamp(pin.x, 42, width - 42), pin.y - 60)
+      // It turns to brass where a gadget has raised it and the line runs into it as well. A
+      // raised price alone is not a promise.
+      const reached = aiming() && lines[view.lanes[0]]?.pins.some((p) => p.id === pin.id)
+      if (!struck) tag(markPay.symbol + now, priceAt(pin), more && reached ? '#ffd25e' : chalk)
     }
     const x = cup * well
-    dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
-    const at = cupTag(cup, venue === 1 && multiplier(view.step, neon(t)) === cup)
-    if (!framed) tag(markPay.cup + now, at.x, at.y, at.lean)
+    dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7), 9)
+    // No line says which cup a ball will go to, so this price stays white.
+    if (!framed) tag(markPay.cup + now, cupTag(cup, venue === 1 && multiplier(view.step, neon(t)) === cup))
+  }
+  /** Where the price of the marked symbol hangs, clear of where the lines end. */
+  const priceAt = (pin: Pin) => {
+    const own = view.lanes[0]
+    const ends = aiming()
+      ? [own, ...lanes.keys()].flatMap((lane) => (lines[lane] ? [lines[lane].line] : []))
+      : []
+    return ringTag(pin, ends)
   }
 
   /** The symbol with the ring, wherever this drop has it. */
@@ -1014,7 +1041,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
   /** What each chute is worth before the ball is let go, on the slip under it. */
   function hang() {
     hung = chuteSlips({
-      pays: view.kit?.chutes ?? lanes.map(() => ({ sure: 0, lift: 0 })),
+      pays: view.kit?.chutes ?? lanes.map(() => 0),
       lines: lanes.map((_, lane) => lines[lane]?.pins.map((p) => p.id) ?? []),
       lit: glowing(),
       ringed: view.mark?.[0],
@@ -1028,42 +1055,36 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     if (hung.length) canvas.dataset.slips = said.map((s) => s.join(' ')).join(', ')
     else delete canvas.dataset.slips
   }
-  /** Points that are certain are on brass. A slip that only raises the marks is chalk white
-   * like them, with an arrow up in place of the plus, and one with nothing but symbols on it
-   * is plain paper. */
+  /** A slip that raises the marks is chalk white like them, and its plus stands in their
+   * dashed ring: it is the mark that pays the sum, not the chute. One that costs something
+   * is red, and one with nothing but symbols on it is plain paper. */
   function post(slips: Slip[]) {
-    for (const { x, y, w, h, text, size, look, at = x, signs = [] } of slips) {
-      const paper = look === 'cost' ? '#e9a48c' : text.includes('+') ? '#ffd25e' : text ? chalk : '#d9c79a'
+    for (const { x, y, w, h, text, size, type, look, at = x, signs = [] } of slips) {
+      const paper = look === 'cost' ? '#e9a48c' : text ? chalk : '#d9c79a'
       box(c, x - w / 2, y - h / 2, w, h, 8, paper, '#1a0d08', 3)
-      const [before, after] = text.split('↑'),
-        step = 0.62 * size
-      if (after === undefined) label(c, text, at, y + 1, size, '#1a0d08')
-      else {
-        // The arrow takes one place at either end, and is drawn, since the type has none.
-        const left = !before
-        label(c, before || after, at + (left ? step / 2 : -step / 2), y + 1, size, '#1a0d08')
-        rise(at + ((left ? -1 : 1) * step * (text.length - 1)) / 2, y, size)
+      if (text) {
+        sum(text[0], at - type / 2 + (size * ringed) / 2, y, size)
+        label(c, text.slice(1), at + (size * ringed) / 2, y + 1, size, '#1a0d08')
       }
       signs.forEach(inked)
     }
   }
-  /** An arrow up, a figure high. */
-  function rise(x: number, y: number, size: number) {
-    const h = size * 0.36,
-      w = size * 0.27
-    poly(
-      c,
-      [
-        [x, y - h],
-        [x + w, y],
-        [x + w * 0.42, y],
-        [x + w * 0.42, y + h],
-        [x - w * 0.42, y + h],
-        [x - w * 0.42, y],
-        [x - w, y],
-      ],
-      '#1a0d08',
-    )
+  /** The ring of a mark with a plus or a minus in it, a little higher than the figures. */
+  function sum(sign: string, x: number, y: number, size: number) {
+    const r = size * 0.38,
+      arm = size * 0.19
+    c.setLineDash([(r * round) / 14, (r * round) / 22])
+    ring(c, x, y, r, '#1a0d08', size * 0.11)
+    c.setLineDash([])
+    c.lineWidth = size * 0.12
+    c.beginPath()
+    c.moveTo(x - arm, y)
+    c.lineTo(x + arm, y)
+    if (sign === '+') {
+      c.moveTo(x, y - arm)
+      c.lineTo(x, y + arm)
+    }
+    c.stroke()
   }
   /** A symbol printed on a slip. The one with the ring on this drop wears it here too. */
   function inked({ x, y, id, size, ringed }: Sign) {
@@ -1113,7 +1134,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     }
     if (!view.kit) return
     // The rail's own slips say which nudge they take. One that is wanted either way is said here.
-    const early = hung && !view.kit.rail.some((side) => side.sure || side.lift)
+    const early = hung && !view.kit.rail.some((side) => side.lift)
     if (early || (flight && !flight.chosen && !flight.offered && t < flight.gate)) post(nudgeSlips(view.kit))
   }
 
@@ -1213,9 +1234,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       c.globalAlpha = 1
     }
     for (const { at, id, pose } of spots) ball(c, id, at.x, at.y, pose)
-    // Colour bands tell split and volley balls apart without a legend.
+    // Colour bands tell split and volley balls apart without a legend. With a mark on the
+    // board they stay inside the ball, whose own edge is what strikes it.
     if (crowd > 1)
-      for (const { at, tint, pose } of spots) ring(c, at.x, at.y, radius * (pose.size ?? 1) + 1.5, tint, 2)
+      for (const { at, tint, pose } of spots)
+        ring(c, at.x, at.y, radius * (pose.size ?? 1) + (view.mark ? -1 : 1.5), tint, 2)
     return spots[0]?.at
   }
 
@@ -1341,7 +1364,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       if (keyboard.matches) put(c, keycap(way), cap.x, cap.y)
     }
     // The slips hang over the arrows at the gate. The save has none there.
-    if (view.kit && !saving()) post(nudgeSlips(view.kit, spots, marked()))
+    const pin = marked()
+    if (view.kit && !saving()) post(nudgeSlips(view.kit, spots, pin && { ...pin, tag: priceAt(pin) }))
     c.globalAlpha = 1
   }
   /** The arrow key that does the same, for players with a keyboard in front of them. */
@@ -1550,6 +1574,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
     options = opts
     hung = undefined
     delete canvas.dataset.slips
+    delete canvas.dataset.none
     const { seed, step, rail } = view
     const live = !!opts.live && paths.length === 1
     const variant = (way: -1 | 0 | 1) => shoot(seed, step, view.lanes[0], rail, way, view.physics)

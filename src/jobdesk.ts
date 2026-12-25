@@ -3,16 +3,16 @@
 // This file prints them, writes them down after every input and puts one vault
 // at a time on the table. Nothing here stakes, pays or records a chip.
 import './job.css'
-import { button, icon, rooms } from './panels'
+import { button, icon, rooms, share } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
-import { asks, awake, fights, food, kitPaid, lost, slipped, woken } from './games/hints'
+import { asks, awake, fights, food, lost, slipped, woken } from './games/hints'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
-import { countUp, kind, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
+import { ends, kind, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
 import { count, low } from './today/day'
@@ -405,7 +405,13 @@ export function jobDesk(host: Host) {
     }
     /** The drop as it is set, and with its nudge once that has landed. */
     let set: Thumb = { lane: 2, rail: 1, nudge: 0 }
-    let over = false
+    /** How a ball was waiting when it came up, and whether a thumb has set it since. The chute
+     * of the last ball stays picked, and by that nobody has chosen to break a plan. */
+    let found = '',
+      touched = false
+    let over = false,
+      /** The last input was the last ball. */
+      closing = false
     return (current = {
       seed: v.seed,
       twist: v.twist,
@@ -438,20 +444,19 @@ export function jobDesk(host: Host) {
         // A nudge may have woken a gadget. That is told, and never whether the ball will strike.
         if (last?.type === 'drop' && last.nudge) relight(woken(g))
         over = g.phase === 'done'
+        closing = g.phase === 'doors'
         line.settled = job.sure(g)
         line.setup = g.setup
         settle(job.settle(s, g, cased))
       },
       aimed(g, at) {
+        const ball = g.landed.length + ' ',
+          now = ball + at.lane + at.rail
+        if (!found.startsWith(ball)) [found, touched] = [now, false]
+        else if (now !== found) touched = true
         set = { ...at, nudge: 0 }
         return { kit: asks(g, at) }
       },
-      tally: (g) =>
-        countUp(kitPaid(g), still(), (points) => {
-          // The ball's own tune goes on, a note a gadget.
-          chime('tag')
-          climbTo(line.shown + points)
-        }),
       taken(points, what) {
         if (what === 'gate') unstick()
         climbTo(line.shown + points)
@@ -461,7 +466,10 @@ export function jobDesk(host: Host) {
         // A room just chosen has not been seen yet. Its own count says what it opens with.
         if (desk!.sheet!.actions.at(-1)?.type !== 'choose') climbTo(line.settled)
         if (!fresh) return
-        return new Promise((done) => setTimeout(done, Math.max(0, fell + stay() - performance.now())))
+        // The stamp may have been up since the last ball was in the air. What that ball made is
+        // still counted up and read before the doors come over it.
+        const read = closing ? 1200 : 0
+        return new Promise((done) => setTimeout(done, Math.max(read, fell + stay() - performance.now())))
       },
       short: (g) => need(g) > 0,
       results() {
@@ -473,7 +481,7 @@ export function jobDesk(host: Host) {
       plate(g) {
         if (g.phase !== phase) turned = performance.now()
         phase = g.phase
-        return plate(v, g, rung, set, tip)
+        return plate(v, g, rung, set, touched, tip)
       },
       guide: () => guide(v),
       doors(g) {
@@ -544,9 +552,8 @@ export function jobDesk(host: Host) {
     if (desk!.jobs > 1 || g.phase !== 'setup') return ''
     if (v.stop === 1) {
       const card = gadget(v.twist.kit![0])!
-      // A card for the whole vault says all there is to say. Its slip has a plus and is certain.
-      return slip && !card.whole
-        ? 'An arrow up on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
+      return slip
+        ? 'A ring on a slip: from there both marks pay that much more. Strike one, or it pays nothing.'
         : `<em>${card.name}</em>. ${card.text}`
     }
     if (v.stop) return ''
@@ -563,20 +570,27 @@ export function jobDesk(host: Host) {
   }
   /** The brass plate over a job vault: which stop, what counts here, the kit and
    * the line to reach. Tapping it opens the job sheet. */
-  function plate(v: job.Vault, g: Game, rung: number, set: Thumb, tip?: ReturnType<typeof job.tip>) {
+  function plate(
+    v: job.Vault,
+    g: Game,
+    rung: number,
+    set: Thumb,
+    touched: boolean,
+    tip?: ReturnType<typeof job.tip>,
+  ) {
     const last = v.stop === line.of - 1,
       setup = ['setup', 'doors'].includes(g.phase)
     // The kit pays on the drops alone. In a room there is nothing for it to say.
     const kit = g.phase === 'setup' ? (v.twist.kit ?? []) : [],
       paid = kitPays(g, set),
       up = awake(g),
-      gone = lost(g, set),
+      gone = touched ? lost(g, set) : [],
       told = asks(g, set)
     const pays = rate(v.twist, g.mode)
     const rule = !setup
       ? pays === 100
         ? ''
-        : `<em>${titles[g.mode!]}</em> pays ${pays}% tonight.${g.phase === 'getaway' ? ' Three balls at once, wide or tight. Quiet Crack and Pursuit are games of their own.' : ''}`
+        : `<em>${titles[g.mode!]}</em> pays ${share(pays)} tonight.${g.phase === 'getaway' ? ' Three balls at once, wide or tight. Quiet Crack and Pursuit are games of their own.' : ''}`
       : v.contract
         ? `<em>${v.contract.name}</em>. ${terms(v, g)}`
         : lesson(v, g, slipped(told), tip) ||
@@ -586,7 +600,7 @@ export function jobDesk(host: Host) {
       if (kit.length) slipButtons(told)
     })
     return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="${spelled(v.stop, spoken(kit, paid, up, gone))}">
-    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${line.of}`}</b>${kit.length ? slot(kit, paid, up, gone) : ''}<i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}
+    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${line.of}`}${gone.length ? ends : ''}</b>${kit.length ? slot(kit, paid, up, gone) : ''}<i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}
     ${climb()}</button>${down() && !['doors', 'done'].includes(g.phase) ? button('job:go', 'Take it and go', 'takeit') : ''}`
   }
   /** The cabinet makes the plate exactly the room it takes, whatever is printed
@@ -795,7 +809,7 @@ export function jobDesk(host: Host) {
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
     ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
-    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, with an arrow up, how much more both marks pay from there.</p>' : ''}
+    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, behind a ring, how much more both marks pay from there.</p>' : ''}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red')}${out()}
     ${
