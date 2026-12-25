@@ -34,6 +34,8 @@ export interface Daily {
   twist: string | null
   /** The median of a few hundred heists nobody steered on this vault. */
   par: number
+  /** Three scores such heists reach about one time in two, in five and in twenty. The first is the par. */
+  lines: Line[]
   /** `blind` before my first finished run, `intel` after it, `done` after my second. */
   stage: Stage
   blind?: number
@@ -42,6 +44,12 @@ export interface Daily {
   best?: number
   /** When my lookouts report, in milliseconds since 1970. Present once the blind run is in. */
   lookoutsAt?: number
+}
+/** `reached` of `of` simulated heists got to this score. */
+export interface Line {
+  score: number
+  reached: number
+  of: number
 }
 export interface Submitted {
   kind: 'blind' | 'inside' | 'practice'
@@ -64,7 +72,8 @@ export interface Row extends Member {
   /** Times a crewmate's inside job repeated a drop this member made first. */
   scout: number
 }
-export type Table = { day: string; crew: Crew; par: number } & Rows<Row>
+/** `crack` is the score one inside job has to reach for this crew to have cracked the vault. */
+export type Table = { day: string; crew: Crew; par: number; crack: number } & Rows<Row>
 export interface Route {
   id: number
   name: string
@@ -90,15 +99,22 @@ export interface Intel {
 export interface Week {
   crew: Crew
   /** Seven days, oldest first. A day nobody was dealt has no par. */
-  days: ({ day: string; par?: number } & Rows<{ id: number }>)[]
+  days: ({ day: string; par?: number; crack?: number } & Rows<{ id: number }>)[]
   /** `take` adds up the best four blind scores among the days the asker played too. */
   members: (Member & { played: number; scout: number; take: number })[]
+}
+
+/** Said by a server started with --demo, and by no other: its clock, which may
+ * run days ahead, and a crew of stand-ins to join. See server/demo.mjs. */
+export interface Demo {
+  now: number
+  crew: Crew
 }
 
 type Key = { token: string }
 /** What each operation takes, and what it answers. */
 export interface Calls {
-  hello: [object, { version: string; day: string }]
+  hello: [object, { version: string; day: string; demo?: Demo }]
   enroll: [{ name: string }, Identity]
   me: [Key, { id: number; name: string; standin?: true; crews: Joined[] }]
   crew: [Key & { name: string }, Crew]
@@ -113,6 +129,8 @@ export interface Calls {
   table: [Key & { day: string; crew: string }, Table]
   intel: [Key & { day: string; crew: string }, Intel]
   week: [Key & { day: string; crew: string }, Week]
+  /** Demo servers only: turn the league's clock on by a day. */
+  tomorrow: [Key, { day: string }]
 }
 
 export async function ask<K extends keyof Calls>(

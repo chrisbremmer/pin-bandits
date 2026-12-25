@@ -27,6 +27,7 @@ import {
   CircleHelp,
   SkipForward,
   Users,
+  Newspaper,
   MapPin,
   Shirt,
   Download,
@@ -42,7 +43,8 @@ import vegas from './media/scene-vegas.webp'
 import cove from './media/scene-cove.webp'
 import area from './media/scene-area.webp'
 import under from './media/scene-under.webp'
-const scenes = ['/city.webp', vegas, cove, area, under]
+/** A picture of each location. */
+export const scenes = ['/city.webp', vegas, cove, area, under]
 const shapes = {
   ArrowLeft,
   ArrowRight,
@@ -71,6 +73,7 @@ const shapes = {
   CircleHelp,
   SkipForward,
   Users,
+  Newspaper,
   MapPin,
   Shirt,
   Download,

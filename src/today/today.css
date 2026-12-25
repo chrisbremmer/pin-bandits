@@ -1,0 +1,950 @@
+/* Today's job, as print: the ticket on the cabinet, the paper it opens, the
+   map in the evening edition and the strip over the controls. */
+#today {
+  position: fixed;
+  z-index: 5;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  min-width: 176px;
+  padding: 9px 18px 10px;
+  text-align: left;
+  color: #2a1509;
+  background:
+    radial-gradient(#7a451526 0.7px, transparent 1.1px) 0 0/4px 4px,
+    linear-gradient(100deg, #ecd39a, #fbecc4 18% 78%, #e6c88a);
+  border-left: 7px double #a3200f;
+  filter: drop-shadow(0 5px 4px #0009);
+  rotate: -2deg;
+}
+#today[hidden],
+#app.framed #today,
+.party-on #today {
+  display: none;
+}
+#today small {
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6d1d0c;
+}
+#today b {
+  font: 400 21px/1.1 'Lilita One';
+}
+#today i {
+  position: absolute;
+  right: -7px;
+  top: -10px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  color: #fff4ce;
+  background: #be2011;
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1.1;
+}
+#today.done b {
+  font-size: 18px;
+  color: #5a3a1e;
+}
+
+/* A run of today's job puts the paper where Party was: the two cannot meet. */
+#app:not(.exits) [data-cmd='frame:exit'],
+#app.exits [data-cmd='party'] {
+  display: none;
+}
+
+/* ---- Paper ---- */
+dialog:has(.mast) {
+  padding: 16px 18px 20px;
+  color: #2a1509;
+  background:
+    radial-gradient(#7a45151f 0.7px, transparent 1.1px) 0 0/4px 4px,
+    linear-gradient(100deg, #ecd8a8, #fbefcd 14% 82%, #e8cf98);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px #6b3b16,
+    0 6px 0 -2px #c9a366,
+    0 7px 0 -1px #6b3b16,
+    0 18px 40px 8px #000b;
+}
+.mast {
+  display: grid;
+  gap: 1px;
+  margin: 0 0 10px;
+  padding: 0 0 6px;
+  border-bottom: 4px double #2a1509;
+}
+.mast b {
+  font: 400 27px/1.05 'Rye';
+}
+dialog:has(.mast) .close {
+  top: 11px;
+  right: 11px;
+  color: #2a1509;
+  background: #fff6dc;
+  border: 1.5px solid #6b3b16;
+  box-shadow: none;
+}
+.close ~ .mast {
+  padding-right: 48px;
+  text-align: left;
+}
+.close ~ .mast b {
+  font-size: 24px;
+}
+.mast small {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6d1d0c;
+}
+dialog:has(.mast) h2 {
+  margin: 8px auto 9px;
+  padding: 0;
+  font-size: 27px;
+  line-height: 1.02;
+  color: #2a1509;
+  text-shadow: none;
+  text-wrap: balance;
+}
+dialog:has(.mast) h3,
+dialog:has(.mast) caption {
+  margin: 16px 0 6px;
+  font: 400 18px/1.1 'Rye';
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6d1d0c;
+}
+dialog:has(.mast) caption {
+  margin: 0;
+  padding-bottom: 4px;
+}
+dialog:has(.mast) p {
+  margin: 8px auto;
+  color: inherit;
+}
+dialog:has(.mast) p.fine {
+  font-size: 15px;
+  line-height: 1.2;
+  color: #5a3a1e;
+  text-wrap: balance;
+}
+dialog:has(.mast) summary {
+  padding: 11px 4px;
+  color: #7a1f0d;
+  font-weight: 700;
+}
+dialog:has(.mast) .line {
+  color: inherit;
+  border-color: #2a150933;
+}
+dialog:has(.mast) .line strong {
+  color: #0f5a4d;
+}
+dialog button.ink {
+  color: #2a1509;
+  background: #fff6dc;
+  border: 1.5px solid #6b3b16;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 #6b3b16;
+  font-size: 17px;
+  padding: 6px 14px;
+}
+dialog button.ink.strong {
+  background: #ffd98a;
+}
+dialog button.main {
+  width: calc(100% - 14px);
+  min-height: 52px;
+  margin: 8px 7px 14px;
+  font: 400 23px/1 'Lilita One';
+}
+.pair {
+  display: flex;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+.pair button {
+  flex: 1;
+}
+dialog .field {
+  display: block;
+  margin: 10px 0;
+  text-align: left;
+  font-weight: 700;
+}
+.field span {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  color: #26120a;
+  background: #fffaf0;
+  border: 1.5px solid #6b3b16;
+  border-radius: 8px;
+  font:
+    700 20px 'Barlow Condensed',
+    sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+dialog p.problem {
+  color: #a3200f;
+  font-weight: 700;
+}
+dialog p.problem:empty {
+  display: none;
+}
+.how {
+  margin: 10px 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+  list-style: none;
+  counter-reset: how;
+  text-align: left;
+  line-height: 1.2;
+}
+.how li {
+  position: relative;
+  padding-left: 40px;
+  counter-increment: how;
+}
+.how li:before {
+  content: counter(how);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  color: #fff4ce;
+  background: #a3200f;
+  font: 400 18px/29px 'Lilita One';
+  text-align: center;
+}
+.how b {
+  display: block;
+  font: 400 19px/1.1 'Lilita One';
+}
+
+/* ---- The front page ---- */
+.scene {
+  display: flex;
+  align-items: flex-end;
+  min-height: 112px;
+  padding: 7px;
+  background: center 24% / cover no-repeat;
+  border: 1.5px solid #2a1509;
+  box-shadow: inset 0 0 0 200px #7a451526;
+}
+dialog .scene .twist {
+  width: 100%;
+  margin: 0;
+  padding: 5px 10px;
+}
+/* A job has not started on the front page, so its count is left off. */
+.scene .twist i {
+  display: none;
+}
+.track {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 9px 0;
+  padding: 0;
+  list-style: none;
+}
+.track li {
+  display: grid;
+  padding: 5px 3px;
+  border: 1.5px solid #6b3b1677;
+  border-radius: 6px;
+  color: #6f5030;
+  line-height: 1.1;
+}
+.track b {
+  font-size: 15px;
+}
+.track span {
+  font: 400 18px/1.15 'Lilita One';
+}
+.track .past {
+  color: #0f5a4d;
+  background: #0f5a4d1a;
+  border-color: #0f5a4d88;
+}
+.track .now {
+  color: #2a1509;
+  background: #ffd98a;
+  border-color: #6b3b16;
+}
+.wire {
+  margin: 9px 0;
+  padding: 7px 10px;
+  border-block: 1.5px solid #6b3b1677;
+  line-height: 1.2;
+}
+.wire.hot {
+  text-align: left;
+  color: #2a1509;
+  background: #fffaf0;
+  border: 2px solid #a3200f;
+  border-left-width: 8px;
+}
+.wire b {
+  font: 400 18px/1.2 'Rye';
+  color: #a3200f;
+}
+.wire p {
+  margin: 0 !important;
+}
+.wire.hot p {
+  margin: 3px 0 0 !important;
+}
+.finis {
+  margin: 10px 0;
+  padding: 10px 12px;
+  color: #fbefcd;
+  background: #2a1509;
+  border-radius: 6px;
+}
+.finis b {
+  font: 400 23px/1.1 'Lilita One';
+  color: #ffd98a;
+}
+.finis p {
+  margin: 4px 0 0 !important;
+}
+time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+  line-height: 1.15;
+}
+dialog td,
+dialog th {
+  padding: 5px 4px;
+  border-bottom: 1px solid #2a150933;
+  text-align: right;
+}
+dialog tr > :first-child {
+  text-align: left;
+}
+.ladder {
+  margin: 12px 0 0;
+}
+.ladder td:nth-child(2) {
+  font: 400 19px/1 'Lilita One';
+}
+.ladder td:last-child {
+  width: 37%;
+  font-size: 15px;
+  color: #5a3a1e;
+}
+.ladder .got {
+  background: #ffd98a;
+}
+.crackline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+  border: 1.5px solid #6b3b16;
+  border-radius: 6px;
+}
+.crackline svg {
+  flex: none;
+  width: 25px;
+  height: 25px;
+}
+.crackline.open {
+  color: #fbefcd !important;
+  background: #0f5a4d;
+}
+.crew thead th {
+  font-size: 14px;
+  color: #6d1d0c;
+}
+.crew tbody th {
+  font-weight: 700;
+}
+.crew .you {
+  background: #ffd98a88;
+}
+.crew i {
+  color: #6f5030;
+  font-style: normal;
+  font-size: 15px;
+}
+.crew small {
+  color: #6d1d0c;
+}
+.si {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.stamps {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stamps li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0 5px;
+  border: 1px solid #6b3b1644;
+  border-radius: 5px;
+}
+.stamps small {
+  font-size: 13px;
+  line-height: 1;
+}
+.stamps b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #6f5030;
+}
+.stamps svg {
+  width: 18px;
+  height: 18px;
+}
+.stamps li:not(.none) b {
+  color: #7a1f0d;
+  border: 2px solid;
+  rotate: -9deg;
+}
+.stamps .cracked b {
+  color: #fbefcd !important;
+  background: #0f5a4d;
+}
+.code {
+  font: 400 24px/1 'Rye';
+  user-select: text;
+  -webkit-user-select: text;
+}
+.demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 8px 10px;
+  border: 1.5px dashed #6b3b16;
+  border-radius: 6px;
+  text-align: left;
+}
+
+/* ---- The map ---- */
+.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+dialog .tabs button {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 2px;
+  color: #2a1509;
+  background: #fff6dc;
+  border: 1.5px solid #6b3b16;
+  border-radius: 7px;
+  box-shadow: none;
+  font-size: 16px;
+}
+dialog .tabs button[aria-pressed='true'] {
+  color: #fff4ce;
+  background: #6d1d0c;
+}
+.tabs i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #12927b;
+  box-shadow: 0 0 0 1.5px #fff6dc;
+}
+.map {
+  display: block;
+  width: min(100%, 27dvh);
+  margin: 0 auto;
+  background:
+    linear-gradient(#ffffff17 1px, transparent 1px) 0 0/100% 18px,
+    linear-gradient(90deg, #ffffff17 1px, transparent 1px) 0 0/18px 100%,
+    #17405c;
+  border: 2px solid #2a1509;
+  border-radius: 5px;
+}
+.map text {
+  fill: #bcd9e6;
+  font: 400 30px 'Lilita One';
+  text-anchor: middle;
+}
+.map text.hot {
+  fill: #ffd34d;
+}
+.map .peg {
+  fill: #8fb6c9;
+}
+.map .sym circle {
+  fill: #0d2b40;
+  stroke: #bcd9e6;
+  stroke-width: 2;
+}
+.map .sym svg {
+  width: 26px;
+  height: 26px;
+  color: #fff0bd;
+}
+.map polyline {
+  fill: none;
+  stroke-linejoin: round;
+}
+.map .faint {
+  stroke: #dff2fa;
+  stroke-width: 3;
+  opacity: 0.28;
+}
+.map .ink {
+  stroke: #ffd34d;
+  stroke-width: 7;
+}
+.map .branch {
+  stroke-width: 4;
+  opacity: 0.8;
+}
+.map .rail {
+  stroke: #ffffff;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.map .ball {
+  fill: #ff6b3d;
+  stroke: #fff;
+  stroke-width: 3;
+}
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 7px 0;
+}
+dialog .chosen p {
+  flex: 1;
+  margin: 0;
+  text-align: left;
+  line-height: 1.1;
+}
+.chosen strong {
+  font: 400 24px/1 'Lilita One';
+  color: #0f5a4d;
+}
+.shots {
+  display: grid;
+  gap: 4px;
+}
+.shots p,
+dialog .shots button {
+  display: grid;
+  grid-template-columns: 26px 34px 34px 1fr 46px 36%;
+  align-items: center;
+  justify-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 2px 8px;
+}
+dialog .shots p {
+  margin: 0;
+  font-size: 13px;
+  color: #6d1d0c;
+}
+dialog .shots button {
+  min-height: 44px;
+  color: #2a1509;
+  background: #fff6dc;
+  border: 1.5px solid #6b3b1666;
+  border-radius: 7px;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 1.05;
+}
+.shots p > :last-child,
+.shots .who {
+  justify-self: start;
+  text-align: left;
+}
+dialog .shots button[aria-pressed='true'] {
+  background: #ffd98a;
+  border-color: #2a1509;
+}
+dialog .shots .pinned {
+  border: 2.5px solid #12927b;
+}
+.shots b {
+  font: 400 21px/1 'Lilita One';
+}
+.lie {
+  width: 24px;
+  height: 5px;
+  border-radius: 3px;
+  background: #6b3b16;
+  rotate: 17deg;
+}
+.lie.up {
+  rotate: -17deg;
+}
+.ride {
+  color: #6f5030;
+}
+.tags {
+  display: flex;
+  gap: 1px;
+  color: #a3200f;
+}
+.tags svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.tags em {
+  font-style: normal;
+  font-size: 14px;
+  color: #6f5030;
+}
+.shots strong {
+  color: #0f5a4d;
+}
+.lk {
+  color: #7a1f0d;
+  font-weight: 700;
+}
+.foot {
+  position: sticky;
+  bottom: -20px;
+  margin: 10px -18px -20px;
+  padding: 6px 18px 10px;
+  background: #f3e3b8;
+  border-top: 1.5px solid #6b3b16;
+}
+.foot p {
+  margin: 2px 0 !important;
+}
+.foot .main {
+  margin-bottom: 6px;
+}
+
+/* ---- The strip over the controls ---- */
+dialog .tips {
+  padding: 7px 10px;
+  color: #311802;
+  background: linear-gradient(#fbecc4, #ecd39a);
+  border-radius: 8px;
+}
+.brief {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 5px 6px 4px;
+  color: #2a1509;
+  background:
+    radial-gradient(#7a451526 0.7px, transparent 1.1px) 0 0/4px 4px,
+    linear-gradient(100deg, #ecd39a, #fbecc4 18% 78%, #e6c88a);
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 1px #6b3b16,
+    0 3px 6px #0008;
+  font-size: 15px;
+  line-height: 1.1;
+}
+.cells {
+  display: flex;
+  gap: 5px;
+}
+.cells > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: 3px 1px;
+  border: 1.5px dashed #6b3b1677;
+  border-radius: 6px;
+}
+.cells .known {
+  background: #fffaf0;
+  border: 1.5px solid #0f5a4d;
+}
+.cells .planned {
+  background: #ffd34d;
+}
+.cells small {
+  font-size: 13px;
+  height: 16px;
+}
+.cells b {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font: 400 18px/1.1 'Lilita One';
+}
+.cells b svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  color: #a3200f;
+}
+.cells .q {
+  color: #6f5030;
+}
+.cells em {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: normal;
+  font-size: 13px;
+}
+.cells .si {
+  font-size: 11px;
+}
+.tally {
+  display: block;
+  padding-top: 4px;
+  font-weight: 700;
+  color: #7a1f0d;
+}
+
+/* ---- The end of a run ---- */
+.haul {
+  font: 400 56px/1 'Lilita One';
+  color: #0f5a4d;
+}
+.haul small {
+  display: block;
+  margin: 3px 0 8px;
+  font:
+    700 18px/1.15 'Barlow Condensed',
+    sans-serif;
+  color: #2a1509;
+}
+.paste {
+  margin: 14px 0;
+  padding: 10px;
+  background: #fffaf0;
+  border: 1.5px dashed #6b3b16;
+  border-radius: 6px;
+}
+.paste pre {
+  margin: 0 0 9px;
+  font:
+    600 16px/1.35 'Barlow Condensed',
+    sans-serif;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.credit {
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.35;
+}
+
+/* Beside the board the strip has half the width. */
+@media (min-aspect-ratio: 6/5) {
+  .cells em {
+    white-space: normal;
+    line-height: 1;
+  }
+  .cells .si {
+    display: block;
+  }
+  .cells b {
+    font-size: 17px;
+  }
+  .cells b svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+/* A narrow or low screen has no room in the panel. The strip goes under the
+   chips, where the ticket is between runs. */
+@media (min-aspect-ratio: 6/5) and (max-width: 1200px), (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  .brief {
+    position: fixed;
+    z-index: 4;
+    left: calc(8px + env(safe-area-inset-left));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    width: min(29vw, 300px);
+    margin: 0;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  #today {
+    right: auto;
+    left: calc(14px + env(safe-area-inset-left));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    padding: 5px 12px 6px;
+    rotate: none;
+  }
+  #today b {
+    font-size: 18px;
+  }
+  .foot {
+    position: static;
+  }
+  .map {
+    width: min(100%, 60dvh);
+  }
+}
+/* Phones: the ticket has a row of its own under the menu, and the strip has
+   one over the controls. The cabinet gives up the room for both. */
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  #today {
+    position: relative;
+    inset: auto;
+    grid-area: 6/1;
+    width: min(94vw, 440px);
+    min-height: 48px;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 16px;
+    rotate: none;
+  }
+  #today b {
+    text-align: right;
+    justify-self: end;
+  }
+  .has-today:not(.party-on) #app:not(.framed) {
+    --extra: 54px;
+    grid-template-rows: 78px 50px auto auto 44px auto;
+  }
+  .has-today:not(.party-on) #app.nonboard:not(.framed) {
+    grid-template-rows: 78px 0 auto auto 44px auto;
+  }
+  /* The masthead and the tabs say enough. The list needs the room. */
+  dialog:has(.tabs) h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #app.briefed {
+    --extra: 92px;
+  }
+  #app.twisted.briefed {
+    --extra: calc(92px + var(--plate));
+  }
+  .brief {
+    margin: 0;
+  }
+}
+@media (max-aspect-ratio: 6/5) and (max-height: 700px) {
+  .has-today:not(.party-on) #app:not(.framed) {
+    grid-template-rows: 60px 45px auto auto 44px auto;
+  }
+  #today {
+    min-height: 44px;
+  }
+  #app.briefed {
+    --extra: 52px;
+  }
+  #app.twisted.briefed {
+    --extra: calc(52px + var(--plate));
+  }
+}
+/* Where height is short the strip says it in two lines: what, and who. */
+@media (max-aspect-ratio: 6/5) and (max-height: 700px), (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  .brief {
+    padding: 3px 4px;
+  }
+  .tally {
+    display: none;
+  }
+  .cells > span {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: 4px;
+    padding: 1px;
+  }
+  /* Between the two arrows there is no doubt which one this is. */
+  .cells small span {
+    display: none;
+  }
+  .cells b {
+    font-size: 16px;
+    flex-wrap: nowrap;
+  }
+  .cells em {
+    grid-column: 1/-1;
+    line-height: 1;
+  }
+}
+@media (max-width: 380px) {
+  .close ~ .mast b {
+    font-size: 20px;
+  }
+}
+/* A desk has room for the whole paper at once. */
+@media (min-width: 900px) and (min-height: 560px) {
+  dialog:has(.sheet),
+  dialog:has(.case) {
+    width: min(860px, 92vw);
+    padding: 20px 28px 24px;
+  }
+  .sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .sheet > section + section {
+    padding-left: 28px;
+    border-left: 1.5px solid #6b3b1677;
+  }
+  .sheet .scene {
+    min-height: 190px;
+  }
+  .case {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 22px;
+    align-items: start;
+  }
+  .map {
+    width: min(360px, 48dvh);
+  }
+  dialog:has(.case) .foot {
+    margin-inline: -28px;
+    bottom: -24px;
+  }
+}
