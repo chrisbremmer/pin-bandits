@@ -52,8 +52,6 @@ interface Desk {
   best: (Best | null)[]
   /** Contracts played so far, by id. */
   met: string[]
-  /** What each gadget on offer would have paid on the vault just cracked. */
-  would: Record<string, number>
 }
 const store = 'pb-job'
 // Dealing a vault reads 120 shots. The table has all of them worked out.
@@ -158,9 +156,6 @@ export function jobDesk(host: Host) {
         return best ? { take: whole(best.take), alarms: whole(best.alarms) } : null
       }),
       met: job.contracts.filter((id) => Array.isArray(saved.met) && saved.met.includes(id)),
-      would: Object.fromEntries(
-        Object.entries(Object(saved.would)).filter(([id, pay]) => gadget(id) && Number.isInteger(pay)),
-      ) as Record<string, number>,
     }
   }
   function save() {
@@ -206,7 +201,7 @@ export function jobDesk(host: Host) {
     }
   }
   /** Where the job stands now. A vault just closed pays whom it can. */
-  function settle(after: job.Sheet, actions: Action[]) {
+  function settle(after: job.Sheet) {
     const d = desk!,
       before = d.sheet!
     d.sheet = after
@@ -218,11 +213,6 @@ export function jobDesk(host: Host) {
       d.books = paid.books
       d.also.push(paid.also)
       d.told = true
-      d.would = {}
-      if (after.state === 'offer') {
-        const v = job.vault(before, cased)
-        for (const id of job.offer(after)) d.would[id] = job.wouldPay(v, actions, id)
-      }
       if (after.state === 'done') {
         const best = d.best[after.tier],
           take = job.take(after)
@@ -339,7 +329,7 @@ export function jobDesk(host: Host) {
         over = g.phase === 'done'
         line.settled = job.sure(g)
         line.setup = g.setup
-        settle(job.settle(s, g, cased), actions)
+        settle(job.settle(s, g, cased))
       },
       taken: (points) => climbTo(line.shown + points),
       moment() {
@@ -527,13 +517,7 @@ export function jobDesk(host: Host) {
     <div class="gadgets">${job
       .offer(s)
       .map((id) => gadget(id)!)
-      .map((g) =>
-        button(
-          'job:take:' + g.id,
-          `<b>${g.name}</b><span>${g.text}</span>${g.id in d.would ? `<small>On the vault you just cracked: +${n(d.would[g.id])}</small>` : ''}`,
-          'gadget',
-        ),
-      )
+      .map((g) => button('job:take:' + g.id, `<b>${g.name}</b><span>${g.text}</span>`, 'gadget'))
       .join('')}</div>
     ${s.kit.length ? `<p class="fine">In your kit: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.</p>` : '<p class="fine">It stays in your kit for the rest of the job. One passed over does not come back.</p>'}${out()}${ledger(e)}`
   }
@@ -762,7 +746,6 @@ export function jobDesk(host: Host) {
         d.crew = tin.next(d.books, job.stops)
         d.books = tin.sign(d.books, d.crew)
         d.also = []
-        d.would = {}
         d.sheet = job.open(d.draft, chosen)
         d.tier = chosen
         d.draft = chosen = undefined
@@ -783,7 +766,7 @@ export function jobDesk(host: Host) {
         // Which of the two it can be is up to the target, never to an old button.
         const fallen = job.sure(job.heist(s, cased)) >= job.vault(s, cased).target
         if (fallen !== (verb === 'go')) return resume()
-        settle(fallen ? job.go(s, cased) : job.quit(s, cased), s.actions)
+        settle(fallen ? job.go(s, cased) : job.quit(s, cased))
         leave()
         if (d.sheet!.state !== 'vault') return show()
         enter()

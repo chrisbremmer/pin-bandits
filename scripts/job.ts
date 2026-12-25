@@ -18,7 +18,6 @@ import {
   nudgesLeft,
   openDoors,
   rate,
-  setupDrops,
   twistById,
   type Twist,
 } from '../src/games/twist'
@@ -33,7 +32,6 @@ import {
   tiers,
   tour,
   vault,
-  wouldPay,
   type Sheet,
   type Vault,
 } from '../src/job'
@@ -96,25 +94,16 @@ function next(g: Game): Action {
       throw Error(g.phase)
   }
 }
-/** One heist. Skill is how many shots the player can tell apart before dropping.
- * Two cards pay a habit anybody can keep, and whoever carries one keeps it:
- * with Kid Gloves the nudge is left alone, and with Floor Plan the drop goes
- * down a chute not yet used. The shots told apart are drawn from what the
- * habit leaves, so keeping it costs this player nothing. A real sharp player
- * gives up reach for it, and these two cards flatter that column. */
+/** One heist. Skill is how many shots the player can tell apart before dropping. */
 function heist({ seed, twist, venue, target }: Vault, skill: number) {
-  const steady = twist.kit?.includes('gloves'),
-    planned = twist.kit?.includes('plan')
   let g = start(seed, undefined, twist)
   while (g.phase === 'setup') {
-    const free = [0, 1, 2, 3, 4].filter((lane) => !chuteShut(g, lane))
-    const unused = planned ? free.filter((lane) => !g.chutes.includes(lane)) : []
-    const lanes = unused.length ? unused : free
+    const lanes = [0, 1, 2, 3, 4].filter((lane) => !chuteShut(g, lane))
     let best = g,
       top = -1
     for (let j = 0; j < skill; j++) {
       const shot = { lane: lanes[R(lanes.length)], rail: R(2) ? 1 : -1, nudge: [0, 0, 1, -1][R(4)] }
-      const h = advance(g, { type: 'drop', ...shot, nudge: nudgesLeft(g) > 0 && !steady ? shot.nudge : 0 })
+      const h = advance(g, { type: 'drop', ...shot, nudge: nudgesLeft(g) > 0 ? shot.nudge : 0 })
       if (worth(h) > top) [best, top] = [h, worth(h)]
     }
     g = best
@@ -204,20 +193,14 @@ const blind = Object.fromEntries(
     return [name, runs]
   }),
 )
-// A sensible player weighs the two things they have to go on. One is what a
-// card has paid people like them over the stops still ahead: under each stop's
-// contract, and by as much more or less as it pays at that location. The other
-// is what the offer prints on the card, what it would have paid on the vault
-// just cracked. One vault is thin evidence, so it counts for a third, and it is
-// none at all on a card that pays a habit the player only starts to keep now.
-const habits = ['gloves', 'plan']
+// A sensible player takes what has paid people like them the most over the stops
+// still ahead: under each stop's contract, and by as much more or less as it
+// pays at that location.
 const sensible =
   (name: string): Taste =>
-  (sheet, v, g) => {
+  (sheet) => {
     const ahead = tour(sheet.seed, sheet.tier).slice(sheet.stop + 1)
-    // Gadgets read setup drops only, so the bonus behind the door can stay out.
-    const drops = g.actions.slice(0, setupDrops(v.contract ?? null))
-    const known = (id: string) =>
+    const value = (id: string) =>
       ahead.reduce(
         (n, at) =>
           n +
@@ -225,13 +208,11 @@ const sensible =
             (paid(name, id) || 1),
         0,
       )
-    const value = (id: string) =>
-      habits.includes(id) ? known(id) : (2 * known(id) + ahead.length * wouldPay(v, drops, id)) / 3
     return offer(sheet).reduce((a, b) => (value(b) > value(a) ? b : a))
   }
 
 console.log(
-  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. Nobody leaves early: the rest goes in the tin, and every full ${tin.full.toLocaleString('en-US')} pays one more person. Everybody takes the gadget they value most, two parts what it has paid people like them over the stops still ahead and one part what the card says it would have paid on the vault just cracked (no evidence for a card that pays a habit), and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
+  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. Nobody leaves early: the rest goes in the tin, and every full ${tin.full.toLocaleString('en-US')} pays one more person. Everybody takes the gadget that has paid people like them the most over the stops still ahead.\n`,
 )
 console.log(
   '| Tier | Targets | Player | Jobs finished | Alarms a job | Heists a job | Take when finished | Paid from the tin, a job |',

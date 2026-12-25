@@ -243,7 +243,7 @@ export function advance(before: Game, a: Action): Game {
         g.tags = s.hits
         g.landed = [...g.landed, g.paths[0].cup]
         // Marks and gadgets, each on its own line of the ledger.
-        for (const [label, points] of extras(before, g, s.tricks)) award(label, points)
+        for (const [label, points] of extras(before, g)) award(label, points)
         const job = g.twist?.job
         if (job && jobMet(job, g) && !jobMet(job, before)) award('Job done', job.pay)
         g.step++

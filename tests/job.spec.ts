@@ -73,7 +73,6 @@ const desk = (s: job.Sheet, more = {}) => ({
   cleared: [0, 0, 0],
   best: [null, null, null],
   met: [],
-  would: {},
   ...more,
 })
 /** A job that stands at this vault, each one before it cracked to the point. */
@@ -316,9 +315,6 @@ test('one card before the first ball, one between two vaults, and a front page a
       await expect(gadgets.nth(i)).toHaveAttribute('data-cmd', 'job:take:' + id)
       await expect(gadgets.nth(i).locator('b')).toHaveText(gadget(id)!.name)
       await expect(gadgets.nth(i).locator('span')).toHaveText(gadget(id)!.text)
-      await expect(gadgets.nth(i).locator('small')).toHaveText(
-        'On the vault you just cracked: +' + n(job.wouldPay(v, g.actions, id)),
-      )
     }
     if (!stop) {
       // A refresh comes back to the card, and nobody is paid twice for it.

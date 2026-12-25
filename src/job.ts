@@ -6,13 +6,14 @@ import { advance, start, type Action, type Game } from './rules'
 import { version } from './challenge'
 import { draw } from './games/setup'
 import { worth } from './games/diamond'
-import { gadget, gadgets, kitSize, read } from './games/kit'
+import { gadgets } from './games/kit'
+import { useful } from './games/hints'
 import { allows, scaled, setupDrops, twistById, type Twist } from './games/twist'
 import { shoot, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job2'
+export const edition = version + '-job3'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -310,12 +311,24 @@ export function quit(s: Sheet, shots: Shoot = shoot): Sheet {
   if (sure(g) >= v.target) throw Error('The target has fallen')
   return close(s, v, g, [...s.inputs, { type: 'quit' }])
 }
-/** The cards on offer after a cracked vault. The whole box is shuffled once a
- * job and dealt off the top, so a card passed over does not come back. */
-export const offer = (s: Pick<Sheet, 'seed' | 'stop'>) =>
-  shuffled(s.seed, 'offer', 0, gadgets.length)
-    .slice(s.stop * offered, (s.stop + 1) * offered)
-    .map((i) => gadgets[i].id)
+/** The cards on offer after a cracked vault. The box is shuffled once a job and
+ * dealt off the top, so a card passed over does not come back. A gadget that
+ * reads others waits in the pile until the kit has something for it to read,
+ * and never more than two of those come up together. */
+export function offer(s: Pick<Sheet, 'seed' | 'stop' | 'kit'>) {
+  let pile = shuffled(s.seed, 'offer', 0, gadgets.length).map((i) => gadgets[i]),
+    shown = pile.slice(0, 0)
+  for (let stop = 0; stop <= s.stop; stop++) {
+    shown = []
+    for (const card of pile) {
+      if (shown.length === offered) break
+      if (card.reads && shown.filter((c) => c.reads).length === offered - 1) continue
+      if (useful(card, s.kit.slice(0, stop))) shown.push(card)
+    }
+    pile = pile.filter((card) => !shown.includes(card))
+  }
+  return shown.map((card) => card.id)
+}
 /** Take one offered gadget and move on to the next vault. */
 export function pick(s: Sheet, id: string): Sheet {
   if (s.state !== 'offer' || !offer(s).includes(id)) throw Error('Not on offer')
@@ -345,23 +358,6 @@ export function replay(seed: number, tier: number, inputs: Input[], shots: Shoot
     },
     open(seed, tier),
   )
-}
-
-/** What a gadget would have added to a heist exactly as it was played: its
- * card, read against every setup drop. An offer can print it as a plain fact. */
-export function wouldPay(v: Vault, actions: Action[], id: string) {
-  const card = gadget(id)!
-  let g = start(v.seed, undefined, v.twist),
-    sum = 0
-  for (const a of actions) {
-    const before = g
-    g = advance(g, a)
-    if (before.phase !== 'setup') continue
-    // Trick points as the rules paid them on this drop, a twist's price included.
-    const tricks = g.events.filter((e) => e.action === before.actions.length && e.label === 'Trick shots')
-    sum += card.pay * card.times(read(before, g, tricks.length ? tricks[0].points : 0))
-  }
-  return sum
 }
 
 /** The first drop that pays the most on a vault, for a tip that has to be true.
@@ -440,7 +436,7 @@ export function restore(saved: unknown, shots: Shoot = shoot): Sheet | undefined
       at.alarms !== s.alarms ||
       // One gadget for every vault behind, each from the cards that were on offer there.
       s.kit.length !== s.stop ||
-      !s.kit.every((id, stop) => offer({ seed: s.seed, stop }).includes(id)) ||
+      !s.kit.every((id, stop) => offer({ ...s, stop }).includes(id)) ||
       // The heist on the table is the tail of everything played.
       JSON.stringify(s.inputs.slice(s.inputs.length - s.actions.length)) !== JSON.stringify(s.actions)
     )
