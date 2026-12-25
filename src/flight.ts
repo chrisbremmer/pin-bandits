@@ -6,7 +6,7 @@ import { gildPay } from './games/gild'
 import { ripple, site, type Impact, type Kind } from './tricks'
 
 export type FX = {
-  kind: 'launch' | 'peg' | 'tag' | 'cup' | 'gate' | Kind
+  kind: 'launch' | 'peg' | 'tag' | 'cup' | 'gate' | 'mark' | Kind
   x: number
   y: number
   points: number

@@ -1,4 +1,14 @@
-import { districts, drive, escapePay, forks, riskOf, traffic, type Road } from '../games/chase'
+import {
+  districts,
+  drive,
+  escapePay,
+  forks,
+  riskOf,
+  startGap,
+  traffic,
+  type Chase,
+  type Road,
+} from '../games/chase'
 import type { Game } from '../rules'
 import { paint, type Scene } from './road'
 import {
@@ -25,8 +35,19 @@ const place = (i: number) => (i < 0 ? 'Home straight' : 'To ' + districts[i].nam
 
 const status = (g: Game, fork: number) =>
   `${fork < forks ? `Fork ${fork + 1} of ${forks}` : 'Getaway'} · ${tally(g.bonus)}`
-const gauges = (turbo: boolean, gap: number) =>
-  `<span class="pb-turbo ${turbo ? 'full' : ''}">${turbo ? 'Turbo ready' : 'No turbo'}</span><span class="pb-gap ${gap < 2 ? 'close' : ''}">Lead ${Array.from({ length: Math.max(gap, 2) }, (_, i) => `<i class="${i < gap ? 'lit' : ''}"></i>`).join('')}</span>`
+/** The lead is paid at the end, so what it would pay stands beside it all the way. */
+const gauges = (g: Game, turbo: boolean, gap: number) =>
+  `<span class="pb-turbo ${turbo ? 'full' : ''}">${turbo ? 'Turbo ready' : 'No turbo'}</span><span class="pb-gap ${gap < 2 ? 'close' : ''}">Lead ${Array.from({ length: Math.max(gap, 2) }, (_, i) => `<i class="${i < gap ? 'lit' : ''}"></i>`).join('')} <b>+${worth(g, gap * escapePay)}</b></span>`
+
+/** Whether every road of a finished chase was driven clear. */
+function clean(g: Game) {
+  let at: Chase = { route: [], turbo: false, gap: startGap }
+  return g.chase.route.every((lane) => {
+    const leg = drive(g.seed, at, lane)
+    at = leg.state
+    return !leg.crash
+  })
+}
 
 /** Gentle idle: a flapping tail and slow patrol lights. Stops with the room. */
 function idle(host: HTMLElement, canvas: HTMLCanvasElement) {
@@ -61,7 +82,7 @@ export const chase: Mount = (host, g, act) => {
     `
     <div class="pb-drive"><canvas role="img" aria-label="${districts[district].name}. Three roads ahead. Police ${gap} car lengths behind."></canvas>
       <div class="pb-where">${districts[district].name}<small>${kind[districts[district].likes]} +${worth(g, districts[district].extra)}</small></div>
-      <div class="pb-gauges">${gauges(turbo, gap)}</div>
+      <div class="pb-gauges">${gauges(g, turbo, gap)}</div>
     </div>
     <div class="pb-forks">${roads
       .map(
@@ -180,7 +201,7 @@ export const speed: Reveal = async (host, before, after, fx) => {
     s.jump = 0
   }
   const { turbo, gap } = leg.state
-  $(host, '.pb-gauges')!.innerHTML = gauges(turbo, gap)
+  $(host, '.pb-gauges')!.innerHTML = gauges(before, turbo, gap)
   if (!leg.done) {
     readout(
       host,
@@ -217,7 +238,7 @@ export const speed: Reveal = async (host, before, after, fx) => {
     s.lean = Math.sin(n * 6) * 0.12
   })
   if (!(await fx.count(count, before.bonus + points, after.bonus, 700))) return
-  readout(host, `Clean escape · ${after.bonus} pts`)
+  readout(host, `${clean(after) ? 'Clean escape' : 'Got away'} · ${after.bonus} pts`)
   if (!(await away)) return
   await fx.hold(900)
 }

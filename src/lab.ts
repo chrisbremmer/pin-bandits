@@ -5,7 +5,7 @@ import { titles, type Physics } from './rules'
 import { twistById, twists, type Twist } from './games/twist'
 import type { Cabinet, Frame } from './frame'
 
-const closed = {
+export const closed = {
   stake: 'Finish your heist first. Your buy-in is on the table.',
   party: 'Finish the party round first. The table is waiting on you.',
 }
@@ -36,6 +36,7 @@ const row = (id: string, name: string, blurb: string, style: string) =>
 export function labPanel(why: keyof typeof closed | '') {
   if (why) return `<h2>The Lab</h2><p>${closed[why]}</p>${button('close', 'Back to the heist', 'red')}`
   return `<h2>The Lab</h2><p>One rule bent per heist. No chips in, no chips out, nothing on the record.</p>
+  ${button('job', `<span><b>The Job</b><small>Five vaults in a row, marks to aim at and a kit that grows.</small></span>${icon('Play')}`, 'jobcard')}
   ${row('readable', 'The readable drop', feels.save.hint, 'labfirst red')}
   <div class="feel" role="group" aria-label="How a drop handles in every heist below"><span>Drop feel</span>${(
     Object.keys(feels) as Feel[]

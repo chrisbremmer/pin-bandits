@@ -18,6 +18,7 @@ import { gildPay } from './games/gild'
 import { cues, Flight, hover, type Cue, type FX, type Run } from './flight'
 import { aim, aimY, saveAimY, type Aim } from './aim'
 import { circled, lean, saves, stroke, tally } from './chalk'
+import { markPay } from './games/kit'
 import {
   arc,
   box,
@@ -78,6 +79,8 @@ export interface BoardView {
   physics?: Physics
   /** Saves left, on a heist that has them. */
   saves?: number
+  /** A job's marks for this drop: the symbol and the cup that pay extra. */
+  mark?: number[]
 }
 /** What the launched ball will pay in the cup to its left, in its own and in the
  * one to its right. At a wall there is no cup on that side. */
@@ -109,6 +112,7 @@ type Mote = {
   life: number
 }
 type Note = { text: string; x: number; y: number; size: number; color: string; age: number; life: number }
+const chalk = '#fffbe8'
 const calm = { x: 300, y: 360, zoom: 1 }
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
 
@@ -161,6 +165,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let chalked = ''
   let drawn = 1
   let sketching = 0
+  // The marked symbol and the marked cup each pay once a drop, whichever ball
+  // takes them and however often one comes back.
+  let struck = false
+  let framed = false
 
   // Match the five physical chutes with native focusable buttons. Their
   // hit regions extend below the brass to support one-handed phone play.
@@ -241,6 +249,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     flash.clear()
     lit.clear()
     offer = 0
+    struck = false
+    framed = false
     camera = { ...calm }
     jolt = { x: 0, y: 0 }
   }
@@ -298,7 +308,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         o.tags.length +
         ' tags.' +
         (aiming() ? ' The chalk line from this chute tags ' + fresh().length + ' more.' : '') +
-        (o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : ''),
+        (o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : '') +
+        (o.mark
+          ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol} more, and cup ${o.mark[1] + 1} ${markPay.cup} more.`
+          : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -403,6 +416,20 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
     const alone = solo(view.step)
     if (pin && pin !== railPin && !(pin as Part).bar) flash.set(pin, clock)
+    // A job's marks pay, and float what they pay, the moment they are taken.
+    const took = (points: number, at: number, low: number, size: number) => {
+      if (!cue.skipped) note('+' + points, at, low, size, chalk)
+      options.onFX?.({ kind: 'mark', x, y, points, ball: cue.ball, ...(cue.skipped && { skipped: true }) })
+    }
+    if (view.mark && pin?.id === view.mark[0] && !struck) {
+      struck = true
+      if (busy) halo(pin.x, pin.y, 84, chalk, 0.6)
+      took(markPay.symbol, pin.x, pin.y - 80, 36)
+    }
+    if (view.mark && kind === 'cup' && cue.cup === view.mark[1] && !framed) {
+      framed = true
+      took(markPay.cup, (cue.cup + 0.5) * well, 588, 38)
+    }
     if (kind === 'tag') {
       lit.set(pin!.id, pin!)
       if (busy) {
@@ -720,6 +747,62 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     )
   }
 
+  /** A job's marks, chalked on the glass: a ring round the symbol and a frame
+   * round the cup, each tagged with what it pays. Dashes and white set them
+   * apart from the neon marker by shape as well as colour. */
+  function marks(t: number) {
+    if (!view.mark) return
+    const [id, cup] = view.mark
+    const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
+    const dashed = (trace: () => void, solid = false) => {
+      for (const [w, color] of [
+        [9, '#1a0d08'],
+        [4.5, chalk],
+      ] as const) {
+        c.beginPath()
+        trace()
+        c.setLineDash(solid || w > 5 ? [] : [15, 9])
+        c.lineDashOffset = view.reduced ? 0 : -clock * 22
+        c.lineWidth = w
+        c.strokeStyle = color
+        c.stroke()
+      }
+      c.setLineDash([])
+    }
+    const tag = (text: string, x: number, y: number, down: boolean) => {
+      const tip = down ? 17 : -17
+      poly(
+        c,
+        [
+          [x - 9, y + tip * 0.8],
+          [x + 9, y + tip * 0.8],
+          [x, y + tip * 1.55],
+        ],
+        chalk,
+        '#1a0d08',
+        2.5,
+      )
+      box(c, x - 39, y - 16, 78, 32, 9, chalk, '#1a0d08', 3)
+      label(c, text, x, y + 1, 26, '#1a0d08')
+    }
+    const pin = fit(venue, view.step).find((p) => p.id === id)
+    if (pin) {
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = 0.3 + 0.25 * beat
+      put(c, light('#ffffff'), pin.x, pin.y, 0.85)
+      c.globalAlpha = 1
+      c.globalCompositeOperation = 'source-over'
+      // On the rim itself: a ball that passes outside the ring has not touched the symbol.
+      dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
+      tag('+' + markPay.symbol, clamp(pin.x, 42, width - 42), pin.y - 60, true)
+    }
+    const x = cup * well
+    dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
+    // Step above the neon marker while it stands on the same cup.
+    const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === cup ? 600 : 634
+    tag('+' + markPay.cup, clamp(x + well / 2, 42, width - 42), y, true)
+  }
+
   function trailOf(r: Run, t: number, tint: string[], count: number) {
     const n = Math.floor(t - r.start)
     if (n < 1) return
@@ -888,7 +971,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   }
   /** Chalk on the glass: the chosen chute's line bold with its new symbols
    * ringed, the other four faint. A ball in the air rubs its own line out. */
-  function chalk(t: number) {
+  function chalkwork(t: number) {
     if (!aiming()) return
     const chosen = view.lanes[0]
     if (flight) {
@@ -1074,8 +1157,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         1 + 0.18 * bounce,
       )
     }
-    chalk(t)
+    chalkwork(t)
     marker(t)
+    marks(t)
     if (view.gold >= 0) {
       // Step above the neon marker while it stands on the same cup.
       const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647
@@ -1117,7 +1201,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (flight) return
       const dt = now - last
       const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y) || (aiming() && drawn < 1)
-      const animated = !view.reduced && fit(venue, view.step).some((p) => sensor(p))
+      const animated = !view.reduced && (!!view.mark || fit(venue, view.step).some((p) => sensor(p)))
       if (!lively && !animated) return
       if (dt >= (lively ? 0 : 46)) {
         last = now

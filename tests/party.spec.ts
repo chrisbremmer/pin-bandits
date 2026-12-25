@@ -89,8 +89,9 @@ async function host(
   name: string,
   kind: 'duel' | 'tour',
   options: BrowserContextOptions = phone,
+  on?: Page,
 ) {
-  const page = await visit(browser, options)
+  const page = on ?? (await visit(browser, options))
   await page.locator('[data-cmd=party]').click()
   await room(page, 'name').fill(name)
   await room(page, kind).click()
@@ -392,6 +393,30 @@ test('the Lab stays shut while the table waits, even from a practice board', asy
   await bo.locator('dialog[open] [data-cmd=leave]').click()
   await expect(bo.locator('#score')).toHaveText('0000')
   await expect(bo.locator('.stake')).toBeVisible()
+})
+
+test('a vault of the job waits while a party round has its table, and gets it back', async ({ browser }) => {
+  const page = await visit(browser, phone, '/#job')
+  await page.locator('dialog[open] [data-cmd="job:start"]:not([inert] *)').click()
+  await expect(page.locator('.jobplate')).toBeVisible()
+  await expect(page.locator('#controls:not([inert])')).toBeVisible()
+  await move(page, 'drop')
+  const score = (await page.locator('#score').textContent())!
+  const { page: ada, code } = await host(browser, 'Ada', 'duel', phone, page)
+  await join(browser, code, 'Bo', phone)
+  await room(ada, 'next').click()
+  // The round's own board, with nothing of the job's on it.
+  await expect(ada.locator('#party')).toHaveCount(0)
+  await expect(ada.locator('.balls .full')).toHaveCount(4)
+  await expect(ada.locator('.jobplate')).toHaveCount(0)
+  await move(ada, 'drop')
+  // Out of the room, the vault stands as it was left.
+  await ada.locator('nav [data-cmd=party]').click()
+  await room(ada, 'leave').click()
+  await room(ada, 'leave').click()
+  await expect(ada.locator('.jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(ada.locator('#score')).toHaveText(score)
+  await expect(ada.locator('.balls .full')).toHaveCount(3)
 })
 
 test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {

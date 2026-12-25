@@ -106,7 +106,7 @@ const details = Object.fromEntries(
 ) as Record<Mode, [Icon, string, string]>
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
-export function doors(g: Game, practice = false, bet = '') {
+export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string) {
   // Practice plays the printed game, whatever twist is on the table.
   const twist = practice ? null : g.twist
   const shut = twist?.shut ?? []
@@ -134,7 +134,7 @@ export function doors(g: Game, practice = false, bet = '') {
     const note = bricked
       ? 'Bricked up · ' + twist!.name
       : ok
-        ? (pays === 100 ? '' : `<em>Pays ${pays}%.</em> `) + tip
+        ? (pays === 100 ? '' : `<em>Pays ${pays}%.</em> `) + (odds?.(m) ?? tip)
         : key + ' · ' + progress[m]
     return button(
       (practice ? 'try:' : 'choose:') + m,
@@ -144,7 +144,12 @@ export function doors(g: Game, practice = false, bet = '') {
     )
   }
   const locked = modes.filter((m) => !opened.includes(m) && !shut.includes(m))
-  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p>${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
+  const head = practice
+    ? '<h2>Practice</h2><p>Try any bonus. Your scores stay off the record.</p>'
+    : odds
+      ? '<h2>Pick a door</h2>'
+      : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
+  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 export function keys(g: Game) {
   const open = openDoors(g.tags, g.twist)
@@ -172,16 +177,22 @@ export function guide() {
    .map((m) => rules(m, titles[m], pictures[m]))
    .join('')}
  <h3>The locations</h3>${venues.map((v) => `<p class="venue-line"><b>${v.name}</b> ${v.blurb}</p>`).join('')}
+ <h3>The Job</h3><p>Five vaults in a row, and each holds what somebody is owed. Score that much to crack it. Fall short and an alarm rings, and the third ends the job. What you take over the target goes in the tin and pays more people. No chips, no clock. Find it in the Lab, under Settings.</p>
  <h3>With friends</h3><p>Party opens live rooms for duels and five-round tournaments. Or finish a heist and send the challenge link. Everyone gets the same board and the same luck.</p>
  <p>Keys: 1–5 aim, ← → tilt and nudge, Space drops. Play chips only, no cash value.</p>`
 }
 /** Location cards. Cosmetic framing around the seed that decides the physics. */
-export function places(current: number, chosen: string, locked: boolean) {
+export function places(
+  current: number,
+  chosen: string,
+  locked: boolean,
+  why = 'The party picks each location. Finish the round to choose your own.',
+) {
   const card = (v: (typeof venues)[number], i: number) =>
     `<button type="button" class="place" data-cmd="venue:${i}" aria-pressed="${chosen === String(i)}" ${locked ? 'disabled' : ''}>
      <span class="postcard" style="background-image:url('${scenes[i]}')"></span>
      <b>${v.name}</b><small>${v.blurb}</small>${i === current ? '<em class="here">You are here</em>' : ''}</button>`
-  return `<h2>Pick a job</h2><p>${locked ? 'The party picks each location. Finish the round to choose your own.' : 'Every vault has its own machinery. Picking one starts a new heist.'}</p>
+  return `<h2>Pick a location</h2><p>${locked ? why : 'Every vault has its own machinery. Picking one starts a new heist.'}</p>
   <div class="places">${venues.map(card).join('')}</div>${locked ? '' : button('venue:any', icon('Shuffle') + ' Surprise me', chosen ? '' : 'on')}`
 }
 export function meters(tags: number[], hits: number[], bonus: boolean) {

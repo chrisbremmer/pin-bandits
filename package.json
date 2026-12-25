@@ -14,6 +14,8 @@
     "shots": "node --import tsx scripts/shots.ts",
     "economy": "node --import tsx scripts/economy.ts",
     "twists": "node --import tsx scripts/twists.ts",
+    "job": "node --import tsx scripts/job.ts",
+    "doors": "node --import tsx scripts/doors.ts",
     "feel": "node --import tsx scripts/feel.ts",
     "physics": "node --import tsx scripts/physics.ts",
     "format": "prettier --write src scripts tests playwright.config.ts vite.config.ts tsconfig.json",

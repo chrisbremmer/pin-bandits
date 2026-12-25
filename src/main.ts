@@ -45,8 +45,10 @@ import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops } from './games/twist'
+import { dropName, marked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labPanel, labPick } from './lab'
+import { jobDesk } from './jobdesk'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -78,6 +80,8 @@ let board: Awaited<ReturnType<typeof createBoard>>
 let game: Game, rival: Game | undefined, suspended: Game | undefined
 // Set while the heist on the table is played outside the bank.
 let frame: Frame | undefined
+// A frame's heist that is kept, while practice, the Lab or a party has its table.
+let aside: { game: Game; frame: Frame } | undefined
 let busy = false,
   watching = false,
   lane = 2,
@@ -335,7 +339,7 @@ function HUD(g: Game) {
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
-  <p class="goal">${goal}</p>${twistPlate(g)}`
+  <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
   $('#controls').innerHTML = busy
     ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${btn('skip', skipLabel, 'skip')}</div>`
     : !moving
@@ -347,6 +351,9 @@ function HUD(g: Game) {
   ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`
   app.dataset.phase = g.phase
   app.dataset.venue = String(site(g.seed))
+  if (buying) $('#tracker').insertAdjacentHTML('beforeend', desk.parked())
+  const out = $('#controls [data-cmd="leave"]')
+  if (out && frame?.exit) out.outerHTML = wayOut()
   app.classList.toggle('flight', busy)
   app.classList.toggle('nonboard', !moving)
   app.classList.toggle('practice', g.practice)
@@ -358,6 +365,11 @@ function HUD(g: Game) {
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
   sound.mood(g.phase, site(g.seed))
 }
+/** The way out of the heist on the table, in its own words. */
+const wayOut = () =>
+  frame?.exit
+    ? btn('frame:exit', frame.exit, 'minor')
+    : btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')
 let scenery = -1
 function ambience(g: Game) {
   if (scenery === site(g.seed)) return
@@ -370,7 +382,17 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    pop(doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
+    const { odds } = frame ?? {}
+    pop(
+      doors(
+        g,
+        false,
+        riding() ? doubler(vault, g.setup) : (frame?.doors?.(g) ?? ''),
+        odds && ((m) => odds(g, m)),
+      ),
+      'doors',
+      false,
+    )
   } else if (g.phase === 'done') result()
   else display(g)
 }
@@ -393,6 +415,7 @@ function showBoard(g: Game) {
     trail: trailColors(wardrobe),
     ball: vault.ball,
     ...onBoard(g),
+    ...marked(g),
     aim: !!frame?.aim && (g.phase === 'setup' || g.phase === 'quiet'),
     physics: g.physics,
     saves: g.physics && g.phase === 'setup' ? nudgesLeft(g) : undefined,
@@ -422,8 +445,10 @@ function fresh(g: Game, outside?: Frame) {
   receipt = undefined
   earned = []
   party.screen(g.practice || frame ? -1 : g.seed)
-  lane = 2
-  rail = 1
+  // A frame's heist picked up again is aimed the way its last drop was.
+  const last = outside && g.phase === 'setup' ? g.actions.at(-1) : undefined
+  lane = last?.type === 'drop' ? last.lane : 2
+  rail = last?.type === 'drop' ? last.rail : 1
   wide = true
   watching = false
   busy = false
@@ -440,10 +465,12 @@ function begin() {
   let error = false
   rival = undefined
   suspended = undefined
+  // The job stands in the address in place of a friend's challenge, and keeps it.
+  const hash: string = location.hash === '#job' ? (history.state?.challenge ?? '') : location.hash
   // A friend's challenge replaces the board. It cannot replace a live round.
-  if (location.hash && !party.active) {
+  if (hash && !party.active) {
     try {
-      rival = decode(location.hash)
+      rival = decode(hash)
     } catch {
       error = true
     }
@@ -473,19 +500,40 @@ function begin() {
       'bad',
       false,
     )
-  if (rival) toast('Rival score • ' + total(rival))
+  if (rival && location.hash !== '#job') toast('Rival score • ' + total(rival))
 }
 /** What frames are handed: a random board, the table and the way back. */
 const cabinet: Cabinet = {
   seed: randomSeed,
-  play(f) {
+  play(f, actions = []) {
+    const g = actions.reduce(advance, start(f.seed, undefined, f.twist, f.physics))
+    if (!stepAside() && f.log) aside = undefined
     // Whatever was in progress waits, exactly as it does for practice.
     if (!frame && !game.practice && game.phase !== 'done') suspended = game
-    fresh(start(f.seed, undefined, f.twist, f.physics), f)
+    fresh(g, f)
   },
   home: resumePractice,
 }
+const desk = jobDesk({
+  ...cabinet,
+  show: (html) => pop(html, 'job', false),
+  close: () => go('close'),
+  toast,
+  framed: () => frame,
+  regular: () => vault.heists >= 20,
+})
+/** A heist that its frame keeps makes way for another, and gets its table back after it. */
+function stepAside() {
+  if (!frame?.log || game.phase === 'done') return false
+  aside = { game, frame }
+  return true
+}
 function resumePractice() {
+  if (aside) {
+    const back = aside
+    aside = undefined
+    return fresh(back.game, back.frame)
+  }
   const saved = suspended
   suspended = undefined
   if (saved) fresh(saved)
@@ -544,22 +592,26 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         onNudge: nudged,
         onOffer: offer,
         onFX: (fx) => {
-          if (!fx.skipped) sound.play(fx.kind, { pan: fx.x / 300 - 1 })
+          if (!fx.skipped) sound.play(fx.kind === 'mark' ? 'ring' : fx.kind, { pan: fx.x / 300 - 1 })
+          frame?.taken?.(fx.points)
           if (fx.kind === 'tag') bandit.react('tag')
           if (fx.kind === 'nudge') bandit.react('nudge')
         },
       },
     )
   }
-  if (!physical(before) && before.phase !== 'doors') await reveal($('#room'), before, after, reduced)
+  if (!physical(before) && before.phase !== 'doors')
+    await reveal($('#room'), before, after, reduced, !!frame?.short?.(before))
   return 0
 }
 // Thresholds follow one action's real award, never how close it came.
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0,
   dropped = 0
-// The staked ball in the air. A nudge is written down the moment it lands.
-let pending: { seed: number; actions: Action[]; drop: Extract<Action, { type: 'drop' }> } | undefined
+// The ball in the air, where a heist is kept for a refresh. A nudge is written down the moment it lands.
+let pending:
+  | { book: (actions: Action[]) => void; actions: Action[]; drop: Extract<Action, { type: 'drop' }> }
+  | undefined
 async function act(a: Action) {
   if (busy || watching || (party.isOpen() && !dialog.open) || performance.now() - lastInput < 160) return
   const before = game,
@@ -575,11 +627,12 @@ async function act(a: Action) {
   let after = advance(before, a)
   const staked = riding()
   if (staked) log(after.seed, after.actions)
+  frame?.log?.(after.actions)
   busy = true
   if (after.paths.length) dropped = performance.now()
   live = before.phase === 'setup' && a.type === 'drop' && nudgesLeft(before) > 0
-  pending =
-    live && staked && a.type === 'drop' ? { seed: before.seed, actions: before.actions, drop: a } : undefined
+  const book = frame ? frame.log : staked ? (actions: Action[]) => log(before.seed, actions) : undefined
+  pending = live && book && a.type === 'drop' ? { book, actions: before.actions, drop: a } : undefined
   close()
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
@@ -596,18 +649,33 @@ async function act(a: Action) {
   if (run !== epoch) return
   game = after
   if (staked) log(after.seed, after.actions)
+  frame?.log?.(after.actions)
   const added = total(after) - total(before)
   if (after.phase === 'done' && !after.practice && !frame) keep(after)
   if (!after.practice && !frame) party.publish(after)
   stats(after)
   if (added) gain(added)
-  bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
-  if (tier(added)) {
+  // A heist still short of what its frame asks has nothing to cheer yet, whatever
+  // this input paid. The input that gets it there is the frame's own moment.
+  const moment = frame?.moment?.(),
+    short = !!frame?.short?.(before)
+  if (moment) bandit.react('jackpot')
+  else if (short) bandit.react(added && after.phase !== 'done' ? 'tag' : 'wince')
+  else bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
+  if (moment) {
+    busy = true
+    await moment
+    if (run !== epoch) return
+    busy = false
+  } else if (tier(added) && !short) {
     busy = true
     sound.play(tier(added) > 1 ? 'fanfare' : 'win')
     await celebrate({
       points: added,
-      label: after.phase === 'done' ? titles[after.mode!] : (after.events.at(-1)?.label ?? 'Big haul'),
+      label:
+        after.phase === 'done'
+          ? titles[after.mode!]
+          : (dropName(before) ?? after.events.at(-1)?.label ?? 'Big haul'),
       tier: tier(added) as 1 | 2 | 3,
       reduced,
     })
@@ -833,7 +901,7 @@ async function crate() {
 }
 /** A nudge is spent, by button, key or a tap on the glass alike. */
 function nudged(direction: -1 | 1) {
-  if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
+  if (pending) pending.book([...pending.actions, { ...pending.drop, nudge: direction }])
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   const count = $('.saves span')
   if (count) count.firstChild!.textContent = saveCount(nudgesLeft(game) - 1)
@@ -964,10 +1032,20 @@ function go(id: string) {
       go(id.slice(8))
       break
     case 'places':
-      pop(places(site(game.seed), read('pb-venue') ?? '', party.active), 'places')
+      pop(
+        frame?.exit
+          ? places(
+              site(game.seed),
+              '',
+              true,
+              `This heist picks its own location. ${frame.exit} to choose yours.`,
+            )
+          : places(site(game.seed), read('pb-venue') ?? '', party.active),
+        'places',
+      )
       break
     case 'venue':
-      if (party.active) break
+      if (party.active || frame?.exit) break
       if (vault.ride) {
         leaving(id)
         break
@@ -1014,6 +1092,7 @@ function go(id: string) {
       if (game.phase === 'done') dialog.insertAdjacentHTML('beforeend', btn('back', 'Back to results'))
       break
     case 'try':
+      stepAside()
       if (!game.practice && !frame && game.phase !== 'done') suspended = game
       fresh(start(randomSeed(), arg as Mode))
       break
@@ -1026,8 +1105,10 @@ function go(id: string) {
     case 'join': {
       const field = $('#code') as HTMLInputElement
       const hash = field.value.match(/#pb[0-9]+[.][a-z0-9]+[.][a-zA-Z0-9!_~-]+z/)?.[0]
-      if (vault.ride) {
-        $('#invalid').textContent = 'Finish your heist first. Your buy-in is on the table.'
+      if (vault.ride || frame?.exit) {
+        $('#invalid').textContent = vault.ride
+          ? 'Finish your heist first. Your buy-in is on the table.'
+          : frame!.exit + ' first.'
         break
       }
       try {
@@ -1050,7 +1131,7 @@ function go(id: string) {
       pop(
         `<h2>Settings</h2><div class="switches"><label><input type="checkbox" id="music" ${sound.music ? 'checked' : ''}> Music</label><label><input type="checkbox" id="effects" ${sound.effects ? 'checked' : ''}> Sound effects</label><label><input type="checkbox" id="motion" ${reduced ? 'checked' : ''}> Reduce motion</label></div><label for="code">Challenge code</label>
   <input type="text" id="code" placeholder="Paste a code or link" autocomplete="off" maxlength="1024">
-  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')}<div class="actions">${btn('lab', icon('FlaskConical') + ' Lab')}</div>`,
+  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${desk.parked()}${wayOut()}<div class="actions">${btn('lab', icon('FlaskConical') + ' Lab')}</div>`,
         'options',
       )
       break
@@ -1066,6 +1147,10 @@ function go(id: string) {
     }
     case 'frame':
       if (frame && Object.hasOwn(frame.on, arg)) frame.on[arg]()
+      break
+    case 'job':
+      // Like the Lab, the Job waits for a buy-in on the table or a party round.
+      desk.go(arg, num, frame ? '' : vault.ride ? 'stake' : party.active ? 'party' : '')
       break
     case 'leave':
       if (game.practice || frame) resumePractice()
@@ -1202,8 +1287,10 @@ async function boot() {
   skin()
   const invite = party.takeInvite()
   begin()
+  if (location.hash === '#job') go('job:resume')
   party.init({
     launch(seed, actions) {
+      stepAside()
       suspended = undefined
       rival = undefined
       earned = []
@@ -1224,7 +1311,8 @@ async function boot() {
       }
       if (game.seed !== old) return
       rival = undefined
-      begin()
+      // `suspended` is empty here, so this is a new board unless a kept heist waits.
+      resumePractice()
     },
     ante(match, amount) {
       const paid = bank.ante(vault, match, amount)
@@ -1247,13 +1335,14 @@ async function boot() {
   })
   // Somebody new sees the game explained once, even on the way to a friend's room.
   const met = read('pb-intro') || vault.heists || vault.ride
-  if (!met && !dialog.open && !party.active) {
+  if (!met && !frame && !dialog.open && !party.active) {
     invited = invite ?? ''
     pop(intro(vault), 'intro')
   } else if (invite) party.open(invite)
   window.onhashchange = () => {
     const code = party.takeInvite()
     if (code) party.open(code)
+    else if (location.hash === '#job') go('job:resume')
     else if (location.hash && !party.active) begin()
   }
 }

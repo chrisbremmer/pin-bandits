@@ -97,7 +97,7 @@ export function spray(
   reach = 22,
 ) {
   const machine = $(host, '.pb-machine')
-  if (still(machine)) return
+  if (still(machine) || (kind === 'gold' && machine!.classList.contains('pb-plain'))) return
   for (let i = 0; i < n; i++) {
     const angle = i * 2.39996 - 1.2
     const far = reach * (0.55 + ((i * 37) % 50) / 100)

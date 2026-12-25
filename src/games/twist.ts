@@ -4,6 +4,7 @@
 import { counts, cups as faces, titles, unlocked, type Mode } from './setup'
 import type { settle } from './getaway'
 import type { Physics } from '../shot'
+import { gadget, kitSize } from './kit'
 
 /** One contract, paid once, on the setup drop that meets it. */
 export type Job =
@@ -39,9 +40,15 @@ export interface Twist {
   once?: boolean
   /** Every award behind these doors, or behind all of them, at this percentage. */
   bonus?: { percent: number; modes?: Mode[] }
+  /** The Getaway's own percentage. It is the one door that nobody has to open. */
+  getaway?: number
   /** Doors bricked up for this heist. Never the Getaway. */
   shut?: Mode[]
   job?: Job
+  /** For each setup drop, the symbol and the cup that pay extra: [symbol, cup]. */
+  marks?: number[][]
+  /** Gadgets carried into the heist, by id. Each adds points to a setup drop. */
+  kit?: string[]
 }
 
 /** What a twist reads off the heist on the table. */
@@ -75,6 +82,7 @@ export const openDoors = (tags: number[], twist: Twist | null) =>
   unlocked(tags).filter((m) => !twist?.shut?.includes(m))
 /** What this door's awards pay tonight, in percent. */
 export function rate(twist: Twist | null, mode: Mode | null) {
+  if (mode === 'getaway' && twist?.getaway !== undefined) return twist.getaway
   const b = twist?.bonus
   return b && mode && (!b.modes || b.modes.includes(mode)) ? b.percent : 100
 }
@@ -247,8 +255,11 @@ export function checkTwist(value: unknown): Twist {
     'nudges',
     'once',
     'bonus',
+    'getaway',
     'shut',
     'job',
+    'marks',
+    'kit',
   ])
   const id = get('id', (v) => v)
   if (typeof id !== 'string' || id.length > 24 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) bad('id')
@@ -277,6 +288,7 @@ export function checkTwist(value: unknown): Twist {
     )
     return modes ? { percent, modes } : { percent }
   })
+  put('getaway', (v) => whole(v, 0, 300, 'getaway'))
   put('shut', (v) =>
     distinct(
       list(v, 1, 5, 'shut', (m) => door(m, 'shut')),
@@ -286,6 +298,19 @@ export function checkTwist(value: unknown): Twist {
   if (t.shut?.includes('getaway')) bad('the Getaway cannot be shut')
   if (t.shut?.some((m) => t.bonus?.modes?.includes(m))) bad('a shut door has no rate')
   put('job', (v) => checkJob(v, setupDrops(t)))
+  // One pair for every setup drop, so no drop is ever left without its marks.
+  put('marks', (v) =>
+    list(v, setupDrops(t), setupDrops(t), 'marks', (pair) => {
+      const [symbol, cup] = list(pair, 2, 2, 'marks', (n) => whole(n, 0, 8, 'marks'))
+      return [symbol, whole(cup, 0, 6, 'marks')]
+    }),
+  )
+  put('kit', (v) =>
+    distinct(
+      list(v, 1, kitSize, 'kit', (id) => (typeof id === 'string' && gadget(id) ? id : bad('kit'))),
+      'kit',
+    ),
+  )
   return t
 }
 
