@@ -1536,6 +1536,35 @@ test('nobody reads a crew\u2019s glass and is gone without a trace', () => {
   assert.equal(row(ada.ask('table', { day, crew }), bo).gone, undefined)
 })
 
+test('leaving a crew unreads nothing of its chalk', () => {
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  const crew = l.crew(OWLS, ada, bo, cy)
+  const opens = run(today, 3).actions
+  const spare = [0, 1, 2, 3, 4].find((lane) => opens.every((a) => a.lane !== lane))
+  ada.look(opens.slice(0, 2))
+  bo.look(latter([opens[2], { ...opens[2], lane: spare }]))
+  cy.look(looking(today, 1))
+  const read = cy.ask('glass', { day })
+  assert.deepEqual([read.friends, read.odds.sure > 0], [2, true])
+  // Out of the crew just before the first ball, and back in after the last.
+  cy.ask('leave', { crew })
+  assert.deepEqual(cy.ask('glass', { day }).lines, read.lines)
+  l.reopen()
+  assert.equal(cy.crack(opens).ball, 3)
+  cy.ask('join', { code: crew })
+  ada.crack(run(today, 0).actions)
+  const { ball, by, on, sure } = row(ada.ask('table', { day, crew }), cy)
+  assert.deepEqual([ball, by, on.friends, sure], [3, [ada.id, ada.id, bo.id], 2, read.odds.sure])
+  // Whoever comes to look once they are out is no friend of theirs.
+  const [di, eve] = l.old(DI, EVE)
+  l.crew(HATS, di, eve)
+  di.look(looking(today, 2))
+  eve.ask('leave', { crew: di.ask('me').crews[0].code })
+  eve.look(looking(today, 3))
+  assert.equal(eve.ask('glass', { day }).friends, 0)
+})
+
 test('nor by saying that tonight\u2019s paper is an old one', () => {
   const l = league()
   const [ada, bo, spy] = l.old(ADA, BO, CY)
@@ -1889,6 +1918,7 @@ test('half a record is refused before anything is saved over the other half', ()
     'a run under way on chalk by nobody': (r) =>
       (mine(r).log = { kind: 'crack', actions: [], on: { friends: 0 }, glass: [[{ shot: 1 }], [], [], []] }),
     'a result without credits': (r) => delete mine(r).crack.by,
+    'chalk that nobody can have read': (r) => (mine(r).read = ['Nell']),
     'a late result that is none': (r) => (mine(r).paid = { ball: 2 }),
     'somebody paid by name': (r) => (r.players[ada.id].paid = ['Ottoline']),
     'chalk of a shot there is not': (r) => (mine(r).mabel.lines[2] = [30]),
@@ -2086,6 +2116,29 @@ test('stand-ins are flagged in every view, and one call takes them all away', ()
   assert.deepEqual(Object.keys(record.days[day].runs), [String(ada.id)])
   // Asked back, they are new players with nothing to their names.
   assert.notEqual(side.standin('Nell').id, nell.id)
+})
+
+test('a run that is under way outlives the stand-ins who chalked for it', () => {
+  const l = league()
+  const [ada] = l.old(ADA)
+  const crew = l.crew(OWLS, ada)
+  const nell = l.doors().standin('Nell')
+  const as = (op, body) => l.call(op, { token: nell.token, ...body })
+  as('join', { code: crew })
+  as('play', { day, kind: 'look', from: 2, actions: looking(today, 1, 2) })
+  ada.look(looking(today))
+  const opens = run(today, 3).actions
+  ada.crack(opens.slice(0, 1))
+  const { lines } = ada.ask('glass', { day })
+  assert.equal(lines.filter((x) => x.id === nell.id).length, 2)
+  assert.equal(l.doors().dismiss(), 1)
+  l.reopen()
+  // The glass stays as it was at the first ball. Only the name is gone.
+  assert.deepEqual(
+    ada.ask('glass', { day }).lines,
+    lines.map((x) => (x.id === nell.id ? { ...x, name: 'Somebody' } : x)),
+  )
+  assert.equal(ada.crack(opens).ball, 3)
 })
 
 // ─────────────── over HTTP
@@ -2577,6 +2630,12 @@ test('where the league is kept and how long Mabel takes come from the environmen
   assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '0' }), 0)
   assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '180' }), 3 * hour)
   assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: '0.5' }), 30 * 1000)
+  // A record holds whole milliseconds. With a part of one in it, it would never open again.
+  for (const [part, wait] of [
+    ['0.33333', 20 * 1000],
+    ['0.016666', 1000],
+  ])
+    assert.equal(mabelWait({ LEAGUE_MABEL_MINUTES: part }), wait)
   for (const bad of ['-1', 'soon', '1e9', 'NaN', 'Infinity'])
     assert.throws(() => mabelWait({ LEAGUE_MABEL_MINUTES: bad }), /LEAGUE_MABEL_MINUTES/, bad)
 

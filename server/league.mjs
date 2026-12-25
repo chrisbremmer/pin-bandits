@@ -283,6 +283,7 @@ function whole({ v, version, secret, serial, players, crews, days }) {
             result(r.crack) &&
             result(r.paid) &&
             (!r.mabel || (count(r.mabel.at) && r.mabel.lines.every((l) => l.every((shot) => shots[shot])))) &&
+            (!r.read || count(...r.read)) &&
             (!r.log || log(r.log)),
         ),
     )
@@ -382,9 +383,10 @@ export function createLeague({
   }
   /** A player, and in a crew what crewmates should know about them. Stand-ins
    * are flagged in every view. So is whoever left the crew, and the second
-   * player to go by one name has a number behind it. */
+   * player to go by one name has a number behind it. Only stand-ins are ever taken off
+   * the record, and a run that is under way still has their chalk. */
   const face = (id, c) => {
-    const p = state.players[id]
+    const p = own(state.players, id) ?? { name: 'Somebody', standin: true }
     const number = own(c?.numbers, id)
     return {
       id,
@@ -447,6 +449,12 @@ export function createLeague({
       for (const run of runsOf(c, d, kind))
         if (run.id !== id && !(kind === 'crack' && run.late))
           seen.set(run.id, { ...run, face: face(run.id, c) })
+    // And whose chalk they had read when they left a crew that night. They still know it.
+    for (const who of (kind === 'look' && own(d.runs, id)?.read) || []) {
+      const run = own(d.runs, who)
+      if (run?.look && !seen.has(who))
+        seen.set(who, { id: who, from: run.from, ...run.look, face: face(who) })
+    }
     return [...seen.values()].sort((a, b) => a.n - b.n)
   }
   /** A glass for one player, ball by ball, and what writes a run on it from some ball
@@ -618,6 +626,11 @@ export function createLeague({
     const c = named ? crewAt(data.crew) : undefined
     verify(!named || c?.members.includes(me.id), 'You are not in that crew.', 'crew', 403)
     if (op === 'leave') {
+      for (const day of openDays(now)) {
+        const d = own(state.days, day)
+        const theirs = own(d?.runs, me.id)
+        if (theirs?.look && !theirs.crack) theirs.read = friends(me.id, d).map((run) => run.id)
+      }
       c.members = c.members.filter((id) => id !== me.id)
       if (!c.members.length) delete state.crews[c.code]
       keep()
