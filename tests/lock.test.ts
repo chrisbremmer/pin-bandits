@@ -3,11 +3,19 @@ import assert from 'node:assert/strict'
 import { initPhysics, shoot } from '../src/physics'
 import { supply } from '../src/shot'
 import { advance, start, type Action, type Game } from '../src/rules'
-import { checkTwist, jobMet, jobProgress, openDoors, setupDrops, type Twist } from '../src/games/twist'
+import {
+  checkTwist,
+  halves,
+  jobMet,
+  jobProgress,
+  openDoors,
+  setupDrops,
+  type Twist,
+} from '../src/games/twist'
 import { houses, lockRules, pictures } from '../src/lock'
 import { alias, gang, isAlias, isGang } from '../src/names'
 import { dice, options } from '../src/moves'
-import { fair, lockOf, measure, shotAt, shots, type Glass } from '../src/odds'
+import { copied, fair, lockOf, measure, shotAt, shots, type Glass } from '../src/odds'
 import { nightly } from '../src/payroll'
 import { version } from '../src/challenge'
 import { reader } from '../worker/shots'
@@ -131,6 +139,53 @@ test('a look has two drops and stops there, whatever they light', () => {
   assert.equal(advance(whole, throwing([one.a < 6 ? 6 : 0])[0]).phase, 'done')
 })
 
+test('where ball 1 is your own a look starts at ball 2 or at ball 3, and shows what the run will throw', () => {
+  const own = lockRules(1, 'own')
+  assert.equal(own.blurb, 'Light the three stars. Ball 1 is your own: no chalk on it.')
+  assert.deepEqual(
+    [halves(stars), halves(own)],
+    [
+      [0, 2],
+      [1, 2],
+    ],
+  )
+  const four = throwing([4, 9, 15, 20])
+  const run: Game[] = []
+  let g = start(seed, undefined, { ...stars, job: undefined })
+  for (const a of four) run.push((g = advance(g, a)))
+  for (const from of halves(own)) {
+    const look = [start(seed, undefined, { ...own, look: from })]
+    for (const a of four.slice(from, from + 2)) look.push(advance(look.at(-1)!, a))
+    assert.deepEqual([look[0].step, setupDrops(look[0].twist)], [from, from + 2])
+    assert.deepEqual([look[1].paths, look[2].paths], [run[from].paths, run[from + 1].paths])
+    assert.deepEqual([look[2].phase, look[2].mode, options(look[2])], ['done', null, []])
+    illegal(look[2], four[0])
+  }
+  // The run that counts is the same four balls as on any other night.
+  const counted = play(start(seed, undefined, own), ...opening(seed, stars, 3))
+  const plain = play(start(seed, undefined, stars), ...opening(seed, stars, 3))
+  assert.deepEqual([counted.phase, counted.paths, counted.tags], [plain.phase, plain.paths, plain.tags])
+})
+
+test('a ball of your own is for a picture, and only then may a look leave ball 1 out', () => {
+  const own = lockRules(4, 'own')
+  assert.deepEqual(checkTwist({ ...own, look: 1 }), { ...own, look: 1 })
+  assert.deepEqual(checkTwist({ ...own, look: 2 }), { ...own, look: 2 })
+  assert.deepEqual(checkTwist({ ...own, own: false, look: 0 }), { ...own, own: false, look: 0 })
+  const { job: _, ...bare } = own
+  const twist = { id: 'lock', name: 'Test Lock', blurb: 'A lock.' }
+  for (const bad of [
+    ...[0, 3, -1, '1', true, null].map((look) => ({ ...own, look })),
+    ...[1, 'yes', null].map((value) => ({ ...own, own: value })),
+    { ...own, own: false, look: 1 },
+    bare,
+    { ...twist, own: true },
+    { ...twist, own: true, look: 1 },
+    { ...own, job: { kind: 'tags', count: 3, pay: 100 } },
+  ])
+    assert.throws(() => checkTwist(bad), /Invalid twist/, JSON.stringify(bad))
+})
+
 test('a stuck tilt lets every drop of the setup go one way only', () => {
   const left = lockRules(1, 'left')
   assert.equal(left.blurb, 'Light the three stars. The tilt is stuck left.')
@@ -149,7 +204,7 @@ test('a stuck tilt lets every drop of the setup go one way only', () => {
 test('the house rules of a lock change what can be thrown and never what it is worth', () => {
   for (const [house, { rules, line }] of Object.entries(houses)) {
     assert.ok(
-      Object.keys(rules).every((k) => ['nudges', 'rail'].includes(k)),
+      Object.keys(rules).every((k) => ['nudges', 'rail', 'own'].includes(k)),
       house,
     )
     const twist = lockRules(4, house as keyof typeof houses)
@@ -362,6 +417,51 @@ test('Mabel makes up two lines on the balls you have not looked at, and picks th
     for (const shot of stuck.ring([[], [], [], []], 2, R).flat()) assert.equal(shots[shot].rail, 1)
 })
 
+test('nobody brings a line for a ball that is your own, and a certain way holds whatever that ball lights', () => {
+  const lock = lockOf(14, lockRules(5, 'own'))
+  const R = dice(2)
+  assert.deepEqual(lock.halves, [1, 2])
+  for (const own of lock.halves)
+    assert.deepEqual(
+      lock.ring([[], [], [], []], own, R).map((hers) => hers.length),
+      own === 1 ? [0, 0, 0, 2] : [0, 2, 0, 0],
+    )
+  /** The lines of one way in by chalk alone, a line or none for each ball. */
+  const way = (glass: Glass, at = 0, ball = 0): (number | undefined)[] | undefined => {
+    if ((at & lock.whole) === lock.whole) return []
+    if (ball === 4) return
+    for (const shot of [...glass[ball], undefined]) {
+      if (shot !== undefined && !lock.free(at)[shot]) continue
+      const rest = way(glass, shot === undefined ? at : lock.after(at, ball, shot), ball + 1)
+      if (rest) return [shot, ...rest]
+    }
+  }
+  const ways = new Set<number>()
+  for (let i = 0; i < 300; i++) {
+    const glass: Glass = [[], [], [], []]
+    for (const from of [1, 2, 1].slice(0, 1 + (i % 3))) lock.chalk(glass, from, lock.look(from, 2, R))
+    const sure = lock.sure(glass)
+    const lines = way(glass)
+    assert.equal(!!sure, !!lines)
+    if (!lines) continue
+    ways.add(sure)
+    assert.ok(sure >= 2 && lines[0] === undefined, 'ball 1 is in no way')
+    const needed = lines.flatMap((shot) => (shot === undefined ? [] : [shots[shot].lane]))
+    // Any ball at all, down a chute that none of those lines needs.
+    for (const [first, { lane }] of shots.entries()) {
+      if (needed.includes(lane)) continue
+      let at = lock.after(0, 0, first)
+      for (const [ball, shot] of lines.entries())
+        if (shot !== undefined) {
+          assert.ok(lock.free(at)[shot])
+          at = lock.after(at, ball, shot)
+        }
+      assert.equal(at & lock.whole, lock.whole)
+    }
+  }
+  assert.ok(ways.has(3) && ways.has(4), String([...ways]))
+})
+
 test('the table of fair locks was measured on this version, and the physics says the same', () => {
   assert.equal(found.version, version)
   const read = (text: string) => text.split(' ').map((word) => word.split('.').map(Number))
@@ -382,7 +482,7 @@ test('the table of fair locks was measured on this version, and the physics says
     const [casual, careful] = (['casual', 'careful'] as const).map((who, k) =>
       measure(real, who, dice(board + k), 4000),
     )
-    assert.ok(fair(casual, careful, -0.02), board + ' ' + rules.blurb)
+    assert.ok(fair(casual, careful, -0.02, copied(rules)), board + ' ' + rules.blurb)
   }
   // What the dealer asks of a lock, one promise at a time.
   const good = { open: 0.7, short: 0.2, copied: 0.1 }
@@ -392,6 +492,8 @@ test('the table of fair locks was measured on this version, and the physics says
   for (const bad of [{ open: 0.49 }, { open: 0.5, short: 0.51 }]) assert.ok(!asks(bad, {}))
   for (const bad of [{ open: 0.59 }, { open: 0.91 }, { open: 0.6, short: 0.61 }, { copied: 0.21 }])
     assert.ok(!asks({}, bad), JSON.stringify(bad))
+  // A look may light it all more often where the run starts with a ball nobody has seen.
+  assert.deepEqual([copied(stars), copied(lockRules(1, 'own'))], [0.2, 0.35])
 })
 
 test('names come from the lists and nowhere else', () => {
