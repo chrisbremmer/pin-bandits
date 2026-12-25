@@ -42,6 +42,12 @@ export const signature = (or?: string) => penName() ?? keep({ name: or ?? alias(
 /** Whether it is theirs for good: the league has it, or a line has gone out under it. */
 export const settled = () => !!identity() || !!kept()?.known
 /** Another one from the lists, for as long as nobody knows them by this one. */
-export const another = (R: Roll = dealt) => (settled() ? signature() : keep({ name: alias(R) }))
+export function another(R: Roll = dealt) {
+  const old = signature()
+  let name = old
+  // A tap that deals the same one again would look as if it had done nothing.
+  for (let i = 0; i < 9 && name === old && !settled(); i++) name = alias(R)
+  return name === old ? old : keep({ name })
+}
 /** A line has gone out. */
 export const sent = () => void keep({ name: signature(), known: true })
