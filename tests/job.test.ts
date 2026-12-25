@@ -256,8 +256,7 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
       const contract = twistById(id)!,
         says = job.rule({ venue, target: 0, contract })
       assert.doesNotMatch(says, /[Mm]achine/)
-      if (id === 'wrecking-crew')
-        assert.match(says, /^Every cup pays 50\. [A-Z][a-z ]+ pay five times over\.$/)
+      if (id === 'wrecking-crew') assert.match(says, /^Every cup pays 50\. [A-Z][a-z ]+ pay ×5\.$/)
       else if (id === 'demolition-night') assert.match(says, /^Three bolts open Dynamite, which pays 300%\./)
       else assert.equal(says, contract.blurb)
     }

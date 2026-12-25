@@ -88,7 +88,7 @@ export const pitch = [3, -9, -1, 2, 5]
 const plain = { id: 'no-contract', name: 'No Contract', blurb: 'The vault as it was built.' }
 /** What the Wrecking Crew's machines are, in venue order. */
 const machines = [
-  'Blast caps and deposit boxes',
+  'Blast caps and boxes',
   'Casino chips',
   'Whirlpools and cannons',
   'Portals',
@@ -98,7 +98,7 @@ const machines = [
 export const rule = ({ venue, contract }: Stop) =>
   contract?.id === 'demolition-night'
     ? 'Three bolts open Dynamite, which pays 300%. No Reels, no Diamond Lock.'
-    : (contract?.blurb.replace('Machines', machines[venue]) ?? '')
+    : (contract?.blurb.replace('Machines pay five times over', machines[venue] + ' pay ×5') ?? '')
 
 /** The numbers 0 to n - 1 in an order drawn from the seed, every order as likely as the next. */
 function shuffled(seed: number, stream: string, turn: number, n: number) {

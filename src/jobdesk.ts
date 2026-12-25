@@ -417,7 +417,6 @@ export function jobDesk(host: Host) {
       guide: () => guide(v),
       doors(g) {
         const to = need(g),
-          { left, name } = tinAfter(g),
           far = to > 0 && openDoors(g.tags, g.twist).every((m) => chance(m, v.venue, g.twist, to) < 0.15)
         queueMicrotask(() => {
           // Nobody has to play a room that will not do.
@@ -430,10 +429,12 @@ export function jobDesk(host: Host) {
             )
           ready()
         })
+        const bonus = () => {
+          const { left, name } = tinAfter(g)
+          return `<b>Cracked already.</b> All a room pays goes in the tin. ${n(left)} more fills it, and that pays ${name}.`
+        }
         return `<div class="jobdoor">${climb()}<p>${
-          to > 0
-            ? `<b>${n(to)} to go.</b>${far ? ' Every open door is a long shot.' : ''}`
-            : `<b>Cracked already.</b> All a room pays goes in the tin. ${n(left)} more fills it, and that pays ${name}.`
+          to > 0 ? `<b>${n(to)} to go.</b>${far ? ' Every open door is a long shot.' : ''}` : bonus()
         }</p>${to > 0 ? '' : button('job:go', 'Take it and go', 'red')}<p class="fine">Counted over ${n(plays)} plays of each room, picked blind.</p></div>`
       },
       odds(g, door) {
@@ -505,7 +506,7 @@ export function jobDesk(host: Host) {
     const rule = !setup
       ? pays === 100
         ? ''
-        : `<em>${titles[g.mode!]}</em> pays ${pays}% tonight.`
+        : `<em>${titles[g.mode!]}</em> pays ${pays}% tonight.${g.phase === 'getaway' ? ' Three balls at once, wide or tight. Quiet Crack and Pursuit are games of their own.' : ''}`
       : v.contract
         ? `<em>${v.contract.name}</em>. ${terms(v, g)}`
         : lesson(v, g, slipped(told), tip) ||
@@ -666,7 +667,7 @@ export function jobDesk(host: Host) {
             .map((g) => `<span>${token(g)}${g.name}</span>`)
             .join(' ')}</p>`
         : `<p class="fine">It stays in your kit. Whenever one pays, both marks pay ${markPay.raise} more for that ball.</p>`
-    }${out()}${ledger(e)}`
+    }<div class="foot">${out()}${ledger(e)}</div>`
   }
 
   /** Which chute of a vault is shut, and by whom. The first has nobody at the door. */
@@ -688,7 +689,7 @@ export function jobDesk(host: Host) {
     <p class="debt">Still owed: ${full(d.crew[e.stop])}.</p>
     <p class="note">“${bellLines[(d.jobs + s.alarms) % (s.kit.length ? 5 : 3)]}” <i>Dot</i></p>
     <p>${s.alarms === job.alarms - 1 ? 'One more alarm ends the job.' : `Alarm ${job.alarms} ends the job.`} The vault is dealt again: a new board, the same target, the same kit. ${sits(s.seed, s.stop, s.attempt)}</p>
-    ${button('job:next', 'Deal it again', 'red')}${out()}${ledger(e)}`
+    ${button('job:next', 'Deal it again', 'red')}<div class="foot">${out()}${ledger(e)}</div>`
   }
 
   function sheetCard() {
