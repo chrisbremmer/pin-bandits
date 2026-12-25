@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflectors, gateY, lanes, radius, schedules } from '../src/physics'
 import { fit } from '../src/tricks'
-import { arrowSpots, chuteSlips, nudgeSlips, type Slip, type Spot } from '../src/slips'
+import { arrowSpots, chuteSlips, cupTag, nudgeSlips, type Slip, type Spot } from '../src/slips'
 
 /** Everything a slip must stay off, as boxes in board units, with their outlines. */
 interface Box {
@@ -37,9 +37,9 @@ const ringed = (at: Spot) => [
   round('the ring', at, 28),
   paper('the tag over the ring', { x: at.x, y: at.y - 60, w: 78, h: 32 }),
 ]
-const framed = (cup: number, y: number) => [
+const framed = (cup: number, doubled = false) => [
   paper('the frame', { x: ((cup + 0.5) * 600) / 7, y: 689.5, w: 82, h: 55 }),
-  paper('the tag over the frame', { x: ((cup + 0.5) * 600) / 7, y, w: 78, h: 32 }),
+  paper('the tag over the frame', { ...cupTag(cup, doubled), w: 78, h: 32 }),
 ]
 /** As full as a board gets: every chute pays, and a nudge costs one way and pays
  * the other. No four gadgets pay more than the highest of these on one drop. */
@@ -57,8 +57,8 @@ test('on all five locations the slips stay off the ball, the gold pins, the mark
       const always = [
         round('the ball', { x: lanes[chosen], y: 46 }, radius),
         ...pins,
-        // Above and beside the neon marker as well.
-        ...[0, 1, 2, 3, 4, 5, 6].flatMap((cup) => [...framed(cup, 634), ...framed(cup, 600)]),
+        // Over the neon marker as well.
+        ...[0, 1, 2, 3, 4, 5, 6].flatMap((cup) => [...framed(cup), ...framed(cup, true)]),
       ]
       for (const s of [...top, ...walls]) {
         assert.ok(s.left >= 0 && s.right <= 600, s.what + ' is on the glass')
@@ -150,4 +150,21 @@ test('the highest chute stands out, a cost looks like one, and nothing is said w
   assert.deepEqual([left.text, left.look, right.text, right.look], ['−75', 'cost', '+175', 'best'])
   assert.ok(left.x < right.x)
   assert.deepEqual(nudgeSlips({ chutes: [], nudge: [0, 0] }), [])
+})
+
+test('the tag of a framed cup hides no symbol, over the neon marker either, and its tip reaches the cup', () => {
+  for (let venue = 0; venue < 5; venue++)
+    for (let step = 0; step < 4; step++)
+      for (let cup = 0; cup < 7; cup++)
+        for (const doubled of venue === 1 ? [false, true] : [false]) {
+          const at = cupTag(cup, doubled)
+          for (const pin of fit(venue, step).filter((p) => p.id >= 0))
+            clear(
+              paper('the tag', { ...at, w: 78, h: 32 }),
+              round('a symbol', pin, 20),
+              `location ${venue + 1}, cup ${cup + 1}`,
+            )
+          const tip = at.x + at.lean
+          assert.ok(tip > (cup * 600) / 7 && tip < ((cup + 1) * 600) / 7, `the tip over cup ${cup + 1}`)
+        }
 })
