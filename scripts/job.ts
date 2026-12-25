@@ -2,9 +2,10 @@
 //
 // A job's targets, the tin and the gadgets' pay are set from this report, not by
 // feel. It plays whole jobs on every tier through the game's own rules, says
-// which of the goals the numbers meet, and then shows where the alarms trip,
-// where a vault is cracked, what pulls at a drop, what every gadget is worth to
-// somebody who reads it and to somebody who does not, and the most a kit can pay.
+// which of the goals the numbers meet, what the aim line changes, and then shows
+// where the alarms trip, where a vault is cracked, what pulls at a drop, what every
+// gadget is worth to somebody who reads it and to somebody who does not, and the
+// most a kit can pay.
 import type { Game } from '../src/rules'
 import { gadget, gadgets, type Gadget } from '../src/games/kit'
 import { useful } from '../src/games/hints'
@@ -14,6 +15,7 @@ import * as desk from '../src/job'
 import * as tin from '../src/tin'
 import {
   cased,
+  counter,
   dice,
   follower,
   heedless,
@@ -33,7 +35,12 @@ import {
 
 const { cracked, stops, tiers } = desk
 const jobs = Number(process.env.PB_JOBS ?? 2000)
-const people = [newcomer, regular, sharp, heedless, hooded, thumb, follower]
+const people = [newcomer, regular, sharp, heedless, hooded, thumb, counter]
+/** The same with the aim line on, where it changes what they do. A job starts with it on. */
+const withLine: [without: Player, player: Player][] = [
+  ...[newcomer, regular, sharp, heedless].map((p): [Player, Player] => [p, { ...p, line: true }]),
+  [counter, follower],
+]
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
 const paidBy = (g: Game, label: string) => sum(g.events.filter((e) => e.label === label).map((e) => e.points))
 
@@ -94,17 +101,16 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
   }
   return { sheet, heists, offers, also, books }
 }
-const played = tiers.map((_, tier) =>
-  people.map((p) => {
-    let books = tin.blank()
-    return Array.from({ length: jobs }, (_, turn) => {
-      const run = play(p, tier, turn, books)
-      books = run.books
-      return run
-    })
-  }),
-)
-type Runs = (typeof played)[number][number]
+function runs(p: Player, tier: number) {
+  let books = tin.blank()
+  return Array.from({ length: jobs }, (_, turn) => {
+    const run = play(p, tier, turn, books)
+    books = run.books
+    return run
+  })
+}
+type Runs = ReturnType<typeof runs>
+const played = tiers.map((_, tier) => people.map((p) => runs(p, tier)))
 
 const avg = (list: number[]) => sum(list) / (list.length || 1)
 const share = <T>(list: T[], is: (one: T) => boolean) => avg(list.map((one) => Number(is(one))))
@@ -123,8 +129,11 @@ const every = (cells: (runs: Runs, p: Player, tier: number) => string[]) =>
   tiers.flatMap((tier, t) => people.map((p, i) => [tier.name, p.name, ...cells(played[t][i], p, t)]))
 const heads = upTo(stops).map((i) => 'Vault ' + (i + 1))
 
-const finished = (tier: number, p: Player) =>
-  share(played[tier][people.indexOf(p)], (r) => r.sheet.state === 'done')
+const cleared = (all: Runs) => share(all, (r) => r.sheet.state === 'done')
+const finished = (tier: number, p: Player) => cleared(played[tier][people.indexOf(p)])
+/** The same with the line on, on every tier. */
+const sighted = tiers.map((_, tier) => withLine.map(([, p]) => cleared(runs(p, tier))))
+const [, regularSees, sharpSees] = sighted[2]
 /** Of the vaults that were cracked, those still short when the last ball settled. */
 const inRoom = (runs: Runs) =>
   share(
@@ -186,7 +195,7 @@ const kits = upTo(stops - 1).map((i) => largest(i + 1)),
   most = kits.map((all) => all.at(-1)!)
 
 console.log(
-  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Four more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. One only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. The last follows the line: they know no location, and drop every ball through the chute whose slip is worth the most, for what the kit pays there and for the symbols its aim line lights. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, whoever follows the line the one that pays them the most, and the others the one they reckon adds the most at the locations ahead.`,
+  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Four more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. One only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. The last presses the highest number: they know no location, and drop every ball through the chute whose slip promises the most. With the aim line on, as a job starts, people also see which symbols each chute is sure to light above the gate, and whoever went by the numbers alone then goes by the whole slip. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, whoever goes by the slips the one that pays them the most, and the others the one they reckon adds the most at the locations ahead.`,
 )
 
 say('The goals, in the order that counts when they fight. "About" is within seven points in a hundred.')
@@ -205,8 +214,16 @@ const goals: [string, string, boolean][] = [
   ['Apprentice: a regular nearly always', pct(finished(0, regular)), finished(0, regular) > 0.95],
   ['Journeyman: a regular about 9 in 10', pct(reads), about(reads, 0.9)],
   ['Journeyman: a newcomer about 1 in 4', pct(finished(1, newcomer)), about(finished(1, newcomer), 0.25)],
-  ['Master: a sharp player about 9 in 10', pct(finished(2, sharp)), about(finished(2, sharp), 0.9)],
-  ['Master: a regular about half', pct(finished(2, regular)), about(finished(2, regular), 0.5)],
+  [
+    'Master, with the aim line on: a sharp player finishes 85 to 90 jobs in 100',
+    pct(sharpSees),
+    sharpSees > 0.845 && sharpSees < 0.905,
+  ],
+  [
+    'Master, with the aim line on: a regular finishes 45 to 55',
+    pct(regularSees),
+    regularSees > 0.445 && regularSees < 0.555,
+  ],
   [
     'Reading matters: on Journeyman the regular who ignores the kit finishes at most half as many',
     `${pct(ignores)} against ${pct(reads)}`,
@@ -216,6 +233,11 @@ const goals: [string, string, boolean][] = [
     'So does looking: on Journeyman the regular who ignores the board finishes at least 10 in 100 fewer',
     `${pct(blinkered)} against ${pct(reads)}`,
     blinkered <= reads - 0.1,
+  ],
+  [
+    'The highest number is no plan for a Master job: always pressing it finishes at most half as many as a sharp player does',
+    `${pct(finished(2, counter))} against ${pct(sharpSees)}`,
+    finished(2, counter) <= sharpSees / 2,
   ],
   [
     'Apprentice: a thumb that only taps Drop fails most jobs',
@@ -250,7 +272,19 @@ table(
 )
 
 say(
-  `How the jobs go. Nobody leaves early: the rest goes in the tin, and every full ${n(tin.full)} pays one more person.`,
+  'What the aim line changes: the jobs finished without it and with it. The targets of the first two tiers are set without it, for whoever has turned it off, and those of the last with it.',
+)
+table(
+  1,
+  ['Player', ...tiers.flatMap((t) => [t.name, 'with the line'])],
+  withLine.map(([without, p], i) => [
+    p === follower ? `${without.name}, or ${p.name.toLowerCase()}` : p.name,
+    ...tiers.flatMap((_, t) => [pct(finished(t, without)), pct(sighted[t][i])]),
+  ]),
+)
+
+say(
+  `How the jobs go without the line. Nobody leaves early: the rest goes in the tin, and every full ${n(tin.full)} pays one more person.`,
 )
 table(
   3,

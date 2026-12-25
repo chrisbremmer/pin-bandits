@@ -3,8 +3,9 @@
 // Nobody here is told where the ball in hand will land. What they know of a
 // location is what a regular picks up there: how each of its thirty drops came
 // out on the five layouts that are not on the table. What they read is on the
-// screen: the marks, the open doors, the slips on the chutes and the kit. One of
-// them follows the aim line, and knows nothing of what comes after it.
+// screen: the marks, the open doors, the slips on the chutes and the kit. With the
+// aim line on, as a job starts, they also see which symbols each chute is sure to
+// light above the gate, and still nothing of what comes after it.
 import { aim } from '../src/aim'
 import { initPhysics } from '../src/physics'
 import { advance, atTunnels, start, type Action, type Game, type Mode } from '../src/rules'
@@ -25,19 +26,25 @@ export interface Player {
   /** Drops played without looking at a thing, in a hundred. */
   blind: number
   /** What the others go by: nothing but the Drop button, the slips on the chutes,
-   * those and the symbols the aim line puts on them, the board alone, the board
-   * and what the kit pays on this drop, or the kit's whole route as well. */
-  by: 'button' | 'slips' | 'line' | 'board' | 'kit' | 'route'
+   * the board alone, the board and what the kit pays on this drop, or the kit's
+   * whole route as well. */
+  by: 'button' | 'slips' | 'board' | 'kit' | 'route'
+  /** Has the aim line on, and reads what it lights. */
+  line?: boolean
   /** Reads the kit and never the board. */
   hooded?: boolean
+  /** Takes any gadget, and any open door half of the time. */
+  green?: boolean
 }
-export const newcomer: Player = { name: 'Newcomer', blind: 50, by: 'slips' }
+export const newcomer: Player = { name: 'Newcomer', blind: 50, by: 'slips', green: true }
 export const regular: Player = { name: 'Regular', blind: 20, by: 'kit' }
 export const sharp: Player = { name: 'Sharp', blind: 0, by: 'route' }
 /** The regular again, who holds the same gadgets and never looks at them. */
 export const heedless: Player = { name: 'Regular, kit ignored', blind: 20, by: 'board' }
-/** Knows no location at all, and takes the chute whose slip is worth the most, every time. */
-export const follower: Player = { name: 'Follows the line', blind: 0, by: 'line' }
+/** Knows no location at all, and takes the chute whose slip is worth the most, every time:
+ * by the number on it alone, or with the symbols the line puts beside it. */
+export const counter: Player = { name: 'Highest number', blind: 0, by: 'slips' }
+export const follower: Player = { ...counter, name: 'Follows the line', line: true }
 /** The regular who does whatever the kit pays best, and never looks at the board. */
 export const hooded: Player = { name: 'Regular, board ignored', blind: 20, by: 'kit', hooded: true }
 /** Taps Drop, and nothing else. Picks the gadgets that pay the most for that. */
@@ -64,14 +71,18 @@ const index = (d: Thumb) => d.lane * 6 + grips.findIndex((g) => g.rail === d.rai
 const steps = 4
 const shots = range(30 * steps * all.length).map((at) => {
   const { lane, rail, nudge } = all[at % 30]
-  const shot = shoot(Math.floor(at / 120), Math.floor(at / 30) % steps, lane, rail, nudge)
-  const { cup, value, branches, triggers, hits } = shot
-  const line = aim(shot).pins.map(({ id }) => id)
-  return { cup, value, branches, triggers: triggers.map(({ points }) => ({ points })), hits, line }
+  return cased(Math.floor(at / 120), Math.floor(at / 30) % steps, lane, rail, nudge)
 })
 const bits = (ids: number[]) => ids.reduce((mask, id) => mask | (1 << id), 0)
 const struck = shots.map((s) => bits(s.hits))
-const lined = shots.map((s) => bits(s.line))
+/** What the line of a chute lights. It ends above the rail and the nudge, so all six grips share it. */
+const line = range(30 * steps * 5).map((at) =>
+  bits(aim(shoot(Math.floor(at / 20), Math.floor(at / 5) % steps, at % 5, 1, 0)).pins.map(({ id }) => id)),
+)
+const lined = (board: number, step: number, drop: number) =>
+  line[(board * steps + step) * 5 + Math.floor(drop / 6)]
+/** The top row. A ball meets it above the gate or not at all, and the line goes that far. */
+const top = bits([0, 3, 6])
 const found = shots.map((s) => bits([s.cup, ...s.branches.map((b) => b.cup)]))
 const ids = range(512).map((mask) => range(9).filter((id) => mask & (1 << id)))
 
@@ -178,33 +189,46 @@ const seen = memo((board: number) =>
   ),
 )
 const mean = (list: number[]) => list.reduce((sum, n) => sum + n, 0) / list.length
-/** How often each drop found a symbol there, or a cup. */
-const rate = memo(
-  ([board, what, id]: [number, 'symbol' | 'cup', number]) =>
-    seen(board).map((past) => mean(past.map((shot) => ((what === 'cup' ? found : struck)[shot] >> id) & 1))),
+/** What a drop would light on this board if it went as one of those did. With the
+ * line on, the top row is no guess: it is tonight's. */
+const lights = (board: number, step: number, drop: number, shot: number, line = false) =>
+  line ? (struck[shot] & ~top) | lined(board, step, drop) : struck[shot]
+/** How often each drop found a cup there. */
+const cupRate = memo(
+  ([board, id]: [number, number]) =>
+    seen(board).map((past) => mean(past.map((shot) => (found[shot] >> id) & 1))),
   (key) => key.join(),
 )
-/** What each drop paid there without the marks, and what the doors came to after it. */
+/** How often it would light a symbol. */
+const rate = memo(
+  ([board, step, id, line]: [number, number, number, boolean?]) =>
+    seen(board).map((past, drop) =>
+      mean(past.map((shot) => (lights(board, step, drop, shot, line) >> id) & 1)),
+    ),
+  (key) => key.join(),
+)
+/** What each drop would pay without the marks, and what the doors come to after it. */
 const habit = memo(
-  ([id, board, step, tags]: [string, number, number, number]) => {
+  ([id, board, step, tags, line]: [string, number, number, number, boolean?]) => {
     const doors = prospects([board % 5, id])[steps - 1 - step]
-    return seen(board).map((past) =>
+    return seen(board).map((past, drop) =>
       mean(
-        past.map(
-          (shot) => priced(id)[shot] + 20 * ids[struck[shot] & ~tags].length + doors[tags | struck[shot]],
-        ),
+        past.map((shot) => {
+          const lit = lights(board, step, drop, shot, line)
+          return priced(id)[shot] + 20 * ids[lit & ~tags].length + doors[tags | lit]
+        }),
       ),
     )
   },
   (key) => key.join(),
 )
 /** What each of the thirty drops is worth on the board, as somebody who knows the
- * location would put it, with so many gadgets paying on it. */
-function board(at: Spot, step: number, tags: number, paying = (_drop: number) => 0): number[] {
+ * location would put it, with the line or without, and with so many gadgets paying on it. */
+function board(p: Player, at: Spot, step: number, tags: number, paying = (_drop: number) => 0): number[] {
   const [symbol, cup] = at.marks[step]
-  const ring = rate([at.board, 'symbol', symbol]),
-    frame = rate([at.board, 'cup', cup])
-  return habit([at.contract, at.board, step, tags]).map((worth, drop) => {
+  const ring = rate([at.board, step, symbol, p.line]),
+    frame = cupRate([at.board, cup])
+  return habit([at.contract, at.board, step, tags, p.line]).map((worth, drop) => {
     const more = paying(drop) * markPay.raise
     return worth + ring[drop] * (markPay.symbol + more) + frame[drop] * (markPay.cup + more)
   })
@@ -369,18 +393,19 @@ function choose(p: Player, at: Spot, h: Hand, kit: Kit, roll: Dice): number {
   if (!kit.open(h.a, h.b, any)) any = index({ ...all[any], nudge: 0 })
   const which = roll(60)
   if (blind) return any
-  if (p.by === 'slips' || p.by === 'line') {
+  if (p.by === 'slips') {
     // The chute with the highest slip, with the rail as it stands and no nudge.
     const slips = lanes.map((lane) => {
       const drop = index({ lane, rail: h.rail, nudge: 0 }),
-        lights = p.by === 'line' ? lined[(at.board * steps + h.step) * 30 + drop] : 0
-      return kit.pays(h.a, h.b, drop) + signs(at, h.step, h.tags, lights, kit.paying(h.a, h.b, drop))
+        on = p.line ? lined(at.board, h.step, drop) : 0
+      return kit.pays(h.a, h.b, drop) + signs(at, h.step, h.tags, on, kit.paying(h.a, h.b, drop))
     })
     const top = Math.max(...slips),
       best = lanes.filter((_, i) => slips[i] === top)
     return top ? index({ lane: best[which % best.length], rail: h.rail, nudge: 0 }) : any
   }
   const worths = board(
+    p,
     at,
     h.step,
     h.tags,
@@ -418,9 +443,9 @@ export const watchLeads = (into?: number[]) => (leads = into)
  * it followed: `quiet` when the kit has no chute in mind, `agree` when both want
  * the same one, and otherwise the one that was obeyed. */
 export type Pull = 'quiet' | 'agree' | 'kit' | 'board' | 'neither'
-function pull(at: Spot, h: Hand, kit: Kit, drop: number): Pull {
+function pull(p: Player, at: Spot, h: Hand, kit: Kit, drop: number): Pull {
   const open = range(30).filter((d) => kit.open(h.a, h.b, d)),
-    worths = board(at, h.step, h.tags)
+    worths = board(p, at, h.step, h.tags)
   const lane = (d: number) => Math.floor(d / 6)
   const wants = open.map((d) => {
     const next = follow(h, d, 0)
@@ -445,11 +470,11 @@ function dropsOf(p: Player, at: Spot, kit: Kit, roll: Dice) {
     const drop = choose(p, at, hand, kit, roll)
     const extra = kit.pays(hand.a, hand.b, drop)
     const paying = (d: number) => kit.paying(hand.a, hand.b, d)
-    const worths = board(at, hand.step, hand.tags).map((worth, d) =>
+    const worths = board(p, at, hand.step, hand.tags).map((worth, d) =>
         Math.floor(d / 6) === at.watch ? -Infinity : worth,
       ),
       best = Math.max(...worths)
-    given += best - board(at, hand.step, hand.tags, paying)[drop]
+    given += best - board(p, at, hand.step, hand.tags, paying)[drop]
     moved += Number(Math.floor(worths.indexOf(best) / 6) !== Math.floor(drop / 6)) / steps
     const shot = (at.board * steps + hand.step) * 30 + drop
     const [more, tags] = outcome(at, hand.step, hand.tags, shot, paying(drop))
@@ -489,7 +514,8 @@ export const trial = memo(
     const each = (of: keyof Trial) => mean(runs.map((r) => r[of]))
     return { points: each('points'), paid: each('paid'), given: each('given'), moved: each('moved') }
   },
-  ([p, kit, nudges, n, venue]) => [p.by, p.blind, p.hooded, ...[...kit].sort(), nudges, n, venue].join(),
+  ([p, kit, nudges, n, venue]) =>
+    [p.by, p.blind, p.line, p.hooded, ...[...kit].sort(), nudges, n, venue].join(),
 )
 
 // ─────────────── a heist, a job
@@ -500,7 +526,7 @@ export const trial = memo(
 function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
   const doors = openDoors(g.tags, g.twist),
     need = v.target - g.setup
-  if (p.by === 'slips' && roll(2)) return doors[roll(doors.length)]
+  if (p.green && roll(2)) return doors[roll(doors.length)]
   const promise = (m: Mode) => (need > 0 ? chance(m, v.venue, g.twist, need) : half(m, v.venue, g.twist))
   return doors.reduce((a, b) => (promise(b) > promise(a) ? b : a))
 }
@@ -550,7 +576,7 @@ export function heist(p: Player, v: job.Vault, roll: Dice): { g: Game; pulls: Pu
     const next = advance(g, { type: 'drop', lane, rail, nudge })
     const contracted = next.events.slice(g.events.length).find((e) => e.label === 'Job done')?.points ?? 0
     if (next.setup - g.setup !== points + extra + contracted) throw Error('The report prices a drop wrong')
-    pulls.push(pull(at, hand, kit, drop))
+    pulls.push(pull(p, at, hand, kit, drop))
     hand = follow(hand, drop, tags)
     g = next
   }
@@ -565,13 +591,14 @@ export function heist(p: Player, v: job.Vault, roll: Dice): { g: Game; pulls: Pu
 export function take(p: Player, s: job.Sheet, roll: Dice): string {
   const cards = job.offer(s),
     any = cards[roll(cards.length)]
-  if (p.by === 'slips') return any
-  const by = p === heedless || p === hooded ? regular : p
+  if (p.green) return any
+  // Whoever never looks at one of the two still picks like the regular they are.
+  const by = p.by === 'board' || p.hooded ? { ...regular, line: p.line } : p
   const ahead = job.tour(s.seed, s.tier).slice(s.stop + 1)
   const adds = memo((id: string) =>
     ahead.reduce((sum, { venue, contract }) => {
       const { paid, given } = trial([by, [...s.kit, id], contract?.nudges ?? steps, 300, venue])
-      return sum + paid - (['line', 'button'].includes(p.by) ? 0 : given)
+      return sum + paid - (['slips', 'button'].includes(p.by) ? 0 : given)
     }, 0),
   )
   return cards.reduce((a, b) => (adds(b) > adds(a) ? b : a))
