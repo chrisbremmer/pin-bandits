@@ -1412,6 +1412,7 @@ dialog .demo p {
     z-index: 0;
     width: clamp(0px, (var(--room) - 36px) * 999, var(--w));
     max-height: none;
+    /* Its ledge meets the hinge, a quarter of the way down the cabinet. */
     margin-top: calc(8px + var(--wide) * 0.297 - var(--w) * 0.64);
     translate: calc((var(--wide) + var(--w)) / -2 + 3px);
   }
@@ -1427,6 +1428,7 @@ dialog .demo p {
 }
 @media (max-aspect-ratio: 1/2) {
   #app:has(.lockplate) {
+    /* What the rows leave over. A cabinet is 1.188 times as high as it is wide. */
     --spare: calc(100dvh - 356px - var(--pad) - var(--cab) * 1.188);
     --up: clamp(0px, (var(--spare) - 28px) * 999, min(var(--spare), 80px));
   }
