@@ -1,6 +1,6 @@
 // The league as a page sees it: who this browser is, what each operation
 // takes and what it answers. No screen lives here. The server side, and the
-// reasons behind the three steps of a day, are in server/league.mjs.
+// reasons behind the two runs of a day, are in server/league.mjs.
 import { version } from './challenge'
 import { Fault } from './party/api'
 import type { Action, Twist } from './rules'
@@ -9,10 +9,10 @@ import type { Action, Twist } from './rules'
  * did not answer this time, `aborted` that the caller gave up. Every other
  * code and message comes from the server, worded for a player: `token` (the
  * league does not know this browser), `name`, `crew`, `day`, `full`, `sealed`,
- * `illegal`, `unfinished`, `counted` (that run is in already), `diverged` (the
- * league has the run going another way, so ask `daily` for it), `version`,
- * `busy`, `closed` (this server keeps no league), `invalid` and `server` (it
- * tripped over itself, and may not the next time). */
+ * `illegal`, `counted` (that run is in already), `diverged` (the league has the
+ * run going another way, so ask `daily` for it), `version`, `busy`, `closed`
+ * (this server keeps no league), `invalid` and `server` (it tripped over
+ * itself, and may not the next time). */
 export { Fault }
 
 /** A player. The token is the only key to them, so it stays in this browser. */
@@ -28,108 +28,120 @@ export interface Crew {
 export interface Joined extends Crew {
   size: number
 }
-/** One day's vault. `start(seed, undefined, rules)` is the heist everybody plays. */
+/** One day's vault. `start(seed, undefined, rules)` is the run that counts, and the
+ * rules carry tonight's lock. */
 export interface Board {
-  seed: number
-  /** An id from the twist catalogue, or null for the game as printed. */
-  twist: string | null
-  /** That twist's rules as they were on the day. The catalogue may have changed since. */
-  rules?: Twist
-}
-export type Stage = 'blind' | 'intel' | 'done'
-export interface Daily extends Board {
   day: string
-  /** The median of a few hundred heists nobody steered on this vault. */
-  par: number
-  /** Three scores such heists reach about one time in two, in five and in twenty. The first is the par. */
-  lines: Line[]
-  /** `blind` before my first finished run, `intel` after it, `done` after my second. */
-  stage: Stage
-  blind?: number
-  inside?: number
-  /** My best practice run, once both counted runs are in. */
-  best?: number
-  /** When my lookouts report, in milliseconds since 1970. Present once the blind run is in. */
-  lookoutsAt?: number
-  /** The counted run I began with `play` and have not finished. Carry on from here. */
-  playing?: Action[]
+  seed: number
+  rules: Twist
+  /** The hard lock of its week. */
+  hard?: true
+  /** The day is over everywhere, so a run on it is a late one and nobody's but the player's. */
+  over?: true
 }
-/** `reached` of `of` simulated heists got to this score. */
-export interface Line {
-  score: number
-  reached: number
-  of: number
-}
-/** The two runs that count. Every later one is practice. */
-export type Counted = 'blind' | 'inside'
-export interface Submitted {
-  kind: Counted | 'practice'
-  score: number
-  par: number
-}
-/** A counted run under way, as far as the league has it. */
-export interface Playing {
-  kind: Counted
-  playing: Action[]
-}
-export interface Member {
+/** The half of a vault somebody looks at, by its first ball: 0 for balls 1 and 2,
+ * 2 for balls 3 and 4. A look is `start(seed, undefined, { ...rules, look: from })`. */
+export type From = 0 | 2
+/** `look` until this player's two free balls are in, then `glass` until their run
+ * is. What is open to them goes by it. */
+export type Stage = 'look' | 'glass' | 'done'
+/** The two runs of a day. The first counts for nothing, and there is one of each. */
+export type Kind = 'look' | 'crack'
+/** Another player as a crew sees them. */
+export interface Face {
   id: number
-  /** With a number behind it, as in Chris (2), for the second of two crewmates
-   * who go by one name. No name can hold a bracket, so nobody can fake one. */
+  /** With a number behind it, as in Quiet Moth (2), for the second of two crewmates
+   * who go by one name. */
   name: string
-  you: boolean
   /** Played by this computer so one person can see a living crew. */
-  standin: boolean
-  /** Left the crew. What they played or brought while they were in it stays on
-   * the table, listed after the members. */
-  gone?: true
-}
-/** A day is sealed while it can still be played and the asker has no blind run
- * on it. Sealed, each run says only whether it was played. Open, it is a score,
- * or null where there is no run. */
-type Rows<Row> =
-  | { sealed: true; rows: (Row & { blind: boolean; inside: boolean })[] }
-  | { sealed: false; rows: (Row & { blind: number | null; inside: number | null })[] }
-export interface Row extends Member {
-  /** Times a crewmate's inside job repeated a drop this player made first. */
-  scout: number
-}
-/** The members in the order they joined, then whoever left. `crack` is the
- * score one inside job has to reach for this crew to have cracked the vault. */
-export type Table = { day: string; crew: Crew; par: number; crack: number } & Rows<Row>
-export interface Route {
-  id: number
-  name: string
   standin?: true
+  /** Left the crew. What they played while they were in it stays. */
   gone?: true
-  /** Played before they joined. An inside job like that repeats nobody's drops, so it earns no marks. */
-  brought?: true
-  kind: Counted
-  score: number
-  /** Replays exactly on the day's board. */
-  actions: Action[]
 }
-/** One setup shot. `shoot(seed, step, chute, rail, nudge)` shows what it does. */
-export interface Shot {
-  step: number
-  chute: number
+/** Whether Mabel has rung this player, and when she did or will. */
+export type Rung = { rung: boolean; at: number }
+/** What a run came to. `ball` is the ball that opened the lock, or 0 where it held. */
+export interface Result {
+  ball: number
+  /** What the room behind it paid, once it is played out. It decides nothing. */
+  take?: number
+  /** Whose chalk each ball went down: a player's id, 0 for Mabel's, null where
+   * nobody had been. */
+  by: (number | null)[]
+  /** What there was to go by when they went in. */
+  on: { friends: number; mabel: boolean }
+}
+export interface Daily extends Board {
+  stage: Stage
+  from: From
+  /** Friends who have looked, at balls 1 and 2 and at balls 3 and 4. */
+  seen: [number, number]
+  /** The same friends by name, first come first. Empty for somebody without a name. */
+  looks: (Face & { from: From; at: number })[]
+  /** My two balls, once I have looked. */
+  look?: Action[]
+  mabel?: Rung
+  /** My run, once the lock has opened or held. */
+  crack?: Result & { late?: true; actions: Action[] }
+  /** The run I am in the middle of. Carry on from here. */
+  playing?: { kind: Kind; actions: Action[] }
+  /** The crew behind an invitation, for somebody who has not signed yet. */
+  crew?: Crew
+}
+/** A run as far as the league has it. `playing` goes when the run is over. */
+export interface Taken {
+  kind: Kind
+  from: From
+  playing?: Action[]
+  ball?: number
+  take?: number
+}
+/** One line of chalk: a shot somebody threw on `ball`, and the wanted symbols it lights. */
+export interface Chalk extends Face {
+  ball: number
+  lane: number
   rail: number
   nudge: number
+  lit: number[]
+  you?: true
 }
-/** Carries the board too, because `daily` stops answering when a day is over. */
-export interface Intel extends Board {
-  /** Every counted run in the crew, my own included, in the order the crew got to see them. */
-  routes: Route[]
-  /** Three shots nobody in the crew has shown, once the wait is over. */
-  lookouts: { ready: false; at: number } | { ready: true; at: number; shots: Shot[] }
+/** How often a casual player opens this lock: with the chalk that is on it now, and
+ * typically once Mabel has rung or three friends have looked. */
+export interface Odds {
+  now: number
+  mabel?: number
+  friends?: number
 }
+export interface Glass {
+  day: string
+  from: From
+  /** Ball by ball: mine, my friends' in the order they came, then Mabel's. */
+  lines: Chalk[]
+  mabel: Rung
+  /** How many friends have looked. */
+  friends: number
+  odds: Odds
+}
+/** A counted run in a list. Sealed, it says only whether there is one. */
+type Shown = { cracked: boolean } | Result | { ball: null }
+type Rows<Row> =
+  | { sealed: true; rows: (Row & { cracked: boolean })[] }
+  | { sealed: false; rows: (Row & (Result | { ball: null }))[] }
+export interface Member extends Face {
+  you: boolean
+}
+/** The members in the order they joined, then whoever left. A day is sealed while
+ * it can still be played and the asker's own run is not in. */
+export type Table = { day: string; crew: Crew } & Rows<Member & { looked: boolean }>
 export interface Week {
-  crew: Crew
-  /** Seven days, oldest first. A day nobody was dealt has no par, and stays sealed. */
-  days: ({ day: string; par?: number; crack?: number } & Rows<{ id: number }>)[]
-  /** `take` adds up the best four blind scores of the days that are not sealed.
-   * So two crewmates read the same sums, except for days still being played. */
-  members: (Member & { played: number; scout: number; take: number })[]
+  crew?: Crew
+  /** Monday to Sunday. */
+  days: ({ day: string } & Rows<{ id: number }>)[]
+  /** What the first four nights each of them played came to: the locks opened, and
+   * the balls it took. Nights still sealed are left out. */
+  members: (Member & { played: number; opened: number; balls: number })[]
+  /** The nights before this one that can still be played, newest first. */
+  back: (Board & { stage: Stage; ball?: number; late?: true })[]
 }
 
 /** Said by a server started with --demo, and by no other: its clock, which may
@@ -140,28 +152,28 @@ export interface Demo {
 }
 
 type Key = { token: string }
+type Day = Key & { day: string }
 /** What each operation takes, and what it answers. */
 export interface Calls {
   hello: [object, { version: string; day: string; demo?: Demo }]
   enroll: [{ name: string }, Identity]
-  me: [Key, { id: number; name: string; standin?: true; crews: Joined[] }]
+  me: [Key, Face & { crews: Joined[] }]
   crew: [Key & { name: string }, Crew]
   join: [Key & { code: string }, Joined]
   leave: [Key & { crew: string }, { left: true }]
-  daily: [Key & { day: string }, Daily]
-  // One of the two counted runs as it goes: all its inputs so far, sent after
-  // each one. The league keeps the run from its first input, gives it back in
-  // `daily` and takes no other start. The last input hands it in.
-  play: [Key & { day: string; kind: Counted; actions: Action[] }, Playing | Submitted]
-  // A finished run. The league counts a player's first two. Say which one this
-  // is, and the same inputs get the same answer however late they are sent
-  // again, so a lost answer costs nothing. Without `kind` that holds for half a
-  // minute, and after it the same heist is spent as the next run.
-  submit: [Key & { day: string; kind?: Counted; actions: Action[] }, Submitted]
-  table: [Key & { day: string; crew: string }, Table]
-  intel: [Key & { day: string; crew: string }, Intel]
-  week: [Key & { day: string; crew: string }, Week]
-  /** Demo servers only: turn the league's clock on by a day. */
+  /** Without a token it is the front page for anybody, and `crew` an invitation. */
+  daily: [{ token?: string; day: string; crew?: string }, Daily]
+  /** A run as it goes: all its inputs so far, sent after each one. The league keeps
+   * it from its first ball, gives it back in `daily` and takes no other start. No
+   * inputs at all begins a look, and says which half it is. */
+  play: [Day & { kind: Kind; late?: true; actions: Action[] }, Taken]
+  glass: [Day, Glass]
+  /** Has Mabel ring now. */
+  ring: [Day, { mabel: Rung }]
+  table: [Day & { crew: string }, Table]
+  week: [Day & { crew?: string }, Week]
+  /** Demo servers only: everybody else comes in, or the clock turns by a day. */
+  evening: [Key, { day: string }]
   tomorrow: [Key, { day: string }]
 }
 /** A field that every answer to an operation has. JSON without it is somebody else's. */
@@ -174,10 +186,11 @@ const signs: { [K in keyof Calls]: keyof Calls[K][1] } = {
   leave: 'left',
   daily: 'stage',
   play: 'kind',
-  submit: 'kind',
+  glass: 'lines',
+  ring: 'mabel',
   table: 'rows',
-  intel: 'routes',
-  week: 'members',
+  week: 'back',
+  evening: 'day',
   tomorrow: 'day',
 }
 

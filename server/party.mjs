@@ -5,11 +5,11 @@
 //   HOST=0.0.0.0 npm run party -- --port 4174
 // A tunnel or reverse proxy needs its public name listed: PARTY_HOSTS=game.example
 // The league file is data.nosync/league.json unless LEAGUE_DATA names another,
-// and the lookouts take LEAGUE_LOOKOUT_MINUTES (180, or 0 for no wait).
+// and Mabel rings LEAGUE_MABEL_MINUTES after a look (180, or 0 for no wait).
 //   npm run today
-// is this server with --demo: a house crew of stand-ins, a one-minute lookout
-// wait and a way to turn the day, on a file of its own. See server/demo.mjs.
-// Add -- --fresh to start that file over.
+// is this server with --demo: a house crew of stand-ins, a Mabel who rings
+// after a minute and a way to turn the day, on a file of its own. See
+// server/demo.mjs. Add -- --fresh to start that file over.
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
@@ -21,7 +21,7 @@ import { createLobby, PartyError } from './lobby.mjs'
 import { meter } from './meter.mjs'
 import { policy } from './policy.mjs'
 import { site } from './site.mjs'
-import { fileStore, leaguePath, lookoutWait, Taken } from './store.mjs'
+import { fileStore, leaguePath, mabelWait, Taken } from './store.mjs'
 
 export { createLobby } from './lobby.mjs'
 
@@ -185,8 +185,8 @@ export async function partyServer({
   )
   server.maxConnections = 400
   if (league && warm) {
-    // A par is about a second of physics on a board nobody has shot at. Deal
-    // each vault before its day opens, a few shots at a time so requests get a turn.
+    // A board nobody has shot at is about a second of physics. Deal each vault
+    // before its day opens, a few shots at a time so requests get a turn.
     const deal = () => {
       try {
         if (league.warm()) setImmediate(deal)
@@ -217,14 +217,15 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       : leaguePath()
   let wait
   try {
-    wait = lookoutWait()
+    wait = mabelWait()
   } catch (error) {
     console.error(error.message)
     process.exit(1)
   }
   let file, league, wrap
   try {
-    file = fileStore(path, { check: checkRecord })
+    // The demo keeps more than a league in its file, and looks it over by itself.
+    file = fileStore(path, demoing ? {} : { check: checkRecord })
     // Read now, while a file nobody can use still costs only the league. It is
     // left as it is: without a league, nothing is ever saved over it.
     if (demoing) {
@@ -234,7 +235,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       console.log('The stand-ins are playing the week so far. This takes a few seconds.')
     } else {
       const record = file.load()
-      league = { load: () => record, save: file.save, lookoutWait: wait }
+      league = { load: () => record, save: file.save, wait }
     }
   } catch (error) {
     // Two servers on one file would each write over the other. Parties need no file.
@@ -271,6 +272,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       console.log('Anyone on this network can open it. Rooms still need an invite code.')
     }
     if (file) console.log('The league is kept in ' + file.path)
-    if (demoing) console.log(`Today's job: http://${loopback(host) ? 'localhost' : host}:${actual}/#today`)
+    if (demoing) console.log(`Today's Vault: http://${loopback(host) ? 'localhost' : host}:${actual}/#today`)
   })
 }

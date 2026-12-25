@@ -1,35 +1,28 @@
 // The league: one vault a day for a crew of friends, on a record that outlives
-// the server. Clients submit inputs only, as in a party room, and every score
+// the server. Clients submit inputs only, as in a party room, and every result
 // comes from replaying them here through the rules the cabinet uses.
 //
-// A day has three steps. The blind run is a player's first finished run of the
-// day's vault. Then comes intel: the routes their crew has taken and, after a
-// wait, three shots from lookouts that nobody has played. The inside job is the
-// second finished run, made with that knowledge. Each is counted once and never
-// replaced. Later runs are practice and keep only a best score.
+// A day's vault is locked by a picture: light these symbols and it opens. It is
+// played in two runs. The first is a look round, two balls on one half of the
+// vault. It counts for nothing and stays on the glass as chalk: the shots a crew
+// has shown each other. Half of the vault is still unseen after it, so friends
+// look at different halves. The second is the one that counts: four balls, one
+// go, now or later that day. Its result is the ball that opened the lock, or
+// that it held. Each run is taken once and never replaced.
 //
-// `play` takes a counted run as it goes, the way a party room does. The league
-// keeps it from the first input and wants to see that one finished. `submit`
-// takes a finished run and can only believe that it was the first: whoever
-// closes the page on a bad start has told nobody. So a screen should `play`.
+// `play` takes a run as it goes, the way a party room does. The league keeps it
+// from its first ball and wants to see that one finished, so a second tab or a
+// second telephone goes on with it and gets no second try.
 //
-// One first look at a board is mostly luck, and knowing the board is nearly
-// everything. So scores are compared with a par for the day and inside a crew,
-// never on a world ranking, and whoever goes in early is credited as the scout
-// each time a crewmate's inside job repeats one of their drops.
-//
-// A day prints two more things beside its par. Three score lines say what a
-// heist that nobody steered reaches one time in two, in five and in twenty,
-// with the count that was measured. And a crack line, set for the size of the
-// crew, is the score one inside job has to reach for the crew to have cracked
-// the vault together.
+// Chalk stays sealed until a player has looked for themselves, and the results
+// of others until theirs is in. Results are compared inside a crew only, never
+// on a world ranking. A day that is over can still be played for a week. It
+// opens the vault and touches nobody's table.
 //
 // The limit that cannot be fixed here: `daily` hands out the seed, and with the
-// seed a determined player can work out the whole board at home before their
-// blind run, or go without `play` and hand in the best of many. A second
-// enrolment can scout for the first as well, though not unseen: whoever leaves
-// a crew stays on its table for the days they played. That is why this is a
-// crew game with nothing to win.
+// seed a determined player can work out the whole board at home. So can whoever
+// enrols twice, though not unseen: whoever leaves a crew stays on its table for
+// the days they played. That is why this is a crew game with nothing to win.
 //
 // Nothing here touches the network or the disk. A host passes `load` and
 // `save`, and server/store.mjs keeps the one file the local server uses.
@@ -37,9 +30,13 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { advance, Illegal, start } from '../src/rules.ts'
 import { version } from '../src/challenge.ts'
 import { shoot } from '../src/shot.ts'
-import { checkTwist, setupDrops, twistById, twists } from '../src/games/twist.ts'
-import { carries, dice, sensible, shownBy, stroll } from '../src/moves.ts'
+import { checkTwist, jobMet } from '../src/games/twist.ts'
+import { lockRules } from '../src/lock.ts'
+import { carries, dice } from '../src/moves.ts'
+import { isAlias, isGang } from '../src/names.ts'
+import { lockOf, shotAt, shots } from '../src/odds.ts'
 import { cleanAction, cleanName, PartyError, roomKey, same } from './lobby.mjs'
+import found from './locks.json' with { type: 'json' }
 
 /** The only errors whose text reaches a client. They are a party room's own
  * kind, so one guard in front of the server knows both. */
@@ -57,22 +54,16 @@ export const limits = {
   crews: 5,
   /** Inputs in one run, as in a party room. */
   actions: 64,
-  /** Heists behind a day's par. An odd number, so the median is one real score. */
-  par: 301,
-  /** Nights played over to set a day's crack lines. */
-  nights: 100,
-  /** Shots the lookouts bring back, and how long they take unless the host says. */
-  lookouts: 3,
+  /** Chalk lines from other people on one ball. */
+  chalk: 7,
+  /** How long after a player's look Mabel rings, unless the host says. */
   wait: 3 * hour,
-  /** The same run again this soon is a lost answer being sent again, even
-   * from a client that does not say which run it means. */
-  echo: 30 * 1000,
+  /** Days that are over and can still be played. */
+  back: 7,
   /** Days kept on the record, counting those that somebody played. */
   days: 35,
 }
-const venues = 5
-const kinds = ['blind', 'inside']
-const total = (g) => g.setup + g.bonus
+const kinds = ['look', 'crack']
 const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 /** A record's own entry. Nothing a client names can reach what every object inherits. */
 const own = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined)
@@ -86,12 +77,12 @@ const fields = {
   crew: ['token', 'name'],
   join: ['token', 'code'],
   leave: ['token', 'crew'],
-  daily: ['token', 'day'],
-  play: ['token', 'day', 'kind', 'actions'],
-  submit: ['token', 'day', 'kind', 'actions'],
+  daily: ['token', 'day', 'crew'],
+  play: ['token', 'day', 'kind', 'late', 'actions'],
+  glass: ['token', 'day'],
+  ring: ['token', 'day'],
   table: ['token', 'day', 'crew'],
-  intel: ['token', 'day', 'crew'],
-  week: ['token', 'crew', 'day'],
+  week: ['token', 'day', 'crew'],
 }
 
 const dayName = (n) => new Date(n * dayLong).toISOString().slice(0, 10)
@@ -104,13 +95,15 @@ function dayNumber(day) {
 }
 /** The first and last dates that are today somewhere on Earth, from UTC−12 to
  * UTC+14. A player gets a new vault at their own midnight, and nobody can
- * reach further forward or back than that. */
+ * reach further forward than that. */
 const open = (now) => [Math.floor((now - 12 * hour) / dayLong), Math.floor((now + 14 * hour) / dayLong)]
-/** Those dates by name, earliest first: the days a run can be handed in for. */
+/** Those dates by name, earliest first: the days a run can count on. */
 export function openDays(now = Date.now()) {
   const [first, last] = open(now)
   return Array.from({ length: last - first + 1 }, (_, i) => dayName(first + i))
 }
+
+// ─────────────── dealing
 
 /** A whole number below `size`, fixed by the secret and by what is being drawn. */
 const draw = (secret, what, n, size) =>
@@ -137,117 +130,82 @@ function deal(secret, what, n, size) {
   if (cards[0] === pack(k - 1)[size - 1]) [cards[0], cards[1]] = [cards[1], cards[0]]
   return cards[n - k * size]
 }
-/** The vault of day `n`: a board, and house rules from the catalogue or none.
- * The location is the seed mod 5, as it is in a party room. Five days visit
- * every location, and thirteen run through every twist and one plain day. */
+
+// The locks that were measured and found fair, by house rule. `npm run locks`
+// makes the file, and src/odds.ts says what is asked of a lock.
+if (found.version !== version) throw Error('Run npm run locks. The locks were measured on another version.')
+const read = (text) =>
+  text.split(' ').map((word) => {
+    const [board, picture] = word.split('.').map(Number)
+    return { board, picture }
+  })
+const fair = Object.fromEntries(Object.entries(found.kind).map(([house, text]) => [house, read(text)]))
+const hard = read(found.hard)
+const rooms = ['reels', 'dynamite', 'diamond', 'wheel', 'motherlode']
+
+/** What kind of night `n` is. Any seven nights running hold one hard lock and two
+ * with a house rule, a different one each time. */
+function nightOf(secret, n) {
+  const at = n + draw(secret, 'week', 0, 7)
+  const card = at % 7
+  if (card === 4) return { house: 'none', hard: true }
+  if (card !== 2 && card !== 6) return { house: 'none', hard: false }
+  const turn = 2 * Math.floor(at / 7) + (card === 6 ? 1 : 0)
+  return { house: ['once', 'nudge', turn % 2 ? 'left' : 'right'][turn % 3], hard: false }
+}
+/** Nights this close should not look alike. */
+const span = 10
+const nights = new Map()
+/** The board and picture of night `n`. Two nights running never share a place or
+ * a picture, and a picture stays away for as long as there is another. Nights
+ * are dealt in ten rounds: each one minds those around it from earlier rounds
+ * and no others, so any night can be worked out alone. */
+function lockFor(secret, n) {
+  const key = secret + ' ' + n
+  const known = nights.get(key)
+  if (known) return known
+  const near = []
+  for (let far = 1; far < span; far++)
+    for (const m of [n - far, n + far]) if (m % span < n % span) near.push([far, lockFor(secret, m)])
+  const venue = (lock) => lock.board % 5
+  const alike = (lock) =>
+    near.reduce(
+      (sum, [far, other]) =>
+        sum +
+        (lock.picture === other.picture ? (far < 2 ? 1e6 : 10 * (span - far)) : 0) +
+        (venue(lock) === venue(other) ? (far < 2 ? 1e6 : far < 5 ? 100 - 20 * far : 0) : 0) +
+        (lock.board === other.board ? 30 : 0),
+      0,
+    )
+  const night = nightOf(secret, n)
+  const R = dice(draw(secret, 'lock', n, 2 ** 31))
+  const lock = (night.hard ? hard : fair[night.house])
+    .map((lock) => ({ ...lock, alike: alike(lock), rank: R(2 ** 31) }))
+    .reduce((best, x) => ((x.alike - best.alike || x.rank - best.rank) < 0 ? x : best))
+  if (nights.size > 2000) nights.clear()
+  nights.set(key, lock)
+  return lock
+}
+/** The vault of day `n`: a board, its rules with tonight's lock in them, and
+ * whether it is the hard one of its week. The seed mod 30 is the board and the
+ * rest of it is what waits in the bonus rooms. */
 export function vault(secret, n) {
-  const houses = [null, ...twists.map((t) => t.id)]
+  const night = nightOf(secret, n)
+  const { board, picture } = lockFor(secret, n)
   return {
-    seed: draw(secret, 'seed', n, 800000000) * venues + deal(secret, 'place', n, venues),
-    twist: houses[deal(secret, 'twist', n, houses.length)],
+    seed: draw(secret, 'seed', n, 100000000) * 30 + board,
+    rules: lockRules(picture, night.house, rooms[deal(secret, 'room', n, rooms.length)]),
+    hard: night.hard,
   }
 }
 
-/** The totals of a few hundred heists that nobody steered, where every legal
- * input is as likely as the next, lowest first. The dice come from the vault,
- * so a day has one set of sums wherever and whenever it is worked out. */
-function unsteered(seed, twist) {
-  const R = dice(seed)
-  const totals = Array.from({ length: limits.par }, () => total(stroll(start(seed, undefined, twist), R)))
-  return totals.sort((a, b) => a - b)
-}
-/** The median of those heists. */
-export function parOf(seed, twist) {
-  return unsteered(seed, twist)[limits.par >> 1]
-}
-/** The day's three score lines: what one of those heists reaches about one
- * time in two, in five and in twenty. The first is the par. `reached` counts
- * the heists that got there, ties and all, so the odds a screen prints are the
- * ones that were measured and not the ones that were aimed for. */
-export function linesOf(seed, twist) {
-  const totals = unsteered(seed, twist)
-  return [2, 5, 20].map((one) => {
-    const score = totals[limits.par - Math.round(limits.par / one)]
-    return { score, reached: totals.filter((t) => t >= score).length, of: limits.par }
-  })
-}
-
 /** Every shot a board can be asked for, as step, chute, rail and nudge: nine
- * steps, and a nudge either way on the four that can be setup drops. */
+ * steps, and a nudge either way on the four that are setup drops. */
 const everyShot = Array.from({ length: 9 }, (_, step) =>
   [0, 1, 2, 3, 4].flatMap((chute) =>
     [-1, 1].flatMap((rail) => (step < 4 ? [0, -1, 1] : [0]).map((nudge) => [step, chute, rail, nudge])),
   ),
 ).flat()
-/** The setup shots tonight's house rules leave open. */
-const setupShots = (twist) =>
-  everyShot.filter(([step, , , nudge]) => step < setupDrops(twist) && (!nudge || twist?.nudges !== 0))
-
-/** How often a crew of one, two, three, and four or more should crack a vault.
- * One line cannot serve them all: measured over 26 vaults, the score a crew of
- * four reaches six nights in ten is one a lone player reaches one night in
- * ten. So the line is set for the size of the crew. */
-const cracks = [0.4, 0.47, 0.53, 0.6]
-/** The crack lines of a vault, one for each of those sizes. A night is played
- * over `limits.nights` times by players who look before they drop, each
- * telling two shots apart: four blind runs, then for a crew of each size its
- * inside jobs in turn, each with the routes shown so far and three lookout
- * shots in hand. The line for a size is the score that its best inside job
- * reached on that share of the nights. A bigger crew never has a lower line.
- * `npm run cracks` plays other nights with other dice against these lines.
- * It stops for breath after every night, so a server can work between requests. */
-function* nightsOf(seed, twist) {
-  // Not the dice the par was thrown with.
-  const R = dice(seed ^ 0x2545f491)
-  const fresh = () => start(seed, undefined, twist)
-  const shots = setupShots(twist)
-  const best = cracks.map(() => [])
-  for (let night = 0; night < limits.nights; night++) {
-    const blind = cracks.map(() => sensible(fresh(), 2, R))
-    for (const [i, scores] of best.entries()) {
-      const runs = blind.slice(0, i + 1)
-      let top = 0
-      for (let member = 0; member <= i; member++) {
-        const shown = shownBy(runs)
-        const words = new Set(runs.flatMap((g) => drops(g.actions)))
-        const unseen = shots.filter((shot) => !words.has(shot.join('/')))
-        for (let k = 0; k < limits.lookouts && unseen.length; k++) {
-          const [step, lane, rail, nudge] = unseen.splice(R(unseen.length), 1)[0]
-          ;(shown[step] ??= []).push({ type: 'drop', lane, rail, nudge })
-        }
-        const g = sensible(fresh(), 2, R, shown)
-        runs.push(g)
-        top = Math.max(top, total(g))
-      }
-      scores.push(top)
-    }
-    yield
-  }
-  let floor = 0
-  return best.map((scores, i) => {
-    scores.sort((a, b) => a - b)
-    return (floor = Math.max(floor, scores[limits.nights - Math.round(cracks[i] * limits.nights)]))
-  })
-}
-export function crackOf(seed, twist) {
-  const nights = nightsOf(seed, twist)
-  let night = nights.next()
-  while (!night.done) night = nights.next()
-  return night.value
-}
-/** A vault's sums are the same wherever they are worked out, and a restarted
- * server asks for the same vault again. The last few are kept. */
-const worked = new Map()
-function sumsOf(seed, twist, crack) {
-  const known = worked.get(seed),
-    rules = JSON.stringify(twist)
-  if (known?.rules === rules) return known.sums
-  const lines = linesOf(seed, twist)
-  const sums = { par: lines[0].score, lines, crack: crack ?? crackOf(seed, twist) }
-  worked.set(seed, { rules, sums })
-  if (worked.size > 16) worked.delete(worked.keys().next().value)
-  return sums
-}
 
 /** One input, checked for shape and stripped of nothing: a field the rules
  * never read is refused, because a run is kept and shown to a whole crew. */
@@ -261,17 +219,13 @@ function input(action) {
   )
   return clean
 }
-
-/** The setup drops of a finished run, one word each: step, chute, rail and
- * nudge. A run opens with them and its next input picks a door. */
-function drops(actions) {
-  const words = []
-  for (const [step, a] of actions.entries()) {
-    if (a.type !== 'drop') break
-    words.push([step, a.lane, a.rail, a.nudge ?? 0].join('/'))
-  }
-  return words
+/** The setup balls of a run, as places in the list of shots. */
+const balls = (actions) => {
+  const end = actions.findIndex((a) => a.type !== 'drop')
+  return (end < 0 ? actions : actions.slice(0, end)).map((a) => shotAt({ ...a, nudge: a.nudge ?? 0 }))
 }
+
+// ─────────────── the record
 
 /** Whether every part the league reads is there and of its kind. */
 function whole({ v, version, secret, serial, players, crews, days }) {
@@ -279,14 +233,9 @@ function whole({ v, version, secret, serial, players, crews, days }) {
   const count = (...all) => all.every((x) => Number.isSafeInteger(x) && x >= 0)
   const each = (group, test) => plain(group) && Object.entries(group).every(([key, x]) => test(x, key))
   const inputs = (log) => !log || log.every((a) => text(a.type))
-  const run = (x) =>
-    !x ||
-    (Number.isFinite(x.score) &&
-      count(x.at, x.n) &&
-      (!x.crews || each(x.crews, (n) => count(n))) &&
-      inputs(x.actions))
+  const run = (x) => !x || (count(x.at, x.n) && x.crews.every((c) => text(c)) && inputs(x.actions))
   return (
-    v === 1 &&
+    v === 2 &&
     text(version, secret) &&
     count(serial) &&
     // A serial left behind would give the next player somebody else's place.
@@ -303,18 +252,18 @@ function whole({ v, version, secret, serial, players, crews, days }) {
       days,
       (d, day) =>
         dayNumber(day) !== undefined &&
-        (d.twist === null || text(d.twist)) &&
-        (!d.rules || checkTwist(d.rules)) &&
+        checkTwist(d.rules).job.kind === 'picture' &&
         count(d.seed, d.count) &&
-        Number.isFinite(d.par) &&
         each(
           d.runs,
           (r, id) =>
             own(players, id) &&
-            Number.isFinite(r.best ?? 0) &&
-            run(r.blind) &&
-            run(r.inside) &&
-            inputs(r.log),
+            (r.from === 0 || r.from === 2) &&
+            run(r.look) &&
+            run(r.crack) &&
+            (!r.crack || (r.crack.ball >= 0 && r.crack.ball <= 4)) &&
+            (!r.mabel || (count(r.mabel.at) && r.mabel.lines.every((l) => l.every((shot) => shots[shot])))) &&
+            (!r.log || (kinds.includes(r.log.kind) && inputs(r.log.actions))),
         ),
     )
   )
@@ -338,14 +287,13 @@ export function createLeague({
   save,
   // Vaults are drawn from this. Made at random on first run and kept in the record.
   secret,
-  twist: catalogue = twistById,
-  lookoutWait = limits.wait,
+  wait = limits.wait,
 } = {}) {
   const saved = load?.()
   const state =
     saved === undefined
       ? {
-          v: 1,
+          v: 2,
           version,
           secret: secret ?? randomBytes(32).toString('hex'),
           serial: 0,
@@ -356,35 +304,21 @@ export function createLeague({
       : checkRecord(saved)
   if (secret !== undefined) state.secret = secret
   const keep = () => save?.(state)
-  /** A twist's rules as they stand in the catalogue, or undefined for the game as printed. */
-  const rulesOf = (id) => {
-    const twist = id && catalogue(id)
-    return twist ? checkTwist(twist) : undefined
-  }
   const played = (d) => Object.keys(d.runs).length > 0
   const crewsOf = (id) => Object.values(state.crews).filter((c) => c.members.includes(id))
-  /** The crews a run is played in, each with its number in the order of the day. */
-  const crewsNow = (id, n) => Object.fromEntries(crewsOf(id).map((c) => [c.code, n]))
   // Runs are kept as inputs, and inputs only mean something under the rules
-  // that took them. After a rules change the scores stay and the routes go. A
-  // day keeps the par its scores were measured against, and a vault nobody has
-  // played yet is dealt again under the rules of now.
+  // that took them. After a rules change the results stay and the chalk goes. A
+  // vault nobody has played yet is dealt again under the rules of now.
   const stale = state.version !== version
-  for (const [day, d] of Object.entries(state.days)) {
-    const rules = rulesOf(d.twist)
-    // Days used to keep a twist's name and look the rest up.
-    if (d.twist && !d.rules) Object.assign(d, rules ? { rules } : { twist: null })
-    for (const [id, theirs] of Object.entries(d.runs)) {
-      for (const run of kinds.map((kind) => theirs[kind]).filter(Boolean)) {
-        // Runs used to count in whatever crew their player was in when somebody asked.
-        run.crews ??= crewsNow(Number(id), run.n)
-        if (stale) delete run.actions
+  if (stale)
+    for (const [day, d] of Object.entries(state.days)) {
+      for (const theirs of Object.values(d.runs)) {
+        for (const kind of kinds) if (theirs[kind]) delete theirs[kind].actions
+        delete theirs.log
+        delete theirs.mabel
       }
-      if (stale) delete theirs.log
-      if (!Object.keys(theirs).length) delete d.runs[id]
+      if (!played(d)) delete state.days[day]
     }
-    if (!played(d) && (stale || JSON.stringify(d.rules) !== JSON.stringify(rules))) delete state.days[day]
-  }
   state.version = version
   if (!saved || stale) keep()
   // Tokens are never kept, only what they hash to.
@@ -416,29 +350,14 @@ export function createLeague({
       ...(c && !c.members.includes(id) ? { gone: true } : {}),
     }
   }
-  /** Tonight's house rules for a day, or null for the game as printed. */
-  const house = (d) => d.rules ?? null
-  /** What a client needs to play a day's vault, or to replay a route on it. */
-  const board = (d) => ({ seed: d.seed, twist: d.twist, ...(d.rules ? { rules: d.rules } : {}) })
 
-  /** A day on the record. An open day is dealt on first sight: its vault, the
-   * house rules in full, and a par, score lines and crack lines worked out
-   * once. Once somebody has played it, it keeps them for good, whatever the
-   * catalogue says later. */
+  /** A day on the record. A day that can be played is dealt on first sight and
+   * keeps its vault for good, whatever the dealer would say later. */
   function dayAt(n, dealing) {
     const day = dayName(n)
     const known = own(state.days, day)
-    // A day dealt before the lines were printed gets them now, and keeps its par.
-    if (known && dealing && !known.crack) {
-      const { lines, crack } = sumsOf(known.seed, house(known))
-      Object.assign(known, { lines, crack })
-      keep()
-    }
     if (known || !dealing) return known
-    const { seed, twist } = vault(state.secret, n)
-    const rules = rulesOf(twist)
-    const drawn = rules ? { twist, rules } : { twist: null }
-    state.days[day] = { seed, ...drawn, ...sumsOf(seed, rules ?? null), count: 0, runs: {} }
+    state.days[day] = { ...vault(state.secret, n), count: 0, runs: {} }
     sweep(n)
     keep()
     return state.days[day]
@@ -455,55 +374,75 @@ export function createLeague({
     for (const [day, d] of days)
       if (day < (played(d) ? kept[0] : dayName(n - limits.days))) delete state.days[day]
   }
-  /** The score one inside job must reach for this crew to have cracked the
-   * day's vault. More hands, a thicker door. The size counted is the one the
-   * crew had when its first run of the day came in, so nobody who joins later
-   * can close a vault that was open. */
-  const crackFor = (d, c) => d.crack[Math.min(own(d.hands, c.code) ?? c.members.length, cracks.length) - 1]
-  /** The counted runs of a day that a crew may look at: every one of its
-   * members', and from whoever left the ones they played or brought while they
-   * sat there. Else a second enrolment could join, read every route and be
-   * gone without a trace. */
-  const runsOf = (c, d) =>
-    Object.entries(d?.runs ?? {}).flatMap(([id, theirs]) =>
-      kinds
-        .filter((kind) => theirs[kind])
-        .map((kind) => ({ id: Number(id), kind, ...theirs[kind] }))
-        .filter((run) => run.crews[c.code] || c.members.includes(run.id)),
-    )
-  /** Those runs with their inputs, in the order the crew got to see them. A run
-   * somebody brought along comes after all that was there when they sat down.
-   * Routes that a rules change made unreadable are left out. */
-  function routesOf(c, d) {
-    const place = (run) => run.crews[c.code] ?? d.count + run.n
-    return runsOf(c, d)
-      .filter((run) => run.actions)
-      .sort((a, b) => place(a) - place(b))
-      .map((run) => ({ ...run, brought: place(run) !== run.n }))
+  const locks = new Map()
+  /** A day's lock with what every shot does to it. */
+  function lockAt(d) {
+    const known = locks.get(d)
+    if (known) return known
+    if (locks.size > 8) locks.delete(locks.keys().next().value)
+    const lock = lockOf(d.seed, d.rules)
+    locks.set(d, lock)
+    return lock
   }
-  /** Whoever made a drop first is its scout. Each time a crewmate's inside job
-   * makes that same drop, the scout gets a mark. Nothing that happens to the
-   * crew later moves one: a leaver's routes stay, and a run brought along was
-   * made without this crew's intel, so it marks nobody. */
-  function marks(c, d) {
-    const scouts = new Map()
-    const tally = new Map()
-    for (const run of routesOf(c, d))
-      for (const word of drops(run.actions)) {
-        const scout = scouts.get(word)
-        if (scout === undefined) scouts.set(word, run.id)
-        else if (run.kind === 'inside' && !run.brought && scout !== run.id)
-          tally.set(scout, (tally.get(scout) ?? 0) + 1)
+
+  /** The runs of one kind that a crew may look at: every one of its members', and
+   * from whoever left the ones they played or brought while they sat there. Else
+   * a second enrolment could join, read the glass and be gone without a trace.
+   * One played after its day was over is nobody's but the player's. */
+  const runsOf = (c, d, kind) =>
+    Object.entries(d?.runs ?? {}).flatMap(([id, theirs]) => {
+      const run = theirs[kind]
+      if (!run || run.late || !(run.crews.includes(c.code) || c.members.includes(Number(id)))) return []
+      return [{ id: Number(id), from: theirs.from, ...run }]
+    })
+  /** Who else has looked at a day's vault, in any crew of this player's, first come first. */
+  function friends(id, d) {
+    const seen = new Map()
+    for (const c of crewsOf(id))
+      for (const run of runsOf(c, d, 'look'))
+        if (run.id !== id) seen.set(run.id, { ...run, face: face(run.id, c) })
+    return [...seen.values()].sort((a, b) => a.n - b.n)
+  }
+  /** The chalk one player can read, ball by ball: their own two, their friends' and
+   * Mabel's. A shot is written once, under the name of whoever threw it first. */
+  function glassOf(id, d) {
+    const theirs = d.runs[id]
+    const lines = [[], [], [], []]
+    const write = (who, from, list, most = Infinity) => {
+      for (const [i, shot] of list.entries()) {
+        const on = lines[from + i]
+        if (!on.some((l) => l.shot === shot) && on.filter((l) => l.who !== id).length < most)
+          on.push({ who, shot })
       }
-    return tally
+    }
+    if (theirs.look?.actions) write(id, theirs.from, balls(theirs.look.actions))
+    for (const run of friends(id, d))
+      if (run.actions) write(run.id, run.from, balls(run.actions), limits.chalk)
+    for (const [ball, hers] of (theirs.mabel?.lines ?? []).entries())
+      for (const shot of hers) write(0, ball, [shot])
+    return lines
   }
+  const only = (lines) => lines.map((on) => on.map((l) => l.shot))
+  /** Mabel rings one player, once a day. This is all there is to it, whatever made
+   * her: a first evening, the wait after a look, or a page that asks. What she
+   * phones in stays on the glass, so nobody's plan is wiped by a friend. */
+  function ring(day, d, id, at) {
+    const theirs = d.runs[id]
+    if (theirs.mabel || !theirs.look?.actions) return
+    const R = dice(draw(state.secret, 'mabel ' + day, id, 2 ** 31))
+    theirs.mabel = { at, lines: lockAt(d).ring(only(glassOf(id, d)), theirs.from, R) }
+    keep()
+  }
+  /** When she rings, for a player who has looked. */
+  const due = (look) => look.at + wait
+
   /** Everyone at a crew's table: its members, then whoever left and has one of these runs. */
   const roster = (c, runs) => [...new Set([...c.members, ...runs.map((run) => run.id)])]
   /** Seats a player in a crew, with the runs they bring on days that can still be played. */
   function sit(c, p, now) {
     const known = roster(
       c,
-      Object.values(state.days).flatMap((d) => runsOf(c, d)),
+      Object.values(state.days).flatMap((d) => runsOf(c, d, 'look')),
     )
     const twins = (ids) => ids.filter((id) => same(state.players[id].name, p.name))
     // A number is something no name can hold. It goes to whoever came second and
@@ -513,30 +452,11 @@ export function createLeague({
       numbers[p.id] ??= 1 + Math.max(1, ...twins(Object.keys(numbers)).map((id) => numbers[id]))
     }
     for (const day of openDays(now)) {
-      const d = own(state.days, day)
-      for (const kind of kinds) {
-        const run = own(d?.runs, p.id)?.[kind]
-        if (run) run.crews[c.code] ??= ++d.count
-      }
+      const theirs = own(own(state.days, day)?.runs, p.id)
+      for (const kind of kinds)
+        if (theirs?.[kind] && !theirs[kind].crews.includes(c.code)) theirs[kind].crews.push(c.code)
     }
     c.members.push(p.id)
-  }
-  /** Three setup shots for one player, in an order only the secret knows. The
-   * ones no route in the crew has shown come first. */
-  function scouted(day, d, id, routes) {
-    const rules = house(d)
-    const shown = new Set(routes.flatMap((r) => drops(r.actions)))
-    return setupShots(rules)
-      .map((shot) => {
-        const word = shot.join('/')
-        const rank = createHmac('sha256', state.secret)
-          .update(['lookout', day, id, word].join(' '))
-          .digest('hex')
-        return { shot, rank: (shown.has(word) ? '1' : '0') + rank }
-      })
-      .sort((a, b) => (a.rank < b.rank ? -1 : 1))
-      .slice(0, limits.lookouts)
-      .map(({ shot: [step, chute, rail, nudge] }) => ({ step, chute, rail, nudge }))
   }
 
   function handle(request) {
@@ -558,11 +478,14 @@ export function createLeague({
     const now = clock()
     if (op === 'hello') return { version, day: dayName(Math.floor(now / dayLong)) }
     if (op === 'enroll') {
-      const name = cleanName(data.name)
+      verify(isAlias(data.name), 'Pick one of the names on offer.', 'name')
       // The token is the only credential, and it is handed out exactly once.
       const token = randomBytes(32).toString('hex')
-      return { id: admit(name, token).id, token, name }
+      return { id: admit(data.name, token).id, token, name: data.name }
     }
+    // Today's paper is for everybody. A first look needs no name either: it is
+    // always balls 1 and 2, and it is handed in when the player signs.
+    if (op === 'daily' && data.token === undefined) return paper(data, now)
 
     const me =
       typeof data.token === 'string' && /^[0-9a-f]{64}$/.test(data.token)
@@ -574,14 +497,14 @@ export function createLeague({
 
     if (op === 'me') return { ...face(me.id), crews: crewsOf(me.id).map(brief) }
     if (op === 'crew') {
-      const name = cleanName(data.name)
+      verify(isGang(data.name), 'Pick one of the names on offer.', 'name')
       spare()
       let code = roomKey()
       while (own(state.crews, code)) code = roomKey()
-      state.crews[code] = { code, name, members: [] }
+      state.crews[code] = { code, name: data.name, members: [] }
       sit(state.crews[code], me, now)
       keep()
-      return { code, name }
+      return { code, name: data.name }
     }
     if (op === 'join') {
       const c = crewAt(data.code)
@@ -594,9 +517,9 @@ export function createLeague({
       }
       return brief(c)
     }
-    // Leave, table, intel and week name a crew of mine. A stranger learns
+    // Leave and table name a crew of mine, and week may. A stranger learns
     // nothing about one, not even that it exists.
-    const named = fields[op].includes('crew')
+    const named = op === 'leave' || op === 'table' || data.crew !== undefined
     const c = named ? crewAt(data.crew) : undefined
     verify(!named || c?.members.includes(me.id), 'You are not in that crew.', 'crew', 403)
     if (op === 'leave') {
@@ -608,155 +531,255 @@ export function createLeague({
     return onDay(op, data, me, c, now)
   }
 
-  /** The operations that name a day. `c` is the crew, where one is named. */
-  function onDay(op, data, me, c, now) {
-    const n = dayNumber(data.day)
+  /** The front page for somebody with no name yet. Whoever holds a crew's code
+   * could sit down in it, so they may hear how many of it have looked. */
+  function paper(data, now) {
+    const [n, d] = playable(data.day, now)
+    const c = data.crew === undefined ? undefined : crewAt(data.crew)
+    verify(c || data.crew === undefined, 'No crew has that code.', 'crew', 404)
+    const looks = c ? runsOf(c, d, 'look') : []
+    return {
+      ...front(n, d, now),
+      stage: 'look',
+      from: 0,
+      seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
+      looks: [],
+      ...(c ? { crew: { code: c.code, name: c.name } } : {}),
+    }
+  }
+  /** A day by name that can be played now, for its table or for its own sake. */
+  function playable(day, now) {
+    const n = dayNumber(day)
     const [first, last] = open(now)
     verify(n !== undefined, 'That is not a day.', 'day')
     verify(n <= last, 'That day has not begun.', 'day')
-    /** A day is sealed to whoever has yet to play it. Once it is over there is
-     * nothing left to spoil, and the whole crew reads the same scores. */
-    const sealedOn = (at, d) => !d || (at >= first && !own(d.runs, me.id)?.blind)
-    const find = (runs, id, kind) => runs.find((run) => run.id === id && run.kind === kind)
-    /** What a player's day looks like to someone who has, or has not, been in. */
-    const shown = (runs, id, sealed) => {
-      const [blind, inside] = kinds.map((kind) => find(runs, id, kind))
-      return sealed
-        ? { blind: !!blind, inside: !!inside }
-        : { blind: blind?.score ?? null, inside: inside?.score ?? null }
-    }
-    const row = (id) => ({ ...face(id, c), you: id === me.id, standin: !!state.players[id].standin })
+    verify(n >= first - limits.back, 'That day is over.', 'day')
+    return [n, dayAt(n, true)]
+  }
+  /** What a day's front page prints for anybody. */
+  const front = (n, d, now) => ({
+    day: dayName(n),
+    seed: d.seed,
+    rules: d.rules,
+    ...(d.hard ? { hard: true } : {}),
+    ...(n < open(now)[0] ? { over: true } : {}),
+  })
 
-    if (op === 'week') {
-      const days = Array.from({ length: 7 }, (_, i) => {
-        const d = dayAt(n - 6 + i)
-        return {
-          day: dayName(n - 6 + i),
-          sealed: sealedOn(n - 6 + i, d),
-          par: d ? { par: d.par, ...(d.crack ? { crack: crackFor(d, c) } : {}) } : {},
-          runs: runsOf(c, d),
-          scouts: d ? marks(c, d) : new Map(),
-        }
-      })
-      const ids = roster(
-        c,
-        days.flatMap(({ runs }) => runs),
-      )
-      return {
-        crew: { code: c.code, name: c.name },
-        days: days.map(({ day, sealed, par, runs }) => ({
-          day,
-          sealed,
-          ...par,
-          rows: ids.map((id) => ({ id, ...shown(runs, id, sealed) })),
-        })),
-        members: ids.map((id) => {
-          const blinds = days.filter(({ runs }) => find(runs, id, 'blind'))
-          return {
-            ...row(id),
-            played: blinds.length,
-            scout: days.reduce((sum, { scouts }) => sum + (scouts.get(id) ?? 0), 0),
-            // The best four of seven, from every day that is not sealed to the asker.
-            take: blinds
-              .filter(({ sealed }) => !sealed)
-              .map(({ runs }) => find(runs, id, 'blind').score)
-              .sort((a, b) => b - a)
-              .slice(0, 4)
-              .reduce((sum, score) => sum + score, 0),
-          }
-        }),
-      }
-    }
-    if (op === 'table' || op === 'intel') {
-      const d = dayAt(n, n >= first)
-      verify(d, 'Nobody played that day.', 'day', 404)
-      const run = own(d.runs, me.id)
-      if (op === 'table') {
-        const runs = runsOf(c, d)
-        const scouts = marks(c, d)
-        const sealed = sealedOn(n, d)
-        return {
-          day: data.day,
-          crew: { code: c.code, name: c.name },
-          sealed,
-          par: d.par,
-          ...(d.crack ? { crack: crackFor(d, c) } : {}),
-          rows: roster(c, runs).map((id) => ({
-            ...row(id),
-            ...shown(runs, id, sealed),
-            scout: scouts.get(id) ?? 0,
-          })),
-        }
-      }
-      const advice = n < first ? 'You did not play that day.' : 'Play your blind run first.'
-      verify(run?.blind, advice, 'sealed', 403)
-      const routes = routesOf(c, d)
-      const at = run.blind.at + lookoutWait
-      return {
-        // `daily` stops answering when the day is over, and its routes can still be watched.
-        ...board(d),
-        routes: routes.map(({ id, kind, score, actions, brought }) => ({
-          ...face(id, c),
-          kind,
-          score,
-          ...(brought ? { brought } : {}),
-          actions,
-        })),
-        lookouts:
-          now < at ? { ready: false, at } : { ready: true, at, shots: scouted(data.day, d, me.id, routes) },
-      }
-    }
+  /** The operations that name a day. `c` is the crew, where one is named. */
+  function onDay(op, data, me, c, now) {
+    const [first] = open(now)
+    const [n, d] = playable(data.day, now)
+    const mine = own(d.runs, me.id)
+    // A wait that ran out while nobody was looking.
+    if (mine?.look && !mine.crack && now >= due(mine.look)) ring(data.day, d, me.id, due(mine.look))
+    /** Results are sealed to whoever has yet to play. Once a day is over there is
+     * nothing left to spoil, and the whole crew reads the same table. */
+    const sealedOn = (at, on) => at >= first && !own(on?.runs, me.id)?.crack
+    /** A counted run as others see it. */
+    const shown = (run, sealed) =>
+      sealed
+        ? { cracked: !!run }
+        : run
+          ? { ball: run.ball, ...(run.take !== undefined ? { take: run.take } : {}), by: run.by, on: run.on }
+          : { ball: null }
+    const row = (id) => ({ ...face(id, c), you: id === me.id })
+    const seat = c ?? { code: '', members: [me.id] }
 
-    const over = n < first
-    const d = dayAt(n, !over)
-    const run = own(d?.runs, me.id)
-    // A day that is over takes no run, and still answers for the ones it took.
-    verify(!over || (run && op !== 'daily'), 'That day is over.', 'day')
-    if (op === 'daily')
+    if (op === 'table') {
+      const looks = runsOf(c, d, 'look')
+      const cracks = runsOf(c, d, 'crack')
+      const sealed = sealedOn(n, d)
       return {
         day: data.day,
-        ...board(d),
-        par: d.par,
-        lines: d.lines,
-        stage: !run?.blind ? 'blind' : !run.inside ? 'intel' : 'done',
-        ...(run?.blind ? { blind: run.blind.score, lookoutsAt: run.blind.at + lookoutWait } : {}),
-        ...(run?.inside ? { inside: run.inside.score } : {}),
-        ...(run?.best !== undefined ? { best: run.best } : {}),
-        ...(run?.log ? { playing: run.log } : {}),
+        crew: { code: c.code, name: c.name },
+        sealed,
+        rows: roster(c, [...looks, ...cracks]).map((id) => ({
+          ...row(id),
+          looked: looks.some((run) => run.id === id),
+          ...shown(
+            cracks.find((run) => run.id === id),
+            sealed,
+          ),
+        })),
       }
+    }
+    if (op === 'week') {
+      // Monday to Sunday: "the first four days you play" means the same days to everybody.
+      const monday = n - ((n + 3) % 7)
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const on = dayAt(monday + i)
+        return { day: dayName(monday + i), sealed: sealedOn(monday + i, on), runs: runsOf(seat, on, 'crack') }
+      })
+      const ids = roster(
+        seat,
+        days.flatMap(({ runs }) => runs),
+      )
+      const find = (runs, id) => runs.find((run) => run.id === id)
+      return {
+        ...(c ? { crew: { code: c.code, name: c.name } } : {}),
+        days: days.map(({ day, sealed, runs }) => ({
+          day,
+          sealed,
+          rows: ids.map((id) => ({ id, ...shown(find(runs, id), sealed) })),
+        })),
+        members: ids.map((id) => {
+          const balls = days
+            .filter(({ sealed }) => !sealed)
+            .flatMap(({ runs }) => find(runs, id)?.ball ?? [])
+            .slice(0, 4)
+          const opened = balls.filter((ball) => ball > 0)
+          return {
+            ...row(id),
+            played: balls.length,
+            opened: opened.length,
+            balls: opened.reduce((sum, ball) => sum + ball, 0),
+          }
+        }),
+        // The last seven issues, newest first, and how this player left each of them.
+        back: Array.from({ length: limits.back }, (_, i) => {
+          const on = n - 1 - i < first - limits.back ? undefined : dayAt(n - 1 - i, true)
+          const run = own(on?.runs, me.id)
+          return on
+            ? {
+                ...front(n - 1 - i, on, now),
+                stage: stageOf(run),
+                ...(run?.crack ? { ball: run.crack.ball } : {}),
+                ...(run?.crack?.late ? { late: true } : {}),
+              }
+            : undefined
+        }).filter(Boolean),
+      }
+    }
+    if (op === 'daily') {
+      const looks = friends(me.id, d)
+      return {
+        ...front(n, d, now),
+        stage: stageOf(mine),
+        from: mine?.from ?? halfFor(me, d),
+        seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
+        looks: looks.map(({ face, from, at }) => ({ ...face, from, at })),
+        ...(mine?.look ? { look: mine.look.actions ?? [], mabel: mabelOf(mine) } : {}),
+        ...(mine?.crack
+          ? {
+              crack: {
+                ...shown(mine.crack),
+                actions: mine.crack.actions ?? [],
+                ...(mine.crack.late && { late: true }),
+              },
+            }
+          : {}),
+        ...(mine?.log ? { playing: { kind: mine.log.kind, actions: mine.log.actions } } : {}),
+      }
+    }
+    if (op === 'glass' || op === 'ring') {
+      verify(mine?.look, 'Look round first.', 'sealed', 403)
+      if (op === 'ring') {
+        // The honest way in for whatever else in the game may move her. A page
+        // that asks for nothing better than chalk has nothing to win by it.
+        ring(data.day, d, me.id, now)
+        return { mabel: mabelOf(mine) }
+      }
+      return glass(me, data.day, d)
+    }
+    return play(data, me, n, d, now)
+  }
+  const stageOf = (run) => (!run?.look ? 'look' : run.crack ? 'done' : 'glass')
+  const mabelOf = (run) => (run.mabel ? { rung: true, at: run.mabel.at } : { rung: false, at: due(run.look) })
 
-    // What is left is a run: played as it goes, or handed in when it is done.
+  /** The half a player looks at: the one fewer of their friends have been given,
+   * and balls 1 and 2 when it is all one. A first look ever is always balls 1
+   * and 2, the order anybody expects. It is settled when the look begins. */
+  function halfFor(me, d) {
+    if (!me.looked) return 0
+    const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
+    const given = (from) =>
+      Object.entries(d.runs).filter(
+        ([id, run]) => Number(id) !== me.id && mates.has(Number(id)) && run.from === from && !run.look?.late,
+      ).length
+    return given(2) < given(0) ? 2 : 0
+  }
+
+  /** The chalk a player can read and what the lock does with it on. The figures
+   * are the casual player's of src/odds.ts. The first is worked out for the
+   * chalk that is really there. What is to come is dealt at random, so what a
+   * friend or Mabel will really bring is given away to nobody. */
+  function glass(me, day, d) {
+    const mine = d.runs[me.id]
+    const lines = glassOf(me.id, d)
+    const lock = lockAt(d)
+    const now = only(lines)
+    const others = friends(me.id, d)
+    const faces = new Map(others.map((run) => [run.id, run.face]))
+    // The same glass gets the same answer, however often it is asked for.
+    const R = dice(draw(state.secret, 'odds ' + day + ' ' + JSON.stringify(now), me.id, 2 ** 31))
+    const few = 3 - others.length
+    const looked = [0, 2].map((from) => [mine, ...others].filter((run) => run.from === from).length)
+    return {
+      day,
+      from: mine.from,
+      lines: lines.flatMap((on, ball) =>
+        on.map(({ who, shot }) => ({
+          ball,
+          ...shots[shot],
+          lit: lock.want.filter((_, i) => lock.lights[ball][shot] & (1 << i)),
+          ...(who === me.id ? { ...face(who), you: true } : who ? faces.get(who) : { id: 0, name: 'Mabel' }),
+        })),
+      ),
+      mabel: mabelOf(mine),
+      friends: others.length,
+      odds: {
+        now: lock.run(now, 'casual').open,
+        ...(mine.mabel ? {} : { mabel: lock.later(now, mine.from, {}, R) }),
+        ...(few > 0 ? { friends: lock.later(now, mine.from, { friends: few, looked }, R) } : {}),
+      },
+    }
+  }
+
+  /** Takes a run as far as it goes. */
+  function play(data, me, n, d, now) {
     const { kind } = data
-    verify(kinds.includes(kind) || (op === 'submit' && kind === undefined))
+    const over = n < open(now)[0]
+    verify(kinds.includes(kind) && [undefined, true].includes(data.late))
     verify(Array.isArray(data.actions), 'That move is not valid.', 'illegal')
     verify(data.actions.length <= limits.actions, 'That run is too long.', 'illegal')
-    const log = data.actions.map(input)
-    // A lost answer makes an honest client send its run again. If it says which
-    // run that is, it is answered as before, however late. If not, only half a
-    // minute tells a lost answer from the same heist played a second time.
-    const text = JSON.stringify(log)
-    const echo = (kind ? [kind] : ['inside', 'blind']).find(
-      (k) => JSON.stringify(run?.[k]?.actions) === text && (kind || now - run[k].at < limits.echo),
-    )
-    if (echo) return { kind: echo, score: run[echo].score, par: d.par }
-    verify(!over, 'That day is over.', 'day')
-    const next = kinds.find((k) => !run?.[k]) ?? 'practice'
-    if (kind) {
-      verify(kind === 'blind' || run?.blind, 'Play your blind run first.', 'sealed', 403)
-      verify(kind === next, `Your ${kind === 'blind' ? 'blind run' : 'inside job'} is in already.`, 'counted')
+    const actions = data.actions.map(input)
+    const theirs = own(d.runs, me.id)
+    const text = JSON.stringify(actions)
+    /** What a page needs to know of a run: how far it is, and what it came to. */
+    const answer = (run = d.runs[me.id]) => ({
+      kind,
+      from: run.from,
+      ...(run.log?.kind === kind ? { playing: run.log.actions } : {}),
+      ...(kind === 'crack' && run.crack
+        ? { ball: run.crack.ball, ...(run.crack.take === undefined ? {} : { take: run.crack.take }) }
+        : {}),
+    })
+    // A lost answer makes an honest page send its run again. It is answered as before, however late.
+    const going = theirs?.log?.kind === kind
+    if (theirs?.[kind] && !going) {
+      verify(
+        JSON.stringify(theirs[kind].actions) === text,
+        kind === 'look' ? 'You have looked round already.' : 'You have had your go at this one.',
+        'counted',
+      )
+      return answer()
     }
-    // A run that was begun with `play` goes on from where it is. Another start
-    // would be a second first look.
-    const kept = run?.log ?? []
+    verify(kind === 'look' || theirs?.look, 'Look round first.', 'sealed', 403)
+    // A run that was begun goes on from where it is. Another start would be a
+    // second try at the same ball.
+    const kept = going ? theirs.log.actions : []
     verify(
-      kept.every((a, i) => i >= log.length || JSON.stringify(a) === JSON.stringify(log[i])),
+      kept.every((a, i) => i >= actions.length || JSON.stringify(a) === JSON.stringify(actions[i])),
       'That run has moved on. Pick it up where it was.',
       'diverged',
     )
-    // The game is built here and the inputs are replayed, so a score can be
+    const from = theirs?.from ?? halfFor(me, d)
+    // Nobody has gone in before a ball is thrown.
+    if (kind === 'crack' && !going && !actions.length) return { kind, from, playing: [] }
+    // The game is built here and the inputs are replayed, so a result can be
     // earned and never typed.
-    let g = start(d.seed, undefined, house(d))
-    for (const a of log) {
+    let g = start(d.seed, undefined, kind === 'look' ? { ...d.rules, look: from } : d.rules)
+    for (const a of actions) {
       verify(g.phase !== 'done', 'That run is already finished.', 'illegal')
       try {
         g = advance(g, a)
@@ -767,56 +790,75 @@ export function createLeague({
         throw new PartyError('That move is not allowed here.', 'illegal')
       }
     }
-    if (g.phase !== 'done') {
-      verify(op === 'play', 'That run is not finished.', 'unfinished')
-      if (log.length <= kept.length) return { kind, playing: kept }
-      ;(d.runs[me.id] ??= {}).log = log
-      keep()
-      return { kind, playing: log }
+    if (going && actions.length <= kept.length) return answer()
+    const run = (d.runs[me.id] ??= { from })
+    if (!going) {
+      // Whether a run counts for the crew is settled with its first ball. A page
+      // may say its paper is an old one: that only ever costs the player.
+      const late = over || data.late
+      run.log = {
+        kind,
+        ...(late ? { late: true } : {}),
+        // How much there was to go by when they went.
+        ...(kind === 'crack' ? { on: { friends: friends(me.id, d).length, mabel: !!run.mabel } } : {}),
+      }
     }
-    const score = total(g)
-    const mine = (d.runs[me.id] ??= {})
-    if (next === 'practice') mine.best = Math.max(mine.best ?? 0, score)
-    else {
-      const place = ++d.count
-      mine[next] = { score, at: now, n: place, crews: crewsNow(me.id, place), actions: log }
-      for (const c of crewsOf(me.id)) (d.hands ??= {})[c.code] ??= c.members.length
-      delete mine.log
+    run.log.actions = actions
+    const taken = () => ({
+      at: now,
+      n: ++d.count,
+      crews: run.log.late ? [] : crewsOf(me.id).map((c) => c.code),
+      ...(run.log.late ? { late: true } : {}),
+    })
+    if (kind === 'look') {
+      if (g.phase === 'done') {
+        run.look = { ...taken(), actions }
+        delete run.log
+        // On a first evening, and on an old paper, she has rung already.
+        if (!me.looked || run.look.late) ring(data.day, d, me.id, now)
+        me.looked = true
+      }
+    } else if (g.phase !== 'setup') {
+      // The result stands as soon as the lock has opened or held. What the room
+      // pays is the take, and it is no part of it.
+      run.crack ??= {
+        ...taken(),
+        ball: jobMet(d.rules.job, g) ? g.landed.length : 0,
+        on: run.log.on,
+        by: whose(me.id, d, actions),
+      }
+      run.crack.actions = actions
+      if (g.phase === 'done') {
+        run.crack.take = g.bonus
+        delete run.log
+      }
     }
     keep()
-    return { kind: next, score, par: d.par }
+    return answer(run)
+  }
+  /** Whose chalk each ball of a run went down: a player's id, 0 for Mabel's, null
+   * where nobody had been. */
+  function whose(id, d, actions) {
+    const lines = glassOf(id, d)
+    return balls(actions).map((shot, ball) => lines[ball].find((l) => l.shot === shot)?.who ?? null)
   }
 
   // The side doors below are for whoever runs the server. They are not
   // operations, so nothing a request says can reach them.
 
-  /** Works towards the next vault that is open, or opens next, and has not
-   * been dealt. Measured on a quiet computer, a par is about 1.2 seconds on a
-   * board nobody has shot at and 8 milliseconds once its 170 shots are known.
-   * The nights behind its crack lines are some 5 milliseconds each. So this
-   * takes a few shots or a few nights a call, some 30 milliseconds, and deals
-   * the vault when they are all in. A server calls it between requests until it
-   * answers false, and nobody waits on a par. */
+  /** Works towards the next vault that is open, or opens next, and has not been
+   * dealt. A board nobody has shot at is about a second of physics, so this
+   * takes a few shots a call and deals the vault when they are all in. A server
+   * calls it between requests until it answers false, and nobody waits. */
   let ahead = { n: 0, shots: 0 }
   handle.warm = (budget = 4) => {
     const [first, last] = open(clock())
     for (let n = first; n <= last + 1; n++) {
       if (dayAt(n)) continue
       if (ahead.n !== n) ahead = { n, shots: 0 }
-      const { seed, twist } = vault(state.secret, n)
-      if (ahead.shots < everyShot.length) {
-        while (budget-- > 0 && ahead.shots < everyShot.length) shoot(seed, ...everyShot[ahead.shots++])
-        return true
-      }
-      const rules = rulesOf(twist) ?? null
-      ahead.nights ??= nightsOf(seed, rules)
-      while (budget-- > 0) {
-        const { done, value } = ahead.nights.next()
-        if (!done) continue
-        sumsOf(seed, rules, value)
-        dayAt(n, true)
-        break
-      }
+      const { seed } = vault(state.secret, n)
+      while (budget-- > 0 && ahead.shots < everyShot.length) shoot(seed, ...everyShot[ahead.shots++])
+      if (ahead.shots === everyShot.length) dayAt(n, true)
       return true
     }
     return false
@@ -830,6 +872,12 @@ export function createLeague({
       .update('standin ' + clean)
       .digest('hex')
     return { id: (byKey.get(digest(token)) ?? admit(clean, token, true)).id, token, name: clean }
+  }
+  /** Settles which half a stand-in will look at, before they do. A demo opens with
+   * one at balls 3 and 4, so that a newcomer's own look comes first. */
+  handle.seat = (id, day, from) => {
+    dayAt(dayNumber(day), true).runs[id] ??= { from }
+    keep()
   }
   /** Takes every stand-in off the record: their runs, their seats, and any
    * crew that leaves empty. Answers how many went. */
