@@ -1,4 +1,6 @@
 import { cups } from '../games/setup'
+import { cupsAt } from '../games/twist'
+import type { Game } from '../rules'
 import { gildPay } from '../games/gild'
 import {
   $,
@@ -11,6 +13,7 @@ import {
   spray,
   tally,
   thump,
+  worth,
   type Mount,
   type Reveal,
 } from './common'
@@ -40,6 +43,9 @@ const cup = `<svg viewBox="0 0 60 120" preserveAspectRatio="none" aria-hidden="t
 const lean = (host: HTMLElement, cup: number) =>
   $(host, '.pb-machine')!.style.setProperty('--lean', cup > 3 ? '1' : '-1')
 
+const promise = (g: Game, cup: number) =>
+  `Cup ${cup + 1} gains <b>+${worth(g, gildPay[cup])}</b> for every ball in it`
+
 export const gild: Mount = (host, g, act) => {
   const picked = g.gold
   frame(
@@ -50,13 +56,13 @@ export const gild: Mount = (host, g, act) => {
     `
     <div class="pb-gantry"><i></i></div>
     <div class="pb-ladle">${ladle}<b class="pb-stream"></b></div>
-    <div class="pb-moulds">${(g.twist?.cups ?? cups)
+    <div class="pb-moulds">${(cupsAt(g.twist, true) ?? cups)
       .map(
         (
           value,
           i,
-        ) => `<button type="button" class="pb-mould ${picked === i ? 'gilded' : ''}" aria-label="Cup ${i + 1}, pays ${value}, plus ${gildPay[i]} for each golden ball" aria-pressed="false">
-        ${cup}<b><i>+</i>${gildPay[i]}</b><span>${value}</span></button>`,
+        ) => `<button type="button" class="pb-mould ${picked === i ? 'gilded' : ''}" aria-label="Cup ${i + 1}, pays ${worth(g, value)}, plus ${worth(g, gildPay[i])} for each golden ball" aria-pressed="false">
+        ${cup}<b><i>+</i>${worth(g, gildPay[i])}</b><span>${worth(g, value)}</span></button>`,
       )
       .join('')}</div>
     <div class="pb-guide"><div class="pb-choice"></div><div>Then five golden balls launch at once.</div></div>
@@ -71,7 +77,7 @@ export const gild: Mount = (host, g, act) => {
     $(host, '.pb-machine')!.style.setProperty('--cup', String(i))
     lean(host, i)
     moulds.forEach((m, j) => m.setAttribute('aria-pressed', String(i === j)))
-    $(host, '.pb-choice')!.innerHTML = `Cup ${i + 1} gains <b>+${gildPay[i]}</b> for every ball in it`
+    $(host, '.pb-choice')!.innerHTML = promise(g, i)
   }
   aim(at)
   moulds.forEach((m, i) => (m.onclick = () => aim(i)))
@@ -87,7 +93,7 @@ export const pour: Reveal = async (host, _before, after, fx) => {
   machine.style.setProperty('--cup', String(i))
   lean(host, i)
   moulds.forEach((m, j) => m.setAttribute('aria-pressed', String(i === j)))
-  $(host, '.pb-choice')!.innerHTML = `Cup ${i + 1} gains <b>+${gildPay[i]}</b> for every ball in it`
+  $(host, '.pb-choice')!.innerHTML = promise(after, i)
   if (!(await fx.wait(moved ? 620 : 160))) return
   fx.sound('pour')
   machine.classList.add('pb-tipping')
@@ -103,7 +109,7 @@ export const pour: Reveal = async (host, _before, after, fx) => {
   machine.classList.remove('pb-pouring')
   moulds[i].classList.add('gilded')
   spray(host, x, 58, 'gold', 14, 34)
-  scoreFlag(host, x, 40, `+${gildPay[i]} a ball`, 'hot')
+  scoreFlag(host, x, 40, `+${worth(after, gildPay[i])} a ball`, 'hot')
   thump(host, 1.2)
   if (!(await fx.wait(300))) return
   machine.classList.remove('pb-tipping')

@@ -14,6 +14,7 @@ import {
   spray,
   tally,
   thump,
+  worth,
   type Fx,
   type Mount,
   type Reveal,
@@ -71,7 +72,7 @@ export const reels: Mount = (host, g, act) => {
         .join('')}
     </div>
     <div class="pb-guide">
-      <div>From either end &nbsp;<b>3</b> pays ${pays[3]} &nbsp;<b>4</b> pays ${pays[4]} &nbsp;<b>5</b> pays ${pays[5]}</div>
+      <div>From either end &nbsp;<b>3</b> pays ${worth(g, pays[3])} &nbsp;<b>4</b> pays ${worth(g, pays[4])} &nbsp;<b>5</b> pays ${worth(g, pays[5])}</div>
       <div>${
         canHold
           ? 'Tap a reel to hold it just as it stands.'
@@ -189,7 +190,10 @@ export const spin: Reveal = async (host, before, after, fx) => {
       if (!(await fx.wait(560))) return
       strips.forEach((strip) => strip.classList.remove('pb-stretch'))
     }
-    const paid = stage.lines.reduce((a, b) => a + b, 0)
+    const paid = worth(
+      before,
+      stage.lines.reduce((a, b) => a + b, 0),
+    )
     if (!paid) break
     $(host, '.pb-chain')!.outerHTML = ladder(level, lit, extra, before.mode === 'reels')
     $(host, '.pb-sub')!.innerHTML = status(before.mode, after.spins, extra, points)
@@ -201,7 +205,7 @@ export const spin: Reveal = async (host, before, after, fx) => {
         el?.style.setProperty('--i', String(i))
       })
       const [, y] = centre(host, strips[0].children[r] ?? box)
-      scoreFlag(host, 50, y, `+${amount}`, level ? 'hot' : '')
+      scoreFlag(host, 50, y, `+${worth(before, amount)}`, level ? 'hot' : '')
     })
     fx.sound('win')
     if (level > 1) thump(host, level * 0.6)

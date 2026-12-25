@@ -35,6 +35,7 @@
   white-space: nowrap;
 }
 dialog .twist {
+  width: auto;
   margin: 0 0 12px;
 }
 #app.twisted .goal {
@@ -85,6 +86,10 @@ dialog .twist {
   #app.twisted #vault {
     margin-top: calc(7px + var(--plate));
   }
+  /* The points that pop out under the score pass in front of the plate. */
+  .twisted .scorebox {
+    z-index: 2;
+  }
 }
 @media (orientation: landscape) and (max-height: 620px) {
   .twist {
@@ -94,5 +99,24 @@ dialog .twist {
   }
   .twist b {
     font-size: 14px;
+  }
+}
+/* On its side a small phone has no height to spare. The lights above the plate
+   open the same list of doors, so the count of them makes way. */
+@media (orientation: landscape) and (max-height: 465px) {
+  .twisted .openlist {
+    display: none;
+  }
+  .twist {
+    padding: 2px 5px;
+    gap: 0 5px;
+    font-size: 12px;
+  }
+  .twist b {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .twist i {
+    padding: 0 4px;
   }
 }
