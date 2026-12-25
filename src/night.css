@@ -1,0 +1,195 @@
+/* Tonight's job: a friend's letter, the other ways on, and the goes of one night
+ * side by side. Everything else on these cards is dressed by job.css. */
+dialog .refused,
+dialog .practice {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  color: #ffe9b4;
+  background: #0003;
+  border: 1px dashed #ffdd99;
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+/* A letter that is still sealed. */
+.letter {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#fdf8ea, #f1e3bd);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 4px 9px #0009;
+  text-align: left;
+}
+.letter svg {
+  flex: none;
+  width: 58px;
+  overflow: visible;
+  rotate: -4deg;
+  fill: none;
+  stroke: #2a1a10;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.letter .sheet {
+  fill: #fffdf4;
+}
+.letter .wax {
+  fill: #b3261a;
+}
+.letter .mark {
+  stroke: #ffe9b4;
+}
+dialog .letter p {
+  margin: 0;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+.letter small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+/* The smaller choices, under the big one. */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 8px;
+}
+dialog .way {
+  flex: 1 1 42%;
+  display: block;
+  padding: 6px 10px 7px;
+  color: #2a1a10;
+  background: var(--grain), linear-gradient(#f4dc8e, #e7c66b);
+  border: 0;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #5a3a1c,
+    0 3px 7px #000a;
+  line-height: 1.1;
+}
+.way b {
+  display: block;
+  font: 400 17px/1.1 'Lilita One';
+}
+.way small {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+}
+dialog .sendoff {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+}
+.sendoff small {
+  display: block;
+  margin-top: 2px;
+  font: 600 14px 'Barlow Condensed';
+}
+/* Where a browser lends no clipboard: the line itself, to be picked up by hand. */
+dialog .chatline {
+  padding: 8px 10px;
+  color: #2a1a10;
+  background: #fdf8ea;
+  font-size: 15px;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* The goes of a night, a row a player and a column a vault. */
+.beside {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 3px double #2a1a10;
+}
+dialog .beside h3 {
+  margin: 0;
+  font:
+    900 18px/1.1 Georgia,
+    'Times New Roman',
+    serif;
+}
+dialog .press .beside p {
+  margin: 3px 0 5px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.beside table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.beside th,
+.beside td {
+  padding: 3px 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.05;
+  text-align: right;
+  vertical-align: top;
+}
+.beside th[scope='row'] {
+  padding-left: 0;
+  font: 400 15px/1.05 'Lilita One';
+  text-align: left;
+}
+.beside thead th {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.beside tbody tr:first-child > * {
+  border-top: 1px dotted #2a1a1088;
+}
+.beside td small {
+  display: block;
+  color: #9c1f14;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* The scale and the gadgets have a line of their own under the figures. */
+.beside td[colspan] {
+  padding: 1px 0 4px;
+  font-size: 13.5px;
+  line-height: 1.15;
+  text-align: left;
+}
+/* Not a figure of it shows before the count has got to it. */
+.press.counting .beside {
+  visibility: hidden;
+}
+@media (min-width: 900px) and (min-height: 560px) {
+  /* The wire keeps the left column, however many choices stand on the right. */
+  dialog[open]:has(.scales) {
+    grid-template-rows: repeat(8, auto) 1fr;
+  }
+  .press .beside {
+    grid-column: 1 / -1;
+  }
+  .beside th,
+  .beside td {
+    font-size: 17px;
+  }
+  .beside td small,
+  .beside td[colspan] {
+    font-size: 14px;
+  }
+}

@@ -53,6 +53,9 @@ async function settled(page: Page) {
 async function firstVault(page: Page, scale = 0) {
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
   await settled(page)
+  // The dice deal a job of one's own. Tonight's is the same for everybody.
+  await command(page, 'job:turn:own').click()
+  await settled(page)
   await command(page, 'job:tier:' + scale).click()
   await dialog(page).locator('[data-cmd="job:start"]').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')

@@ -566,6 +566,7 @@ const desk = jobDesk({
   framed: () => frame,
   // The preview runs on an address of its own, where a regular has no record.
   regular: () => vault.heists >= 20 || preview.visited(),
+  day: () => today.day(),
 })
 const preview = previewDesk({
   read,
@@ -1476,6 +1477,7 @@ async function boot() {
   app.classList.toggle('still', reduced)
   skin()
   const invite = party.takeInvite()
+  desk.mail()
   // This address is a door and not a place, so it is gone before the first board reads it.
   const called = calls(location.hash)
   if (called) clearHash()
@@ -1555,6 +1557,7 @@ async function boot() {
       return
     }
     const code = party.takeInvite()
+    desk.mail()
     if (code) party.open(code)
     else if (calls(location.hash)) {
       // A job or a friend's challenge that stood in the address stays there.

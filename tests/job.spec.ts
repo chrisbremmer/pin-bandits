@@ -180,6 +180,8 @@ async function open(page: Page, { hash = '#job', still = true, job = {} as objec
   )
   await page.goto('/' + hash)
   await ready(page)
+  // The way in is tonight's job. These dice deal a job of one's own, which is one card further.
+  if (await dialog(page).locator('.scales').count()) await tap(page, 'job:turn:own')
   return errors
 }
 /** The page has started: a card is up, or something on the table can be pressed. */

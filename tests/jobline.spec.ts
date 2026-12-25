@@ -88,6 +88,9 @@ test('a vault of the job is aimed by its own line, played on the printed drop, a
   }
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job', { timeout: 30000 })
   await settled()
+  // The dice deal a job of one's own. Tonight's is the same for everybody.
+  await dialog(page).locator('[data-cmd="job:turn:own"]').click()
+  await settled()
   await dialog(page).locator('[data-cmd="job:start"]').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
   await settled()
