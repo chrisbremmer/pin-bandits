@@ -86,6 +86,18 @@ dialog .jobcard {
   color: #2b1309;
   text-shadow: 0 1px #fff6;
 }
+/* The moment the score crosses its line, and only then. */
+.climb.flash {
+  animation: crossed 0.9s ease-out;
+}
+@keyframes crossed {
+  25% {
+    box-shadow:
+      0 0 0 3px #fff3b8,
+      0 0 22px 4px #ffc83d;
+    scale: 1.03;
+  }
+}
 dialog .climb {
   height: 22px;
   margin: 0 0 10px;
@@ -126,6 +138,24 @@ dialog .climb strong {
 }
 .jobplate .climb {
   margin-top: 2px;
+}
+/* The fifth vault wears red: nothing comes after it. */
+.jobplate.last {
+  background: var(--grain), linear-gradient(#ffd9a0, #eb8f4c);
+  box-shadow:
+    0 0 0 2px #9c1f14,
+    0 3px 8px #0009;
+}
+.jobplate.last > b {
+  color: #8b1d10;
+}
+/* Over the doors: what the vault still needs. */
+.jobdoor {
+  margin: 10px 0 12px;
+}
+.jobdoor p {
+  margin: 6px auto 0;
+  color: #ffdd99;
 }
 
 /* Period paper: the telegram, the job sheet and the front page. */
@@ -182,7 +212,10 @@ dialog .wire .strip {
   padding: 4px 7px;
   background: #fdf8ea;
   box-shadow: 0 1px 2px #0005;
-  font: 700 14px/1.4 'Courier New', Courier, monospace;
+  font:
+    700 14px/1.4 'Courier New',
+    Courier,
+    monospace;
   letter-spacing: 0.02em;
 }
 dialog .wire .tip {
@@ -358,6 +391,22 @@ dialog .where {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+/* A cracked vault adds itself up, part by part. */
+.cracked {
+  position: relative;
+}
+.cracked.counting .gap {
+  visibility: hidden;
+}
+.cracked.counting .climb u {
+  transition: none;
+}
+.split span {
+  transition: opacity 0.2s;
+}
+.cracked.counting .split span:not(.in) {
+  opacity: 0.3;
+}
 dialog .split {
   display: flex;
   gap: 6px;
@@ -385,7 +434,10 @@ dialog .split {
 }
 .press header b {
   display: block;
-  font: 900 29px/1.1 Georgia, 'Times New Roman', serif;
+  font:
+    900 29px/1.1 Georgia,
+    'Times New Roman',
+    serif;
   letter-spacing: -0.01em;
 }
 .press header small {
@@ -400,7 +452,10 @@ dialog .split {
 }
 dialog .press h2 {
   margin: 9px 0 5px;
-  font: 900 25px/1.02 Georgia, 'Times New Roman', serif;
+  font:
+    900 25px/1.02 Georgia,
+    'Times New Roman',
+    serif;
   letter-spacing: -0.01em;
   text-align: center;
   text-transform: uppercase;
@@ -454,7 +509,10 @@ dialog .press .deck {
 }
 .swag b {
   display: block;
-  font: 900 52px/1 Georgia, 'Times New Roman', serif;
+  font:
+    900 52px/1 Georgia,
+    'Times New Roman',
+    serif;
   font-variant-numeric: tabular-nums;
 }
 .haul li {

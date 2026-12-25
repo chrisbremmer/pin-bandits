@@ -346,7 +346,7 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    pop(doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
+    pop(doors(g, false, riding() ? doubler(vault, g.setup) : (frame?.door?.(g) ?? '')), 'doors', false)
   } else if (g.phase === 'done') result()
   else display(g)
 }
@@ -557,7 +557,9 @@ async function act(a: Action) {
   pending =
     live && staked && a.type === 'drop' ? { seed: before.seed, actions: before.actions, drop: a } : undefined
   swayed =
-    live && a.type === 'drop' && frame?.moved ? (nudge) => frame?.moved?.(advance(before, { ...a, nudge })) : undefined
+    live && a.type === 'drop' && frame?.moved
+      ? (nudge) => frame?.moved?.(advance(before, { ...a, nudge }))
+      : undefined
   close()
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
@@ -581,20 +583,26 @@ async function act(a: Action) {
   if (!after.practice && !frame) party.publish(after)
   stats(after)
   if (added) gain(added)
-  bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
-  if (tier(added)) {
+  // A heist that missed what its frame asked ends quietly, whatever its last ball paid.
+  const missed = after.phase === 'done' && !!frame?.missed?.(after)
+  bandit.react(
+    missed ? 'wince' : tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince',
+  )
+  if (tier(added) && !missed) {
     busy = true
     sound.play(tier(added) > 1 ? 'fanfare' : 'win')
     await celebrate({
       points: added,
       label:
-        after.phase === 'done' ? titles[after.mode!] : (dropName(before) ?? after.events.at(-1)?.label ?? 'Big haul'),
+        after.phase === 'done'
+          ? titles[after.mode!]
+          : (dropName(before) ?? after.events.at(-1)?.label ?? 'Big haul'),
       tier: tier(added) as 1 | 2 | 3,
       reduced,
     })
     if (run !== epoch) return
     busy = false
-  } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
+  } else if (added && !missed && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
   if (after.phase === 'doors' || after.phase === 'done') {
     present(after)
     return
@@ -1220,7 +1228,7 @@ async function boot() {
   })
   // Somebody new sees the game explained once, even on the way to a friend's room.
   const met = read('pb-intro') || vault.heists || vault.ride
-  if (!met && !dialog.open && !party.active) {
+  if (!met && !frame && !dialog.open && !party.active) {
     invited = invite ?? ''
     pop(intro(vault), 'intro')
   } else if (invite) party.open(invite)

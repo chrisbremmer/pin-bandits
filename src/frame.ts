@@ -22,6 +22,11 @@ export interface Frame {
   moved?(g: Game): void
   /** The plate over the heist, in place of the twist's own. */
   plate?(g: Game): string
+  /** A line over the doors, where a staked heist offers to double. */
+  door?(g: Game): string
+  /** The finished heist fell short of what its frame asked. The cabinet then
+   * keeps its last award plain: no win sound, no banner and no cheer. */
+  missed?(g: Game): boolean
 }
 
 /** What the cabinet offers whoever supplies frames. */
