@@ -209,7 +209,7 @@ export function jobDesk(host: Host) {
       (added ? `<mark>+${added}</mark> ` : '') +
       names.map((name) => (paid(name) ? `<em>${name}</em>` : name)).join(' · ')
     const rule = v.contract
-      ? `<span><em>${v.contract.name}</em> ${v.contract.blurb}</span>`
+      ? `<span><em>${v.contract.name}</em>. ${v.contract.blurb}</span>`
       : kit
         ? ''
         : `<span>Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.</span>`
@@ -231,7 +231,7 @@ export function jobDesk(host: Host) {
       .map((t, i) =>
         button(
           'job:tier:' + i,
-          `<span><b>${t.name}</b><small>${t.blurb}</small><small class="nums">First vault near ${n(t.targets[0])}, last near ${n(t.targets[job.stops - 1])}</small></span>${d.cleared[i] ? `<span class="stamp s${i}" aria-label="Cleared ${d.cleared[i]} times"><b>${t.stamp}</b><small>×${d.cleared[i]}</small></span>` : icon('Play')}`,
+          `<b>${t.name}</b><small>${t.blurb}</small><small class="nums">First vault near ${n(t.targets[0])}, last near ${n(t.targets[job.stops - 1])}</small>${d.cleared[i] ? `<span class="stamp s${i}" aria-label="Cleared ${d.cleared[i]} times"><b>${t.stamp}</b><small>×${d.cleared[i]}</small></span>` : icon('Play')}`,
           'tier',
         ),
       )
@@ -261,7 +261,7 @@ export function jobDesk(host: Host) {
   const kitList = (kit: string[]) =>
     kit
       .map((id) => gadget(id)!)
-      .map((g) => `<p class="tool"><b>${g.name}</b> ${g.text}</p>`)
+      .map((g) => `<p class="tool"><b>${g.name}</b>. ${g.text}</p>`)
       .join('')
 
   function sheetCard() {
@@ -275,7 +275,7 @@ export function jobDesk(host: Host) {
       const done = s.log.find((e) => e.stop === i && job.cracked(e))
       const rang = s.log.filter((e) => e.stop === i && !job.cracked(e)).length
       const now = live && i === s.stop
-      return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${place(to.venue)}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong>${to.contract ? `<small><i>${to.contract.name}</i> ${to.contract.blurb}</small>` : ''}${rang ? `<small class="rang">Alarms here: ${rang}</small>` : ''}</li>`
+      return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${place(to.venue)}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong>${to.contract ? `<small><i>${to.contract.name}</i>. ${to.contract.blurb}</small>` : ''}${rang ? `<small class="rang">Alarms here: ${rang}</small>` : ''}</li>`
     })
     const which = s.stop === job.stops - 1 ? 'the last vault' : 'vault ' + (s.stop + 1)
     const next = mid
@@ -342,7 +342,7 @@ export function jobDesk(host: Host) {
       const got = s.log.filter(job.cracked).length
       return `<h2>The job is off</h2><p class="where">${where}</p>${bar}
       <p>Third alarm. ${short}</p>${split}
-      <p>You cracked ${got} of ${job.stops} vaults for ${n(job.take(s))} points. Nothing was staked and nothing is owed.</p>
+      <p>${got ? `You cracked ${got} of ${job.stops} vaults for ${n(job.take(s))} points.` : 'No vault was cracked this time.'} Nothing was staked and nothing is owed.</p>
       <div class="actions">${button('job:new', 'New job', 'red')}</div><p class="fine">A new job is always free.</p>${back()}${ledger}`
     }
     return `<h2>Alarm</h2><p class="where">${where}</p>${bar}

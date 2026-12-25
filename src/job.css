@@ -8,14 +8,32 @@ dialog .tier {
   padding: 9px 14px;
   text-align: left;
 }
+/* A cleared scale wears its stamp beside its name, and the figures keep the width. */
+dialog .tier {
+  display: grid;
+  grid-template: 'name mark' auto 'blurb blurb' auto 'nums nums' auto / 1fr auto;
+  gap: 0 12px;
+}
+.tier > b {
+  grid-area: name;
+}
+.tier > small {
+  grid-area: blurb;
+}
+.tier > .nums {
+  grid-area: nums;
+}
+.tier > svg,
+.tier > .stamp {
+  grid-area: mark;
+}
 dialog .jobcard {
   margin: 4px 0 2px;
   color: #311802;
   background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
   border-color: #7a3a10;
 }
-.jobcard span,
-.tier > span:first-child {
+.jobcard span {
   flex: 1;
 }
 .jobcard b,
@@ -571,6 +589,71 @@ dialog .press .facts {
   border: 4px double;
   border-radius: 50%;
 }
+/* Paper runs to the edge of its frame on a phone. */
+@media (max-width: 760px) {
+  dialog:has(.paper) {
+    padding: 14px;
+  }
+  .press header b {
+    font-size: 27px;
+  }
+  dialog .press h2 {
+    font-size: 23px;
+  }
+  .press .swag b {
+    font-size: 46px;
+  }
+  .press .stamp {
+    margin-block: 9px 4px;
+  }
+}
+/* A front page has columns where there is room for them. */
+@media (min-width: 900px) and (min-height: 560px) {
+  dialog:has(.press) {
+    width: min(840px, 92vw);
+  }
+  .press {
+    display: grid;
+    grid-template: 'head head' auto 'title title' auto 'lede take' auto 'lede haul' 1fr 'facts stamp' auto / 1fr 1.15fr;
+    gap: 0 22px;
+    padding: 14px 20px;
+  }
+  .press header {
+    grid-area: head;
+  }
+  .press header b {
+    font-size: 40px;
+  }
+  dialog .press h2 {
+    grid-area: title;
+    margin: 12px 0 8px;
+    font-size: 34px;
+  }
+  .press .lede {
+    grid-area: lede;
+    grid-template-columns: 1fr;
+  }
+  .press .lede img {
+    aspect-ratio: 16/10;
+  }
+  dialog .press .deck {
+    font-size: 16px;
+  }
+  .press .swag {
+    grid-area: take;
+    margin-top: 6px;
+  }
+  .press .haul {
+    grid-area: haul;
+  }
+  dialog .press .facts {
+    grid-area: facts;
+    align-self: center;
+  }
+  .press .stamp {
+    grid-area: stamp;
+  }
+}
 /* On the front page the stamp is the last thing to land. */
 .press .stamp {
   display: block;
@@ -589,7 +672,10 @@ dialog .press .facts {
   font-size: 13px;
 }
 .press .stamp.s2 {
-  padding: 13px 26px 11px;
+  padding: 12px 22px 10px;
+}
+.press .stamp.s2 b {
+  font-size: 21px;
 }
 .press.counting .stamp {
   opacity: 0;
@@ -602,14 +688,17 @@ dialog .press .facts {
   rotate: -4deg;
 }
 .tier .stamp b {
-  font-size: 14px;
+  font-size: 12.5px;
 }
 .tier .stamp small {
   color: inherit;
-  font-size: 12px;
+  font-size: 11px;
 }
 .tier .stamp.s2 {
-  padding: 6px 10px 5px;
+  padding: 7px 16px 6px;
+}
+.tier .stamp.s2 b {
+  font-size: 11px;
 }
 
 /* Phones: the plate carries a target bar, so the cabinet gives it more room. */

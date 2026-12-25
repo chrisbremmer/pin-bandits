@@ -84,12 +84,15 @@ npm run dev
 | `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
+| `npm run job` | How the Job plays for a newcomer, a regular and a sharp player, and what each gadget pays them |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
 Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
 
 A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
+
+The Job is a run of five vaults, one at each location, on a card in the Lab or at `#job`. Every vault has a target to reach, and two marks on each drop that pay extra. Vaults three and five carry a contract from the twist catalogue. Each cracked vault adds a gadget to the kit, and the third missed target ends the job. `src/job.ts` holds all of it and nothing else: a job follows from its seed, its scale and the player’s inputs, so it replays. Marks and gadgets are two optional fields of a twist (`src/games/kit.ts`), paid inside the rules on ledger lines of their own. `src/jobdesk.ts` has the screens and the save, and keeps every chip out of it. Set targets and gadget pay with `npm run job`, never by feel.
 
 ## Host it
 

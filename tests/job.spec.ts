@@ -300,7 +300,7 @@ test('a job plays from the telegram to the front page on a phone, through a refr
     expect([s.stop, s.kit.length, s.alarms]).toEqual([stop, stop, 0])
     await expect(plate(page).locator('b')).toHaveText(last ? 'The last vault' : `Vault ${stop + 1} of 5`)
     // A contract is printed on the vault before the first drop.
-    if (at.contract) await expect(plate(page)).toContainText(at.contract.name + ' ' + at.contract.blurb)
+    if (at.contract) await expect(plate(page)).toContainText(at.contract.name + '. ' + at.contract.blurb)
     for (const id of s.kit) await expect(plate(page).locator('.kitline')).toContainText(gadget(id)!.name)
     for (const el of [plate(page), command(page, 'drop')]) await expect(el).toBeInViewport({ ratio: 1 })
     g = line(v)
@@ -417,7 +417,7 @@ test('three alarms end a job plainly, and a new one is free', async ({ page }) =
       await expect(card.locator('h2')).toHaveText('The job is off')
       await expect(card).toContainText('Third alarm. ' + short)
       await expect(card).toContainText(
-        'You cracked 0 of 5 vaults for 0 points. Nothing was staked and nothing is owed.',
+        'No vault was cracked this time. Nothing was staked and nothing is owed.',
       )
       await expect(card).toContainText('A new job is always free.')
       await expect(command(page, 'job:next')).toHaveCount(0)
