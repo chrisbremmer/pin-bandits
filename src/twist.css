@@ -57,6 +57,10 @@ dialog .twist {
   color: #95ffe0;
   font-style: normal;
 }
+/* A door that is docked tonight does not wear the colour of good news. */
+.door em.less {
+  color: #ffb98a;
+}
 /* Phones: the plate sits over the cabinet, which gives up the room for it. */
 @media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
   #app.twisted {

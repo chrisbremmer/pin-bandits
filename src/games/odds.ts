@@ -2,6 +2,8 @@
 // thousands of times with no plan at all. `npm run doors` measures it again and
 // rewrites src/games/odds.json, which holds, for each room, what it pays at
 // least as often as each of the levels says.
+import { advance, type Action, type Game } from '../rules'
+import { using, type Shoot } from '../shot'
 import { cupsAt, rate, type Twist } from './twist'
 import type { Mode } from './setup'
 import table from './odds.json' with { type: 'json' }
@@ -31,6 +33,32 @@ export const chance = (mode: Mode, venue: number, twist: Twist | null, points: n
 /** What a door pays half the time, or more. */
 export const half = (mode: Mode, venue: number, twist: Twist | null) =>
   Math.floor((rooms[place(mode, venue, twist)][levels.indexOf(0.5)] * rate(twist, mode)) / 100)
+
+const sides = [-1, 1],
+  volleys: Action[] = sides.flatMap((rail) => [
+    { type: 'volley', wide: true, rail },
+    { type: 'volley', wide: false, rail },
+  ]),
+  drops: Action[] = sides.flatMap((rail) => [0, 1, 2, 3, 4].map((lane) => ({ type: 'drop', lane, rail }))),
+  roads: Action[] = [0, 1, 2].map((lane) => ({ type: 'steer', lane }))
+/** How often the Getaway of this very board pays this much or more, for a game at its
+ * doors. No luck is left behind that door once a board is dealt, so every way through it
+ * is gone, as often as somebody with no plan goes it: a volley half of the time, and
+ * else a quiet crack or a pursuit. Mostly the table says next to never and this says never. */
+export function here(g: Game, points: number, shots: Shoot) {
+  const share = (at: Game, ways: Action[]): number =>
+    at.phase === 'done'
+      ? Number(at.bonus >= points)
+      : ways.reduce((sum, a) => sum + share(advance(at, a), ways), 0) / ways.length
+  return using(shots, () => {
+    const door = advance(g, { type: 'choose', mode: 'getaway' })
+    return (
+      share(door, volleys) / 2 +
+      share(advance(door, { type: 'quiet' }), drops) / 4 +
+      share(advance(door, { type: 'chase' }), roads) / 4
+    )
+  })
+}
 
 const times: [number, string][] = [
   [0.9, '9 times in 10'],

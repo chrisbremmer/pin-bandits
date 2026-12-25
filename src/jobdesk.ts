@@ -9,13 +9,13 @@ import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
 import { asks, awake, fights, food, kitPaid, lost, slipped } from './games/hints'
 import { jobMet, jobProgress, nudgesLeft, openDoors, rate } from './games/twist'
-import { advance, start, titles, type Action, type Game } from './rules'
+import { advance, start, titles, type Action, type Game, type Mode } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
 import { countUp, families, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
-import { chance, half, often, plays } from './games/odds'
+import { chance, half, here, often, plays } from './games/odds'
 import * as job from './job'
 import * as tin from './tin'
 import { reader } from '../worker/shots'
@@ -367,6 +367,12 @@ export function jobDesk(host: Host) {
     let phase = g.phase
     if (v.contract && !d.met.includes(v.contract.id)) d.met.push(v.contract.id)
     const need = (g: Game) => v.target - job.sure(g)
+    /** How often a door pays this much. The count of all rooms ends at one play in a hundred. Below
+     * that the Getaway of this board is looked at itself, and 0 means that it never does. */
+    const likely = (g: Game, m: Mode, points: number) => {
+      const p = chance(m, v.venue, g.twist, points)
+      return p >= 0.015 ? p : m === 'getaway' ? here(g, points, cased) : Math.max(p, 0.005)
+    }
     /** What the tin still takes once this vault has paid into it, and whom it pays then. */
     const tinAfter = (g: Game) => {
       const { crew, books } = desk!,
@@ -449,16 +455,19 @@ export function jobDesk(host: Host) {
       guide: () => guide(v),
       doors(g) {
         const to = need(g),
-          far = to > 0 && openDoors(g.tags, g.twist).every((m) => chance(m, v.venue, g.twist, to) < 0.15)
-        queueMicrotask(() => {
+          best = Math.max(...openDoors(g.tags, g.twist).map((m) => likely(g, m, to))),
           // Nobody has to play a room that will not do.
-          const ring = `Let the alarm ring<small>Alarm ${rung + 1} of ${job.alarms}. ${rung + 1 === job.alarms ? 'It ends the job.' : 'The vault is dealt again.'}</small>`
-          document
-            .querySelector('dialog')!
-            .insertAdjacentHTML(
-              'beforeend',
-              (far ? button('job:quit', ring, 'ring') : '') + button('job:sheet', 'Job sheet', 'minor'),
+          off = (cls: string) =>
+            button(
+              'job:quit',
+              `Call this vault off<small>Alarm ${rung + 1} of ${job.alarms}. ${rung + 1 === job.alarms ? 'It ends the job.' : 'The vault is dealt again.'}</small>`,
+              cls,
             )
+        queueMicrotask(() => {
+          const dialog = document.querySelector('dialog')!
+          if (to > 0 && best && best < 0.15)
+            dialog.querySelector('.doorlist')!.insertAdjacentHTML('afterend', off('ring'))
+          dialog.insertAdjacentHTML('beforeend', button('job:sheet', 'Job sheet', 'minor'))
           ready()
         })
         const bonus = () => {
@@ -466,21 +475,24 @@ export function jobDesk(host: Host) {
           return `<b>Cracked already.</b> All a room pays goes in the tin. ${n(left)} more fills it, and that pays ${name}.`
         }
         return `<div class="jobdoor">${climb()}<p>${
-          to > 0 ? `<b>${n(to)} to go.</b>${far ? ' Every open door is a long shot.' : ''}` : bonus()
-        }</p>${to > 0 ? '' : button('job:go', 'Take it and go', 'red')}<p class="fine">Counted over ${n(plays)} plays of each room, picked blind.</p></div>`
+          to > 0
+            ? `<b>${n(to)} to go.</b>${best ? (best < 0.15 ? ' Every open door is a long shot.' : '') : ' The one open door never pays that much here.'}`
+            : bonus()
+        }</p>${to > 0 ? (best ? '' : off('red')) : button('job:go', 'Take it and go', 'red')}<p class="fine">Counted over ${n(plays)} plays of each room, picked blind.</p></div>`
       },
       odds(g, door) {
         const to = need(g),
           ways = openDoors(g.tags, g.twist),
-          reach = (points: number, m = door) => chance(m, v.venue, g.twist, points),
+          reach = (points: number, m = door) => likely(g, m, points),
           even = `${n(half(door, v.venue, g.twist))} or more: half of the time`
         // Doors that would all do are told apart by what else they bring in.
         const alike = ways.every((m) => reach(to, m) > 0.95)
-        if (to > 0) return `${n(to)} or more: ${often(reach(to))}${alike ? `<br>${even}` : ''}`
+        const how = (p: number) => (p ? often(p) : 'never on this board')
+        if (to > 0) return `${n(to)} or more: ${how(reach(to))}${alike ? `<br>${even}` : ''}`
         // With the target down the tin is what is left to play for, once a room can fill it.
         const { left } = tinAfter(g)
         return ways.some((m) => reach(left, m) >= 0.1)
-          ? `${n(left)} or more fills the tin: ${often(reach(left))}`
+          ? `${n(left)} or more fills the tin: ${how(reach(left))}`
           : even
       },
     })

@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import { version } from '../src/challenge'
 import { initPhysics } from '../src/physics'
-import { start, type Game } from '../src/rules'
+import { start, type Action, type Game } from '../src/rules'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
 
-// How the rest of the game says that a job waits. The Job's own screens are job.spec.ts.
+// What the Job's desk does round a vault: how a job waits, catches up with another tab and
+// lets go of a vault that is lost. The vaults themselves are job.spec.ts.
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 const crew = tin.next(tin.blank(), job.stops)
 /** A job that has been played as far as this vault, and put away. */
@@ -19,17 +20,19 @@ function waiting(stop: number) {
     s = job.settle(s, done, cased)
     s = job.pick(s, job.offer(s)[0])
   }
-  return {
-    sheet: s,
-    told: false,
-    crew,
-    also: s.log.map(() => []),
-    jobs: 1,
-    tier: 0,
-    books: tin.sign(tin.blank(), crew),
-  }
+  return desk(s)
 }
-async function open(page: Page, hash = '') {
+/** The way the desk writes a job down. */
+const desk = (s: job.Sheet) => ({
+  sheet: s,
+  told: false,
+  crew,
+  also: s.log.map(() => []),
+  jobs: 1,
+  tier: s.tier,
+  books: tin.sign(tin.blank(), crew),
+})
+async function open(page: Page, hash = '', hand: object = waiting(2)) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -39,18 +42,16 @@ async function open(page: Page, hash = '') {
       ? route.fulfill({ json: { version, day: new Date().toISOString().slice(0, 10) } })
       : route.fulfill({ status: 503, json: { code: 'busy', message: 'Not now.' } }),
   )
-  await page.addInitScript(
-    (hand) => {
-      if (!localStorage.getItem('pb-job')) localStorage.setItem('pb-job', hand)
-      localStorage.setItem('pb-preview', 'out')
-    },
-    JSON.stringify(waiting(2)),
-  )
+  await page.addInitScript((hand) => {
+    if (!localStorage.getItem('pb-job')) localStorage.setItem('pb-job', hand)
+    localStorage.setItem('pb-preview', 'out')
+  }, JSON.stringify(hand))
   await page.goto('/' + hash)
   await expect(page.locator('#app[data-phase]')).toBeVisible({ timeout: 30000 })
   return errors
 }
 
+test.use({ viewport: { width: 390, height: 844 } })
 test.beforeAll(() => initPhysics())
 
 test('a job that waits hangs beside Today’s Vault, in full view and under the thumb on every screen', async ({
@@ -182,5 +183,41 @@ test('a job put aside under the Lab catches up with another tab before its next 
   const now = await actions()
   expect(now).toHaveLength(3)
   expect(now.slice(0, 2)).toEqual(thrown)
+  expect(errors).toEqual([])
+})
+
+test('when the only door left cannot pay what a vault needs, the card says so and lets go of it', async ({
+  page,
+}) => {
+  // 640 of 1,300 on the Master scale, and the most the Getaway of this board pays is 315.
+  const drops: [number, number][] = [
+    [4, -1],
+    [3, -1],
+    [4, -1],
+    [0, -1],
+  ]
+  const lost = job.act(
+    job.open(5, 2),
+    drops.map(([lane, rail]): Action => ({ type: 'drop', lane, rail })),
+    cased,
+  )
+  const errors = await open(page, '#job', desk(lost))
+  const dialog = page.locator('dialog[open]'),
+    off = dialog.locator('[data-cmd="job:quit"]')
+  await expect(dialog.locator('.jobdoor')).toContainText(
+    '660 to go. The one open door never pays that much here.',
+  )
+  await expect(dialog.locator('[data-cmd="choose:getaway"]')).toContainText(
+    '660 or more: never on this board',
+  )
+  // The way on is the way out, over the door. The door is still there for whoever likes a drive.
+  await expect(off).toHaveClass(/red/)
+  await expect(off).toHaveText('Call this vault offAlarm 1 of 3. The vault is dealt again.')
+  await expect(off).toBeInViewport({ ratio: 1 })
+  await expect(dialog.locator('> [inert]')).toHaveCount(0)
+  await off.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('#toast')).toHaveText('Alarm 1 of 3 · Dealt again')
+  await expect(page.locator('.balls .full')).toHaveCount(4)
   expect(errors).toEqual([])
 })

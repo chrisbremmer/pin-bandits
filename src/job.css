@@ -477,6 +477,7 @@ dialog .jobdoor p {
   text-wrap: balance;
 }
 .jobdoor .red {
+  flex-direction: column;
   margin: 4px 0 8px;
 }
 /* Letting go of a lost vault costs what losing it would, so it stands with the doors. */
@@ -488,7 +489,8 @@ dialog .ring {
   background: #5c1710;
   border-color: #ffb45c;
 }
-.ring small {
+.ring small,
+.jobdoor .red small {
   display: block;
   font-size: 15px;
   font-weight: 600;

@@ -883,8 +883,8 @@ test('a vault that is lost can be called off from the job sheet, which says what
   const far = played(34, ...poor)
   await put(page, desk(far))
   await expect(dialog(page).locator('.jobdoor')).toContainText('Every open door is a long shot.')
-  await expect(command(page, 'job:quit')).toHaveText(
-    'Let the alarm ringAlarm 1 of 3. The vault is dealt again.',
+  await expect(dialog(page).locator('.doorlist + [data-cmd="job:quit"]')).toHaveText(
+    'Call this vault offAlarm 1 of 3. The vault is dealt again.',
   )
   await tap(page, 'job:quit')
   await expect(dialog(page)).toHaveCount(0)
