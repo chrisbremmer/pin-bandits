@@ -241,6 +241,24 @@ test('each of the crew has a way of their own, and it holds over the nights', ()
   assert.ok(share(nights, (rows) => new Set(rows.flatMap((r) => r.ball || [])).size === 1) < 0.2)
 })
 
+test('a night started a second time is the same night, whoever comes in with me', () => {
+  const night = () => {
+    const d = living()
+    const me = sitDown(d)
+    return [day, next].map((on) => {
+      me.look(on)
+      d.ask('evening', me.key)
+      me.crack(on)
+      const { rows } = me.table(on)
+      d.ask('tomorrow', me.key)
+      return rows
+    })
+  }
+  const first = night()
+  assert.ok(first.every((rows) => rows.filter((r) => r.standin && r.ball !== null).length >= 3))
+  assert.deepEqual(night(), first)
+})
+
 test('a restart is the same demo on the same evening, and a fresh one starts over', () => {
   const d = living()
   const me = sitDown(d)
