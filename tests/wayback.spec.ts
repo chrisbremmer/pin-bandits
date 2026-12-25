@@ -322,6 +322,12 @@ test('the page of a second night opens at its top, with every way on in view, an
     await expect(table.locator('tbody', { hasText: name })).toContainText(
       `${night.aimed(sheet, cased).toLocaleString('en-US')} with the balls.`,
     )
+  // Whoever cracked nothing has no figure to be compared by.
+  await command(page, 'job:turn:' + last).click()
+  await card.locator('.rest summary').click()
+  await expect(table.locator('tbody', { hasText: theirs.name })).toContainText('with the balls.')
+  await expect(table.locator('tbody', { hasText: 'You' })).toContainText('No gadgets.')
+  await expect(table.locator('tbody', { hasText: 'You' })).not.toContainText('with the balls')
   expect(seen.errors).toEqual([])
 })
 

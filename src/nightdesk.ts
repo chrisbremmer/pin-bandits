@@ -424,6 +424,11 @@ export function nightDesk(bench: Bench) {
     const { night: day, practice, sheet } = desk(),
       all = day && !practice ? friends(day) : []
     if (!all.length) return ''
+    // Balls count on the vaults they cracked, so a go without one has no such figure.
+    const balls = (s: job.Sheet) => {
+      const made = tabled((shots) => night.aimed(s, shots))
+      return made ? `${n(made)} with the balls. ` : ''
+    }
     const row = ({ name, sheet: s }: Pick<night.Go, 'name' | 'sheet'>) =>
       `<tbody><tr><th scope="row">${name}</th>${night
         .vaults(s)
@@ -432,7 +437,7 @@ export function nightDesk(bench: Bench) {
             `<td>${took ? n(took) : rang ? 'shut' : '–'}${rang ? `<small>${plural(rang, 'alarm')}</small>` : ''}</td>`,
         )
         .join('')}</tr>
-      <tr><td colspan="${job.stopsOn(s.tier) + 1}">${n(tabled((shots) => night.aimed(s, shots)))} with the balls. ${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
+      <tr><td colspan="${job.stopsOn(s.tier) + 1}">${balls(s)}${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
     return `<div class="beside"><table><caption>Vaults count first, then fewer alarms, then the points made with the balls.</caption><thead><tr><td></td>${night
       .vaults(sheet!)
       .map((_, i) => `<th scope="col">Vault ${i + 1}</th>`)
