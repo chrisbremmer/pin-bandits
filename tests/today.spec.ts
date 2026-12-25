@@ -193,9 +193,14 @@ async function night(page: Page) {
   return { day, daily, lines }
 }
 async function skipTo(page: Page, when: 'evening' | 'tomorrow') {
+  const date = dialog(page).locator('.mast small').first()
+  const was = (await date.textContent())!
   await command(page, 'today:' + when).click()
-  if (when === 'tomorrow') await expect(command(page, 'today:look')).toBeVisible({ timeout: 30000 })
-  else await expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+  if (when === 'evening')
+    return expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+  // Both papers have the button, so only the date tells one from the other.
+  await expect(date).not.toHaveText(was, { timeout: 30000 })
+  await expect(command(page, 'today:look')).toBeVisible()
 }
 /** Somebody in the last place on Earth to have a midnight, with a clock that can be moved.
  * Its tomorrow has always begun somewhere, so the league has a vault for it. */
@@ -853,9 +858,8 @@ test.describe('with a league', () => {
     const cracked = been.filter((r) => 'ball' in r && r.ball)
     expect(been.length).toBeGreaterThan(0)
     await page.reload()
-    await expect(ticket).toHaveText(cracked.length ? cracked.length + ' new' : /Done for today$/, {
-      timeout: 30000,
-    })
+    const counted = cracked.length ? new RegExp(cracked.length + ' new$') : /Done for today$/
+    await expect(ticket).toHaveText(counted, { timeout: 30000 })
     await ticket.click()
     await expect(dialog(page).locator('.news p')).toHaveCount(cracked.length)
     await expect(dialog(page).locator('.crew').first()).toContainText('You')
@@ -1088,17 +1092,14 @@ test.describe('with a league', () => {
     await throwing(page, { lane: 0, rail: 1 })
     await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
     await page.locator('nav [data-cmd="frame:exit"]').click()
-    const masthead = dialog(page).locator('.mast small').first()
     for (let nights = 1; nights <= 8; nights++) {
-      const before = (await masthead.textContent())!
-      await command(page, 'today:tomorrow').click()
-      await expect(masthead).not.toHaveText(before, { timeout: 30000 })
+      await skipTo(page, 'tomorrow')
       await expect(command(page, 'today:finish')).toHaveCount(nights < 8 ? 1 : 0)
     }
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
     // Last night may not be over yet at the other end of the world.
     await dialog(page).locator('.back button').nth(2).click()
-    await expect(masthead).toContainText(/back issue/i)
+    await expect(dialog(page).locator('.mast small')).toContainText('Back issue')
     await anyLook(page)
     await expect(command(page, 'frame:glass')).toBeEnabled({ timeout: 30000 })
     await expect(dialog(page)).toContainText('nobody else will read it')
