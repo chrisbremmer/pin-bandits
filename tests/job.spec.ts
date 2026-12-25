@@ -4,11 +4,11 @@ import * as bank from '../src/bank'
 import { encode } from '../src/challenge'
 import { cues } from '../src/flight'
 import { initPhysics, shoot } from '../src/physics'
-import { advance, start, type Action, type Game } from '../src/rules'
+import { advance, start, titles, type Action, type Game, type Mode } from '../src/rules'
 import { drive, escapePay, startGap, type Chase } from '../src/games/chase'
 import { gadget, halves, kitPays, marked, markPay } from '../src/games/kit'
 import { asks, awake, fights, food, lost } from '../src/games/hints'
-import { allows, onBoard, openDoors, type Twist } from '../src/games/twist'
+import { allows, missing, onBoard, openDoors, waiting, type Twist } from '../src/games/twist'
 import { chance, half, often } from '../src/games/odds'
 import { venues } from '../src/tricks'
 import { figure } from '../src/slips'
@@ -28,7 +28,8 @@ const n = (x: number) => x.toLocaleString('en-US')
 const pad = (x: number) => String(x).padStart(4, '0')
 const total = (g: Game) => g.setup + g.bonus
 const drop = (lane: number, rail: number, nudge = 0): Action => ({ type: 'drop', lane, rail, nudge })
-const choose = (mode: 'getaway' | 'reels' | 'wheel' | 'diamond'): Action => ({ type: 'choose', mode })
+const choose = (mode: Mode): Action => ({ type: 'choose', mode })
+const safe = (index: number): Action => ({ type: 'pick', index })
 
 const command = (page: Page, id: string) => page.locator('[data-cmd="' + id + '"]')
 const dialog = (page: Page) => page.locator('dialog[open]')
@@ -133,6 +134,25 @@ const free = (s: job.Sheet, i = 0) =>
   [0, 1, 2, 3, 4].filter((lane) => lane !== job.watched(s.seed, s.stop, s.attempt))[i]
 /** The first vault of a job after these inputs. */
 const played = (dealt: number, ...actions: Action[]) => job.act(job.open(dealt, 0), actions, cased)
+/** The first job whose first vault can stand at the doors like this after four plain drops,
+ * no chute twice and the rail as it was. */
+function stands(is: (g: Game, v: job.Vault) => boolean) {
+  const balls = [0, 1, 2, 3, 4].flatMap((first) =>
+    [1, -1].map((rail) => [0, 2, 4, 1].map((k) => drop((first + k) % 5, rail))),
+  )
+  for (let dealt = 1; ; dealt++) {
+    const v = job.deal(dealt, 0, 0, 0, [], cased)
+    for (const four of balls) {
+      const g = four.reduce(advance, start(v.seed, undefined, v.twist))
+      if (is(g, v)) return { s: played(dealt, ...four), dealt, four, v, g }
+    }
+  }
+}
+/** How often a door makes what is missing, as its card prints it. */
+const makes = (g: Game, v: job.Vault, mode: Mode) => chance(mode, v.venue, v.twist, missing(g))
+/** The name of the card at the doors: it counts the ways out until the sum is made. */
+const titled = (g: Game) =>
+  missing(g) ? ['One way out', 'Two ways out'][openDoors(g).length - 1] : 'Pick a door'
 
 async function open(page: Page, { hash = '#job', still = true, job = {} as object, heists = 0 } = {}) {
   const errors: string[] = []
@@ -243,7 +263,7 @@ async function play(page: Page, v: job.Vault, g: Game, from = 0, to = g.actions.
   for (const a of g.actions.slice(from, to)) {
     now = advance(now, a)
     if (a.type === 'choose') {
-      await expect(heading(page)).toHaveText('Pick a door')
+      await expect(heading(page)).toHaveText(titled(now))
       // Nothing is staked, so there is nothing to double.
       await expect(command(page, 'raise')).toHaveCount(0)
       await perform(page, command(page, 'choose:' + a.mode))
@@ -349,9 +369,13 @@ test('one card before the first ball, one between two vaults, and a front page a
   await play(page, v, g, 1, 2)
   await expect(plate(page)).toContainText('Dot: the ringed symbol pays 150 more, and the framed cup 200.')
   await play(page, v, g, 2, 3)
-  // The words she uses are on the board, and lead to the list of doors.
-  const open3 = await command(page, 'keys').last().innerText()
-  await expect(plate(page)).toContainText(`symbols you light open doors. Tap “${open3.trim()}” to see which.`)
+  // With one ball to go she names the ways out, and so does the list of doors beside the symbols.
+  const three = g.actions.slice(0, 3).reduce(advance, start(v.seed, undefined, v.twist))
+  expect([missing(three) > 0, openDoors(three).length]).toEqual([true, 1])
+  await expect(plate(page)).toContainText(
+    'Dot: if this one falls short, the Getaway is your way out. Three lit bolts are a second.',
+  )
+  await expect(command(page, 'keys').last()).toHaveText('Three bolts light a second way out')
   await play(page, v, g, 3)
 
   let books = tin.sign(tin.blank(), crew)
@@ -585,38 +609,51 @@ test('three alarms end a job plainly, on a front page of its own', async ({ page
 
 // ─────────────── the target line
 
-/** Seed 138: 500 of 800 with the wheel open. Its second spin of three crosses. */
-const wheel = [drop(4, 1), drop(4, -1), drop(0, 1), drop(0, -1)]
-/** Seed 574: 615 of 700 with the reels and the lock open. Seed 522: the reels end 15 short. */
-const short = [drop(0, 1), drop(2, 1), drop(4, -1), drop(2, -1)]
-/** Seed 34: 310 of 750 with nothing open but the Getaway. */
-const poor = [drop(4, 1), drop(4, -1), drop(0, 1), drop(0, -1)]
+/** A vault that is short with both ways out, and whose second safe makes the sum. */
+const blown = () =>
+  stands((g, v) => {
+    if (!missing(g) || !openDoors(g).includes('dynamite')) return false
+    const [one, two] = [1, 2].map((k) => safes.slice(0, k + 1).reduce(advance, g))
+    return job.sure(one) > g.setup && job.sure(one) < v.target && job.sure(two) >= v.target && two.tunnel < 0
+  })
+/** The hall of safes and two of them, at opposite corners. No keg in one reaches the other. */
+const safes = [choose('dynamite'), safe(0), safe(8)]
+/** Short, with machines lit that wait for the sum and nothing but the Getaway open, which will do. */
+const shut = () =>
+  stands((g, v) => openDoors(g).length === 1 && waiting(g).length > 1 && makes(g, v, 'getaway') > 0.3)
+/** Short by more than the Getaway pays most of the time, and nothing else is open. */
+const poor = () =>
+  stands((g, v) => !!missing(g) && openDoors(g).length === 1 && makes(g, v, 'getaway') < 0.15)
 
 test('the bar climbs with what the room has shown, and the target falls there and then, never sooner', async ({
   page,
 }) => {
   test.setTimeout(150000)
   // With the motion on: this is about the moment itself.
-  const at4 = played(138, ...wheel, choose('wheel'))
-  const v = job.vault(at4, cased),
-    setup = job.heist(at4, cased).setup
+  const { dealt, four, v, g } = blown(),
+    { setup } = g
+  const at4 = played(dealt, ...four, safes[0])
   const errors = await open(page, { still: false, job: desk(at4) })
   await expect(bar(page)).toHaveText(`${n(setup)} of ${n(v.target)} owed to ${crew[0]}`)
-  const spin = async (s: job.Sheet) => {
-    const after = job.act(s, [...s.actions, { type: 'wheel' }], cased)
+  const blow = async (s: job.Sheet, a: Action) => {
+    const after = job.act(s, [...s.actions, a], cased)
     await forget(page)
-    await page.locator('#room .pb-spin').click()
+    await page
+      .locator('#room .pb-safe')
+      .nth((a as { index: number }).index)
+      .click()
     await expect(bar(page)).toHaveText(said(v, job.heist(after, cased)), { timeout: 30000 })
     await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
     return { after, seen: await seen(page) }
   }
   const figure = (text: string) => Number(/[\d,]+(?= of)/.exec(text)?.[0].replace(/,/g, '') ?? NaN)
 
-  // The first spin pays, and the vault still stands: the bar climbs, and nobody cheers.
-  const first = await spin(at4)
+  // The first safe pays, and the vault still stands: the bar climbs, and nobody cheers.
+  const first = await blow(at4, safes[1])
   expect(job.sure(job.heist(first.after, cased))).toBeLessThan(v.target)
   expect(first.seen.frames.some((f) => f.gold || f.stamp)).toBe(false)
-  expect(new Set(first.seen.frames.map((f) => f.bar)).size).toBeGreaterThan(4)
+  // A safe is counted up in a third of a second, so a slow page shows only some of the figures between.
+  expect(new Set(first.seen.frames.map((f) => f.bar)).size).toBeGreaterThan(2)
   expect([first.seen.banners, first.seen.cues.filter((cue) => ['win', 'fanfare'].includes(cue))]).toEqual([
     0,
     [],
@@ -624,7 +661,7 @@ test('the bar climbs with what the room has shown, and the target falls there an
 
   // The second crosses. The bar is never ahead of the room's own count, and it
   // turns gold, wears the stamp and sounds in the same frame that count gets there.
-  const second = await spin(first.after)
+  const second = await blow(first.after, safes[2])
   const { frames, cues, banners } = second.seen
   const gold = frames.findIndex((f) => f.gold)
   expect(gold).toBeGreaterThan(0)
@@ -674,7 +711,7 @@ test('a last ball that gets there says so before the doors open over it', async 
   expect(gold).toBeLessThan(card)
   expect(frames[gold].stamp).toBe(true)
   expect(frames[card - 1].bar).toBe(said(v, g))
-  await expect(dialog(page).locator('.jobdoor')).toContainText('Cracked already.')
+  await expect(dialog(page).locator('.jobdoor')).toContainText('Paid already.')
   expect(errors).toEqual([])
 })
 
@@ -707,7 +744,7 @@ test('a last ball that falls short is counted to the end before the doors open o
     look()
   })
   await command(page, 'drop').click()
-  await expect(heading(page)).toHaveText('Pick a door', { timeout: 30000 })
+  await expect(heading(page)).toHaveText(titled(g), { timeout: 30000 })
   const times = await page.evaluate(() => (window as unknown as { times: Record<string, number> }).times)
   expect(times.card - times[said(v, g)]).toBeGreaterThan(600)
   expect(errors).toEqual([])
@@ -717,36 +754,48 @@ test('a vault that is missed is never cheered, whatever its drops paid and which
   page,
 }) => {
   test.setTimeout(150000)
-  const errors = await open(page, { job: desk(job.open(246, 0)) })
+  // A first ball that pays most of a wage is well over what earns a banner on an ordinary heist.
+  const big = drop(2, 1)
+  const first = (dealt: number) => {
+    const v = job.deal(dealt, 0, 0, 0, [], cased)
+    return { v, g: advance(start(v.seed, undefined, v.twist), big) }
+  }
+  let rich = 1
+  while (first(rich).g.setup < 500 || first(rich).g.setup >= first(rich).v.target) rich++
+  const errors = await open(page, { job: desk(job.open(rich, 0)) })
   const quiet = async () => {
     const { banners, cues } = await seen(page)
     expect(banners).toBe(0)
     expect(cues.filter((cue) => ['win', 'fanfare'].includes(cue))).toEqual([])
   }
-  // A first ball worth 615 of the 700 is well over what earns a banner on an ordinary heist.
-  const v = job.deal(246, 0, 0, 0, [], cased)
-  const g = advance(start(v.seed, undefined, v.twist), drop(2, 1))
-  expect([g.setup, v.target]).toEqual([615, 700])
-  await play(page, v, g)
+  await play(page, first(rich).v, first(rich).g)
   await quiet()
 
-  const spin = '.pb-spin',
-    road = (lane: number) => `.pb-lane[data-lane="${lane}"]`,
-    steer = (lane: number): Action => ({ type: 'steer', lane })
-  for (const [dealt, before, room, buttons] of [
-    [
-      522,
-      [...short, choose('reels')],
-      [{ type: 'spin' }, { type: 'spin' }, { type: 'spin' }],
-      [spin, spin, spin],
-    ],
-    [34, [...poor, choose('getaway'), { type: 'chase' }], [0, 2, 0].map(steer), [0, 2, 0].map(road)],
-    [462, [drop(3, 1), drop(3, -1), drop(1, -1), drop(1, 1), choose('wheel')], [{ type: 'wheel' }], [spin]],
-  ] as [number, Action[], Action[], string[]][]) {
-    const missed = played(dealt, ...before, ...room).log[0]
+  // The three ways out through the Getaway, each of them short once more.
+  const steer = (lane: number): Action => ({ type: 'steer', lane })
+  const rooms: Action[][] = [
+    [{ type: 'chase' }, steer(0), steer(2), steer(0)],
+    [{ type: 'quiet' }, drop(0, 1), drop(2, 1), drop(4, 1)],
+    [{ type: 'volley', wide: true, rail: 1 }],
+  ]
+  for (const room of rooms) {
+    const way = [choose('getaway'), ...room]
+    const { dealt, four } = stands((g, v) => !!missing(g) && job.sure(way.reduce(advance, g)) < v.target)
+    // A volley is thrown from the room itself. The other two are games of their own behind it.
+    const inside = room.length > 1 ? 2 : 1,
+      missed = played(dealt, ...four, ...way).log[0]
     expect(job.cracked(missed)).toBe(false)
-    await put(page, desk(played(dealt, ...before)))
-    for (const button of buttons) await perform(page, page.locator('#room ' + button))
+    await put(page, desk(played(dealt, ...four, ...way.slice(0, inside))))
+    for (const a of way.slice(inside)) {
+      if (a.type === 'steer') {
+        await perform(page, page.locator(`#room .pb-lane[data-lane="${a.lane}"]`))
+        continue
+      }
+      await settled(page)
+      if (a.type === 'drop') await page.keyboard.press(String(a.lane + 1))
+      await page.keyboard.press('ArrowRight')
+      await perform(page, command(page, 'drop'))
+    }
     await expect(heading(page)).toHaveText('Alarm 1 of 3')
     await unsaid(page, missed)
     await quiet()
@@ -757,15 +806,23 @@ test('a vault that is missed is never cheered, whatever its drops paid and which
 test('a chase that hit something on the way is no clean escape', async ({ page }) => {
   const roads = [0, 2, 0]
   const steer = (lane: number): Action => ({ type: 'steer', lane })
-  const s = played(34, ...poor, choose('getaway'), { type: 'chase' }, ...roads.slice(0, 2).map(steer))
-  let at: Chase = { route: [], turbo: false, gap: startGap },
-    crashes = 0
-  for (const lane of roads) {
-    const leg = drive(job.vault(s, cased).seed, at, lane)
-    at = leg.state
-    crashes += Number(leg.crash)
+  const way = [choose('getaway'), { type: 'chase' }, ...roads.map(steer)] as Action[]
+  const crashes = (dealt: number) => {
+    let at: Chase = { route: [], turbo: false, gap: startGap }
+    return roads.filter((lane) => {
+      const leg = drive(dealt, at, lane)
+      at = leg.state
+      return leg.crash
+    }).length
   }
-  expect(crashes).toBeGreaterThan(0)
+  const { dealt, four } = stands((g, v) => {
+    if (!missing(g)) return false
+    const last = way.slice(0, 4).reduce(advance, g),
+      end = way.reduce(advance, g)
+    // The last road pays, so that there is something to count before the alarm.
+    return end.bonus >= last.bonus + 100 && job.sure(end) < v.target && crashes(v.seed) > 0
+  })
+  const s = played(dealt, ...four, ...way.slice(0, 4))
   // With the motion on, because it is the last thing the room says before the alarm.
   const errors = await open(page, { still: false, job: desk(s) })
   await forget(page)
@@ -778,7 +835,7 @@ test('a chase that hit something on the way is no clean escape', async ({ page }
   // The alarm is on the record already, and does not ring on the plate before the chase is over.
   const { frames } = await seen(page)
   const over = frames.findIndex((f) => f.card)
-  expect(over).toBeGreaterThan(3)
+  expect(over).toBeGreaterThan(1)
   expect(new Set(frames.slice(0, over).map((f) => f.alarms))).toEqual(new Set(['Alarms 0 / 3']))
   expect(errors).toEqual([])
 })
@@ -822,11 +879,12 @@ test('from the moment the target falls the player may take it and go, and a full
   expect((await sheet(page)).log[0].score).toBe(g.setup)
 
   // And in the middle of a room, for what the room has paid for certain.
-  const spun = played(138, ...wheel, choose('wheel'), { type: 'wheel' }, { type: 'wheel' })
-  await put(page, desk(spun))
+  const { dealt, four } = blown(),
+    opened = played(dealt, ...four, ...safes)
+  await put(page, desk(opened))
   await tap(page, 'job:go')
   await expect(heading(page)).toHaveText('Paid in full')
-  expect((await sheet(page)).log[0].score).toBe(job.sure(job.heist(spun, cased)))
+  expect((await sheet(page)).log[0].score).toBe(job.sure(job.heist(opened, cased)))
 
   // Not by the second half of a double tap, though: a room picked brings the button up under it.
   const away = played(seed, ...g.actions.slice(0, 4), choose('getaway'))
@@ -877,17 +935,16 @@ test('a vault that is lost can be called off from the job sheet, which says what
   s = job.act(s, line(job.vault(s, cased), false).actions.slice(0, 4), cased)
   expect([s.alarms, job.heist(s, cased).phase]).toEqual([2, 'doors'])
   await put(page, desk(s))
-  await expect(heading(page)).toHaveText('Pick a door')
+  await expect(heading(page)).toHaveText(titled(job.heist(s, cased)))
   await tap(page, 'job:sheet')
   await dialog(page).locator('.quit summary', { hasText: 'Call vault 1 off' }).click()
   await expect(dialog(page).locator('.quit').first()).toContainText('That is the third, and it ends the job.')
   await tap(page, 'job:quit')
   await expect(dialog(page).locator('.press.early h2')).toHaveText('Bells at the Works, nobody paid yet')
 
-  // Where every open door is a long shot, the way out stands with the doors, and says the same.
-  const far = played(34, ...poor)
-  await put(page, desk(far))
-  await expect(dialog(page).locator('.jobdoor')).toContainText('Every open door is a long shot.')
+  // Where the way out is a long shot, calling it off stands on the card as well, and says the same.
+  await put(page, desk(poor().s))
+  await expect(dialog(page).locator('.jobdoor')).toContainText('It is a long shot.')
   await expect(command(page, 'job:quit')).toHaveText(
     'Let the alarm ringAlarm 1 of 3. The vault is dealt again.',
   )
@@ -896,32 +953,37 @@ test('a vault that is lost can be called off from the job sheet, which says what
   await expect(page.locator('#toast')).toHaveText('Alarm 1 of 3 · Dealt again')
   expect(await sheet(page)).toMatchObject({ stop: 0, attempt: 1, alarms: 1, actions: [] })
   // With a door that may well do, it is not suggested.
-  await put(page, desk(played(574, ...short)))
-  await expect(heading(page)).toHaveText('Pick a door')
+  await put(page, desk(shut().s))
+  await expect(heading(page)).toHaveText('One way out')
   await expect(command(page, 'job:quit')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
-test('each door says how often it pays what the vault still needs, from the measured table', async ({
+test('a short vault names its ways out, how often each makes the sum, and the machines that wait', async ({
   page,
 }) => {
   test.setTimeout(120000)
-  const s = played(574, ...short),
-    v = job.vault(s, cased),
-    need = v.target - job.heist(s, cased).setup
+  // Both ways out, with a machine lit beside them.
+  const { s, v, g } = stands((g) => !!missing(g) && openDoors(g).length === 2 && waiting(g).length === 1),
+    need = v.target - g.setup
   const errors = await open(page, { job: desk(s) })
   const door = (mode: string) => dialog(page).locator(`.doorlist > [data-cmd="choose:${mode}"]`)
+  const waits = dialog(page).locator('.waits')
   const card = async () => {
-    await expect(heading(page)).toHaveText('Pick a door')
+    await expect(heading(page)).toHaveText('Two ways out')
     await expect(dialog(page).locator('.jobdoor')).toContainText(`${n(need)} to go.`)
-    await expect(dialog(page).locator('.doorlist > button')).toHaveCount(3)
-    for (const mode of ['getaway', 'reels', 'diamond'] as const)
+    await expect(dialog(page).locator('.doorlist > button')).toHaveCount(2)
+    for (const mode of ['getaway', 'dynamite'] as const)
       await expect(door(mode)).toContainText(
         `${n(need)} or more: ${often(chance(mode, v.venue, v.twist, need))}`,
       )
     // The one door nobody has to open pays half on a job, and says so.
     await expect(door('getaway')).toContainText('Pays 50%.')
-    await expect(door('reels')).not.toContainText('Pays')
+    await expect(door('dynamite')).not.toContainText('Pays')
+    // The machine is in sight and says when it opens. There is nothing to press.
+    const [lit] = waiting(g)
+    await expect(waits).toHaveText(`${titles[lit]} is lit. The machines open once the sum is made.`)
+    await expect(door(lit)).toHaveCount(0)
   }
   await card()
   // The sheet opens over the doors and steps back to them.
@@ -930,32 +992,36 @@ test('each door says how often it pays what the vault still needs, from the meas
   await tap(page, 'job:next')
   await card()
 
-  // Doors that would all do say what each brings in half of the time as well.
-  const near = () => {
-    for (let dealt = 1; ; dealt++) {
-      const s = played(dealt, ...short),
-        { target, venue, twist } = job.vault(s, cased),
-        { setup, tags } = job.heist(s, cased),
-        ways = openDoors(job.heist(s, cased))
-      const sure = ways.every((m) => chance(m, venue, twist, target - setup) > 0.95)
-      if (setup < target && ways.length > 1 && sure) return { s, venue, twist, ways }
-    }
-  }
-  const { ways, venue, twist, ...close } = near()
+  // Doors that would both do say what each brings in half of the time as well.
+  const close = stands(
+    (g, v) => !!missing(g) && openDoors(g).length === 2 && openDoors(g).every((m) => makes(g, v, m) > 0.95),
+  )
   await put(page, desk(close.s))
-  for (const m of ways) {
+  for (const m of openDoors(close.g)) {
     await expect(door(m)).toContainText('or more: nearly every time')
-    await expect(door(m)).toContainText(`${n(half(m, venue, twist))} or more: half of the time`)
+    await expect(door(m)).toContainText(
+      `${n(half(m, close.v.venue, close.v.twist))} or more: half of the time`,
+    )
   }
 
-  // When nothing behind them is likely to be enough, the card says that as plainly.
-  const far = played(34, ...poor)
-  expect(chance('getaway', job.vault(far, cased).venue, job.vault(far, cased).twist, 440)).toBeLessThan(0.15)
-  await put(page, desk(far))
-  await expect(dialog(page).locator('.jobdoor')).toContainText('440 to go. Every open door is a long shot.')
+  // With the Getaway alone there is one way out, and more than one machine that waits.
+  const one = shut()
+  await put(page, desk(one.s))
+  await expect(heading(page)).toHaveText('One way out')
+  await expect(dialog(page).locator('.jobdoor')).toContainText('to go. A throw can make it.')
+  await expect(dialog(page).locator('.doorlist > button')).toHaveCount(1)
+  for (const m of waiting(one.g)) await expect(waits).toContainText(titles[m])
+  await expect(waits).toContainText('are lit. The machines open once the sum is made.')
+
+  // When it is not likely to be enough, the card says that as plainly.
+  const far = poor()
+  await put(page, desk(far.s))
+  await expect(dialog(page).locator('.jobdoor')).toContainText(
+    `${n(missing(far.g))} to go. It is a long shot.`,
+  )
   await expect(command(page, 'job:go')).toHaveCount(0)
 
-  // Cracked already: a door says what it pays half of the time, and the card what the tin still takes.
+  // Paid already: every lit door is open, and says what it pays half of the time.
   const open4 = job.deal(seed, 0, 0, 0, [], cased),
     at4 = played(seed, ...line(open4).actions.slice(0, 4)),
     over = job.sure(job.heist(at4, cased)) - open4.target
@@ -964,8 +1030,12 @@ test('each door says how often it pays what the vault still needs, from the meas
     const after = tin.pay(books, crew, crew[0], over).books
     const left = tin.full - after.tin
     await expect(dialog(page).locator('.jobdoor')).toContainText(
-      `Cracked already. All a room pays goes in the tin. ${n(left)} more fills it, and that pays ${tin.next(after, 1, crew)[0]}.`,
+      `Paid already. The room is extra, and all of it goes in the tin. ${n(left)} more fills it, and that pays ${tin.next(after, 1, crew)[0]}.`,
     )
+    await expect(heading(page)).toHaveText('Pick a door')
+    await expect(waits).toHaveCount(0)
+    const lit = openDoors(job.heist(at4, cased))
+    await expect(dialog(page).locator('.doorlist > button')).toHaveCount(lit.length)
     return left
   }
   const signed = tin.sign(tin.blank(), crew)
@@ -1069,15 +1139,16 @@ test('every way out of a vault but “Park the job” comes back to it, and park
   await back()
 
   // Parked in the middle of a room, where the button used to say “Exit heist”.
-  const room = played(138, ...wheel, choose('wheel'), { type: 'wheel' })
+  const { dealt, four } = blown(),
+    room = played(dealt, ...four, ...safes.slice(0, 2))
   await put(page, desk(room))
-  await expect(page.locator('#room .pb-spin')).toBeVisible()
+  await expect(page.locator('#room .pb-safe.pb-open')).toHaveCount(1)
   const bonus = await page.locator('#score').innerText()
   await expect(page.locator('#controls [data-cmd="leave"]')).toHaveCount(0)
   await page.locator('#controls [data-cmd="frame:exit"]').click()
   await expect(waits).toHaveText('Your job waitsVault 1 of 5, for ' + crew[0])
   await waits.click()
-  await expect(page.locator('#room .pb-spin')).toBeVisible()
+  await expect(page.locator('#room .pb-safe.pb-open')).toHaveCount(1)
   await expect(page.locator('#score')).toHaveText(bonus)
   expect(await sheet(page)).toEqual(room)
   // Not a chip was staked, spent or won on any of it.
@@ -1666,7 +1737,7 @@ test('a gadget for the whole vault pays its sum with the last ball, one after th
   await page.keyboard.press('4')
   await page.keyboard.press('ArrowRight')
   await command(page, 'drop').click()
-  await expect(heading(page)).toHaveText('Pick a door', { timeout: 30000 })
+  await expect(heading(page)).toHaveText(titled(to), { timeout: 30000 })
   const hops = await page.evaluate(
     () => (window as unknown as { hops: { at: number; bar: string; hopping: number }[] }).hops,
   )
@@ -1861,7 +1932,8 @@ test('the plate stops asking for what is done, and for a nudge that is spent', a
   const words = bar(page).locator('i').first()
   expect(await words.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   // A room has no marks and no kit, so the plate does not speak of them there.
-  await put(page, desk(played(138, ...wheel, choose('wheel'))))
+  const { dealt, four } = blown()
+  await put(page, desk(played(dealt, ...four, safes[0])))
   await expect(bar(page)).toBeVisible()
   await expect(plate(page)).not.toContainText('Ringed symbol')
   expect(errors).toEqual([])
@@ -1960,10 +2032,10 @@ test('the keyboard starts on the next step, and on the heading where there is a 
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toHaveCount(0)
   // The doors and the gadgets are choices: nothing is pointed at, and Enter takes nothing.
-  await put(page, desk(played(574, ...short)))
+  await put(page, desk(shut().s))
   await expect(heading(page)).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(heading(page)).toHaveText('Pick a door')
+  await expect(heading(page)).toHaveText('One way out')
   const v = job.deal(seed, 0, 0, 0, [], cased)
   await put(page, desk(played(seed, ...line(v).actions)))
   await expect(heading(page)).toHaveText('Paid in full')

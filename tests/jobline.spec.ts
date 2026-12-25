@@ -234,7 +234,7 @@ test.describe('while a sum for the whole vault is counted up', () => {
       await press(page, at.x, at.y)
       await expect(page.locator('.token.hop')).toHaveCount(0)
       await page.clock.resume()
-      await expect(dialog(page).locator('h2')).toHaveText('Pick a door')
+      await expect(dialog(page).locator('h2')).toHaveText(/^(One way|Two ways) out$/)
       await expect(page.locator('#app')).toHaveAttribute('data-phase', 'doors')
     })
 })

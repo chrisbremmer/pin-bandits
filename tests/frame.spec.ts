@@ -151,7 +151,8 @@ test.describe('a goal in print', () => {
       await settled(page)
       await ball(page, g)
     }
-    await expect(dialog(page).locator('h2').first()).toHaveText('Pick a door')
+    // The sum is not made, so the card counts the ways out that are left.
+    await expect(dialog(page).locator('h2').first()).toHaveText(/^(One way|Two ways) out$/)
     await settled(page)
     await command(page, 'choose:getaway').click()
     await settled(page)

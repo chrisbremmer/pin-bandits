@@ -136,10 +136,12 @@ const walks = memo((venue: number) => {
   })
 })
 /** What the best door pays on average once the drops are done, and with it what a
- * contract about tags pays, from any tags and with so many drops to go. */
+ * contract about tags pays, from any tags and with so many drops to go. The door is one that
+ * can still make a sum, so of all the tags only the bolts light anything. Whoever counted on
+ * the machines cracked 7 vaults in 100 fewer. */
 const prospects = memo(
   ([venue, id]: [number, string]) => {
-    const twist = contract(id)
+    const twist = { ...contract(id), owed: 1 }
     const average = memo((mode: Mode) =>
       range(700).reduce((sum, i) => sum + 10 * chance(mode, venue, twist, 10 * i + 10), 0),
     )
@@ -594,8 +596,9 @@ function inside(g: Game, roll: Dice): Action {
       throw Error(g.phase)
   }
 }
-/** One heist through the game's own rules, and what pulled at each of its drops. */
-export function heist(p: Player, v: job.Vault, roll: Dice) {
+/** The four balls of a heist through the game's own rules, and what pulled at each of
+ * them. Nobody plays a ball otherwise for what the vault is owed. */
+export function balls(p: Player, v: job.Vault, roll: Dice) {
   let g = start(v.seed, undefined, v.twist),
     hand = opening
   const at = spot(v),
@@ -626,10 +629,19 @@ export function heist(p: Player, v: job.Vault, roll: Dice) {
     hand = follow(hand, drop, got.tags)
     g = next
   }
-  g = advance(g, { type: 'choose', mode: door(p, g, v, roll) })
+  return { g, pulls, known }
+}
+/** The door they take after that, and the room behind it. */
+export function room(p: Player, v: job.Vault, settled: Game, roll: Dice) {
+  let g = advance(settled, { type: 'choose', mode: door(p, settled, v, roll) })
   if (g.mode === 'getaway' && roll(2)) g = advance(g, { type: 'chase' })
   while (g.phase !== 'done') g = advance(g, inside(g, roll))
-  return { g, pulls, known }
+  return g
+}
+/** One whole heist. */
+export function heist(p: Player, v: job.Vault, roll: Dice) {
+  const { g, ...drops } = balls(p, v, roll)
+  return { g: room(p, v, g, roll), ...drops }
 }
 /** The gadget that adds the most to the kit in hand at the locations still ahead,
  * by the player's own reckoning: what it would pay, less what would be given up on
