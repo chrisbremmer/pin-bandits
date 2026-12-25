@@ -5,7 +5,7 @@ import { titles } from './rules'
 import { twists, type Twist } from './games/twist'
 import type { Cabinet, Frame } from './frame'
 
-const closed = {
+export const closed = {
   stake: 'Finish your heist first. Your buy-in is on the table.',
   party: 'Finish the party round first. The table is waiting on you.',
 }
