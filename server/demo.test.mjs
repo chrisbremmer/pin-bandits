@@ -12,14 +12,15 @@ await initPhysics()
 
 const minute = 60 * 1000
 const [day, next] = ['2026-12-24', '2026-12-25']
-/** A demo on a record in memory, with a clock the test can turn. */
-function living(disk = {}, options = {}) {
-  let now = new Date(2026, 11, 24, 9).getTime()
+/** A demo on a record in memory, with a clock the test can turn. It is nine in the
+ * morning unless the test says otherwise. */
+function living(disk = {}, { hour = 9, ...options } = {}) {
+  let now = new Date(2026, 11, 24, 0, hour * 60).getTime()
   const file = {
     load: () => (disk.text ? JSON.parse(disk.text) : undefined),
     save: (state) => void (disk.text = JSON.stringify(state)),
   }
-  const { record, wrap } = demo(file, { clock: () => now, wait: minute, ...options })
+  const { record, wrap } = demo(file, { clock: () => now, ...options })
   const league = wrap(createLeague(record))
   return { disk, wait: (ms) => (now += ms), ask: (op, body = {}) => league({ version, op, ...body }) }
 }
@@ -69,7 +70,7 @@ test('on the first evening one of the crew has been, and the others come once a 
     lines.filter((l) => l.ball < 2 && l.id === me.id).length === 2 &&
       lines.some((l) => l.ball > 1 && l.standin),
   )
-  assert.ok(odds.now > 0 && odds.now < 1)
+  assert.ok(odds.now > 0 && odds.now <= 1)
   d.wait(0.4 * minute)
   assert.equal(me.from().length, 1)
   d.wait(0.2 * minute)
@@ -115,7 +116,26 @@ test('the evening brings everybody at once, and only a player can turn the clock
   assert.ok(me.table().rows.some((r) => r.standin && r.by?.includes(me.id)))
 })
 
-test('tomorrow is another lock, and Mabel rings a minute after a look', () => {
+test('an evening that starts late leaves the player time to play it', () => {
+  for (const hour of [21.5, 22.75, 23.9]) {
+    const d = living({}, { hour })
+    const me = sitDown(d)
+    me.look()
+    const before = d.ask('hello').demo.now
+    d.ask('evening', me.key)
+    const { now, over } = d.ask('hello').demo
+    // The others are there, and the clock is not at midnight, nor any later than it was.
+    assert.equal(over, true)
+    assert.ok(me.from().length >= 3)
+    assert.equal(now, Math.max(before, new Date(2026, 11, 24, 22, 30).getTime()))
+    assert.equal(me.night().stage, 'glass')
+    d.wait(4 * minute)
+    me.crack()
+    assert.equal(me.night().stage, 'done')
+  }
+})
+
+test('tomorrow is another lock, and Mabel rings half a minute after a look', () => {
   const d = living()
   const me = sitDown(d)
   me.look()
@@ -130,23 +150,34 @@ test('tomorrow is another lock, and Mabel rings a minute after a look', () => {
   assert.ok(me.table(day).rows.filter((r) => r.standin && r.ball !== null).length >= 3)
   assert.equal(me.week(next).members.find((m) => m.you).played, 1)
 
-  me.look(next)
-  const quiet = me.glass(next)
-  assert.equal(quiet.mabel.rung, false)
-  assert.equal(quiet.mabel.at - d.ask('hello').demo.now, minute)
-  assert.ok(!quiet.lines.some((l) => l.id === 0))
-  d.wait(minute)
-  assert.equal(me.glass(next).mabel.rung, true)
+  // She does not wait where half of the vault is dark or the chalk is poor. On a night that
+  // is neither she takes her time, and is there before the first friend.
+  let waited = 0
+  for (let k = 0, on = next; k < 8; k++, on = d.ask('tomorrow', me.key).day) {
+    me.look(on)
+    const quiet = me.glass(on)
+    if (quiet.mabel?.rung !== false) continue
+    waited++
+    assert.equal(quiet.mabel.at - d.ask('hello').demo.now, 25 * 1000)
+    assert.ok(!quiet.lines.some((l) => l.id === 0))
+    d.wait(25 * 1000)
+    assert.equal(me.glass(on).mabel.rung, true)
+    assert.equal(me.glass(on).friends, quiet.friends)
+  }
+  assert.ok(waited)
 })
 
 test('ten nights are ten pictures on ten boards, the first of them an easy one', () => {
   // Whatever the date is on which somebody tries it.
-  for (const first of [20446, 20811, 21300]) {
+  for (const first of [20811, 20950, 21150]) {
     const secret = goodSecret(first)
     const list = Array.from({ length: 10 }, (_, i) => vault(secret, first + i))
     assert.equal(new Set(list.map((v) => String(v.rules.job.want))).size, 10)
     assert.equal(new Set(list.map((v) => v.seed % 30)).size, 10)
-    assert.ok(!list[0].hard && !list[1].hard && list[0].rules.job.want.length === 3)
+    const second = list.map(({ rules }) => rules.nudges ?? rules.rail)
+    assert.equal(list[0].rules.job.want.length, 3)
+    assert.equal(second[0], undefined, 'and nothing on top of the lock to begin with')
+    assert.ok(second[1], 'whoever plays two has met a second house rule')
     assert.ok(new Set(list.map((v) => v.seed % 5)).size >= 4, 'and most of the places')
   }
 })

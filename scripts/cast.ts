@@ -3,7 +3,7 @@
 // their results are earned. scripts/standins.ts seats them in any league, and
 // server/demo.mjs in the demo's.
 import type { Calls, Daily, Identity } from '../src/league'
-import { dice, stroll } from '../src/moves'
+import { dice } from '../src/moves'
 import { lockOf, shotAt, shots, type Player } from '../src/odds'
 import { advance, start, type Action } from '../src/rules'
 
@@ -44,8 +44,8 @@ export function look(ask: Ask, who: StandIn, day: string) {
   const thrown = lockOf(d.seed, d.rules).look(from, skills[who.skill].thoughts, luck(d, who, 0))
   ask('play', { ...at, kind: 'look', actions: thrown.map(drop) })
 }
-/** The run that counts, by the chalk on their glass and then through the room.
- * `follow` is somebody whose chalk they would rather use than anybody else's. */
+/** The run that counts, by the chalk on their glass. `follow` is somebody whose
+ * chalk they would rather use than anybody else's. */
 export function crack(ask: Ask, who: StandIn, day: string, follow?: number) {
   const at = { token: who.token, day }
   const d = ask('daily', at)
@@ -65,5 +65,5 @@ export function crack(ask: Ask, who: StandIn, day: string, follow?: number) {
     lit = lock.after(lit, ball, shot)
     g = advance(g, drop(shot))
   }
-  ask('play', { ...at, kind: 'crack', actions: stroll(g, R).actions })
+  ask('play', { ...at, kind: 'crack', actions: g.actions })
 }

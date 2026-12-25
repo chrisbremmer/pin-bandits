@@ -38,21 +38,22 @@ const oClock = (n, hour) => {
 /** How many have looked before a real player gets there, night by night, so that
  * player is sometimes the first and sometimes sees the other half. */
 const early = [1, 1, 0, 3, 2]
-/** When the others come in after that player's look, in Mabel's waits: the first
- * and the last of them. */
-const arrivals = [0.5, 3.6]
+/** When the others come in after that player's look, in Mabel's waits: the first, half a
+ * minute after it, and the last of them. She rings before anybody else can bring what
+ * she would have, so that a wait for her is seen to end. */
+const arrivals = [1.2, 8.6]
 const nights = 10
 const lines = new Set(pictures.slice(0, 6).map((p) => String(p.want)))
 
-/** A secret whose first night is an easy one to start on, three in a line, and
- * whose ten nights are ten different pictures on ten different boards. */
+/** A secret whose first night is an easy one to start on, three in a line and no
+ * second house rule, and whose ten nights are ten different pictures on ten different
+ * boards. The second night has a second rule: whoever plays only a few should meet one. */
 export function goodSecret(first) {
+  const ruled = ({ rules }) => rules.nudges !== undefined || rules.rail !== undefined
   for (let k = 0; ; k++) {
     const secret = 'demo ' + k
     const list = Array.from({ length: nights }, (_, i) => vault(secret, first + i))
-    const [{ rules, hard }, second] = list
-    if (hard || second.hard || !lines.has(String(rules.job.want)) || rules.blurb.split('.').length > 2)
-      continue
+    if (ruled(list[0]) || !ruled(list[1]) || !lines.has(String(list[0].rules.job.want))) continue
     if (new Set(list.map((v) => v.seed % 30)).size < nights) continue
     if (new Set(list.map((v) => String(v.rules.job.want))).size < nights) continue
     const [half] = measure(lockOf(list[0].seed, list[0].rules), 'casual', dice(k), 60)
@@ -62,18 +63,18 @@ export function goodSecret(first) {
 
 /** What the party server needs: `record` for createLeague, and `wrap` for the
  * league it makes. `file` is a store of its own, never the real league's. */
-export function demo(file, { wait = minute, clock = Date.now, fresh = false } = {}) {
+export function demo(file, { wait = 25 * 1000, clock = Date.now, fresh = false } = {}) {
   // Skipping a night deals the next one there and then, so shots are looked up.
   supply(reader(table.shots))
   const kept = file.load()
   // LEAGUE_DATA may name a real league by mistake. Never play over, or empty, one of those.
   if (kept && !kept.demo) throw new Error('That league file is not a demo. Name another in LEAGUE_DATA.')
   // One from another form of the daily is of no more use.
-  const saved = fresh || kept?.demo !== 2 ? undefined : kept
+  const saved = fresh || kept?.demo !== 3 ? undefined : kept
   // Nights and hours skipped, the first night, the nights the stand-ins are done
   // with, and when a real player first looked on each.
   const state = {
-    demo: 2,
+    demo: 3,
     skipped: 0,
     later: 0,
     first: localDay(clock()),
@@ -152,13 +153,13 @@ export function demo(file, { wait = minute, clock = Date.now, fresh = false } = 
     function evening() {
       const time = now()
       const n = localDay(time)
-      // Half past seven, or a while from now if it is that late already.
-      const to = Math.min(Math.max(oClock(n, 19.5), time + 90 * minute), oClock(n, 24) - minute)
-      if (to > time) {
-        finish(n, time, to)
-        state.later += to - time
-        keep()
-      }
+      // Half past seven, or a while from now if it is that late already. The evening they
+      // come in leaves time to play it: late at night the clock stays where it is.
+      const last = state.over[dayName(n)] ? oClock(n, 24) - minute : Math.max(time, oClock(n, 22.5))
+      const to = Math.min(Math.max(oClock(n, 19.5), time + 90 * minute), last)
+      finish(n, time, to)
+      state.later += to - time
+      keep()
     }
     function tomorrow() {
       const n = localDay(now())
