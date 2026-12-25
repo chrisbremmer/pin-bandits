@@ -705,7 +705,7 @@ export function jobDesk(host: Host) {
   /** Which chute of a vault is shut, and by whom. The first has nobody at the door. */
   const sits = (seed: number, stop: number, attempt = 0) => {
     const at = job.watched(seed, stop, attempt)
-    return at === undefined ? '' : `The watchman sits at <b>chute ${at + 1}</b>.`
+    return at === undefined ? '' : `The watchman sits at <b>chute&nbsp;${at + 1}</b>.`
   }
   const lamps = (rung: number) =>
     `<span class="lamps" aria-hidden="true">${Array.from({ length: job.alarms }, (_, i) => `<i class="${i < rung ? 'on' : ''}"></i>`).join('')}</span>`

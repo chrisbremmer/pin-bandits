@@ -104,7 +104,8 @@ export const arrowSpots = (ball: Spot): Arrow[] =>
     const [low, high] = way < 0 ? [44, 460] : [140, 556]
     const x = Math.min(high, Math.max(low, ball.x + way * 78)),
       off = Math.min(78, Math.max(0, 4 * (52 - Math.abs(x - ball.x)))),
-      under = ball.y < 116,
+      // Higher up there is no room over the ball for an arrow and its slip.
+      under = ball.y < 144,
       y = ball.y + (under ? off : -off),
       gone = off > 40
     return {

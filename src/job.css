@@ -115,6 +115,9 @@ dialog .parked {
   .climb i {
     display: none;
   }
+  .climb i + em:before {
+    content: '· ';
+  }
 }
 @container (width < 185px) {
   .climb strong {
