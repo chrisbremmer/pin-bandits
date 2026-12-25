@@ -25,24 +25,28 @@ const ringed = (g: Game, lane: number) =>
 const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 /** The first job that offers these gadgets one after the other, at the vault after
- * them, once this drop has been made there. The watchman sits at none of these chutes. */
-function holding(kit: string[], drop: Action, open: number[]) {
+ * them, once this drop has been made there. The watchman sits at none of these chutes,
+ * and where a next drop is named, it does not crack the vault. */
+function holding(kit: string[], drop: Action, open: number[], next?: Action) {
   const offers = (seed: number) =>
     kit.every((id, stop) => job.offer({ seed, stop, kit: kit.slice(0, stop) }).includes(id))
-  let dealt = 1
-  while (
-    open.includes(job.watched(dealt, kit.length)!) ||
-    job.tour(dealt, 0)[kit.length].contract?.id === 'steady-hands' ||
-    !offers(dealt)
-  )
-    dealt++
-  let s = job.open(dealt, 0)
-  for (const id of kit) {
-    const v = job.vault(s, cased),
-      done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target } as Game
-    s = job.pick(job.settle(s, done, cased), id)
+  for (let dealt = 1; ; dealt++) {
+    if (
+      open.includes(job.watched(dealt, kit.length)!) ||
+      job.tour(dealt, 0)[kit.length].contract?.id === 'steady-hands' ||
+      !offers(dealt)
+    )
+      continue
+    let s = job.open(dealt, 0)
+    for (const id of kit) {
+      const v = job.vault(s, cased),
+        done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target } as Game
+      s = job.pick(job.settle(s, done, cased), id)
+    }
+    s = job.act(s, [drop], cased)
+    if (next && job.sure(advance(job.heist(s, cased), next)) >= job.vault(s, cased).target) continue
+    return s
   }
-  return job.act(s, [drop], cased)
 }
 /** Opens the page on a job in hand, on one drop feel. */
 async function open(page: Page, sheet: job.Sheet, feel: string) {
@@ -203,7 +207,9 @@ test.describe('while the kit is counted up', () => {
   async function counting(page: Page) {
     const kit = ['side-step', 'right-boot', 'knee-pads', 'dance-card']
     await page.clock.install()
-    await open(page, holding(kit, { type: 'drop', lane: 0, rail: 1 }, [0, 1, 4]), 'line')
+    const [first, second] = [0, 1].map((lane) => ({ type: 'drop', lane, rail: 1 }) as const)
+    // A cracked vault would hold the table for its own moment.
+    await open(page, holding(kit, first, [0, 1, 4], second), 'line')
     await page.keyboard.press('2')
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000)
     await command(page, 'drop').click()
