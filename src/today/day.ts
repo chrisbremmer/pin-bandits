@@ -63,7 +63,7 @@ export const list = (names: string[], and = 'and') =>
 /** The half of a vault that starts at this ball. */
 // The last number never starts a line by itself.
 export const half = (from: number) => (from ? 'balls 3 and\u00a04' : 'balls 1 and\u00a02')
-const nobody = (ids: number[], want: number[]) =>
+const nobody = (ids: number[], want: number[], yet = ' yet') =>
   `Nobody has found ${
     ids.length === want.length
       ? 'any of it'
@@ -71,7 +71,7 @@ const nobody = (ids: number[], want: number[]) =>
           ids.map((id) => the(id, want)),
           'or',
         )
-  } yet.`
+  }${yet}.`
 /** What a look could still do for the friends who have been, for the front page. It goes
  * by symbol, never by ball: where to look is not the paper's to say. Somebody `fresh`
  * has never seen a way to light anything, and is not asked for a shorter one. */
@@ -109,6 +109,11 @@ export function ahead(table?: Table, known: number[] = []) {
 }
 const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 
+const theirs = (id: number, crew: (Face & { you?: boolean })[]) => {
+  const friend = id ? (crew.find((r) => r.id === id) ?? { name: 'a friend' }) : { name: 'Mabel' }
+  return named({ ...friend, name: friend.name + '’s chalk' })
+}
+
 /** What came of a run, in a headline's words. */
 export const outcome = (ball: number) => (ball ? 'Cracked on ball ' + ball : 'The vault held')
 /** Whose chalk my balls went down: "Two balls on Dot's chalk, one on your own and one
@@ -118,14 +123,22 @@ export function credit(by: Result['by'], me: number, crew: (Face & { you?: boole
   for (const id of by) sum.set(id, (sum.get(id) ?? 0) + 1)
   const who = (id: number | null) => {
     if (id === null) return 'where nobody had been'
-    if (id === me) return 'on your own'
-    const friend = id ? (crew.find((r) => r.id === id) ?? { name: 'a friend' }) : { name: 'Mabel' }
-    return 'on ' + named({ ...friend, name: friend.name + '’s chalk' })
+    return id === me ? 'on your own' : 'on ' + theirs(id, crew)
   }
   const parts = [...sum]
     .sort(([a, n], [b, m]) => Number(a === null) - Number(b === null) || m - n)
     .map(([id, n], i) => (i ? low(n) : count(n) + (n === 1 ? ' ball' : ' balls')) + ' ' + who(id))
   return list(parts) + '.'
+}
+/** The same for whoever reads it in the group chat: "with two balls on Dot's chalk and one
+ * of my own". A shot that I had thrown before is my own as well. */
+export function thanks(by: Result['by'], me: number, crew: (Face & { you?: boolean })[]) {
+  const sum = new Map<number, number>()
+  for (const id of by) if (id !== null && id !== me) sum.set(id, (sum.get(id) ?? 0) + 1)
+  const parts = [...sum].sort(([, n], [, m]) => m - n).map(([id, n]) => ({ n, on: 'on ' + theirs(id, crew) }))
+  const own = by.length - parts.reduce((all, { n }) => all + n, 0)
+  if (own) parts.push({ n: own, on: 'of my own' })
+  return 'with ' + list(parts.map(({ n, on }, i) => (i ? low(n) : balls(n)) + ' ' + on))
 }
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {
@@ -298,16 +311,21 @@ export function stamps(week: Week, me: number) {
 export const ranked = (members: Week['members']) =>
   members.filter((m) => m.played).sort((a, b) => b.opened - a.opened || a.balls - b.balls || a.id - b.id)
 
-/** What a player pastes into the group chat. It says how it went and nothing
- * about how it is done: no symbol, no door, no chute. */
+/** What a player pastes into the group chat after a run. It says how it went and whose
+ * chalk it was, and nothing about how it is done: no symbol, no door, no chute. */
 export const line = (
-  o: { day: string; late?: boolean; crew?: string; url: string } & Pick<Result, 'ball' | 'sure'>,
+  o: { day: string; late?: boolean; thanks?: string; crew?: string; url: string } & Pick<
+    Result,
+    'ball' | 'sure'
+  >,
 ) => {
   const n = better(o)
   const how = [
     outcome(o.ball).toLowerCase().replace('the vault ', ''),
     n === 'any' ? 'where the glass had no way in' : n ? low(n) + ' better than the glass' : '',
     o.late ? 'late' : '',
+    // Nobody's chalk is to blame for a vault that held.
+    (o.ball && o.thanks) || '',
   ]
   return [
     `Pin Bandits, ${dateline(o.day, 'short')}: ${how.filter(Boolean).join(', ')}.`,
@@ -316,6 +334,44 @@ export const line = (
   ]
     .filter(Boolean)
     .join(' ')
+}
+
+/** And after a look: it asks for what the night still wants, so that somebody comes and
+ * does it. It names who has which symbol, and never the ball or the chute that lights it.
+ * `fresh` is a look that is just over. What it found goes to whoever had been missing it. */
+export function plea(
+  { daily, glass, table }: Now,
+  o: { me: { id: number; name: string }; crew: string; fresh?: boolean; url: string },
+) {
+  const want = wanted({ twist: daily.rules })
+  const names = (ids: number[]) => ids.map((id) => the(id, want))
+  let left = want
+  const has = [o.me, ...daily.looks, { id: 0, name: 'Mabel' }].flatMap((who) => {
+    const lit = (glass?.lines ?? []).flatMap((l) =>
+      [l, ...(l.also ?? [])].some((p) => p.id === who.id) ? l.lit : [],
+    )
+    const ids = left.filter((id) => lit.includes(id))
+    left = left.filter((id) => !ids.includes(id))
+    return ids.length ? [{ who: named(who), what: list(names(ids)) }] : []
+  })
+  const dark = left.length ? nobody(left, want, '') : ''
+  const found = (o.fresh && daily.found) || []
+  const say = () => {
+    if (found.length) {
+      const what = list(names(found).map((name) => name.replace('the ', '')))
+      const who = daily.looks.length > 2 ? o.crew : everybody(daily.looks)
+      return [`Found your ${what}, ${who}.`, dark, o.me.name + '.']
+    }
+    if (dark) {
+      const all = has.map(({ who, what }, i) => `${who} ${i ? '' : 'has '}${what}`)
+      const last = all.length > 1 ? ', and ' + all.pop() : ''
+      return [all.length ? all.join(', ') + last + '.' : o.me.name + ' has looked.', dark]
+    }
+    // Whether somebody who has been in opened it is still sealed.
+    const been = went(table).length
+    return ['The whole picture is on the glass.', been ? 'Who is next?' : 'Who opens it first?']
+  }
+  return [...say(), o.url].filter(Boolean).join(' ')
 }
 
 /** The next local midnight, when the next vault opens. The calendar works it

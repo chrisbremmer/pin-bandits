@@ -24,11 +24,13 @@ import {
   orders,
   overnight,
   owing,
+  plea,
   ranked,
   shotOf,
   stamps,
   step,
   tally,
+  thanks,
   unfound,
 } from '../src/today/day'
 import { ends, live, open, pencil, plate, wanted, word, type Plan } from '../src/today/glass'
@@ -663,17 +665,88 @@ test('the copied line says how it went and gives nothing away', () => {
     'Pin Bandits, Mon 28 Dec: cracked on ball 3. Quiet Owls. https://game.example/#today',
   )
   assert.equal(line({ day, ball: 0, url }), 'Pin Bandits, Mon 28 Dec: held. https://game.example/#today')
+  // Friends hear whose chalk it was, and what is new to them is the player's own.
+  const rows = table([[dot, undefined]]).rows
+  const by = (ids: Result['by']) => thanks(ids, 1, rows)
+  assert.equal(
+    line({ day, ball: 3, thanks: by([2, null, 2]), crew: 'Quiet Owls', url }),
+    'Pin Bandits, Mon 28 Dec: cracked on ball 3, with two balls on Dot’s chalk (stand-in) and one of my own. Quiet Owls. https://game.example/#today',
+  )
+  assert.equal(by([0, 9]), 'with one ball on Mabel’s chalk and one on a friend’s chalk')
+  assert.equal(by([1, null, 2]), 'with one ball on Dot’s chalk (stand-in) and two of my own')
+  assert.equal(by([null]), 'with one ball of my own')
+  assert.match(line({ day, ball: 0, thanks: by([2, 2, 2, 2]), url }), /: held\. https/, 'nobody is blamed')
   // One played after its night was over cannot pass for that night's.
   assert.equal(
     line({ day, ball: 2, late: true, url }),
     'Pin Bandits, Mon 28 Dec: cracked on ball 2, late. https://game.example/#today',
   )
   // Not the picture, not a symbol and not a way in.
-  const words = [...pictures.map((p) => p.name), 'moon', 'star', 'bolt', 'chute', 'chalk', 'reels', 'wheel']
+  const words = [...pictures.map((p) => p.name), 'moon', 'star', 'bolt', 'chute', 'reels', 'wheel']
   for (const ball of [0, 1, 2, 3, 4])
     for (const sure of [undefined, 0, 2, 4])
       for (const word of words)
-        assert.ok(!line({ day, ball, sure, crew: 'Quiet Owls', url }).toLowerCase().includes(word), word)
+        assert.ok(
+          !line({ day, ball, sure, thanks: by([2, 1]), crew: 'Quiet Owls', url })
+            .toLowerCase()
+            .includes(word),
+          word,
+        )
+})
+
+test('after a look the line for the chat asks for what the night still wants', () => {
+  const me = { id: 1, name: 'Copper Fox' }
+  const [moon, star] = [lights(0, [0]), lights(1, [3])]
+  const mine = [chalk(1, 0, moon), chalk(1, 1, star)]
+  const bolt = chalk(moth.id, 3, lights(3, [6]))
+  const magpie = { id: 4, name: 'Dapper Magpie', from: 2 as const, at: 0 }
+  const moths = { ...moth, from: 2 as const, at: 0 }
+  const says = (lines: Chalk[], more: Partial<Daily> = {}, fresh = true, rows?: Table) =>
+    plea(
+      { daily: daily({ looks: [], ...more }), glass: { ...glass(), lines }, table: rows },
+      { me, crew: 'Quiet Owls', fresh, url: '#today' },
+    )
+  assert.equal(says(mine), 'Copper Fox has the moon and the star. Nobody has found the bolt. #today')
+  assert.equal(
+    says([chalk(1, 0, lights(0, []))]),
+    'Copper Fox has looked. Nobody has found any of it. #today',
+  )
+  // Whoever had it first has it. What a friend threw as well stands under one name.
+  const also = { ...chalk(moth.id, 0, moon), also: [me] }
+  assert.equal(
+    says([also, chalk(1, 1, lights(1, []))], { looks: [moths] }),
+    'Copper Fox has the moon. Nobody has found the star or the bolt. #today',
+  )
+  assert.equal(
+    says([mine[0], chalk(magpie.id, 3, lights(3, [6]))], { looks: [magpie] }),
+    'Copper Fox has the moon, and Dapper Magpie the bolt. Nobody has found the star. #today',
+  )
+  assert.equal(
+    says([mine[0], { ...chalk(0, 3, lights(3, [6])), name: 'Mabel' }]),
+    'Copper Fox has the moon, and Mabel the bolt. Nobody has found the star. #today',
+  )
+  // What somebody had been missing goes to them, with a name under it.
+  const all = [...mine, bolt]
+  assert.equal(says(all, { looks: [moths], found: [3] }), 'Found your star, Velvet Moth. Copper Fox. #today')
+  assert.equal(
+    says(mine, { looks: [moths, magpie], found: [0, 3] }),
+    'Found your moon and star, Velvet Moth and Dapper Magpie. Nobody has found the bolt. Copper Fox. #today',
+  )
+  assert.match(
+    says(all, { looks: [moths, magpie, daily().looks[0]], found: [3] }),
+    /^Found your star, Quiet Owls\./,
+  )
+  // Later on, and with nothing left to find, it is about the lock.
+  const lit = 'The whole picture is on the glass. '
+  assert.equal(says(all, { looks: [moths], found: [3] }, false), lit + 'Who opens it first? #today')
+  assert.equal(says(all, { looks: [moths] }), lit + 'Who opens it first? #today')
+  const rows = [{ ...moth, you: false, looked: true, cracked: true }]
+  assert.equal(
+    says(all, { looks: [moths] }, true, { day, crew, sealed: true, rows }),
+    lit + 'Who is next? #today',
+  )
+  // Never a ball, and never a chute.
+  assert.doesNotMatch(says(all) + says(mine), /ball|chute|\d/)
 })
 
 const week = (over: Partial<Week> = {}): Week => ({

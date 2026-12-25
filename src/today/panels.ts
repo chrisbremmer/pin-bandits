@@ -386,6 +386,9 @@ export function leavePanel(o: {
   house?: boolean
   state: 'sending' | 'in' | 'failed'
   problem: string
+  /** For the group chat, once the league has the look and there is somebody to ask. */
+  line?: string
+  copied?: boolean
 }) {
   const want = wanted({ twist: o.daily.rules })
   const lit = want.filter((id) => o.thrown.some((l) => l.lit.includes(id)))
@@ -414,7 +417,9 @@ export function leavePanel(o: {
             o.state === 'sending' ? 'Handing it in…' : orders.glass,
             'red main',
             o.state === 'sending' ? 'disabled' : 'autofocus',
-          ) + (crew ? `<p class="fine">${crew} can read it now, and you can read theirs.</p>` : '')
+          ) +
+          (crew ? `<p class="fine">${crew} can read it now, and you can read theirs.</p>` : '') +
+          paste(o)
       : o.crew
         ? button('today:sign:crew', `Sign and join ${o.crew.name}`, 'red main', 'autofocus') +
           (o.house ? '<p class="fine">Six stand-ins, played by this computer.</p>' : '') +
@@ -475,6 +480,7 @@ export interface Paper {
   notice: string
   /** The crew that has a seat for somebody who has signed already. */
   host?: Crew
+  /** For the group chat: what this night still wants, or how it went. */
   line: string
   copied: boolean
   /** The link that leads to this player's crew. */
@@ -483,6 +489,10 @@ export interface Paper {
   founded: boolean
 }
 export const copied = 'Copied. Paste it to your friends.'
+const paste = (o: { line?: string; copied?: boolean }) =>
+  o.line
+    ? `<div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
+    : ''
 /** The latest of the news. A big crew's would push everything else off the page. */
 const latest = (all: string[], most = 5) =>
   all.length > most ? [`${count(all.length - most + 1)} more of you have been.`, ...all.slice(1 - most)] : all
@@ -532,7 +542,7 @@ export function frontPage(o: Paper) {
     ${main('today:look')}<p class="fine">Two balls. Nothing counts yet.${seat}</p>${early}`,
     looking: `${main('today:resume')}<p class="fine">You have ${half(daily.from)}. Nothing counts yet.</p>`,
     sign: `${main('today:resume')}<p class="fine">Your two balls are thrown. They want a name.</p>`,
-    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">One go, four balls. The fewer it takes, the better.</p>${early}`,
+    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">One go, four balls. The fewer it takes, the better.</p>${early}${paste(o)}`,
     cracking: `${main('today:resume')}<p class="fine">Ball ${o.ball} of four is next.</p>`,
   }
   return `<div class="racket">${lead(o)}${first && daily.stage === 'look' ? story : ''}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${lost(o)}</div>${first ? `<h3>How it goes</h3>${how}<p class="fine">Nobody in with you yet? Mabel, at the telephone exchange, rings with a few shots picked at random.</p><p class="fine">Free to play. No chips in, none out. Miss a day and nothing happens.</p>` : ''}${rest(o)}`
@@ -652,7 +662,7 @@ export function clipping(o: Paper, end?: End) {
       ? ''
       : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
   }
-  <div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}${o.invite ? `<small>The link has a seat in ${o.crew!.name} for whoever opens it.</small>` : ''}</div>
+  ${paste(o)}
   ${o.old ? button('today:front', 'Back to today’s paper', back ? 'ink wide' : 'red main', back ? 'data-cancel' : 'autofocus data-cancel') : end || o.over ? button('today:home', 'Back to the game', 'ink wide', 'autofocus data-cancel') : ''}${lost(o)}</div>${rest(o)}${strip(o)}`
 }
 

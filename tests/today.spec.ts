@@ -322,7 +322,7 @@ test.describe('with a league', () => {
       await expect(dialog(page).locator('.credit')).toContainText('where nobody had been')
     const line = await dialog(page).locator('#line').innerText()
     expect(line).toMatch(
-      /^Pin Bandits, \w{3} \d+ \w{3,4}: cracked on ball [34](, .*glass.*)?\. Night Shift\. http\S+#today\/\w{10}$/,
+      /^Pin Bandits, \w{3} \d+ \w{3,4}: cracked on ball [34](, .*glass)?, with (one|two|three|four) balls? .*\. Night Shift\. http\S+#today$/,
     )
 
     // The glass is still there, with the shots that did it.
@@ -480,7 +480,7 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.telegram')).toContainText('weeks, paid')
     await expect(dialog(page)).toContainText('Paid late. What the night came to stands.')
     await expect(dialog(page).locator('.crew .you')).toContainText('Held')
-    await expect(dialog(page).locator('#line')).toContainText(', late. Night Shift.')
+    await expect(dialog(page).locator('#line')).toContainText(/, late, with .+\. Night Shift\./)
     await expect(command(page, 'frame:glass')).toHaveText('See how it was opened')
 
     // Neither the week nor the crew's table has moved. Only the person is paid.
@@ -667,7 +667,9 @@ test.describe('with a league', () => {
     await expect(page.locator('#toast.up')).toHaveCount(0)
   })
 
-  test('a line off the card seats a friend in the crew', async ({ browser }) => {
+  test('an invitation seats a friend in the crew, and the line off the card only shows the way', async ({
+    browser,
+  }) => {
     const { base } = await serve({ demo: false })
     const page = await visit(browser, base + '/#today', {
       permissions: ['clipboard-read', 'clipboard-write'],
@@ -676,7 +678,11 @@ test.describe('with a league', () => {
     await command(page, 'today:later').click()
     await command(page, 'today:found').click()
     // The invitation is what somebody starts a crew for, so it is there to copy.
-    await expect(command(page, 'today:invite')).toBeVisible()
+    await command(page, 'today:invite').click()
+    await expect(command(page, 'today:invite')).toContainText('Copied')
+    const pasted = () => page.evaluate(() => navigator.clipboard.readText())
+    const link = (await pasted()).split(' ').at(-1)!
+    expect(link).toMatch(/#today\/\w{10}$/)
     const crew = await dialog(page).locator('summary').last().innerText()
     await command(page, 'today:glass').click()
     await command(page, 'today:crack').click()
@@ -684,10 +690,7 @@ test.describe('with a league', () => {
     await through(page, planned(daily, [], [0]))
     await command(page, 'today:copy').click()
     await expect(command(page, 'today:copy')).toContainText('Copied')
-    const copied = await page.evaluate(() => navigator.clipboard.readText())
-    expect(copied).toContain(crew + '.')
-    const link = copied.split(' ').at(-1)!
-    expect(link).toMatch(/#today\/\w{10}$/)
+    expect(await pasted()).toMatch(new RegExp(`with .+ of my own\\. ${crew}\\. \\S+#today$`))
 
     const friend = await visit(browser, link)
     await expect(dialog(friend).locator('.seen')).toContainText('has looked', { timeout: 30000 })

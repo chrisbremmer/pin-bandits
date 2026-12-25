@@ -51,8 +51,10 @@ import {
   orders,
   outcome,
   overnight,
+  plea,
   shotOf,
   step,
+  thanks,
   unfound,
   type Seen,
   type Step,
@@ -218,7 +220,8 @@ export function createToday(house: House, ticket: HTMLElement) {
   let was: Seen['odds']
   /** What became of the last night the player was here for, until a paper has told it. */
   let eve: (page.Eve & { read?: true }) | undefined
-  let copied = false
+  /** The line that was copied last. */
+  let copied = ''
   let dated = today()
 
   // ---- Asking the league ----------------------------------------------------
@@ -811,6 +814,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     // Once the league has the look it says what nobody had found. Before that a
     // friend may have been quicker, so only somebody without a name is told now.
     const missing = signed() ? [] : (daily.job?.missing ?? [])
+    const wants = s.state === 'sending' || s.state === 'failed' ? '' : chat(s.day, true)
     return page.leavePanel({
       day: s.day,
       daily,
@@ -822,6 +826,8 @@ export function createToday(house: House, ticket: HTMLElement) {
       house: !!demo && code === demo.crew.code,
       state: s.state === 'other' ? 'in' : s.state,
       problem,
+      line: wants,
+      copied: wants === copied,
     })
   }
   /** The card a run ends on. The result is the page's own until the league has it. */
@@ -867,6 +873,13 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (here === addressed(location.hash) || (here && location.hash)) return
     history.replaceState(null, '', base() + (here ? '#today' : ''))
   }
+  /** What to ask of the crew after a look tonight, if there is anybody in it to ask. */
+  function chat(on: string, fresh = false) {
+    const n = known(on)
+    const all = n?.table?.rows ?? []
+    if (!signed() || !crew || on !== today() || !all.some((r) => !r.you && !r.gone)) return ''
+    return plea(n!, { me: identity()!, crew: crew.name, fresh, url: base() + '#today' })
+  }
   function print(on: string): page.Paper {
     const { daily, glass, openings, table } = known(on)!
     told = notice
@@ -875,8 +888,21 @@ export function createToday(house: House, ticket: HTMLElement) {
     const mine = own()
     const result = daily.paid ?? daily.crack
     const invite = crew ? base() + '#today/' + crew.code : ''
+    const at = stepOf(on)
+    const says =
+      at === 'glass'
+        ? chat(on)
+        : line({
+            day: on,
+            ball: result?.ball ?? 0,
+            sure: result?.sure,
+            late: !!daily.paid || !!daily.crack?.late,
+            thanks: result && thanks(result.by, me(), table?.rows ?? daily.looks),
+            crew: crew?.name,
+            url: base() + '#today',
+          })
     return {
-      step: stepOf(on),
+      step: at,
       daily,
       glass,
       openings,
@@ -899,16 +925,8 @@ export function createToday(house: House, ticket: HTMLElement) {
       demo,
       notice: down ? 'The wire is down. This is the last we heard.' : notice,
       host: old ? undefined : host,
-      line: line({
-        day: on,
-        ball: result?.ball ?? 0,
-        sure: result?.sure,
-        late: !!daily.paid || !!daily.crack?.late,
-        crew: crew?.name,
-        // Whoever opens it finds a seat in the crew, and not only the game.
-        url: invite || base() + '#today',
-      }),
-      copied,
+      line: says,
+      copied: says === copied,
       invite,
       founded,
     }
@@ -980,7 +998,7 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** Opens the paper, with what has happened since it was last read. */
   async function visit(on = today()) {
     issue = on === today() ? '' : on
-    copied = false
+    copied = ''
     if (seat?.beat) {
       still()
       house.redraw()
@@ -1198,7 +1216,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           await sign(arg)
           break
         case 'copy':
-          copied = await copy(cmd, '#line', page.copied)
+          copied = (await copy(cmd, '#line', page.copied)) || copied
           break
         case 'invite':
           await copy(cmd, '#invitation', 'Copied. Send it to a friend.')
@@ -1285,11 +1303,11 @@ export function createToday(house: House, ticket: HTMLElement) {
       getSelection()?.selectAllChildren(line)
       if (!document.execCommand('copy')) {
         tell('Copy the line that is selected now.')
-        return false
+        return ''
       }
     }
     document.querySelector(`[data-cmd="today:${cmd}"]`)!.textContent = done
-    return true
+    return line.textContent!
   }
 
   // ---- Coming and going ------------------------------------------------------------
