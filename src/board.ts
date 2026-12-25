@@ -19,7 +19,7 @@ import { breath, cues, Flight, hover, type Cue, type FX, type Run } from './flig
 import { aim, aimY, saveAimY, type Aim } from './aim'
 import { circled, lean, saves, stroke } from './chalk'
 import { markPay } from './games/kit'
-import { arrowSpots, chuteSlips, nudgeSlips, type Asks, type Sign, type Slip } from './slips'
+import { arrowSpots, chuteSlips, cupTag, nudgeSlips, type Asks, type Sign, type Slip } from './slips'
 import {
   arc,
   box,
@@ -919,14 +919,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       }
       c.setLineDash([])
     }
-    const tag = (text: string, x: number, y: number, down: boolean) => {
-      const tip = down ? 17 : -17
+    const tag = (text: string, x: number, y: number, lean = 0) => {
       poly(
         c,
         [
-          [x - 9, y + tip * 0.8],
-          [x + 9, y + tip * 0.8],
-          [x, y + tip * 1.55],
+          [x - 9 + lean / 2, y + 13.6],
+          [x + 9 + lean / 2, y + 13.6],
+          [x + lean, y + 26.4],
         ],
         chalk,
         '#1a0d08',
@@ -944,13 +943,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       c.globalCompositeOperation = 'source-over'
       // On the rim itself: a ball that passes outside the ring has not touched the symbol.
       dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
-      tag('+' + (markPay.symbol + more), clamp(pin.x, 42, width - 42), pin.y - 60, true)
+      tag('+' + (markPay.symbol + more), clamp(pin.x, 42, width - 42), pin.y - 60)
     }
     const x = cup * well
     dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
-    // Step above the neon marker while it stands on the same cup.
-    const y = venue === 1 && multiplier(view.step, neon(t)) === cup ? 600 : 634
-    tag('+' + (markPay.cup + more), clamp(x + well / 2, 42, width - 42), y, true)
+    const at = cupTag(cup, venue === 1 && multiplier(view.step, neon(t)) === cup)
+    tag('+' + (markPay.cup + more), at.x, at.y, at.lean)
   }
 
   /** The symbol with the ring, wherever this drop has it. */

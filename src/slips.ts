@@ -1,4 +1,5 @@
-// Where the paper slips go on the board, in its own 600 by 720 units.
+// Where the paper slips go on the board, and the tag of a framed cup, in the
+// board's own 600 by 720 units.
 // Plain arithmetic and no drawing, so that a test can hold every slip against
 // the numbers, the ball, the gold pins and the marks.
 import { gateY, lanes } from './physics'
@@ -128,3 +129,12 @@ export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Spot): Slip
     const at = over && over.y > 16 && !(mark && hides(over, mark)) ? over : wall
     return [{ ...at, ...printed(points, 53), w: 56, h: 30, look: points < 0 ? 'cost' : 'best' }]
   })
+/** Where the tag of the framed cup hangs, and how far its tip leans to reach that cup.
+ * It steps over the neon marker when that stands on the same cup, and off to one side
+ * where a symbol would be under it. */
+export function cupTag(cup: number, doubled = false) {
+  const x = Math.min(558, Math.max(42, ((cup + 0.5) * 600) / 7))
+  if (!doubled) return { x, y: 634, lean: 0 }
+  const aside = cup % 2 ? (cup < 5 ? 64 : -64) : 0
+  return { x: x + aside, y: 600, lean: -aside * 0.75 }
+}
