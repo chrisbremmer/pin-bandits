@@ -449,12 +449,17 @@ for (const [width, height, id] of [
     const boxes = []
     for (const [i, button] of buttons.entries()) {
       await expect(button).toContainText(String(pays[i]))
-      await expect(button).toBeInViewport({ ratio: 1 })
-      const { scrolls, box } = await button.evaluate((el) => ({
-        scrolls: el.scrollWidth > el.clientWidth + 1,
-        box: el.getBoundingClientRect().toJSON() as DOMRect,
-      }))
+      // The widest price there is: the crooked floor's 200 under the neon marker.
+      const { scrolls, box } = await button.evaluate((el) => {
+        const price = el.querySelector('b')?.firstChild ?? el.firstChild!
+        price.textContent = price.textContent!.replace(/\d+/, '400')
+        return {
+          scrolls: el.scrollWidth > el.clientWidth + 1,
+          box: el.getBoundingClientRect().toJSON() as DOMRect,
+        }
+      })
       expect(scrolls, 'the price fits its button').toBe(false)
+      await expect(button).toBeInViewport({ ratio: 1 })
       expect(box.height).toBeGreaterThanOrEqual(34)
       boxes.push(box)
     }
@@ -487,6 +492,8 @@ test('a double tap on Drop does not skip the ride, and a tap on the glass is not
   await page.clock.runFor(180)
   await page.mouse.click(x, y)
   await page.clock.runFor(60)
+  // Still the first of the four balls, and still on its way down.
+  await expect(page.locator('.balls .full')).toHaveCount(4)
   await expect(page.locator('#app')).toHaveClass(/flight/)
   await expect(canvas(page)).not.toHaveAttribute('data-cup')
   // The nudge is still there to be used. This one is asked for on the glass.
