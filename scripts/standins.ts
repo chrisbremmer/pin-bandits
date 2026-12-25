@@ -11,7 +11,7 @@
 // your own blind run and the latecomers play their inside jobs with your
 // drops in hand, which is how you earn scout marks.
 import { version } from '../src/challenge'
-import { allows, openDoors, twistById } from '../src/games/twist'
+import { allows, openDoors } from '../src/games/twist'
 import type { Calls, Identity, Route } from '../src/league'
 import { dice, options, stroll } from '../src/moves'
 import { initPhysics } from '../src/physics'
@@ -78,7 +78,7 @@ const count = Number(value('--days') ?? 1)
 // The 30th of February can be parsed, and the 1st of a thirteenth month cannot.
 if (!/^\d{4}-\d{2}-\d{2}$/.test(last) || !(numberOf(last) >= 0) || nameOf(numberOf(last)) !== last)
   fail('Write the day as YYYY-MM-DD.')
-// The league keeps five weeks. Older days would be swept as soon as they were dealt.
+// The league keeps the last 35 days that were played, so a longer stretch would lose its own beginning.
 if (!Number.isInteger(count) || count < 1 || count > 28) fail('Use --days with a number from 1 to 28.')
 const live = openDays()
 if (last > live[live.length - 1]) fail('That day has not begun anywhere yet.')
@@ -147,7 +147,7 @@ function play() {
     // Each takes their own days off, the same ones however often this runs.
     const here = crowd.filter((who) => (n * 3 + who.seat * 2) % 7 >= who.off)
     const vault = ask('daily', { token: crowd[0].token, day })
-    const fresh = () => start(vault.seed, undefined, vault.twist ? twistById(vault.twist) : null)
+    const fresh = () => start(vault.seed, undefined, vault.rules)
     const stage = (who: Identity) => ask('daily', { token: who.token, day }).stage
     const submit = (who: Identity, run: Game) => {
       ask('submit', { token: who.token, day, actions: run.actions })
@@ -172,10 +172,7 @@ function play() {
     }
 
     const table = ask('table', { token: here[0].token, ...at })
-    console.log(
-      `\n${day}  ${vault.twist ? twistById(vault.twist)!.name : 'No twist'}  par ${table.par}` +
-        (open ? '' : '  (over)'),
-    )
+    console.log(`\n${day}  ${vault.rules?.name ?? 'No twist'}  par ${table.par}` + (open ? '' : '  (over)'))
     for (const row of table.rows) {
       const who = crowd.find((p) => p.id === row.id)
       const score = (label: string, n: number | boolean | null) =>

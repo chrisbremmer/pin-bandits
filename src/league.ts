@@ -3,7 +3,7 @@
 // reasons behind the three steps of a day, are in server/league.mjs.
 import { version } from './challenge'
 import { Fault } from './party/api'
-import type { Action } from './rules'
+import type { Action, Twist } from './rules'
 
 /** `absent` means nothing here speaks the league protocol, `offline` that it
  * did not answer this time, `aborted` that the caller gave up. Every other
@@ -26,12 +26,17 @@ export interface Crew {
 export interface Joined extends Crew {
   size: number
 }
-export type Stage = 'blind' | 'intel' | 'done'
-export interface Daily {
-  day: string
+/** One day's vault. `start(seed, undefined, rules)` is the heist everybody plays. */
+export interface Board {
   seed: number
   /** An id from the twist catalogue, or null for the game as printed. */
   twist: string | null
+  /** That twist's rules as they were on the day. The catalogue may have changed since. */
+  rules?: Twist
+}
+export type Stage = 'blind' | 'intel' | 'done'
+export interface Daily extends Board {
+  day: string
   /** The median of a few hundred heists nobody steered on this vault. */
   par: number
   /** `blind` before my first finished run, `intel` after it, `done` after my second. */
@@ -71,7 +76,7 @@ export interface Route {
   standin?: true
   kind: 'blind' | 'inside'
   score: number
-  /** Replays exactly on the day's seed and twist. */
+  /** Replays exactly on the day's board. */
   actions: Action[]
 }
 /** One setup shot. `shoot(seed, step, chute, rail, nudge)` shows what it does. */
@@ -81,7 +86,8 @@ export interface Shot {
   rail: number
   nudge: number
 }
-export interface Intel {
+/** Carries the board too, because `daily` stops answering when a day is over. */
+export interface Intel extends Board {
   /** Every counted run in the crew, my own included, first played first. */
   routes: Route[]
   /** Three shots nobody in the crew has shown, once the wait is over. */

@@ -24,7 +24,7 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { start, advance } from '../src/rules.ts'
 import { version } from '../src/challenge.ts'
 import { shoot } from '../src/shot.ts'
-import { setupDrops, twistById, twists } from '../src/games/twist.ts'
+import { checkTwist, setupDrops, twistById, twists } from '../src/games/twist.ts'
 import { carries, dice, stroll } from '../src/moves.ts'
 import { cleanAction, cleanName, PartyError, roomKey } from './lobby.mjs'
 
@@ -51,7 +51,7 @@ export const limits = {
   wait: 3 * hour,
   /** The same run again this soon is a lost answer being sent again. */
   echo: 30 * 1000,
-  /** Days kept on the record. */
+  /** Days kept on the record, counting those that somebody played. */
   days: 35,
 }
 const venues = 5
@@ -192,6 +192,7 @@ function whole({ v, version, secret, serial, players, crews, days }) {
       (d, day) =>
         dayNumber(day) !== undefined &&
         (d.twist === null || text(d.twist)) &&
+        (!d.rules || checkTwist(d.rules)) &&
         count(d.seed, d.count) &&
         Number.isFinite(d.par) &&
         each(
@@ -238,13 +239,24 @@ export function createLeague({
       : checkRecord(saved)
   if (secret !== undefined) state.secret = secret
   const keep = () => save?.(state)
+  /** A twist's rules as they stand in the catalogue, or undefined for the game as printed. */
+  const rulesOf = (id) => {
+    const twist = id && catalogue(id)
+    return twist ? checkTwist(twist) : undefined
+  }
+  const played = (d) => Object.keys(d.runs).length > 0
   // Runs are kept as inputs, and inputs only mean something under the rules
   // that took them. After a rules change the scores stay and the routes go. A
-  // day keeps the par its scores were measured against.
+  // day keeps the par its scores were measured against, and a vault nobody has
+  // played yet is dealt again under the rules of now.
   const stale = state.version !== version
-  if (stale)
-    for (const d of Object.values(state.days))
-      for (const run of Object.values(d.runs)) for (const kind of kinds) delete run[kind]?.actions
+  for (const [day, d] of Object.entries(state.days)) {
+    const rules = rulesOf(d.twist)
+    // Days used to keep a twist's name and look the rest up.
+    if (d.twist && !d.rules) Object.assign(d, rules ? { rules } : { twist: null })
+    if (stale) for (const run of Object.values(d.runs)) for (const kind of kinds) delete run[kind]?.actions
+    if (!played(d) && (stale || JSON.stringify(d.rules) !== JSON.stringify(rules))) delete state.days[day]
+  }
   state.version = version
   if (!saved || stale) keep()
   // Tokens are never kept, only what they hash to.
@@ -270,22 +282,36 @@ export function createLeague({
     return { id, name: p.name, ...(p.standin ? { standin: true } : {}) }
   }
   /** Tonight's house rules for a day, or null for the game as printed. */
-  const house = (d) => (d.twist && catalogue(d.twist)) || null
+  const house = (d) => d.rules ?? null
+  /** What a client needs to play a day's vault, or to replay a route on it. */
+  const board = (d) => ({ seed: d.seed, twist: d.twist, ...(d.rules ? { rules: d.rules } : {}) })
 
-  /** A day on the record. An open day is dealt on first sight: its vault, and
-   * a par worked out once. It keeps both for good, whatever the catalogue
-   * holds later. */
+  /** A day on the record. An open day is dealt on first sight: its vault, the
+   * house rules in full, and a par worked out once. Once somebody has played
+   * it, it keeps them for good, whatever the catalogue says later. */
   function dayAt(n, dealing) {
     const day = dayName(n)
     const known = own(state.days, day)
     if (known || !dealing) return known
     const { seed, twist } = vault(state.secret, n)
-    const d = { seed, twist: twist && catalogue(twist) ? twist : null, par: 0, count: 0, runs: {} }
-    d.par = parOf(seed, house(d))
-    state.days[day] = d
-    for (const old of Object.keys(state.days)) if (dayNumber(old) < n - limits.days) delete state.days[old]
+    const rules = rulesOf(twist)
+    const drawn = rules ? { twist, rules } : { twist: null }
+    state.days[day] = { seed, ...drawn, par: parOf(seed, rules), count: 0, runs: {} }
+    sweep(n)
     keep()
-    return d
+    return state.days[day]
+  }
+  /** Lets the oldest days go. The ones somebody played are counted, never
+   * dated: one start with the clock far ahead would make them all old. */
+  function sweep(n) {
+    const days = Object.entries(state.days)
+    const kept = days
+      .filter(([, d]) => played(d))
+      .map(([day]) => day)
+      .sort()
+      .slice(-limits.days)
+    for (const [day, d] of days)
+      if (day < (played(d) ? kept[0] : dayName(n - limits.days))) delete state.days[day]
   }
   /** Every counted run of a crew on one day, first played first. Routes that a
    * rules change made unreadable are left out. */
@@ -464,6 +490,8 @@ export function createLeague({
       const routes = runsOf(c, d)
       const at = run.blind.at + lookoutWait
       return {
+        // `daily` stops answering when the day is over, and its routes can still be watched.
+        ...board(d),
         routes: routes.map(({ id, kind, score, actions }) => ({ ...face(id), kind, score, actions })),
         lookouts:
           now < at ? { ready: false, at } : { ready: true, at, shots: scouted(data.day, d, me.id, routes) },
@@ -476,8 +504,7 @@ export function createLeague({
       const run = own(d.runs, me.id)
       return {
         day: data.day,
-        seed: d.seed,
-        twist: house(d) ? d.twist : null,
+        ...board(d),
         par: d.par,
         stage: !run?.blind ? 'blind' : !run.inside ? 'intel' : 'done',
         ...(run?.blind ? { blind: run.blind.score, lookoutsAt: run.blind.at + lookoutWait } : {}),

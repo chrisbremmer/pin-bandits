@@ -974,18 +974,128 @@ test('after a rules change the scores stay and the routes go', () => {
   )
 })
 
-test('the record keeps five weeks of days and lets older ones go', () => {
+test('after a rules change a vault nobody has played is dealt again, par and all', () => {
+  const l = league({ plain: false })
+  const ada = l.enroll('Ada')
+  const [now, next] = [day, dayName(today + 1)].map((on) => ada.ask('daily', { day: on }))
+  ada.play(wander(now.seed, 1, now.rules))
+  l.rewrite((record) => {
+    record.version = 'pb2'
+    for (const d of Object.values(record.days)) d.par = 7
+  })
+  l.reopen()
+  assert.equal(ada.ask('daily', { day }).par, 7, 'the par its scores were measured against')
+  assert.deepEqual(ada.ask('daily', { day: next.day }), next)
+})
+
+test('a day keeps the house rules it was played under, whatever the catalogue says later', () => {
+  const dealt = {
+    id: 'dead-centre',
+    name: 'Dead Centre',
+    blurb: 'The middle cup pays 150.',
+    cups: [10, 20, 50, 150, 50, 20, 10],
+  }
+  const cheaper = { ...dealt, blurb: 'The middle cup pays 80.', cups: [10, 20, 50, 80, 50, 20, 10] }
+  let catalogue = dealt
+  const l = league({ plain: false, twist: () => catalogue })
+  const [ada, bo] = ['Ada', 'Bo'].map(l.enroll)
+  const crew = l.crew('Owls', ada, bo)
+  const [{ seed, twist, par }, next] = [day, dayName(today + 1)].map((on) => ada.ask('daily', { day: on }))
+  const run = Array.from({ length: 30 }, (_, k) => wander(seed, k, dealt)).find(
+    (actions) => replay(seed, actions, dealt) !== replay(seed, actions, cheaper),
+  )
+  const score = replay(seed, run, dealt)
+  assert.deepEqual(ada.play(run), { kind: 'blind', score, par })
+
+  // Somebody tunes the twist between two starts, and forgets the rules version.
+  catalogue = cheaper
+  l.reopen()
+  assert.deepEqual(bo.play(run), { kind: 'blind', score, par }, 'the same inputs are the same score')
+  assert.deepEqual(bo.ask('daily', { day }).rules, dealt, 'and a page is told which rules those are')
+  const { routes, rules } = bo.ask('intel', { day, crew })
+  for (const route of routes) assert.equal(replay(seed, route.actions, rules), route.score)
+  // Tomorrow's was dealt and not played, so it can still have the rules of now.
+  const fresh = ada.ask('daily', { day: next.day })
+  assert.deepEqual([fresh.seed, fresh.twist, fresh.rules], [next.seed, next.twist, cheaper])
+  assert.equal(fresh.par, parOf(next.seed, cheaper))
+
+  // The twist leaves the catalogue. A day that was played under it still is.
+  catalogue = undefined
+  l.reopen()
+  const kept = ada.ask('daily', { day })
+  assert.deepEqual([kept.twist, kept.rules, kept.par], [twist, dealt, par])
+  const printed = ada.ask('daily', { day: next.day })
+  assert.deepEqual([printed.twist, printed.rules], [null, undefined])
+  assert.equal(printed.par, parOf(next.seed, null))
+})
+
+test('a record from before days kept their rules opens as it was', () => {
+  const l = league({ plain: false })
+  const ada = l.enroll('Ada')
+  const crew = l.crew('Owls', ada)
+  const { seed, rules } = ada.ask('daily', { day })
+  assert.ok(rules, 'the tests expect a twist today')
+  ada.play(wander(seed, 1, rules))
+  const views = () => [ada.ask('daily', { day }), ada.ask('intel', { day, crew })]
+  const before = views()
+  l.rewrite((record) => delete record.days[day].rules)
+  l.reopen()
+  assert.deepEqual(views(), before)
+  // One whose twist has left the catalogue since was played as printed from then on.
+  l.rewrite((record) => {
+    delete record.days[day].rules
+    record.days[day].twist = 'long-gone'
+  })
+  l.reopen()
+  const lost = ada.ask('daily', { day })
+  assert.deepEqual([lost.twist, lost.rules, lost.stage], [null, undefined, 'intel'])
+})
+
+test('the routes of a day that is over can still be watched', () => {
+  const l = league({ plain: false })
+  const ada = l.enroll('Ada')
+  const crew = l.crew('Owls', ada)
+  const open = ada.ask('daily', { day })
+  ada.play(wander(open.seed, 1, open.rules))
+  l.wind(2 * dayLong)
+  assert.throws(() => ada.ask('daily', { day }), { message: 'That day is over.' })
+  const { seed, twist, rules, routes } = ada.ask('intel', { day, crew })
+  assert.deepEqual([seed, twist], Object.values(vault(secret, today)))
+  assert.deepEqual(rules, twistById(twist))
+  assert.equal(replay(seed, routes[0].actions, rules), routes[0].score)
+})
+
+test('the record keeps the last 35 days that were played, and no clock sweeps them away', () => {
   const l = league({ at: noon(today - 1) })
   const ada = l.enroll('Ada')
-  ada.play(plan(), dayName(today - 1))
+  const crew = l.crew('Owls', ada)
+  const { score } = ada.play(plan(), dayName(today - 1))
   const old = l.record().days[dayName(today - 1)]
-  const [gone, stays] = [dayName(today - limits.days - 1), dayName(today - limits.days)]
-  l.rewrite((record) => (record.days = { [gone]: old, [stays]: old }))
+  // Ada has played every other day for ten weeks. Two more vaults were dealt and never played.
+  const names = Array.from({ length: limits.days + 1 }, (_, i) => dayName(today - 2 * (limits.days + 1 - i)))
+  const [gone, stays] = [dayName(today - limits.days - 2), dayName(today - limits.days)]
+  l.rewrite((record) => {
+    record.days = Object.fromEntries(names.map((on) => [on, old]))
+    for (const on of [gone, stays]) record.days[on] = { ...old, runs: {} }
+  })
   l.reopen()
   l.set(noon(today))
-  assert.deepEqual(Object.keys(l.record().days), [gone, stays])
   ada.ask('daily', { day })
-  assert.deepEqual(Object.keys(l.record().days), [stays, day])
+  assert.deepEqual(Object.keys(l.record().days).sort(), [...names.slice(1), stays, day].sort())
+
+  // One start with the clock a year ahead deals a vault there. It costs nobody a score.
+  l.set(noon(today + 365))
+  ada.ask('daily', { day: dayName(today + 365) })
+  l.set(noon(today))
+  assert.ok(names.slice(1).every((on) => l.record().days[on]))
+  assert.equal(ada.ask('table', { day: names[1], crew }).rows[0].blind, score)
+  // It takes a day that was played to push the oldest one out.
+  ada.play(plan())
+  ada.ask('daily', { day: dayName(today + 1) })
+  assert.deepEqual(
+    [names[1], names[2]].map((on) => on in l.record().days),
+    [false, true],
+  )
 })
 
 test('hostile shapes are refused in words, and pollute nothing', () => {
