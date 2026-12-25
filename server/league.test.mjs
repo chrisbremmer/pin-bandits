@@ -1,8 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createLeague, LeagueError, limits, openDays, parOf, vault } from './league.mjs'
 import { PartyError } from './lobby.mjs'
+import { partyServer } from './party.mjs'
+import { fileStore, leaguePath, lookoutWait, Taken } from './store.mjs'
 import { initPhysics, shoot } from '../src/physics.ts'
 import { version } from '../src/challenge.ts'
 import { twistById, twists } from '../src/games/twist.ts'
@@ -20,6 +29,7 @@ const today = Date.parse('2026-12-24') / dayLong
 const day = dayName(today)
 const noon = (n) => n * dayLong + 12 * hour
 const sha = (text) => createHash('sha256').update(text).digest('hex')
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Four drops and the Getaway, which the printed game allows on every board. */
 const plan = (lanes = [0, 1, 2, 3], rail = 1, nudge = 0) => [
@@ -1070,4 +1080,352 @@ test('stand-ins are flagged in every view, and one call takes them all away', ()
   assert.deepEqual(Object.keys(record.days[day].runs), [String(ada.id)])
   // Asked back, they are new players with nothing to their names.
   assert.notEqual(side.standin('Mabel').id, mabel.id)
+})
+
+// ─────────────── over HTTP
+
+async function listen(t, options) {
+  const log = []
+  const server = await partyServer({ log: (...args) => log.push(args.join(' ')), ...options })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const { port } = server.address()
+  return { server, port, log, ...client(port) }
+}
+function client(port) {
+  const raw = (body, headers = {}, method = 'POST', path = '/api/league') =>
+    new Promise((resolve, reject) => {
+      const req = request(
+        {
+          port,
+          host: '127.0.0.1',
+          method,
+          path,
+          headers: { 'Content-Type': 'application/json', ...headers },
+        },
+        (res) => {
+          const chunks = []
+          res.on('data', (c) => chunks.push(c))
+          res.on('end', () => {
+            const text = Buffer.concat(chunks).toString()
+            let data
+            try {
+              data = JSON.parse(text)
+            } catch {
+              /* not every answer is JSON */
+            }
+            resolve({ status: res.statusCode, headers: res.headers, text, data })
+          })
+        },
+      )
+      req.on('error', reject)
+      req.end(body)
+    })
+  const post = async (op, body, headers) =>
+    (await raw(JSON.stringify({ version, op, ...body }), headers)).data
+  return { raw, post }
+}
+
+test('the league has the same guards on its door as the party', async (t) => {
+  const { port, raw, log } = await listen(t, { hosts: ['party.example'], league: { secret } })
+  const hello = JSON.stringify({ version, op: 'hello' })
+  assert.equal((await raw(hello)).status, 200)
+  assert.equal((await raw(hello, { Origin: 'http://127.0.0.1:' + port })).status, 200)
+  assert.equal((await raw(hello, { Host: 'party.example', Origin: 'https://party.example' })).status, 200)
+  for (const headers of [
+    { Origin: 'https://evil.example' },
+    { Origin: 'null' },
+    { Origin: 'http://127.0.0.1:1' },
+    { 'Sec-Fetch-Site': 'cross-site' },
+    { 'Sec-Fetch-Site': 'same-site' },
+  ])
+    assert.equal((await raw(hello, headers)).status, 403, JSON.stringify(headers))
+  for (const Host of ['evil.example', 'evil.example:' + port, 'localhost.evil.example', 'a@b'])
+    assert.equal((await raw(hello, { Host })).status, 421, Host)
+  assert.equal((await raw(hello, { 'Content-Type': 'text/plain' })).status, 415)
+  assert.equal((await raw(hello, { 'Content-Type': 'application/x-www-form-urlencoded' })).status, 415)
+  for (const method of ['GET', 'PUT', 'DELETE']) assert.equal((await raw(undefined, {}, method)).status, 405)
+  for (const body of ['', '{', 'null', '[]', '"x"', '5', '{"op":"hello"', '\xff\xfe'])
+    assert.ok((await raw(body)).status >= 400, body)
+  const polluted = await raw(`{"version":"${version}","op":"hello","__proto__":{"a":1}}`)
+  assert.equal(polluted.status, 400)
+  const big = await raw(JSON.stringify({ version, op: 'hello', pad: 'x'.repeat(9000) }))
+  assert.equal(big.status, 413)
+  const streamed = await raw('x'.repeat(9000), { 'Transfer-Encoding': 'chunked' })
+  assert.equal(streamed.status, 413)
+  assert.equal((await raw(hello)).status, 200, 'still answering')
+  assert.deepEqual(log, [])
+})
+
+test('eager clients are slowed, and new names sooner than the rest', async (t) => {
+  const { post } = await listen(t, {
+    requests: { burst: 12, perSecond: 0.01 },
+    joins: { burst: 2, perSecond: 0.01 },
+    league: { secret },
+  })
+  const ada = await post('enroll', { name: 'Ada' })
+  assert.ok(ada.token)
+  assert.ok((await post('crew', { token: ada.token, name: 'Owls' })).code)
+  for (const [op, body] of [
+    ['enroll', { name: 'Bo' }],
+    ['crew', { token: ada.token, name: 'More' }],
+    ['join', { token: ada.token, code: 'AAAAAAAAAA' }],
+  ])
+    assert.deepEqual(await post(op, body), { error: 'Too many new names. Wait a moment.', code: 'busy' }, op)
+  assert.equal((await post('me', { token: ada.token })).name, 'Ada')
+  let answer
+  for (let i = 0; i < 12; i++) answer = await post('hello')
+  assert.deepEqual(answer, { error: 'Too many requests. Wait a moment.', code: 'busy' })
+})
+
+test('a crash inside the league never leaks its message', async (t) => {
+  const boom = () => assert.fail('/secret/path of ' + secret)
+  let saves = 0
+  const broken = await listen(t, {
+    clock: () => noon(today),
+    league: { secret, twist: boom, save: () => saves++ > 1 && boom() },
+  })
+  const ada = await broken.post('enroll', { name: 'Ada' })
+  // Dealing the day asks the catalogue, and the next change tries to save.
+  for (const body of [
+    { op: 'daily', token: ada.token, day },
+    { op: 'enroll', name: 'Bo' },
+  ]) {
+    const failed = await broken.raw(JSON.stringify({ version, ...body }))
+    assert.equal(failed.status, 500, body.op)
+    assert.deepEqual(failed.data, { error: 'Something went wrong. Try again.', code: 'server' })
+  }
+  assert.equal(broken.log.length, 2)
+  for (const line of broken.log) {
+    assert.match(line, /^League request failed: AssertionError/)
+    assert.ok(!line.includes('/secret/path') && !line.includes(secret) && !line.includes('Ada'))
+  }
+  assert.equal((await broken.post('me', { token: ada.token })).name, 'Ada', 'and it still answers')
+})
+
+test('a server deals vaults ahead of its players, and one without a league says so', async (t) => {
+  const saved = []
+  const day0 = noon(today - 1)
+  const ahead = await listen(t, {
+    clock: () => day0,
+    warm: true,
+    league: { secret, save: (state) => saved.push(Object.keys(state.days)) },
+  })
+  // Three boards take a few seconds when this test runs alone on a busy computer.
+  for (let i = 0; i < 9000 && saved.at(-1)?.length !== 3; i++) await pause(10)
+  assert.deepEqual(saved.at(-1), [dayName(today - 1), day, dayName(today + 1)])
+  assert.equal((await ahead.post('hello')).day, dayName(today - 1))
+  assert.deepEqual(ahead.log, [])
+
+  const closed = await listen(t, { league: 'The league is open on another server on this computer.' })
+  const answer = await closed.raw(JSON.stringify({ version, op: 'hello' }))
+  assert.equal(answer.status, 503)
+  assert.deepEqual(answer.data, {
+    error: 'The league is open on another server on this computer.',
+    code: 'closed',
+  })
+  const party = await closed.raw(
+    JSON.stringify({ version, op: 'create', name: 'Ada', rounds: 1 }),
+    {},
+    'POST',
+    '/api/party',
+  )
+  assert.equal(party.status, 200, 'rooms need no file')
+})
+
+// ─────────────── on disk
+
+async function folder(t) {
+  const root = await mkdtemp(join(tmpdir(), 'league-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  return root
+}
+
+test('the file is written whole, a little later, and only its owner can read it', async (t) => {
+  const root = await folder(t)
+  const path = join(root, 'deep', 'er', 'league.json')
+  const file = fileStore(path, { delay: 30 })
+  assert.deepEqual(
+    readdirSync(join(root, 'deep', 'er')),
+    ['league.json.lock'],
+    'the folder is made on demand',
+  )
+  assert.equal(file.load(), undefined)
+  const state = { v: 1, n: 1 }
+  file.save(state)
+  state.n = 2
+  file.save(state)
+  assert.ok(!existsSync(path), 'not on every change')
+  await pause(120)
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { v: 1, n: 2 }, 'the latest state, once')
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.deepEqual(readdirSync(join(root, 'deep', 'er')).sort(), ['league.json', 'league.json.lock'])
+  assert.deepEqual(file.load(), { v: 1, n: 2 })
+  // Closing writes at once what was still waiting, and lets go of the file.
+  state.n = 3
+  file.save(state)
+  file.close()
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { v: 1, n: 3 })
+  assert.deepEqual(readdirSync(join(root, 'deep', 'er')), ['league.json'])
+  file.close()
+
+  // A file that cannot be read is never taken for an empty league and written over.
+  writeFileSync(path, '{"v":1,')
+  const damaged = fileStore(path)
+  assert.throws(() => damaged.load(), /cannot be read\. Move it aside/)
+  assert.throws(() => createLeague({ load: damaged.load, save: damaged.save }), /cannot be read/)
+  damaged.close()
+  assert.equal(readFileSync(path, 'utf8'), '{"v":1,')
+})
+
+test('one process owns the league file at a time', async (t) => {
+  const path = join(await folder(t), 'league.json')
+  const first = fileStore(path)
+  assert.throws(
+    () => fileStore(path),
+    (error) => error instanceof Taken,
+  )
+  first.close()
+  // Another server that is running keeps it. Its message says which one to stop.
+  writeFileSync(path + '.lock', String(process.ppid))
+  assert.throws(
+    () => fileStore(path),
+    (error) => error instanceof Taken && error.message.includes('process ' + process.ppid),
+  )
+  assert.equal(readFileSync(path + '.lock', 'utf8'), String(process.ppid), 'and its lock is left alone')
+  // One that crashed left its lock behind, and the next server takes over.
+  for (const stale of ['999999999', 'not a pid', '', '-1']) {
+    writeFileSync(path + '.lock', stale)
+    const next = fileStore(path)
+    assert.equal(readFileSync(path + '.lock', 'utf8'), String(process.pid))
+    next.close()
+  }
+})
+
+test('where the league is kept and how long lookouts take come from the environment only', async (t) => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  assert.equal(leaguePath({}), join(root, 'data.nosync', 'league.json'))
+  assert.equal(leaguePath({ LEAGUE_DATA: '' }), join(root, 'data.nosync', 'league.json'))
+  assert.equal(leaguePath({ LEAGUE_DATA: '/somewhere/else.json' }), '/somewhere/else.json')
+  assert.match(readFileSync(join(root, '.gitignore'), 'utf8'), /^\*\.nosync$/m, 'and git never sees it')
+  assert.equal(lookoutWait({}), undefined)
+  assert.equal(lookoutWait({ LEAGUE_LOOKOUT_MINUTES: '' }), undefined)
+  assert.equal(lookoutWait({ LEAGUE_LOOKOUT_MINUTES: '0' }), 0)
+  assert.equal(lookoutWait({ LEAGUE_LOOKOUT_MINUTES: '180' }), 3 * hour)
+  assert.equal(lookoutWait({ LEAGUE_LOOKOUT_MINUTES: '0.5' }), 30 * 1000)
+  for (const bad of ['-1', 'soon', '1e9', 'NaN', 'Infinity'])
+    assert.throws(() => lookoutWait({ LEAGUE_LOOKOUT_MINUTES: bad }), /LEAGUE_LOOKOUT_MINUTES/, bad)
+
+  // Nothing a request says moves the file: whatever is sent, one file and its lock are all there is.
+  const dir = await folder(t)
+  const file = fileStore(join(dir, 'league.json'), { delay: 0 })
+  const { post, raw } = await listen(t, { league: { load: file.load, save: file.save } })
+  const ada = await post('enroll', { name: 'Ada' })
+  for (const extra of [
+    { path: join(dir, 'x.json') },
+    { LEAGUE_DATA: join(dir, 'y.json') },
+    { file: '../z.json' },
+  ])
+    assert.equal((await post('me', { token: ada.token, ...extra })).error, 'Unknown field.')
+  for (const name of ['../../etc/passwd', join(dir, 'crew.json'), '..', 'a/b'])
+    assert.equal((await post('crew', { token: ada.token, name })).code, 'name', name)
+  await raw(
+    JSON.stringify({ version, op: 'hello' }),
+    {},
+    'POST',
+    '/api/league?path=' + encodeURIComponent(join(dir, 'q.json')),
+  )
+  await pause(50)
+  assert.deepEqual(readdirSync(dir).sort(), ['league.json', 'league.json.lock'])
+  file.close()
+  const text = readFileSync(join(dir, 'league.json'), 'utf8')
+  assert.ok(
+    text.includes(sha(ada.token)) && !text.includes(ada.token),
+    'a hash of the token, never the token',
+  )
+  assert.match(JSON.parse(text).secret, /^[0-9a-f]{64}$/, 'and the secret made on first run')
+})
+
+test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t) => {
+  const dir = await folder(t)
+  const path = join(dir, 'kept', 'league.json')
+  const children = []
+  t.after(() => children.forEach((child) => child.kill('SIGKILL')))
+  /** The local server as `npm run party` starts it, on a port of its own. */
+  async function serve() {
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx', fileURLToPath(new URL('./party.mjs', import.meta.url)), '--port', '0'],
+      {
+        env: {
+          ...process.env,
+          HOST: '127.0.0.1',
+          LEAGUE_DATA: path,
+          LEAGUE_LOOKOUT_MINUTES: '0',
+          PARTY_DIST: dir,
+        },
+      },
+    )
+    children.push(child)
+    const said = { out: '', err: '' }
+    child.stderr.on('data', (chunk) => (said.err += chunk))
+    const port = await new Promise((resolve, reject) => {
+      child.stdout.on('data', (chunk) => {
+        const url = /http:\/\/127\.0\.0\.1:(\d+)/.exec((said.out += chunk))
+        if (url) resolve(Number(url[1]))
+      })
+      child.on('exit', () => reject(Error('The party server stopped: ' + said.err)))
+    })
+    const stop = () =>
+      new Promise((resolve) => {
+        child.once('exit', resolve)
+        child.kill()
+      })
+    return { ...client(port), said, stop }
+  }
+  const first = await serve()
+  const on = (await first.post('hello')).day
+  const ada = await first.post('enroll', { name: 'Ada' })
+  const { code: crew } = await first.post('crew', { token: ada.token, name: 'Owls' })
+  const daily = await first.post('daily', { token: ada.token, day: on })
+  const run = wander(daily.seed, 1, daily.twist ? twistById(daily.twist) : null)
+  const { score } = await first.post('submit', { token: ada.token, day: on, actions: run })
+  assert.match(first.said.out, new RegExp('The league is kept in ' + path.replace(/[.\\]/g, '\\$&')))
+
+  // A second server on the same file would write over the first, so it runs without a league.
+  const second = await serve()
+  assert.deepEqual(await second.post('hello'), {
+    error: 'The league is open on another server on this computer.',
+    code: 'closed',
+  })
+  assert.match(second.said.err, /is open in another server \(process \d+\)\. Stop that one first/)
+  assert.ok(!second.said.out.includes('The league is kept in'))
+  await second.stop()
+  assert.ok(existsSync(path + '.lock'), 'and the first keeps its lock')
+
+  // Stopped the ordinary way, it writes what it has and lets go of the file.
+  await first.stop()
+  assert.deepEqual(readdirSync(join(dir, 'kept')), ['league.json'])
+  const record = JSON.parse(readFileSync(path, 'utf8'))
+  assert.equal(record.days[on].runs[ada.id].blind.score, score)
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+
+  const again = await serve()
+  assert.deepEqual(await again.post('me', { token: ada.token }), {
+    id: ada.id,
+    name: 'Ada',
+    crews: [{ code: crew, name: 'Owls', size: 1 }],
+  })
+  const back = await again.post('daily', { token: ada.token, day: on })
+  assert.deepEqual(
+    [back.seed, back.twist, back.par, back.stage, back.blind],
+    [daily.seed, daily.twist, daily.par, 'intel', score],
+  )
+  const intel = await again.post('intel', { token: ada.token, day: on, crew })
+  assert.deepEqual(intel.routes, [{ id: ada.id, name: 'Ada', kind: 'blind', score, actions: run }])
+  assert.equal(intel.lookouts.ready, true, 'LEAGUE_LOOKOUT_MINUTES=0 means at once')
+  await again.stop()
 })

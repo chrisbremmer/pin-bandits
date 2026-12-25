@@ -1,17 +1,22 @@
-// One authoritative, in-memory party server for a circle of friends.
+// One authoritative party server for a circle of friends. Rooms live in its
+// memory. The league is kept in one file and comes back after a restart.
 //   npm run build && npm run party -- --port 4174
 // It answers this computer only. To invite phones on the same trusted network:
 //   HOST=0.0.0.0 npm run party -- --port 4174
 // A tunnel or reverse proxy needs its public name listed: PARTY_HOSTS=game.example
+// The league file is data.nosync/league.json unless LEAGUE_DATA names another,
+// and the lookouts take LEAGUE_LOOKOUT_MINUTES (180, or 0 for no wait).
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { initPhysics } from '../src/physics.ts'
+import { createLeague } from './league.mjs'
 import { createLobby, PartyError } from './lobby.mjs'
 import { meter } from './meter.mjs'
 import { policy } from './policy.mjs'
 import { site } from './site.mjs'
+import { fileStore, leaguePath, lookoutWait, Taken } from './store.mjs'
 
 export { createLobby } from './lobby.mjs'
 
@@ -62,10 +67,17 @@ export async function partyServer({
   // Sixteen people behind one home router can poll without touching these.
   requests = { burst: 240, perSecond: 60 },
   joins = { burst: 30, perSecond: 0.5 },
+  // What createLeague is given besides the clock, or a sentence for players
+  // when this server has no league. Left alone the league lives in memory:
+  // it is `npm run party` that keeps it in a file.
+  league: record = {},
+  // Deal each day's vault before anybody asks for it.
+  warm = false,
   log = console.error,
 } = {}) {
   await initPhysics()
   const handle = createLobby({ now: clock, maxRooms })
+  const league = typeof record === 'string' ? undefined : createLeague({ now: clock, ...record })
   const files = site(root)
   const allowed = new Set([hostname().toLowerCase(), ...hosts.map((h) => h.trim().toLowerCase())])
   const mayAsk = meter(requests.burst, requests.perSecond, clock)
@@ -84,7 +96,9 @@ export async function partyServer({
     return origin === 'http://' + host || origin === 'https://' + host
   }
 
-  async function api(req, res) {
+  /** One front door for both protocols: JSON only, from this site, small and
+   * not too often. `answer` is the room or the league behind it. */
+  async function api(req, res, answer) {
     const send = (body, status = 200) => {
       const text = JSON.stringify(body)
       res.writeHead(status, {
@@ -103,24 +117,39 @@ export async function partyServer({
       if (!sameSite(req)) throw new PartyError('Open the game from this server.', 'invalid', 403)
       const who = req.socket.remoteAddress ?? ''
       if (!mayAsk(who)) throw new PartyError('Too many requests. Wait a moment.', 'busy', 429)
-      const data = await readBody(req, bodyTimeout)
-      if (['create', 'join'].includes(data?.op) && !mayJoin(who))
-        throw new PartyError('Too many rooms opened. Wait a moment.', 'busy', 429)
-      // Only the person at this computer needs to know what phones should open.
-      const bound = req.socket.server.address()
-      const lan =
-        loopback(nameOf(req.headers.host)) && bound && !loopback(bound.address)
-          ? lanAddresses(bound.port)
-          : undefined
-      send(handle(data, { lan }))
+      send(answer(await readBody(req, bodyTimeout), who, req))
     } catch (error) {
       if (req.destroyed && !req.complete) return
+      // A room lives in this server's memory, so its clients are told which boot they reached.
+      const boot = answer === party ? { boot: handle.boot } : {}
       if (error instanceof PartyError)
-        return send({ error: error.message, code: error.code, boot: handle.boot }, error.status)
-      log('Party request failed:', error?.name ?? 'Error', error?.stack?.split('\n')[1]?.trim() ?? '')
+        return send({ error: error.message, code: error.code, ...boot }, error.status)
+      log(
+        (answer === party ? 'Party' : 'League') + ' request failed:',
+        error?.name ?? 'Error',
+        error?.stack?.split('\n')[1]?.trim() ?? '',
+      )
       send({ error: 'Something went wrong. Try again.', code: 'server' }, 500)
     }
   }
+  function party(data, who, req) {
+    if (['create', 'join'].includes(data?.op) && !mayJoin(who))
+      throw new PartyError('Too many rooms opened. Wait a moment.', 'busy', 429)
+    // Only the person at this computer needs to know what phones should open.
+    const bound = req.socket.server.address()
+    const lan =
+      loopback(nameOf(req.headers.host)) && bound && !loopback(bound.address)
+        ? lanAddresses(bound.port)
+        : undefined
+    return handle(data, { lan })
+  }
+  function crews(data, who) {
+    if (!league) throw new PartyError(record, 'closed', 503)
+    if (['enroll', 'crew', 'join'].includes(data?.op) && !mayJoin(who))
+      throw new PartyError('Too many new names. Wait a moment.', 'busy', 429)
+    return league(data)
+  }
+  const apis = { '/api/party': party, '/api/league': crews }
 
   const server = createServer(
     {
@@ -139,11 +168,27 @@ export async function partyServer({
         res.end('This address is not on the party list. See PARTY_HOSTS in server/party.mjs.')
         return
       }
-      const work = req.url.split('?')[0] === '/api/party' ? api(req, res) : files(req, res)
+      const path = req.url.split('?')[0]
+      const work = Object.hasOwn(apis, path) ? api(req, res, apis[path]) : files(req, res)
       work.catch(() => res.destroy())
     },
   )
   server.maxConnections = 400
+  if (league && warm) {
+    // A par is about a second of physics on a board nobody has shot at. Deal
+    // each vault before its day opens, a few shots at a time so requests get a turn.
+    const deal = () => {
+      try {
+        if (league.warm()) setImmediate(deal)
+      } catch (error) {
+        log('League vault failed:', error?.name ?? 'Error')
+      }
+    }
+    const timer = setInterval(deal, 10 * 60 * 1000)
+    timer.unref()
+    server.once('listening', () => setImmediate(deal))
+    server.on('close', () => clearInterval(timer))
+  }
   return server
 }
 
@@ -155,10 +200,29 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.error('Use a port between 1 and 65535, for example: npm run party -- --port 4174')
     process.exit(1)
   }
+  let file, league
+  try {
+    file = fileStore(leaguePath())
+    // Read now, so a damaged file stops the server here with a sentence and not a stack.
+    const record = file.load()
+    league = { load: () => record, save: file.save, lookoutWait: lookoutWait() }
+  } catch (error) {
+    if (!(error instanceof Taken)) {
+      console.error(error.message)
+      process.exit(1)
+    }
+    // Two servers on one file would each write over the other. Parties need no file.
+    console.error(error.message + ' This server runs without a league.')
+    league = 'The league is open on another server on this computer.'
+  }
   const server = await partyServer({
     hosts: (process.env.PARTY_HOSTS ?? '').split(',').filter(Boolean),
     ...(process.env.PARTY_DIST ? { root: process.env.PARTY_DIST } : {}),
+    league,
+    warm: true,
   })
+  // Ctrl+C must not cost the league its last quarter second: exiting writes it.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(0))
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is busy. Try another with --port.` : e.message)
     process.exit(1)
@@ -173,5 +237,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       console.log('Pin Bandits party at ' + (open.join(' or ') || 'http://localhost:' + actual))
       console.log('Anyone on this network can open it. Rooms still need an invite code.')
     }
+    if (file) console.log('The league is kept in ' + file.path)
   })
 }
