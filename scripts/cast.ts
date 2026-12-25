@@ -61,7 +61,7 @@ export const cast: { name: string; way: keyof typeof ways; thoughts: number; lat
   { name: 'Otis', way: 'Grabber', thoughts: 2, off: 1 },
   { name: 'Pearl', way: 'Copycat', thoughts: 1, late: true, off: 0 },
   { name: 'Gus', way: 'Hasty', thoughts: 2, off: 1 },
-  { name: 'Dot', way: 'Scout', thoughts: 1, off: 0 },
+  { name: 'Wren', way: 'Scout', thoughts: 1, off: 0 },
   { name: 'Lefty', way: 'Showman', thoughts: 1, off: 0 },
 ]
 export const home = 'Night Shift'
