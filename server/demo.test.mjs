@@ -24,11 +24,11 @@ function living(disk = {}, { hour = 9, ...options } = {}) {
   const league = wrap(createLeague(record))
   return { disk, wait: (ms) => (now += ms), ask: (op, body = {}) => league({ version, op, ...body }) }
 }
-/** Somebody real sits down with the stand-ins. They play like a sharp one. */
+/** Somebody real sits down with the stand-ins. They follow the chalk that lights the most. */
 function sitDown(d) {
   const { code } = d.ask('hello').demo.crew
   const { id, token } = d.ask('enroll', { name: alias(dice(3)) })
-  const me = { id, token, skill: 'Sharp', seat: 9 }
+  const me = { id, token, way: 'Grabber', thoughts: 2, seat: 9 }
   d.ask('join', { token, code })
   const at = (on) => ({ token, day: on, crew: code })
   const night = (on = day) => d.ask('daily', at(on))
@@ -51,11 +51,12 @@ test('on the first evening one of the crew has been, and the others come once a 
   assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 24, 9).getTime(), 'the page asks what time it is')
   const me = sitDown(d)
 
-  // Six nights behind them, all flagged, and nobody played every one of them.
+  // Six nights behind them, all flagged, and some took one off.
   const { members, days } = me.week()
   const standins = members.filter((m) => m.standin)
   assert.deepEqual([standins.length, members.length], [6, 7])
   assert.ok(standins.every((m) => m.played >= 1 && m.played < 7))
+  assert.ok(standins.some((m) => m.played < 6))
   assert.ok(days.every((x) => x.day >= day || x.rows.filter((r) => r.ball !== null).length >= 3))
 
   // One has looked, at balls 3 and 4, so a new player gets the order anybody expects.
@@ -199,6 +200,63 @@ test('ten nights can be played in a row, sometimes first and sometimes not', () 
   assert.equal(halves[0], 0)
   assert.ok(new Set(halves).size === 2, String(halves))
   assert.equal(d.ask('me', me.key).crews.length, 1)
+})
+
+test('each of the crew has a way of their own, and it holds over the nights', () => {
+  const d = living()
+  const me = sitDown(d)
+  const nights = Array.from({ length: 80 }, () => {
+    const on = d.ask('hello').day
+    me.look(on)
+    d.ask('evening', me.key)
+    me.crack(on)
+    const { rows } = me.table(on)
+    d.ask('tomorrow', me.key)
+    return rows.filter((r) => r.standin && r.ball !== null)
+  })
+  const share = (list, what) => list.filter(what).length / list.length
+  /** How often something is true of each of them, and whom it is truest of. */
+  const each = (what) =>
+    ['Nell', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((name) => {
+      const runs = nights.flatMap((rows) => rows.filter((r) => r.name === name))
+      return { name, share: share(runs, what) }
+    })
+  const most = (what) => each(what).reduce((a, b) => (b.share > a.share ? b : a)).name
+  const known = {
+    'opens it the most': most((r) => r.ball),
+    'goes in on next to no chalk': most((r) => r.on.friends < 3),
+    'goes down mine': most((r) => r.by.includes(me.id)),
+    'goes where nobody has been': most((r) => r.by.includes(null)),
+    'saves it for the last ball': most((r) => r.ball === 4),
+  }
+  assert.deepEqual(Object.values(known), ['Nell', 'Gus', 'Pearl', 'Dot', 'Lefty'], JSON.stringify(known))
+  // They are people: each opens it more often than not, and nobody every time.
+  const opened = each((r) => r.ball)
+  const say = JSON.stringify(opened)
+  assert.ok(!opened.some((x) => x.share < 0.5 || x.share === 1), say)
+  // The hasty one pays for it.
+  assert.ok(opened.find((x) => x.name === 'Gus').share < share(nights.flat(), (r) => r.ball) - 0.05, say)
+  // On most nights a vault holds, and those who open it seldom all finish on the same ball.
+  assert.ok(share(nights, (rows) => rows.some((r) => !r.ball)) > 0.5)
+  assert.ok(share(nights, (rows) => new Set(rows.flatMap((r) => r.ball || [])).size === 1) < 0.2)
+})
+
+test('a night started a second time is the same night, whoever comes in with me', () => {
+  const night = () => {
+    const d = living()
+    const me = sitDown(d)
+    return [day, next].map((on) => {
+      me.look(on)
+      d.ask('evening', me.key)
+      me.crack(on)
+      const { rows } = me.table(on)
+      d.ask('tomorrow', me.key)
+      return rows
+    })
+  }
+  const first = night()
+  assert.ok(first.every((rows) => rows.filter((r) => r.standin && r.ball !== null).length >= 3))
+  assert.deepEqual(night(), first)
 })
 
 test('a restart is the same demo on the same evening, and a fresh one starts over', () => {

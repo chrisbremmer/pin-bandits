@@ -170,6 +170,8 @@ npm run today
 
 Open the address it prints. Add `-- --port 5241` for another port. A crew of stand-ins has played the last six nights, and one of them has looked at tonight’s balls 3 and 4. After your own look the others come in over the next four minutes, the first after half a minute and one of them down your chalk. “Skip to this evening” brings them at once, and “Skip to tomorrow” turns the night. Both are under the paper, and only here. Mabel takes 25 seconds, except on the first evening, when she has rung already. The demo is kept in `data.nosync/demo.json`; add `-- --fresh` to start it over. The wiring is in `server/demo.mjs`, outside the league.
 
+Each stand-in has a way of playing that holds over the nights (`scripts/cast.ts`). Nell pencils in all four balls. Otis takes the biggest chalk. Pearl goes down a friend’s, and yours before anybody else’s. Gus goes in the moment the look is over, on next to no chalk. Dot throws where nobody has been, for as long as the chalk leaves a way in after it. Lefty saves it for the last ball. Three in ten of other people’s lines go past them, none of them knows what a shot does before somebody has thrown it, and the league replays their runs like anybody’s. Beside a player who follows the chalk, Nell opens about nine vaults in ten and Gus six, somebody’s vault holds on three nights in four, and on about one night in ten all who open it finish on the same ball.
+
 ## Host it
 
 [HOSTING.md](HOSTING.md) puts everything on Cloudflare’s free plan behind one shared password. Anywhere else, `dist` is a plain static site and party mode needs `npm run party` on a machine that stays on, with HTTPS in front. A private GitHub project does not hide a published site.
