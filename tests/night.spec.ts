@@ -157,8 +157,9 @@ test('a night is played, sent, opened on another device, played there, and the t
   await tap(a.page, 'job:send')
   await expect.poll(async () => (await sent(a.page)).length).toBe(1)
   const [{ text, url }] = await sent(a.page)
-  expect(text).toBe(night.line({ day: today, sheet: whole }, true))
-  expect(text).toContain('Tonight’s job, 25 December: all three paid, ' + n(job.take(whole)))
+  expect(text).toBe(night.line({ day: today, name, sheet: whole }, true, cased))
+  expect(text).toContain('Pin Bandits tonight')
+  expect(text).toContain(n(job.take(whole)) + ' points')
   const link = new URL(url!)
   expect(link.hash).toBe(night.pack({ day: today, name, sheet: whole }))
   expect(link.hash.length).toBeLessThan(200)
@@ -196,10 +197,13 @@ test('a night is played, sent, opened on another device, played there, and the t
   await expect(rows.last().locator('th')).toHaveText('You')
 
   // Back it goes, over the clipboard this time, and there it shows at once.
+  const other = (await command(b.page, 'job:send').locator('small').innerText()).replace('signed ', '')
   await tap(b.page, 'job:send')
   await expect(command(b.page, 'job:send')).toContainText('copied')
   const answer = await b.page.evaluate(() => navigator.clipboard.readText())
-  expect(answer).toMatch(/^Tonight’s job, 25 December: three alarms before anybody was paid\. The same/)
+  expect(answer.startsWith(night.line({ day: today, name: other, sheet: mine }, true, cased) + ' ')).toBe(
+    true,
+  )
   await a.page.evaluate((hash) => (location.hash = hash), new URL(answer.split(' ').at(-1)!).hash)
   await expect(page1.locator('.reply small')).toHaveText(/^One night: you 1, \w+ \w+ 0\.$/)
   await expect(page1.locator('.beside tbody')).toHaveCount(2)
@@ -394,6 +398,15 @@ test('the last vault that held gets a page, and is practised as it was dealt', a
   await expect(card.locator('.press .deck')).toContainText('That last door can be learned.')
   await expect(card.locator('.names .held')).toContainText(last)
   await expect(card.locator('.names .held')).toContainText(n(night.stuck(sheet).at(-1)!.short))
+  // The other ways on stand under the row that stays in reach, and never behind it.
+  for (const way of await card.locator('.way').all()) {
+    await way.scrollIntoViewIfNeeded()
+    const free = await way.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    })
+    expect(free).toBe(true)
+  }
 
   const kept = await record(page)
   await tap(page, 'job:again:2')
@@ -527,6 +540,13 @@ test('whoever comes back by the plain address to a night half way is led to it f
   await page.goto('/')
   await card.locator('[data-cmd="close"]').click()
   await expect(card.locator('.intro')).toBeVisible()
+  // Days later it waits on its ticket, and nobody has to say no to it once more.
+  await page.clock.setFixedTime(new Date('2026-12-28T20:00:00'))
+  await page.goto('/')
+  await expect(page.locator('#tracker .parked')).toContainText('The job of 25 December waits', {
+    timeout: 30000,
+  })
+  await expect(card.filter({ hasText: 'waits' })).toHaveCount(0)
   expect(errors).toEqual([])
   await context.close()
 })

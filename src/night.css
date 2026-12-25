@@ -453,7 +453,7 @@ dialog .since p {
   font-size: 17px;
   line-height: 1.2;
 }
-@media (min-width: 900px) and (min-height: 560px) {
+@media (min-width: 900px) and (min-height: 560px), (orientation: landscape) and (max-height: 500px) {
   /* The wire keeps the left column, however many choices stand on the right. */
   dialog[open]:has(.scales) {
     grid-template-rows: repeat(10, auto) 1fr;
@@ -506,13 +506,13 @@ dialog .since p {
     font-size: 20px;
   }
 }
-@media (min-width: 900px) and (min-height: 560px) {
+@media (min-width: 900px) and (min-height: 560px), (orientation: landscape) and (max-height: 500px) {
   dialog .way {
     flex-basis: 30%;
   }
 }
 /* On the smallest phones the letter comes before the names, or it would open out of sight. */
-@media (max-width: 760px) and (max-height: 600px) {
+@media (max-width: 760px) and (max-height: 600px) and (orientation: portrait) {
   .press.nightly {
     display: flex;
     flex-direction: column;
@@ -532,11 +532,83 @@ dialog .since p {
     display: none;
   }
 }
-/* The strip the next step stands on reaches the edge of the card, so nothing shows under it. */
-@media (max-width: 760px) {
+/* The strip the next step stands on reaches the edge of the card, so nothing shows under it. The
+ * other ways on come after it, where it cannot lie over them. */
+dialog:has(.press) > .actions {
+  --edge: 14px;
+  bottom: calc(-1 * var(--edge));
+  margin-bottom: calc(-1 * var(--edge));
+  padding-bottom: var(--edge);
+}
+.actions + .ways {
+  margin-top: 24px;
+}
+@media (min-width: 761px) {
   dialog:has(.press) > .actions {
-    bottom: -14px;
-    margin-bottom: -14px;
-    padding-bottom: 14px;
+    --edge: 24px;
+  }
+  .actions + .ways {
+    margin-top: 32px;
+  }
+}
+/* A phone held sideways has the width and not the height. The paper gives up its picture there, so
+ * that the names, what a friend did with them and the next step share the first screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  dialog:has(.nightly, .gadgets) {
+    padding: 12px 20px;
+  }
+  dialog:has(.nightly) > .actions {
+    --edge: 12px;
+    padding-top: 10px;
+  }
+  .press.nightly {
+    padding: 6px 16px 8px;
+  }
+  .press.nightly header b {
+    font-size: 21px;
+  }
+  dialog .press.nightly h2 {
+    margin: 4px 0 2px;
+    font-size: 17px;
+  }
+  .press.nightly .lede {
+    grid-template-columns: auto;
+    margin: 0;
+  }
+  .nightly .lede figure {
+    display: none;
+  }
+  .names li {
+    padding-block: 3px;
+  }
+  .names b {
+    font-size: 20px;
+  }
+  .names li small {
+    font-size: 14px;
+  }
+  .nightly .reply {
+    margin-top: 5px;
+    padding: 6px 11px 7px;
+  }
+  .reply > b {
+    font-size: 19px;
+  }
+  dialog .press .reply p {
+    font-size: 17px;
+  }
+  dialog .press .morrow {
+    font-size: 14px;
+  }
+  /* The slip over the three gadgets is as low as it can be, so that what they do is in view. */
+  .wages {
+    padding-block: 6px;
+  }
+  .wages header {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    justify-content: center;
+    padding-bottom: 2px;
   }
 }

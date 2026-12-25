@@ -410,7 +410,7 @@ export function nightDesk(bench: Bench) {
         .vaults(s)
         .map(
           ({ took, rang }) =>
-            `<td>${took ? n(took) : rang ? 'held' : '–'}${rang ? `<small>${plural(rang, 'alarm')}</small>` : ''}</td>`,
+            `<td>${took ? n(took) : rang ? 'shut' : '–'}${rang ? `<small>${plural(rang, 'alarm')}</small>` : ''}</td>`,
         )
         .join('')}</tr>
       <tr><td colspan="${job.stopsOn(s.tier) + 1}">${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
@@ -464,7 +464,8 @@ export function nightDesk(bench: Bench) {
       opening = (just || !!letter?.says) && !still(),
       held = night.stuck(s),
       story = won && tabled((shots) => night.story(s, shots)),
-      extra = also.flat(),
+      // A practice pays nobody. What its copy of the tin did is not said.
+      extra = practice ? [] : also.flat(),
       left = practice ? undefined : desk().nights.gone[day!]?.tin
     hot = false
     let sum = 0
@@ -475,9 +476,9 @@ export function nightDesk(bench: Bench) {
       const how = e
         ? `${n(e.score)} taken, ${n(e.target)} owed${short.length ? `, after ${plural(short.length, 'alarm')}` : ''}`
         : `${n(plan[i].target)} owed. ${short.length ? `Short by ${list(short)}` : 'Nobody got there'}`
-      return `<li${e ? ` data-sum="${sum}"` : ' class="held"'}><span><b>${name}</b><small>${venues[plan[i].venue].name}: ${how}.</small></span><em class="stamp ${e ? 's3' : 'early'}">${e ? 'Paid' : 'Still owed'}</em></li>`
+      return `<li${e ? ` data-sum="${sum}"` : ' class="held"'}><span><b>${name}</b><small>${venues[plan[i].venue].name}: ${how}.</small></span><em class="stamp ${e ? 's3' : 'early'}">${practice ? (e ? 'Cracked' : 'Shut') : e ? 'Paid' : 'Still owed'}</em></li>`
     })
-    return `<div class="paper press nightly${won ? '' : ' early'}${counting ? ' counting' : ''}"><header><b>The Evening Racket</b><small><span>Halftone City</span><span>${night.date(day!)}</span><span>Two cents</span></small></header>
+    return `<div class="paper press nightly${won ? '' : ' early'}${counting ? ' counting' : ''}"><header><b>The Evening Racket</b><small><span>Halftone City</span><span>${night.date(day!)}</span><span>Late edition</span></small></header>
     <h2>${headline}</h2>
     <div class="lede"><figure><img src="/lookout.webp" alt=""></figure><p class="deck">${won ? `All ${low(plan.length)} paid${story ? ': ' + story : ''}.` : `“${kettle[night.paid(s)]}” <i>Dot</i>`}</p></div>
     <ol class="haul names">${rows.join('')}</ol>
@@ -604,12 +605,14 @@ export function nightDesk(bench: Bench) {
           )
         : ''
     },
-    /** The card for whoever comes back by the plain address to a night put down half way. */
+    /** The card for whoever comes back by the plain address to a night put down half way, tonight's or the
+     * last one. An older one waits on its ticket: nobody has to say no to it on every visit. */
     back: () => {
       const { night: day, practice, sheet, crew, nights } = desk(),
         { [own]: _, ...down } = nights.down
       if (day && !practice && sheet && busy(sheet)) down[day] = { sheet, crew, told: false, also: [] }
-      const to = [bench.day(), ...Object.keys(down).sort().reverse()].find((to) => down[to])
+      const on = bench.day(),
+        to = [on, ...Object.keys(down).sort().reverse()].find((to) => down[to] && nth(on) - nth(to) < 2)
       return to
         ? `<div class="paper wire"><header><h2>${title(to)} waits</h2></header><p class="figures">${stood(down[to])}. It is just as you left it.</p></div>${button('job:turn:' + to, 'Go on with it', 'red')}${button('close', 'Main game', 'minor')}`
         : ''

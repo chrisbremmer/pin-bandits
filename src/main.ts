@@ -806,7 +806,9 @@ async function act(a: Action) {
     })
     if (run !== epoch) return
     busy = false
-  } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
+    // A throw that leaves a vault short throws no gold, whatever it paid.
+  } else if (added && physical(before) && !(short && after.phase === 'done'))
+    burst($('.face'), 0.5, 0.92, 'coins')
   const show = frame?.landed?.(after)
   if (show) {
     busy = true

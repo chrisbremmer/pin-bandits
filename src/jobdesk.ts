@@ -618,12 +618,13 @@ export function jobDesk(host: Host) {
 
   /** What the ? says while a vault of the job is on the table. */
   const guide = (v: job.Vault) => {
-    const about = (name: string, says: string) => `<p class="venue-line"><b>${name}</b> ${says}</p>`
+    const about = (name: string, says: string) => `<p class="venue-line"><b>${name}</b> ${says}</p>`,
+      half = rate(v.twist, 'getaway')
     return `<h2>How to play</h2>${steps}
     <h3>On this board</h3>${about(place(v.venue), venues[v.venue].blurb)}
     ${v.contract ? about(v.contract.name, job.rule(v)) : ''}
     ${about('The pins', 'The bar of pins under the chutes moves after every drop. Dotted rings show where it goes next.')}
-    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once the sum is made, and what they pay is extra.</p>${rooms()}
+    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once the sum is made, and what they pay is extra.${half === 100 ? '' : ` On this vault the Getaway pays ${half}% of what stands here.`}</p>${rooms()}
     <h3>The night</h3>${about('The watchman', 'He sits at one chute from the second vault on, and that chute is shut. An alarm moves him.')}
     ${about('Contracts', line.of > 3 ? 'The third and the fifth vault each have a rule of their own.' : 'The last vault has a rule of its own.')}
     ${about('The tin', `What you take over a target goes in. ${n(tin.full)} fills it, and a full tin pays one more name.`)}
@@ -667,7 +668,7 @@ export function jobDesk(host: Host) {
       )
       .join('')}</div>
     ${nights.begin(button('job:start', d.night ? nights.title(d.night) : 'To work', 'red'))}
-    <p class="fine">No chips, no clock. It waits as long as you like.</p>${nights.ways()}${out()}`
+    <p class="fine">No chips, no clock. ${d.night ? 'Once begun, it' : 'It'} waits as long as you like.</p>${nights.ways()}${out()}`
   }
   /** Dot's tip reads thirty shots. One a frame while the wire is read, so the first vault opens at once. */
   function warm(seed: number) {
@@ -811,8 +812,8 @@ export function jobDesk(host: Host) {
   /** The front page a job ends on, cleared or not, and the ways on from it. A night has a page of its own. */
   const endCard = () => {
     const { night: day, sheet } = desk!
-    return `${day ? nights.page(headline(sheet!, night.nth(day))) : paperCard()}${nights.ways()}
-    <div class="actions">${nights.next() || button('job:new', 'New job', 'red')}${button('job:home', 'Main game')}</div>`
+    return `${day ? nights.page(headline(sheet!, night.nth(day))) : paperCard()}
+    <div class="actions">${nights.next() || button('job:new', 'New job', 'red')}${button('job:home', 'Main game')}</div>${nights.ways()}`
   }
   /** That of a job of one's own. Every figure on it is from the job's own record. */
   function paperCard() {

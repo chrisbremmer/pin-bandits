@@ -48,6 +48,8 @@ body {
     url('/city.webp') center top/cover no-repeat;
   user-select: none;
   -webkit-user-select: none;
+  /* A tap on the glass nudges the ball. The browser's own flash over the board says nothing. */
+  -webkit-tap-highlight-color: transparent;
   isolation: isolate;
 }
 button,
