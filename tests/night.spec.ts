@@ -406,6 +406,7 @@ test('the last vault that held gets a page, and is practised as it was dealt', a
   await expect(card.locator('.names .held')).toContainText(last)
   await expect(card.locator('.names .held')).toContainText(n(night.stuck(sheet).at(-1)!.short))
   // The other ways on stand under the row that stays in reach, and never behind it.
+  await settled(page)
   for (const way of await card.locator('.way').all()) {
     await way.scrollIntoViewIfNeeded()
     const free = await way.evaluate((el) => {
