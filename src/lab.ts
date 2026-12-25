@@ -13,19 +13,28 @@ export const closed = {
 const physics: Partial<Record<Feel, Physics>> = { save: 'save' }
 const row = (id: string, name: string, blurb: string, style: string) =>
   button('lab:' + id, `<span><b>${name}</b><small>${blurb}</small></span>${icon('Play')}`, style)
-/** The catalogue, or the reason the Lab is shut just now. */
-export function labPanel(why: keyof typeof closed | '') {
+/** The catalogue, or the reason the Lab is shut just now. `door` is for whoever has the
+ * front page a tap away: the Job has a door of its own there. */
+export function labPanel(why: keyof typeof closed | '', door = false) {
   if (why) return `<h2>The Lab</h2><p>${closed[why]}</p>${button('close', 'Back to the heist', 'red')}`
   return `<h2>The Lab</h2><p>One rule bent per heist. No chips in, no chips out, nothing on the record.</p>
-  ${button('job', `<span><b>The Job</b><small>Five vaults in a row, marks to aim at and a kit that grows.</small></span>${icon('Play')}`, 'jobcard')}
+  ${door ? '' : button('job', `<span><b>The Job</b><small>Five vaults in a row, marks to aim at and a kit that grows.</small></span>${icon('Play')}`, 'jobcard')}
   ${row('readable', 'The readable drop', feels.save.hint, 'labfirst red')}
   ${feelSwitch('lab', `How a drop handles in ${kept() ? 'the Job and in ' : ''}every heist below`)}
-  <div class="lab">${row('plain', 'No twist', 'The house rules as printed.', 'labplain')}${twists
+  <div class="lab">${row('any', 'Deal me one', 'The house picks one of the twelve below.', 'labplain labany')}${row('plain', 'No twist', 'The house rules as printed.', 'labplain')}${twists
     .map((t) => row(t.id, t.name, t.blurb, 'labrow'))
     .join('')}</div>`
 }
+let dealt = -1
+/** Another twist than the one the house dealt last. */
+function any(cabinet: Cabinet) {
+  const n = cabinet.seed() % (dealt < 0 ? twists.length : twists.length - 1)
+  dealt = dealt >= 0 && n >= dealt ? n + 1 : n
+  return twists[dealt].id
+}
 /** What a button of the catalogue starts. Setting the switch starts nothing. */
-export function labPick(id: string, cabinet: Cabinet, list: () => void): Frame | undefined {
+export function labPick(pick: string, cabinet: Cabinet, list: () => void): Frame | undefined {
+  const id = pick === 'any' ? any(cabinet) : pick
   if (id.startsWith('feel-')) setFeel(id.slice(5))
   // The big button is there to show the save. It moves a switch that lasts as
   // long as the page, or a twist picked afterwards would quietly go back to

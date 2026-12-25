@@ -1,4 +1,4 @@
-/* The 3.0 preview: a playbill with four acts on it, and the ticket it leaves. */
+/* The 3.0 preview: a playbill with three acts on it, and the ticket it leaves. */
 .bill header {
   display: grid;
   grid-template: 'kid small' 1fr 'kid title' auto / 102px 1fr;
@@ -25,18 +25,18 @@ dialog .bill h2 {
   font-size: 26px;
 }
 dialog .bill p {
-  margin: 0 0 8px;
-  font-size: 16px;
+  margin: 0 0 12px;
+  font-size: 17px;
   text-wrap: balance;
 }
 .acts {
   display: grid;
-  gap: 7px;
+  gap: 11px;
 }
 dialog .act {
-  gap: 11px;
+  gap: 13px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 13px 12px;
   color: #2a1a10;
   text-align: left;
 }
@@ -44,8 +44,8 @@ dialog .act {
   display: grid;
   flex: none;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 52px;
+  height: 52px;
   color: #ffe9b8;
   background: radial-gradient(circle at 35% 25%, #7a3214, #2a0f07 75%);
   border-radius: 50%;
@@ -54,42 +54,37 @@ dialog .act {
     0 0 0 4px #5a2a0c;
 }
 .act i svg {
-  width: 23px;
-  height: 23px;
+  width: 29px;
+  height: 29px;
 }
 .act span {
   flex: 1;
 }
 .act b {
   display: block;
-  font: 400 21px/1.1 'Lilita One';
+  margin-bottom: 3px;
+  font: 400 25px/1.05 'Lilita One';
 }
 .act small,
 .act em {
   display: block;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.14;
+  line-height: 1.16;
   text-wrap: pretty;
 }
 .act em {
+  margin-top: 4px;
   color: #8c2c10;
   font-style: normal;
   font-weight: 700;
 }
-/* Each act has its own paper: newsprint, amber telegram paper, enamel and glass. */
+/* Each act has its own paper: newsprint, amber telegram paper and bottle glass. */
 dialog .act.newsprint {
   background: var(--grain), linear-gradient(#fffaf0, #eadfc0);
 }
 dialog .act.amber {
   background: var(--grain), linear-gradient(#ffe07c, #efb544);
-}
-dialog .act.enamel {
-  color: #fff4ce;
-  background: var(--grain), linear-gradient(#e2411f, #a81b0f);
-}
-.act.enamel em {
-  color: #ffdc8f;
 }
 dialog .act.bottle {
   color: #fff0cf;
@@ -103,27 +98,8 @@ dialog .act.bottle {
   cursor: default;
 }
 dialog .bill .fine {
-  margin: 6px 0 0;
-}
-/* The one setting, with whom it is for underneath. */
-.bill .feel {
-  margin: 8px 0 0;
-}
-dialog .feel button > span {
-  color: inherit;
-  font: inherit;
-  letter-spacing: 0;
-  line-height: 1.05;
-  text-transform: none;
-}
-.feel button small {
-  display: block;
-  font-size: 13px;
-}
-dialog .bill .feel + .fine {
-  margin-top: 7px;
+  margin: 12px 0 0;
   font-size: 15px;
-  line-height: 1.2;
 }
 dialog .putaway {
   min-height: 0;
@@ -136,14 +112,70 @@ dialog .putaway {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-/* Two acts abreast where there is room for them. */
+/* The bars of a browser take a fifth of a phone. Nobody should have to scroll for the third. */
+@media (max-width: 639px) and (max-height: 760px) {
+  dialog .bill h2 {
+    font-size: 23px;
+  }
+  dialog .bill p {
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+  .acts {
+    gap: 8px;
+  }
+  dialog .act {
+    gap: 11px;
+    padding: 8px 10px;
+  }
+  .act i {
+    width: 42px;
+    height: 42px;
+  }
+  .act i svg {
+    width: 23px;
+    height: 23px;
+  }
+  .act b {
+    margin-bottom: 1px;
+    font-size: 21px;
+  }
+  .act small,
+  .act em {
+    font-size: 15px;
+    line-height: 1.13;
+  }
+  .act em {
+    margin-top: 2px;
+  }
+  dialog .bill .fine {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+}
+/* Three posters abreast where there is room for them. */
 @media (min-width: 640px) {
   dialog:has(.bill) {
     width: min(760px, 94vw);
   }
   .acts {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 12px;
+  }
+  dialog .act {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 9px;
+    text-align: center;
+  }
+  .act span {
+    display: flex;
+    flex-direction: column;
+  }
+  /* The last line of each stands on the same foot. */
+  .act em {
+    margin-top: auto;
+    padding-top: 6px;
   }
   .bill header {
     width: fit-content;
@@ -153,10 +185,51 @@ dialog .putaway {
     font-size: 36px;
   }
 }
+/* A phone held sideways has the width, and no height to spare. */
+@media (min-width: 640px) and (max-height: 500px) {
+  .bill header {
+    grid-template-columns: 62px 1fr;
+    margin-top: -14px;
+    margin-bottom: 0;
+  }
+  .bill img {
+    width: 64px;
+  }
+  dialog .bill h2 {
+    font-size: 25px;
+  }
+  dialog .bill p {
+    margin-bottom: 7px;
+    font-size: 15px;
+  }
+  dialog .act {
+    gap: 5px;
+    padding: 7px 9px;
+  }
+  .act i {
+    width: 34px;
+    height: 34px;
+  }
+  .act i svg {
+    width: 19px;
+    height: 19px;
+  }
+  .act b {
+    font-size: 20px;
+  }
+  .act small,
+  .act em {
+    font-size: 14px;
+  }
+  dialog .bill .fine {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+}
 /* A laptop has room to read it from an armchair. */
 @media (min-width: 960px) and (min-height: 720px) {
   dialog:has(.bill) {
-    width: 900px;
+    width: 940px;
   }
   .bill header {
     grid-template-columns: 140px 1fr;
@@ -167,34 +240,37 @@ dialog .putaway {
   dialog .bill h2 {
     font-size: 46px;
   }
-  dialog .bill p,
-  dialog .bill .feel + .fine {
-    font-size: 18px;
+  dialog .bill p {
+    font-size: 20px;
   }
   .acts {
-    gap: 14px;
+    gap: 18px;
   }
   dialog .act {
-    gap: 16px;
-    padding: 14px 16px;
+    gap: 14px;
+    padding: 22px 18px 18px;
   }
   .act i {
-    width: 58px;
-    height: 58px;
+    width: 84px;
+    height: 84px;
   }
   .act i svg {
-    width: 32px;
-    height: 32px;
+    width: 46px;
+    height: 46px;
   }
   .act b {
-    font-size: 28px;
+    font-size: 32px;
   }
   .act small,
   .act em {
-    font-size: 18px;
+    font-size: 19px;
   }
-  dialog .bill .feel button {
-    font-size: 17px;
+  .act em {
+    padding-top: 14px;
+  }
+  dialog .bill .fine {
+    margin-top: 16px;
+    font-size: 16px;
   }
 }
 

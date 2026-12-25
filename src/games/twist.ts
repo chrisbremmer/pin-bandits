@@ -378,7 +378,7 @@ export const twists: Twist[] = [
   {
     id: 'crooked-floor',
     name: 'Crooked Floor',
-    blurb: 'The floor leans right. The right corner pays 200.',
+    blurb: 'Cups pay more to the right, from 0 up to 200.',
     cups: [0, 10, 20, 30, 50, 100, 200],
   },
   {

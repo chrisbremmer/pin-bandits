@@ -196,10 +196,8 @@ test('the front page opens Today’s Vault first, and is one or two taps away fr
   page,
 }) => {
   const { errors } = await open(page, '/#preview')
-  // The order to try them in, and who the others in that crew are.
-  await expect(card(page).locator('p').first()).toHaveText(
-    'Look round today’s vault. Crack a vault or two in the Job. Then come back and crack today’s.',
-  )
+  // Where to start, and who the others in that crew are.
+  await expect(card(page).locator('p').first()).toContainText('Start with today’s vault.')
   const first = card(page).locator('.act').first()
   await expect(first).toHaveAttribute('data-cmd', 'today:open')
   await expect(first).toBeEnabled()
@@ -370,6 +368,40 @@ test('a heist with a buy-in keeps its table through a refresh, a visit and anoth
   expect([...errors, ...second.errors]).toEqual([])
 })
 
+test('the front page says where somebody stands in each, in the words of their tickets', async ({ page }) => {
+  test.setTimeout(120000)
+  const { errors } = await open(page, '/#preview')
+  const last = (id: string) => act(page, id).locator('em')
+  await expect(last('today:open')).toHaveText(/^Watch /)
+  await expect(last('job')).toHaveText(/^Watch /)
+  await act(page, 'today:open').click()
+  await lookRound(page)
+  await ball(page, { lane: 0, rail: 1 })
+  await leave(page)
+  await pass(page).click()
+  await expect(last('today:open')).toHaveText('Back to your look.')
+  await expect(card(page).locator('p').first()).toHaveText('Three new ways to play, none of them for chips.')
+  await settled(page)
+
+  await act(page, 'job').click()
+  await settled(page)
+  await command(page, 'job:start').click()
+  await ball(page, { lane: 1, rail: 1 })
+  await page.waitForTimeout(800)
+  await pass(page).click()
+  await settled(page)
+  await act(page, 'today:open').click()
+  await command(page, 'today:resume').click()
+  await expect(page.locator('.lockplate')).toBeVisible()
+  await settled(page)
+  await pass(page).click()
+  await expect(last('job')).toHaveText(/^Your job waits: Vault 1 of 5, for .+\.$/)
+  await settled(page)
+  await act(page, 'job').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  expect(errors).toEqual([])
+})
+
 test('a new location parks what waited, and is what Today’s Vault gives the table back to', async ({
   page,
 }) => {
@@ -470,11 +502,16 @@ for (const feel of ['save', 'line'])
       localStorage.setItem('pb-intro', '1')
     }, feel)
     const { errors } = await open(page, '/#preview')
-    await expect(card(page).locator('.feel [aria-pressed="true"]')).toHaveAttribute(
+    // The switch is on, and the Job and the Lab go by it.
+    await act(page, 'lab').click()
+    await expect(dialog(page).locator('.feel [aria-pressed="true"]')).toHaveAttribute(
       'data-cmd',
-      'preview:feel-' + feel,
+      'lab:feel-' + feel,
     )
-    // The Job goes by the switch, so it is on.
+    await settled(page)
+    await dialog(page).locator('[data-cmd="close"]').click()
+    await pass(page).click()
+    await settled(page)
     await act(page, 'today:open').click()
     await lookRound(page)
     const bare = async () => {

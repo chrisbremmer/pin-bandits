@@ -202,6 +202,29 @@ test('practice gives a Lab heist its table back, as it was left', async ({ page 
   expect(errors).toEqual([])
 })
 
+test('somebody who does not want to read twelve rows has one dealt, and another one the next time', async ({
+  page,
+}) => {
+  // Dice that always fall on the same number would deal the same twist twice.
+  await page.addInitScript(() => {
+    crypto.getRandomValues = ((into: Uint32Array) => into.fill(7)) as typeof crypto.getRandomValues
+  })
+  const errors = await open(page)
+  const names: string[] = []
+  for (let i = 0; i < 3; i++) {
+    await command(page, 'options').click()
+    await command(page, 'lab').click()
+    await expect(command(page, 'lab:any')).toBeInViewport({ ratio: 1 })
+    await command(page, 'lab:any').click()
+    await expect(dialog(page)).toHaveCount(0)
+    names.push((await page.locator('#tracker .twist b').textContent())!)
+  }
+  expect(twists.map((t) => t.name)).toEqual(expect.arrayContaining(names))
+  expect(names[1]).not.toBe(names[0])
+  expect(names[2]).not.toBe(names[1])
+  expect(errors).toEqual([])
+})
+
 test('the Lab waits while chips are on the table', async ({ page }) => {
   const errors = await open(page)
   await perform(page, command(page, 'drop'))
@@ -397,7 +420,10 @@ for (const feel of ['today', 'line', 'save'] as const)
       await command(page, 'lab:feel-' + feel).click()
     }
     await list()
-    const entries = dialog(page).locator('[data-cmd^="lab:"]:not([data-cmd^="lab:feel-"])')
+    // One of them leaves the pick to the house, and has a test of its own.
+    const entries = dialog(page).locator(
+      '[data-cmd^="lab:"]:not([data-cmd^="lab:feel-"], [data-cmd="lab:any"])',
+    )
     const ids = await entries.evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.cmd!.slice(4)))
     expect(ids).toEqual(['readable', 'plain', ...twists.map((t) => t.id)])
     for (const id of ids) {

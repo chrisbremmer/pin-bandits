@@ -592,6 +592,13 @@ const desk = jobDesk({
 const preview = previewDesk({
   read,
   save,
+  parked: () => desk.parked(),
+  tonight() {
+    // Its ticket is on the cabinet once the league has answered. "Look round" is where everybody starts.
+    const said = (at: string) => document.querySelector(`#today:not([hidden]) ${at}`)?.textContent
+    const [next, news] = [said('b') ?? '', said('i')]
+    return !next || next === 'Look round' ? '' : `${next}${news ? `, ${news}` : ''}.`
+  },
   show: (html) => pop(html, 'preview'),
   redraw: () => frame && physical(game) && display(game),
 })
@@ -1282,7 +1289,7 @@ function go(id: string) {
       fresh(start(randomSeed(), arg as Mode))
       break
     case 'guide':
-      pop(frame?.guide?.() ?? guide(), 'guide')
+      pop(frame?.guide?.() ?? guide(!!preview.ticket()), 'guide')
       break
     case 'keys':
       pop(keys(game), 'keys')
@@ -1325,7 +1332,7 @@ function go(id: string) {
       const shut = vault.ride ? 'stake' : party.active || party.waiting ? 'party' : ''
       const heist = shut || !arg ? undefined : labPick(arg, cabinet, () => go('lab'))
       if (heist) cabinet.play(heist)
-      else pop(labPanel(shut), 'lab')
+      else pop(labPanel(shut, !!preview.ticket()), 'lab')
       // The list was drawn over the button that asked for it. Keep a keyboard in it.
       if (!heist) dialog.querySelector<HTMLElement>(arg?.startsWith('feel-') ? '.feel .on' : '.red')?.focus()
       break

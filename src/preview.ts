@@ -3,7 +3,7 @@
 // touches a rule, a chip or a record.
 import './preview.css'
 import { button, icon } from './panels'
-import { feelSwitch, keepFeel, setFeel, type Memory } from './feel'
+import { keepFeel, type Memory } from './feel'
 import { ask, type Fault } from './league'
 
 /** One thing to try. The card prints it and `cmd` is the command it gives, so
@@ -14,7 +14,9 @@ interface Act {
   icon: Parameters<typeof icon>[0]
   /** Its paper, in preview.css. */
   look: string
+  /** What it is and what there is to play for, in a sentence each at the most. */
   what: string
+  /** What to look out for, until there is something of the player's own to say. */
   watch: string
   /** It is played with the league, so it needs a server that keeps one. */
   league?: boolean
@@ -25,8 +27,8 @@ const acts: Act[] = [
     name: 'Today’s Vault',
     icon: 'Vault',
     look: 'newsprint',
-    what: 'One vault a night for a crew. Look round, read the chalk, then crack it in one go.',
-    watch: 'Watch whether you wait for more chalk.',
+    what: 'One vault a night, the same for your whole crew. Crack it in the fewest balls.',
+    watch: 'Watch if you look forward to the next one.',
     league: true,
   },
   {
@@ -34,23 +36,15 @@ const acts: Act[] = [
     name: 'The Job',
     icon: 'Bomb',
     look: 'amber',
-    what: 'Five vaults in a row, with targets, marked shots and gadgets. Apprentice is there for people new to the game.',
+    what: 'Five vaults in a row, and each asks for more. Every one you crack pays somebody back.',
     watch: 'Watch if gadgets change your aim.',
-  },
-  {
-    cmd: 'lab:readable',
-    name: 'The readable drop',
-    icon: 'Target',
-    look: 'enamel',
-    what: 'One vault, two ways: with an aim line and two saves, then as it drops today.',
-    watch: 'Watch how often you meant it.',
   },
   {
     cmd: 'lab',
     name: 'The Lab',
     icon: 'FlaskConical',
     look: 'bottle',
-    what: 'Twelve heists, each with one rule bent.',
+    what: 'Twelve quick heists with one rule bent, and the readable drop: push a ball one cup over.',
     watch: 'Watch for one you would play twice.',
   },
 ]
@@ -78,7 +72,13 @@ const heard = (): Promise<Word> =>
     }),
   )
 
-export function previewDesk(host: Memory & { show(html: string): void }) {
+/** Where somebody stands in a prototype, in the words of its own ticket on the cabinet. */
+interface Tickets {
+  parked(): string
+  tonight(): string
+}
+
+export function previewDesk(host: Memory & Tickets & { show(html: string): void }) {
   /** Has this browser ever been to #preview? */
   const visited = () => !!host.read(store)
   const out = () => host.read(store) === 'out'
@@ -94,33 +94,32 @@ export function previewDesk(host: Memory & { show(html: string): void }) {
   }
   /** What the league last answered, so a card opened again starts from it. */
   let word: Word = { why: '', played: true }
+  /** How far somebody has come in it, once they have begun. */
+  const stands = (a: Act) => {
+    if (a.league) return host.tonight()
+    const waits = a.cmd === 'job' && /<b>(.+)<\/b><small>(.+)<\/small>/.exec(host.parked())
+    return waits ? `${waits[1]}: ${waits[2]}.` : ''
+  }
   const act = (a: Act, i: number) => {
     const no = a.league ? word.why : ''
     // Nobody should take the names in it for people.
     const what = a.what + (a.league && word.played ? ' The computer plays the crew.' : '')
     return button(
       a.cmd,
-      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small><em>${no || a.watch}</em></span>`,
+      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small><em>${no || stands(a) || a.watch}</em></span>`,
       'act ' + a.look,
       `data-act="${i}"${no ? ' disabled' : ''}`,
     )
   }
-  const drop = () =>
-    feelSwitch('preview', 'How a drop handles in the Job and in the Lab', {
-      today: 'Today’s drop',
-      save: '<span>Line + save<small>save: Lab only</small></span>',
-    })
   const card =
     () => `<div class="bill"><header><img src="/lookout.webp" alt=""><small>Coming attractions</small>
     <h2 tabindex="-1">Pin Bandits 3.0</h2></header>
-    <p>Look round today’s vault. Crack a vault or two in the Job. Then come back and crack today’s.</p>
+    <p>Three new ways to play, none of them for chips.${acts.some(stands) ? '' : ' Start with today’s vault.'}</p>
     <div class="acts">${acts.map(act).join('')}</div>
-    ${drop()}
-    <p class="fine">For the Job and the Lab. Today’s Vault always has today’s drop: its odds and its chalk go by it.</p>
     <p class="fine">${
       out()
-        ? `No chips change hands. The ticket on the cabinet leads back here. ${button('preview:away', 'Put it away', 'putaway')}`
-        : 'The ticket is put away. An address ending in #preview brings it back.'
+        ? `The 3.0 ticket on the cabinet leads back here. ${button('preview:away', 'Take the ticket down', 'putaway')}`
+        : 'The ticket is down. An address ending in #preview brings it back.'
     }</p></div>`
   /** The league is asked while the card is read. Without one its acts say so and stay shut. */
   async function wire() {
@@ -134,14 +133,9 @@ export function previewDesk(host: Memory & { show(html: string): void }) {
     }
   }
   function go(verb = '') {
-    if (verb.startsWith('feel-')) {
-      setFeel(verb.slice(5))
-      document.querySelector('.bill .feel')!.outerHTML = drop()
-      return document.querySelector<HTMLElement>('.bill .feel .on')!.focus()
-    }
     if (verb === 'away') hang('away')
     host.show(card())
-    // On the heading: a ring round the first of four choices would read as advice.
+    // On the heading: a ring round the first of the choices would read as advice.
     document.querySelector<HTMLElement>('dialog h2')!.focus()
     void wire()
   }
