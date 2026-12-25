@@ -1,6 +1,6 @@
 // The parts of a night that need no page: what to do next, what changed while
 // you were out, whose wages are inside and what goes in the group chat.
-import type { Daily, Face, Glass, Kind, Odds, Result, Table, Week } from '../league'
+import type { Daily, Face, Glass, Kind, Odds, Result, Sum, Table, Week } from '../league'
 import { nightly, owed } from '../payroll'
 import { wanted } from './glass'
 
@@ -38,6 +38,9 @@ export const orders: Record<Step, string> = {
 
 /** Days are counted, not dated, so everybody's paper owes the same person. */
 export const nth = (day: string) => Math.round(Date.parse(day + 'T00:00:00Z') / 86400000)
+/** The day so many days after another. */
+export const after = (day: string, days: number) =>
+  new Date((nth(day) + days) * 86400000).toISOString().slice(0, 10)
 export const owing = (day: string) => nightly[nth(day) % nightly.length]
 export function inside(day: string) {
   const text = owed(owing(day))
@@ -126,7 +129,8 @@ export function credit(by: Result['by'], me: number, crew: (Face & { you?: boole
 }
 /** How much there was to read when somebody went in. Going early is the boast. */
 export function chalkOn({ friends, mabel }: Result['on']) {
-  if (friends) return low(friends) + (friends === 1 ? ' friend' : ' friends') + ' in'
+  // Stand-ins are nobody's friends.
+  if (friends) return low(friends) + (friends === 1 ? ' other' : ' others') + ' in'
   return mabel ? 'Mabel in' : 'alone'
 }
 type Run = Pick<Result, 'ball' | 'sure'>
@@ -137,13 +141,13 @@ const better = ({ ball, sure }: Run) =>
 /** What beat the glass, on the card of whoever did it. */
 export function brag(run: Run) {
   const n = better(run)
-  if (n === 'any') return 'The chalk had no way in. You found one.'
+  if (n === 'any') return 'Nobody’s chalk could open it. You did.'
   return n ? `${count(n)} ${n === 1 ? 'ball' : 'balls'} better than the chalk.` : ''
 }
 /** The same in the crew's table. */
 export function beat(run: Run) {
   const n = better(run)
-  return n === 'any' ? 'the chalk had no way in' : n ? `${low(n)} better than the chalk` : ''
+  return n === 'any' ? 'no chalk could open it' : n ? `${low(n)} better than the chalk` : ''
 }
 
 /** What a player had read the last time the paper was open. */
@@ -161,7 +165,7 @@ export interface Now {
   glass?: Glass
 }
 const went = (table?: Table) =>
-  table && !table.sealed ? table.rows.filter((r) => !r.you && r.ball !== null).map((r) => r.id) : []
+  table && !table.sealed ? table.rows.filter((r) => !r.you && r.ball).map((r) => r.id) : []
 export const look = ({ daily, table, glass }: Now): Seen => ({
   day: daily.day,
   looks: daily.looks.map((l) => l.id),
@@ -209,12 +213,11 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       )
   } else if (table && !table.sealed)
     for (const r of table.rows) {
-      if (r.you || r.ball === null || seen.cracks.includes(r.id)) continue
+      // Nobody's name goes in the paper for a vault that held. The crew's table has it.
+      if (r.you || !r.ball || seen.cracks.includes(r.id)) continue
       const mine = r.by.filter((id) => id === me).length
       const line = mine === 1 ? ', down your line' : mine ? ', with ' + balls(mine) + ' on your chalk' : ''
-      out.push(
-        `${named(r)} ${r.ball ? 'cracked it on ball ' + r.ball : 'went in, and the vault held'}${line}.`,
-      )
+      out.push(`${named(r)} cracked it on ball ${r.ball}${line}.`)
     }
   return out
 }
@@ -229,9 +232,15 @@ export function stamps(week: Week, me: number) {
     return { day, ball: ball ?? late?.ball ?? null, late: ball === null && !!late }
   })
 }
-/** The crew's week: locks opened in the first four nights each of them played, then fewer balls. */
-export const ranked = (members: Week['members']) =>
-  members.filter((m) => m.played).sort((a, b) => b.opened - a.opened || a.balls - b.balls || a.id - b.id)
+/** The crew's week, over the first four nights each of them played. Whoever goes in late, or
+ * only when the glass is full, has more chalk and opens more. So it goes by how many more
+ * they opened than their chalk alone was good for, and then by fewer balls. */
+export const ranked = (members: Week['members']) => {
+  const beyond = (m: Sum) => Math.round(10 * (m.opened - (m.chance ?? 0)))
+  return members
+    .filter((m) => m.played)
+    .sort((a, b) => beyond(b) - beyond(a) || a.balls - b.balls || a.id - b.id)
+}
 
 /** What a player pastes into the group chat. It says how it went and nothing
  * about how it is done: no symbol, no door, no chute. */
@@ -241,7 +250,7 @@ export const line = (
   const n = better(o)
   const how = [
     outcome(o.ball).toLowerCase().replace('the vault ', ''),
-    n === 'any' ? 'where the glass had no way in' : n ? low(n) + ' better than the glass' : '',
+    n === 'any' ? 'when nothing on the glass could open it' : n ? low(n) + ' better than the glass' : '',
     o.late ? 'late' : '',
   ]
   return [

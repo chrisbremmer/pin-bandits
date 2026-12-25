@@ -1,5 +1,6 @@
 // The runs this browser holds until the league has all of them. A ball is thrown
-// whether the wire is up or not, and no run is ever given up for another one.
+// whether the wire is up or not, and no run that has a name on it is ever given up
+// for another one.
 import { Fault, type From, type Kind, type Taken } from '../league'
 import type { Action } from '../rules'
 
@@ -12,6 +13,8 @@ export interface Run {
   seed: number
   kind: Kind
   from: From
+  /** Thrown before its player had a name, so the league has to be told which half it was. */
+  thrown?: true
   /** Begun after its night was over, so it is nobody's but the player's. */
   late?: true
   /** It goes back for a vault that held. */

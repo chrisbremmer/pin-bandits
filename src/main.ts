@@ -1072,8 +1072,9 @@ function go(id: string) {
       }
       break
     case 'drop': {
-      // The space bar does what the button does, so it needs one on the table.
-      if (!aiming()) break
+      // The space bar does what the button does, so it needs one on the table, and not one
+      // that came up this very moment.
+      if (!aiming() || $('#controls').classList.contains('fresh')) break
       const nudge = game.phase === 'setup' ? frame?.aim?.(game, lane, rail)?.nudge : undefined
       void act(
         side(game)

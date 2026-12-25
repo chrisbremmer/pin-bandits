@@ -70,6 +70,8 @@ export interface Result {
   /** The fewest balls that chalk could open the lock in for certain, or 0 where it
    * could not. Missing on a run from before the league took it down. */
   sure?: number
+  /** How often somebody without a plan opens it with that chalk. */
+  chance?: number
 }
 export interface Daily extends Board {
   stage: Stage
@@ -160,10 +162,11 @@ export interface Openings {
   /** What those runs threw, each shot once. */
   lines: Chalk[]
 }
-/** Runs in a list. Sealed, they say only whether there is one. */
+/** Runs in a list. Sealed, they say only whether there is one. `late` is one that does not
+ * count: the night was over for whoever played it, and what came of it is theirs. */
 type Rows<Row> =
   | { sealed: true; rows: (Row & { cracked: boolean })[] }
-  | { sealed: false; rows: (Row & (Result | { ball: null }))[] }
+  | { sealed: false; rows: (Row & (Result | { ball: null; late?: true }))[] }
 export interface Member extends Face {
   you: boolean
 }
@@ -183,7 +186,14 @@ export interface Week {
    * ball that opened one after it had held. */
   back: (Board & { stage: Stage; ball?: number; late?: true; paid?: number })[]
 }
-export type Sum = Member & { played: number; opened: number; balls: number }
+export interface Sum extends Member {
+  played: number
+  opened: number
+  balls: number
+  /** How many of those nights their chalk alone was good for: what somebody without a plan
+   * would have opened with it, on average. */
+  chance?: number
+}
 
 /** Said by a server started with --demo, and by no other: its clock, which may
  * run days ahead, and a crew of stand-ins to join. See server/demo.mjs. */
@@ -209,8 +219,9 @@ export interface Calls {
   /** A run as it goes: all its balls so far, sent as each one leaves its chute, with
    * `air`, and again when it has landed. The league keeps it from its first ball,
    * gives it back in `daily` and takes no other start. No balls at all begins a
-   * look, and says which half it is. */
-  play: [Day & { kind: Kind; late?: true; air?: true; actions: Action[] }, Taken]
+   * look, and says which half it is. One that was thrown before its player had a name
+   * says so itself, with `from`, or it was balls 1 and 2. */
+  play: [Day & { kind: Kind; from?: From; late?: true; air?: true; actions: Action[] }, Taken]
   /** `late` is a page with an old paper that goes back for a vault that held. The shots
    * that opened it are chalk then. */
   glass: [Day & { late?: true }, Glass]
