@@ -1,0 +1,347 @@
+import test, { before } from 'node:test'
+import assert from 'node:assert/strict'
+import { initPhysics, shoot } from '../src/physics'
+import { supply } from '../src/shot'
+import { advance, start, type Action, type Game, type Mode } from '../src/rules'
+import { checkTwist, jobMet, jobProgress, openDoors, setupDrops, type Twist } from '../src/games/twist'
+import { houses, lockRules, pictures } from '../src/lock'
+import { alias, gang, isAlias, isGang } from '../src/names'
+import { dice, options, stroll } from '../src/moves'
+import { lockOf, measure, shotAt, shots, verdict, type Glass } from '../src/odds'
+import { nightly } from '../src/payroll'
+import { version } from '../src/challenge'
+import { reader } from '../worker/shots'
+import table from '../worker/shots.json'
+import found from '../server/locks.json'
+
+before(initPhysics)
+
+const throwing = (list: number[]) => list.map((shot): Action => ({ type: 'drop', ...shots[shot] }))
+const play = (g: Game, ...actions: Action[]) => actions.reduce(advance, g)
+const illegal = (g: Game, a: Action) => assert.throws(() => advance(g, a), /^Error: Invalid heist action$/)
+/** The first four shots, in a fixed order of trying, that open a lock on this ball, or never for 0. */
+function opening(seed: number, rules: Twist, ball: number) {
+  const lock = lockOf(seed, rules)
+  const R = dice(seed + ball)
+  for (;;) {
+    let at = 0
+    const thrown: number[] = []
+    while (thrown.length < 4 && (at & lock.whole) !== lock.whole) {
+      const may = lock.free(at).flatMap((ok, shot) => (ok ? [shot] : []))
+      thrown.push(may[R(may.length)])
+      at = lock.after(at, thrown.length - 1, thrown.at(-1)!)
+    }
+    if ((at & lock.whole) === lock.whole ? thrown.length === ball : !ball) return throwing(thrown)
+  }
+}
+// The three stars at the Midnight Bank, with the Diamond Lock behind them.
+const stars = lockRules(1, 'none', 'diamond')
+const seed = 300
+
+test('a picture opens the vault with the ball that lights the last of it', () => {
+  assert.deepEqual(stars.job, { kind: 'picture', want: [3, 4, 5], room: 'diamond' })
+  assert.equal(stars.blurb, 'Light the three stars.')
+  for (const ball of [3, 4]) {
+    const run = opening(seed, stars, ball)
+    let g = start(seed, undefined, stars)
+    assert.deepEqual(jobProgress(stars.job!, g), { have: 0, need: 3 })
+    for (const [i, a] of run.entries()) {
+      assert.equal(g.phase, 'setup')
+      g = advance(g, a)
+      assert.equal(jobMet(stars.job!, g), i === ball - 1)
+    }
+    // The balls left are not thrown, and the only door is the one on the front page.
+    assert.deepEqual([g.phase, g.landed.length], ['doors', ball])
+    assert.deepEqual(openDoors(g.tags, stars), ['diamond'])
+    assert.deepEqual(options(g), [{ type: 'choose', mode: 'diamond' }])
+    illegal(g, run[0])
+    for (const mode of ['getaway', 'reels', 'wheel'] as Mode[]) illegal(g, { type: 'choose', mode })
+    // Opening it pays nothing by itself. What the tags and the cups paid is what they always pay.
+    const plain = play(start(seed), ...run)
+    assert.deepEqual([g.setup, g.tags], [plain.setup, plain.tags])
+    assert.equal(stroll(g, dice(1)).phase, 'done')
+  }
+})
+
+test('a lock that holds leaves the way out and nothing else', () => {
+  const g = play(start(seed, undefined, stars), ...opening(seed, stars, 0))
+  assert.deepEqual([g.phase, g.step, jobMet(stars.job!, g)], ['doors', 4, false])
+  assert.deepEqual(options(g), [{ type: 'choose', mode: 'getaway' }])
+  // However many doors the same tags would have opened in the printed game.
+  illegal(g, { type: 'choose', mode: 'diamond' })
+  assert.equal(advance(g, { type: 'choose', mode: 'getaway' }).phase, 'getaway')
+})
+
+test('a look at balls 3 and 4 throws exactly what balls 3 and 4 throw in the run that counts', () => {
+  for (const board of [0, 7, 13, 21, 29]) {
+    const plain = lockRules(0, 'none', 'reels')
+    const R = dice(board)
+    for (let k = 0; k < 6; k++) {
+      const four = throwing([0, 1, 2, 3].map(() => R(30)))
+      const run: { landed: number[]; paths: unknown[] }[] = []
+      let g = start(board, undefined, { ...plain, job: undefined })
+      for (const a of four) run.push((g = advance(g, a)))
+      for (const from of [0, 2]) {
+        const look = [start(board, undefined, { ...plain, look: from })]
+        for (const a of four.slice(from, from + 2)) look.push(advance(look.at(-1)!, a))
+        assert.equal(look[0].step, from)
+        // The same ball, frame by frame, into the same cup.
+        assert.deepEqual(look[1].paths, run[from].paths)
+        assert.deepEqual(look[2].paths, run[from + 1].paths)
+        assert.deepEqual(look[2].landed, run[3].landed.slice(from, from + 2))
+        // And that is all of it: no door, no room, no third ball.
+        assert.deepEqual([look[2].phase, look[2].mode, options(look[2])], ['done', null, []])
+        illegal(look[2], four[0])
+      }
+    }
+  }
+  // Balls 1 and 2 are not balls 3 and 4, or half of the vault could be read from the other half.
+  const cups = (look: number) =>
+    shots.map((_, i) => play(start(4, undefined, { ...stars, look }), ...throwing([i])).landed[0])
+  assert.notDeepEqual(cups(0), cups(2))
+})
+
+test('a look has two drops and stops there, whatever they light', () => {
+  assert.equal(setupDrops({ ...stars, look: 0 }), 2)
+  assert.equal(setupDrops({ ...stars, look: 2 }), 4)
+  // Two balls that light a whole picture open nothing: that is for the run that counts.
+  const easy = [...pictures.keys()].flatMap((picture) => {
+    const rules = lockRules(picture, 'none', 'wheel')
+    const lock = lockOf(2, rules)
+    for (const [a, one] of lock.lights[0].entries())
+      for (const [b, two] of lock.lights[1].entries())
+        if ((one | two) === lock.whole) return [{ rules, a, b }]
+    return []
+  })[0]
+  const g = play(start(2, undefined, { ...easy.rules, look: 0 }), ...throwing([easy.a, easy.b]))
+  assert.ok(jobMet(easy.rules.job!, g))
+  assert.deepEqual([g.phase, g.mode], ['done', null])
+  const counted = play(start(2, undefined, easy.rules), ...throwing([easy.a, easy.b]))
+  assert.deepEqual([counted.phase, counted.landed.length], ['doors', 2])
+})
+
+test('a stuck tilt lets every drop of the setup go one way only', () => {
+  const left = lockRules(1, 'left', 'diamond')
+  assert.equal(left.blurb, 'Light the three stars. The tilt is stuck left.')
+  let g = start(seed, undefined, left)
+  for (let i = 0; i < 4; i++) {
+    assert.ok(options(g).length === 15 && options(g).every((a) => a.type === 'drop' && a.rail === -1))
+    illegal(g, { type: 'drop', lane: 2, rail: 1 })
+    g = advance(g, { type: 'drop', lane: 2, rail: -1 })
+    if (g.phase !== 'setup') break
+  }
+  // The rails work as ever in the rooms, and in a game without the rule.
+  const out = play(start(seed, undefined, left), ...opening(seed, left, 0), {
+    type: 'choose',
+    mode: 'getaway',
+  })
+  assert.equal(advance(out, { type: 'volley', wide: true, rail: 1 }).phase, 'done')
+  assert.equal(options(start(seed)).length, 30)
+})
+
+test('the house rules of a lock change what can be thrown and never what it is worth', () => {
+  for (const [house, { rules, line }] of Object.entries(houses)) {
+    assert.ok(
+      Object.keys(rules).every((k) => ['once', 'nudges', 'rail'].includes(k)),
+      house,
+    )
+    const twist = lockRules(4, house as keyof typeof houses, 'reels')
+    assert.deepEqual(checkTwist(twist), twist)
+    assert.deepEqual(checkTwist(JSON.parse(JSON.stringify(twist))), twist)
+    assert.equal(setupDrops(twist), 4)
+    assert.equal(twist.blurb, ('Light the middle row. ' + line).trim())
+  }
+})
+
+test('a picture, a look and a stuck tilt are checked like every other rule', () => {
+  const lock = (job: object, extra = {}) => ({ id: 'lock', name: 'Test Lock', blurb: 'A lock.', job, ...extra })
+  const good = { kind: 'picture', want: [0, 4, 8], room: 'wheel' }
+  assert.deepEqual(checkTwist(lock(good, { look: 2, rail: 1 })), lock(good, { look: 2, rail: 1 }))
+  assert.deepEqual(checkTwist(lock({ ...good, pay: 300 })).job, { ...good, pay: 300 })
+  for (const bad of [
+    lock({ kind: 'picture', want: [0, 4, 8] }),
+    lock({ kind: 'picture', room: 'wheel' }),
+    ...[[], [9], [-1], [1.5], [0, 0], ['0'], 7, null].map((want) => lock({ ...good, want })),
+    ...['getaway', 'vault', '', 5].map((room) => lock({ ...good, room })),
+    ...[{ pay: 0 }, { pay: -5 }, { count: 3 }, { symbol: 1 }].map((more) => lock({ ...good, ...more })),
+    lock(good, { shut: ['reels'] }),
+    ...[1, 3, 4, -2, '2', true, null].map((look) => lock(good, { look })),
+    lock(good, { look: 0, drops: 4 }),
+    ...[0, 2, '1', true, null].map((rail) => lock(good, { rail })),
+  ])
+    assert.throws(() => checkTwist(bad), /Invalid twist/, JSON.stringify(bad))
+  // Another contract has no picture and no room of its own.
+  assert.throws(() => checkTwist(lock({ kind: 'score', score: 500, pay: 100, want: [1] })), /Invalid twist/)
+})
+
+test('a printed game knows none of it', () => {
+  const g = start(seed)
+  assert.deepEqual([g.twist, g.step, setupDrops(null)], [null, 0, 4])
+  assert.equal(options(g).length, 30)
+})
+
+test('pictures are what their names say on every board, and no two are the same', () => {
+  assert.ok(pictures.length >= 12)
+  const threes = pictures.filter((p) => p.want.length === 3).length
+  assert.ok(threes > pictures.length / 2 && pictures.every((p) => p.want.length >= 3 && p.want.length <= 5))
+  assert.equal(new Set(pictures.map((p) => p.want.join())).size, pictures.length)
+  assert.equal(new Set(pictures.map((p) => p.name)).size, pictures.length)
+  for (const { name, want } of pictures) {
+    assert.deepEqual(want, [...want].sort(), name)
+    // On paper, columns are the kinds of symbol and rows run from the top.
+    const drawn = [0, 1, 2].map((r) => [0, 1, 2].map((c) => (want.includes(3 * c + r) ? 'X' : '.')).join(''))
+    const paper: Record<string, string> = {
+      'three moons': 'X.. X.. X..',
+      'three stars': '.X. .X. .X.',
+      'three bolts': '..X ..X ..X',
+      'top row': 'XXX ... ...',
+      'middle row': '... XXX ...',
+      'bottom row': '... ... XXX',
+      'falling line': 'X.. .X. ..X',
+      'rising line': '..X .X. X..',
+      V: 'X.X .X. ...',
+      'deep V': 'X.X ... .X.',
+      tent: '... .X. X.X',
+      'tall tent': '.X. ... X.X',
+      'right arrow': 'X.. .X. X..',
+      'long right arrow': 'X.. ..X X..',
+      'left arrow': '..X .X. ..X',
+      'long left arrow': '..X X.. ..X',
+      'four corners': 'X.X ... X.X',
+      diamond: '.X. X.X .X.',
+      'top left square': 'XX. XX. ...',
+      'top right square': '.XX .XX ...',
+      'bottom left square': '... XX. XX.',
+      'bottom right square': '... .XX .XX',
+    }
+    assert.equal(drawn.join(' '), paper[name], name)
+  }
+})
+
+test('the odds follow the rules of the game, ball by ball', () => {
+  // Whatever the four balls are, the lock in the figures and the lock on the table agree.
+  for (const [board, house] of [
+    [3, 'none'],
+    [11, 'once'],
+    [18, 'nudge'],
+    [26, 'left'],
+  ] as const) {
+    const rules = lockRules(board % pictures.length, house, 'reels')
+    const lock = lockOf(board, rules)
+    const R = dice(board)
+    for (let k = 0; k < 60; k++) {
+      let g = start(board, undefined, rules)
+      let at = 0
+      for (let ball = 0; g.phase === 'setup'; ball++) {
+        const may = lock.free(at)
+        const legal = options(g).map((a) => a.type === 'drop' && shotAt({ ...a, nudge: a.nudge ?? 0 }))
+        assert.deepEqual(may.flatMap((ok, shot) => (ok ? [shot] : [])).sort(), legal.sort())
+        const shot = may.flatMap((ok, i) => (ok ? [i] : []))[R(legal.length)]
+        g = advance(g, throwing([shot])[0])
+        at = lock.after(at, ball, shot)
+        assert.deepEqual(
+          lock.want.filter((_, i) => at & (1 << i)),
+          lock.want.filter((id) => g.tags.includes(id)),
+        )
+      }
+      assert.equal((at & lock.whole) === lock.whole, jobMet(rules.job!, g))
+    }
+  }
+})
+
+test('the odds of a glass are worked out, and a thousand players agree with them', () => {
+  const rules = lockRules(6, 'none', 'reels')
+  const lock = lockOf(0, rules)
+  const R = dice(3)
+  const glass: Glass = [[], [], [], []]
+  lock.chalk(glass, 0, lock.look(0, 2, R))
+  lock.chalk(glass, 2, lock.look(2, 2, R))
+  for (const player of ['casual', 'careful'] as const) {
+    let open = 0,
+      short = 0
+    const times = 20000
+    for (let i = 0; i < times; i++) {
+      let at = 0
+      for (let ball = 0; ball < 4 && (at & lock.whole) !== lock.whole; ball++) {
+        const next = lock.choices(at, ball, glass[ball], player)
+        at = lock.after(at, ball, next[R(next.length)])
+      }
+      const missing = lock.whole & ~at
+      if (!missing) open++
+      else if (!(missing & (missing - 1))) short++
+    }
+    const said = lock.run(glass, player)
+    assert.ok(Math.abs(said.open - open / times) < 0.015, `${player}: ${said.open} and ${open / times}`)
+    assert.ok(Math.abs(said.short - short / times) < 0.015, `${player}: ${said.short} and ${short / times}`)
+  }
+  // More chalk that helps never makes it harder for somebody who reads it.
+  const more = glass.map((lines) => [...lines])
+  lock.chalk(more, 0, lock.look(0, 8, R))
+  assert.ok(lock.run(more, 'careful').open >= lock.run(glass, 'careful').open - 1e-9)
+})
+
+test('Mabel makes up two lines on the balls you have not looked at, and picks them blind', () => {
+  const lock = lockOf(5, lockRules(6, 'none', 'reels'))
+  const R = dice(1)
+  const count = new Map<number, number>()
+  for (let i = 0; i < 6000; i++) {
+    const glass: Glass = [[3], [4], [i % 30], []]
+    const hers = lock.ring(glass, 0, R)
+    assert.deepEqual(
+      hers.map((l) => l.length),
+      [0, 0, 1, 2],
+    )
+    assert.ok(!hers[2].includes(i % 30) && hers[3][0] !== hers[3][1])
+    for (const shot of hers[3]) count.set(shot, (count.get(shot) ?? 0) + 1)
+  }
+  assert.equal(count.size, 30, 'any shot at all, useful or not')
+  // Under a house rule they are shots the house allows.
+  const stuck = lockOf(5, lockRules(6, 'right', 'reels'))
+  for (let i = 0; i < 200; i++)
+    for (const shot of stuck.ring([[], [], [], []], 2, R).flat()) assert.equal(shots[shot].rail, 1)
+})
+
+test('the table of fair locks was measured on this version, and the physics says the same', () => {
+  assert.equal(found.version, version)
+  const read = (text: string) => text.split(' ').map((word) => word.split('.').map(Number))
+  const all = [...Object.values(found.kind), found.hard].flatMap(read)
+  assert.ok(all.every(([board, picture]) => board >= 0 && board < 30 && picture < pictures.length))
+  // From every house, one lock with real balls and one from the table of shots.
+  const some = [...Object.entries(found.kind), ['none', found.hard] as const].map(([house, text], i) => {
+    const list = read(text)
+    const [board, picture] = list[(7 * i) % list.length]
+    return {
+      board,
+      rules: lockRules(picture, house as keyof typeof houses, 'reels'),
+      hard: text === found.hard,
+    }
+  })
+  for (const { board, rules, hard } of some) {
+    supply(reader(table.shots))
+    const quick = lockOf(board, rules)
+    supply(shoot)
+    const real = lockOf(board, rules)
+    assert.deepEqual(real.lights, quick.lights)
+    const [casual, careful] = (['casual', 'careful'] as const).map((who, k) =>
+      measure(real, who, dice(board + k), 4000),
+    )
+    assert.equal(verdict(casual, careful, -0.02), hard ? 'hard' : 'kind', board + ' ' + rules.blurb)
+  }
+})
+
+test('names come from the lists and nowhere else', () => {
+  const R = dice(8)
+  for (let i = 0; i < 300; i++) {
+    assert.ok(isAlias(alias(R)) && isGang(gang(R)))
+    // As long as a name in a party room may be, so it fits wherever those do.
+    assert.ok(alias(R).length <= 16 && gang(R).length <= 16)
+  }
+  for (const name of ['', 'Ada', 'Velvet', 'Velvet Owls', 'velvet moth', 'Velvet Moth ', 7, undefined])
+    assert.equal(isAlias(name), false)
+  assert.equal(isGang('Velvet Moth'), false)
+})
+
+test('thirty people are owed wages, one for each night', () => {
+  assert.equal(nightly.length, 30)
+  assert.equal(new Set(nightly.map((p) => p.name)).size, 30)
+})

@@ -162,6 +162,7 @@ export function start(seed: number, practice?: Mode, twist?: Twist | null): Game
     chutes: [],
     landed: [],
   }
+  g.step = g.twist?.look ?? 0
   if (practice) {
     legal(Object.hasOwn(titles, practice) && !g.twist?.shut?.includes(practice))
     g.tags = [0, 1, 3, 5, 7]
@@ -214,7 +215,7 @@ export function advance(before: Game, a: Action): Game {
         const nudge = a.nudge ?? 0
         legal(nudge === 0 || (phase === 'setup' && (nudge === -1 || nudge === 1)))
         if (phase === 'setup') {
-          legal(allows(g, a.lane, nudge))
+          legal(allows(g, a.lane, nudge, a.rail))
           g.nudged += nudge ? 1 : 0
           g.chutes = [...g.chutes, a.lane]
         }
@@ -244,9 +245,13 @@ export function advance(before: Game, a: Action): Game {
         g.tags = s.hits
         g.landed = [...g.landed, g.paths[0].cup]
         const job = g.twist?.job
-        if (job && jobMet(job, g) && !jobMet(job, before)) award('Job done', job.pay)
+        const done = !!job && jobMet(job, g)
+        if (done && !jobMet(job, before)) award('Job done', job.pay ?? 0)
         g.step++
-        if (g.step === setupDrops(g.twist)) g.phase = 'doors'
+        const over = g.step === setupDrops(g.twist)
+        // A look round opens nothing. A finished picture opens the vault with drops to spare.
+        if (g.twist?.look !== undefined) g.phase = over ? 'done' : phase
+        else if (over || (job?.kind === 'picture' && done)) g.phase = 'doors'
       } else {
         g.hits = s.hits
         if (phase !== 'quiet' || ++g.step === 7) g.phase = 'done'

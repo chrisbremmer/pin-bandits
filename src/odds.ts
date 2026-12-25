@@ -1,0 +1,227 @@
+// How likely a lock is to open, for a player who can read the chalk on the
+// glass. The dealer picks locks by these figures and the league prints them, so
+// they come from the shots the game really has. For a given glass a chance is
+// exact: every ball is followed down every way it can go. Only chalk that is not
+// there yet, a friend's or Mabel's, is thrown at random, many times over.
+//
+// Two players stand in for everybody. The casual one follows any chalk that
+// lights something still missing and compares nothing. The careful one follows
+// the chalk that lights the most. With nothing to follow the casual one drops a
+// ball anywhere, and the careful one down a chute nobody has tried. The figures
+// on the card are the casual player's, so most people do better than it says.
+import { allows, type Twist } from './games/twist'
+import { shoot } from './shot'
+
+type Dice = (size: number) => number
+export interface Shot {
+  lane: number
+  rail: number
+  nudge: number
+}
+/** The chalk on each of the four balls, as places in `shots`. */
+export type Glass = number[][]
+/** Every way to throw a setup ball. */
+export const shots: Shot[] = [0, 1, 2, 3, 4].flatMap((lane) =>
+  [-1, 1].flatMap((rail) => [0, 1, -1].map((nudge) => ({ lane, rail, nudge }))),
+)
+export const shotAt = (s: Shot) => s.lane * 6 + (s.rail > 0 ? 3 : 0) + [0, 1, -1].indexOf(s.nudge)
+// A ball nobody aimed is nudged half of the time, one way as often as the other.
+const aimless = shots.flatMap((s, i) => (s.nudge ? [i] : [i, i]))
+
+/** Thoughts a player gives a ball while looking round: one is a newcomer's, two a
+ * careful player's, four a sharp one's. The best of them is thrown. */
+export const thoughts = { casual: 1, careful: 2 }
+export type Player = keyof typeof thoughts
+/** A friend nobody knows yet: half are newcomers, and one in seven is sharp. */
+const friend = (R: Dice) => [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 4, 4, 4][R(20)]
+
+const ones = (m: number): number => (m ? 1 + ones(m & (m - 1)) : 0)
+/** Lines Mabel brings a ball up to, when you have not looked at it yourself. */
+export const phoned = 2
+
+export type Lock = ReturnType<typeof lockOf>
+/** One night's lock, with what each shot lights of its picture. A run on it is one
+ * number here: the wanted symbols lit, the chutes used, and whether a nudge is spent. */
+export function lockOf(seed: number, rules: Twist) {
+  const want = rules.job?.kind === 'picture' ? rules.job.want : []
+  const whole = (1 << want.length) - 1
+  const lights = [0, 1, 2, 3].map((ball) =>
+    shots.map(({ lane, rail, nudge }) => {
+      const { hits } = shoot(seed, ball, lane, rail, nudge)
+      return want.reduce((m, id, i) => m | (hits.includes(id) ? 1 << i : 0), 0)
+    }),
+  )
+  const open = new Map<number, boolean[]>()
+  /** The shots the house still allows. */
+  function free(at: number) {
+    const used = at >> 5
+    let list = open.get(used)
+    if (!list) {
+      const chutes = [0, 1, 2, 3, 4].filter((lane) => used & (1 << lane))
+      const table = {
+        twist: rules,
+        phase: 'setup',
+        setup: 0,
+        tags: [],
+        landed: [],
+        chutes,
+        nudged: used >> 5,
+      }
+      open.set(used, (list = shots.map((s) => allows(table, s.lane, s.nudge, s.rail))))
+    }
+    return list
+  }
+  const after = (at: number, ball: number, shot: number) =>
+    at |
+    lights[ball][shot] |
+    (rules.once ? 1 << (5 + shots[shot].lane) : 0) |
+    (rules.nudges !== undefined && shots[shot].nudge ? 1 << 10 : 0)
+  const gain = (at: number, ball: number, shot: number) => ones(lights[ball][shot] & ~at)
+
+  /** A ball thrown where nobody has been: down a chute without chalk, if there is one. */
+  function blind(at: number, chalk: number[]) {
+    const may = free(at)
+    const any = aimless.filter((shot) => may[shot])
+    const untried = any.filter((shot) => !chalk.some((c) => shots[c].lane === shots[shot].lane))
+    return untried.length ? untried : any
+  }
+  /** What a player may throw next, each as likely as the others. */
+  function choices(at: number, ball: number, chalk: number[], player: Player) {
+    const may = free(at)
+    const good = chalk.filter((shot) => may[shot] && gain(at, ball, shot))
+    if (!good.length) return blind(at, player === 'careful' ? chalk : [])
+    if (player === 'casual') return good
+    const most = Math.max(...good.map((shot) => gain(at, ball, shot)))
+    return good.filter((shot) => gain(at, ball, shot) === most)
+  }
+  /** The chance that a run on this glass opens the lock, and that it ends exactly one symbol short. */
+  function run(glass: Glass, player: Player): { open: number; short: number } {
+    const known = new Map<number, [number, number]>()
+    const from = (at: number, ball: number): [number, number] => {
+      const missing = whole & ~at
+      if (!missing) return [1, 0]
+      if (ball === 4) return [0, missing & (missing - 1) ? 0 : 1]
+      const key = at * 4 + ball
+      let sum = known.get(key)
+      if (!sum) {
+        const next = choices(at, ball, glass[ball], player)
+        sum = [0, 0]
+        for (const shot of next) {
+          const [open, short] = from(after(at, ball, shot), ball + 1)
+          sum[0] += open / next.length
+          sum[1] += short / next.length
+        }
+        known.set(key, sum)
+      }
+      return sum
+    }
+    const [chance, short] = from(0, 0)
+    return { open: chance, short }
+  }
+  /** Two balls thrown to look round, from ball 0 or 2 on. */
+  function look(from: number, tries: number, R: Dice) {
+    let at = 0
+    return [from, from + 1].map((ball) => {
+      const may = free(at)
+      const some = aimless.filter((shot) => may[shot])
+      let best = some[R(some.length)]
+      for (let k = 1; k < tries; k++) {
+        const shot = some[R(some.length)]
+        if (gain(at, ball, shot) > gain(at, ball, best)) best = shot
+      }
+      at = after(at, ball, best)
+      return best
+    })
+  }
+  /** Chalk goes on a glass once, however many people throw it. */
+  function chalk(glass: Glass, from: number, thrown: number[]) {
+    for (const [i, shot] of thrown.entries()) if (!glass[from + i].includes(shot)) glass[from + i].push(shot)
+  }
+  /** Mabel rings. Her shots are real ones, picked blind and never to help. She
+   * makes up two lines on each ball that the player has not looked at. */
+  function ring(glass: Glass, own: number, R: Dice) {
+    const may = free(0)
+    const some = aimless.filter((shot) => may[shot])
+    return glass.map((lines, ball) => {
+      const hers: number[] = []
+      if (ball === own || ball === own + 1) return hers
+      while (lines.length + hers.length < phoned) {
+        const shot = some[R(some.length)]
+        if (!lines.includes(shot) && !hers.includes(shot)) hers.push(shot)
+      }
+      return hers
+    })
+  }
+  /** How the lock opens once `friends` more have looked and Mabel has rung, on
+   * average over many tries. `looked` counts who has seen each half so far, and
+   * the next friend is given the half fewer have, as the league does it. */
+  function later(
+    glass: Glass,
+    own: number,
+    o: { friends?: number; looked?: number[]; player?: Player },
+    R: Dice,
+    times = 200,
+  ) {
+    let open = 0
+    for (let i = 0; i < times; i++) {
+      const next = glass.map((lines) => [...lines])
+      const [a, b] = o.looked ?? (own ? [0, 1] : [1, 0])
+      const looked = [a, b]
+      for (let k = 0; k < (o.friends ?? 0); k++) {
+        const from = looked[1] < looked[0] ? 2 : 0
+        looked[from / 2]++
+        chalk(next, from, look(from, friend(R), R))
+      }
+      for (const [ball, hers] of ring(next, own, R).entries()) next[ball].push(...hers)
+      open += run(next, o.player ?? 'casual').open / times
+    }
+    return open
+  }
+  return { want, whole, lights, after, free, blind, choices, run, look, chalk, ring, later }
+}
+
+/** What a lock does to one kind of player with their own two balls and Mabel's on
+ * the glass, for each half they may have looked at. */
+export interface Measured {
+  open: number
+  short: number
+  /** Their own two balls already light the whole picture. */
+  copied: number
+}
+export function measure(lock: Lock, player: Player, R: Dice, times: number): Measured[] {
+  return [0, 2].map((own) => {
+    const sum = { open: 0, short: 0, copied: 0 }
+    for (let i = 0; i < times; i++) {
+      const glass: Glass = [[], [], [], []]
+      const thrown = lock.look(own, thoughts[player], R)
+      lock.chalk(glass, own, thrown)
+      const seen = thrown.reduce((m, shot, k) => m | lock.lights[own + k][shot], 0)
+      for (const [ball, hers] of lock.ring(glass, own, R).entries()) glass[ball].push(...hers)
+      const { open, short } = lock.run(glass, player)
+      sum.open += open / times
+      sum.short += short / times
+      sum.copied += seen === lock.whole ? 1 / times : 0
+    }
+    return sum
+  })
+}
+
+/** What the dealer asks of a lock. What a player is promised holds whichever half
+ * they were given. What keeps a lock from being too easy holds on average.
+ *  - A casual player opens it at least half of the time: wins are in reach.
+ *  - Neither player ends one symbol short more often than the vault opens. A near
+ *    miss is a miss, and nobody is to be kept playing by them.
+ *  - A careful player opens it between 60 and 90 times in 100, and their own two
+ *    balls light all of it 20 times at most, or the run that counts is a copy.
+ * One night in seven is a hard lock and the front page says so: 40 to 50 times
+ * in 100 for the casual player, 60 to 85 for the careful one. `slack` is room
+ * for a measurement by other dice. */
+export function verdict(casual: Measured[], careful: Measured[], slack = 0): 'kind' | 'hard' | undefined {
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length
+  const within = (list: Measured[], low: number, high: number) =>
+    list.every((m) => m.open >= low + slack && m.short <= m.open - slack) &&
+    mean(list.map((m) => m.open)) <= high - slack
+  if (mean(careful.map((m) => m.copied)) > 0.2 - slack) return
+  if (within(casual, 0.5, 1) && within(careful, 0.6, 0.9)) return 'kind'
+  if (within(casual, 0.4, 0.5) && within(careful, 0.6, 0.85)) return 'hard'
+}

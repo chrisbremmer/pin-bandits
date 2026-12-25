@@ -14,6 +14,11 @@ export type Job =
   | { kind: 'cups'; cups: number[]; count: number; pay: number }
   /** Reach this setup score. */
   | { kind: 'score'; score: number; pay: number }
+  /** Light all of these symbols, in any order: a lock that opens by a picture. The
+   * drop that lights the last of them opens the vault, whatever drops are left,
+   * and `room` is the one door behind it. A lock that holds leaves the Getaway
+   * and nothing else. Opening it is the point, so it need not pay. */
+  | { kind: 'picture'; want: number[]; room: Mode; pay?: number }
 
 export interface Twist {
   /** Lowercase letters, digits and dashes. Results and links name a twist by it. */
@@ -36,6 +41,11 @@ export interface Twist {
   nudges?: number
   /** Each chute may be used once during setup. */
   once?: boolean
+  /** The tilt is stuck for the whole setup: -1 left, 1 right. */
+  rail?: number
+  /** A look round, and no heist: two drops from this one on, 0 or 2. The board is
+   * the one those drops always have, and no door opens after them. */
+  look?: number
   /** Every award behind these doors, or behind all of them, at this percentage. */
   bonus?: { percent: number; modes?: Mode[] }
   /** Doors bricked up for this heist. Never the Getaway. */
@@ -55,16 +65,23 @@ export type Table = {
   landed: number[]
 }
 
-export const setupDrops = (twist: Twist | null) => twist?.drops ?? 4
+/** The drops of a setup, counted from the first one the board has. */
+export const setupDrops = (twist: Twist | null) =>
+  twist?.look === undefined ? (twist?.drops ?? 4) : twist.look + 2
 export const nudgesLeft = (g: Table) => (g.twist?.nudges ?? setupDrops(g.twist)) - g.nudged
 export const chuteShut = (g: Table, lane: number) =>
   g.phase === 'setup' && !!g.twist?.once && g.chutes.includes(lane)
 /** Whether the house lets this setup drop through. */
-export const allows = (g: Table, lane: number, nudge: number) =>
-  !chuteShut(g, lane) && (!nudge || nudgesLeft(g) > 0)
-/** Doors the tags have opened, less any the house bricked up. */
-export const openDoors = (tags: number[], twist: Twist | null) =>
-  unlocked(tags).filter((m) => !twist?.shut?.includes(m))
+export const allows = (g: Table, lane: number, nudge: number, rail?: number) =>
+  !chuteShut(g, lane) && (!nudge || nudgesLeft(g) > 0) && (!rail || rail === (g.twist?.rail ?? rail))
+/** Doors the tags have opened, less any the house bricked up. A lock that opens
+ * by a picture has one room behind it, and the way out while it holds. */
+export function openDoors(tags: number[], twist: Twist | null): Mode[] {
+  const job = twist?.job
+  if (job?.kind === 'picture') return [lit(job.want, tags) === job.want.length ? job.room : 'getaway']
+  return unlocked(tags).filter((m) => !twist?.shut?.includes(m))
+}
+const lit = (want: number[], tags: number[]) => want.filter((id) => tags.includes(id)).length
 /** What this door's awards pay tonight, in percent. */
 export function rate(twist: Twist | null, mode: Mode | null) {
   const b = twist?.bonus
@@ -146,6 +163,8 @@ export function jobProgress(job: Job, g: Pick<Table, 'setup' | 'tags' | 'landed'
       return { have: g.landed.filter((cup) => job.cups.includes(cup)).length, need: job.count }
     case 'score':
       return { have: g.setup, need: job.score }
+    case 'picture':
+      return { have: lit(job.want, g.tags), need: job.want.length }
   }
 }
 export function jobMet(job: Job, g: Pick<Table, 'setup' | 'tags' | 'landed'>) {
@@ -196,15 +215,34 @@ function fields(v: unknown, what: string, known: readonly string[]) {
     return value === undefined ? undefined : check(value)
   }
 }
-const jobFields = { tags: ['count'], set: ['symbol'], cups: ['cups', 'count'], score: ['score'] }
+const jobFields = {
+  tags: ['count'],
+  set: ['symbol'],
+  cups: ['cups', 'count'],
+  score: ['score'],
+  picture: ['want', 'room'],
+}
 function checkJob(v: unknown, drops: number): Job {
-  const kind = fields(v, 'job', ['kind', 'pay', 'count', 'symbol', 'cups', 'score'])('kind', (k) => k)
+  const kind = fields(v, 'job', ['kind', 'pay', ...Object.values(jobFields).flat()])('kind', (k) => k)
   if (typeof kind !== 'string' || !Object.hasOwn(jobFields, kind)) bad('job.kind')
   const get = fields(v, 'job', ['kind', 'pay', ...jobFields[kind as Job['kind']]])
-  const need = (k: string, low: number, high: number) =>
-    get(k, (n) => whole(n, low, high, 'job.' + k)) ?? bad('job.' + k)
+  const some = (k: string, low: number, high: number) => get(k, (n) => whole(n, low, high, 'job.' + k))
+  const need = (k: string, low: number, high: number) => some(k, low, high) ?? bad('job.' + k)
+  if (kind === 'picture') {
+    const want = get('want', (l) =>
+      distinct(
+        list(l, 1, 9, 'job.want', (n) => whole(n, 0, 8, 'job.want')),
+        'job.want',
+      ),
+    )
+    const room = get('room', (m) => door(m, 'job.room')) ?? bad('job.room')
+    // The Getaway is what a lock that held leaves.
+    if (room === 'getaway') bad('job.room')
+    const pay = some('pay', 1, 2000)
+    return { kind, want: want ?? bad('job.want'), room, ...(pay && { pay }) }
+  }
   const pay = need('pay', 1, 2000)
-  switch (kind as Job['kind']) {
+  switch (kind as Exclude<Job['kind'], 'picture'>) {
     case 'tags':
       return { kind: 'tags', count: need('count', 1, 9), pay }
     case 'set':
@@ -238,6 +276,8 @@ export function checkTwist(value: unknown): Twist {
     'drops',
     'nudges',
     'once',
+    'rail',
+    'look',
     'bonus',
     'shut',
     'job',
@@ -258,6 +298,9 @@ export function checkTwist(value: unknown): Twist {
   put('drops', (v) => whole(v, 3, 4, 'drops'))
   put('nudges', (v) => whole(v, 0, 4, 'nudges'))
   put('once', (v) => (typeof v === 'boolean' ? v : bad('once')))
+  put('rail', (v) => (v === -1 || v === 1 ? v : bad('rail')))
+  put('look', (v) => (v === 0 || v === 2 ? v + 0 : bad('look')))
+  if (t.look !== undefined && t.drops !== undefined) bad('a look round is two drops')
   put('bonus', (v) => {
     const part = fields(v, 'bonus', ['percent', 'modes'])
     const percent = part('percent', (n) => whole(n, 0, 300, 'bonus.percent')) ?? bad('bonus.percent')
@@ -278,6 +321,7 @@ export function checkTwist(value: unknown): Twist {
   if (t.shut?.includes('getaway')) bad('the Getaway cannot be shut')
   if (t.shut?.some((m) => t.bonus?.modes?.includes(m))) bad('a shut door has no rate')
   put('job', (v) => checkJob(v, setupDrops(t)))
+  if (t.job?.kind === 'picture' && t.shut) bad('a picture has one door behind it')
   return t
 }
 

@@ -17,7 +17,7 @@
     "physics": "node --import tsx scripts/physics.ts",
     "format": "prettier --write src scripts tests playwright.config.ts vite.config.ts tsconfig.json",
     "party": "node --import tsx server/party.mjs",
-    "cracks": "node --import tsx scripts/cracks.ts",
+    "locks": "node --import tsx scripts/locks.ts",
     "today": "npm run build && node --import tsx server/party.mjs --demo",
     "standins": "node --import tsx scripts/standins.ts",
     "cloud": "npm run build && wrangler dev --port 8788 --var PARTY_PASSWORD:try-it-out",

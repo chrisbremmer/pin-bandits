@@ -34,7 +34,9 @@ export function options(g: Game): Action[] {
       return n(5)
         .filter((lane) => !chuteShut(g, lane))
         .flatMap((lane) =>
-          rails.flatMap((rail) => nudges.map((nudge): Action => ({ type: 'drop', lane, rail, nudge }))),
+          rails
+            .filter((rail) => rail === (g.twist?.rail ?? rail))
+            .flatMap((rail) => nudges.map((nudge): Action => ({ type: 'drop', lane, rail, nudge }))),
         )
     }
     case 'quiet':
