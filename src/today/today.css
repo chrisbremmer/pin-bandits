@@ -275,12 +275,12 @@ p.chips.none,
   color: #cfe6e3;
   font-size: 17px;
   line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
 }
 .tell {
   width: 100%;
   margin: 0 0 9px;
-  text-align: center;
-  text-wrap: balance;
 }
 /* A line of chalk, in the colour it has on the glass. */
 .chip {
@@ -1721,6 +1721,10 @@ dialog .demo p {
   .tabs span {
     height: 13px;
     font-size: 12px;
+  }
+  .tabs small {
+    font-size: 12px;
+    line-height: 13px;
   }
   .tabs svg {
     width: 13px;
