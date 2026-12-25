@@ -34,6 +34,7 @@ import {
   inside,
   list,
   low,
+  nth,
   orders,
   outcome,
   owing,
@@ -569,8 +570,21 @@ const top = (o: Paper) =>
   (o.host
     ? `<div class="news"><b>An invitation</b><p>There is a seat for you in ${o.host.name}. You would read each other’s chalk.</p>${button('today:join', 'Join ' + o.host.name, 'ink strong')}</div>`
     : '')
+/** An old vault that can still be opened, in one line: the latest that held or, once
+ * tonight's is `done`, the latest that this player has not been to. */
+function shut(o: Paper, done = false) {
+  const back = (o.week?.back ?? []).filter((b) => !b.ball && !b.paid && b.day !== o.left)
+  const held = back.find((b) => b.stage === 'done')
+  const it = held ?? (done ? back[0] : undefined)
+  if (!it || o.old) return ''
+  const ago = nth(o.daily.day) - nth(it.day)
+  const vault =
+    (ago === 1 ? 'Yesterday' : (ago > 6 ? 'Last ' : '') + dateline(it.day).split(' ')[0]) + '’s vault'
+  const says = held ? vault + ' held. Go back for it' : `Want another? ${vault} is still shut`
+  return button('today:issue:' + it.day, says, 'plain shut')
+}
 const lead = (o: Paper) =>
-  `${top(o)}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
+  `${top(o)}${shut(o)}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
   <p class="inside">${inside(o.daily.day)}</p>`
 /** Who the player is in all this, told once. The raccoon has no other place on a phone. */
 const story =
@@ -698,7 +712,7 @@ export function clipping(o: Paper, end?: End) {
   ${
     o.old
       ? ''
-      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>`
+      : `<div class="finis"><b>That’s today done.</b>${next ? `<p>Tomorrow: ${venues[next.place].name}. ${next.blurb}</p>` : ''}<p>${next ? 'It' : 'The next vault'} opens at midnight, in ${ticking(o.midnight, o.now)}.</p></div>${shut(o, true)}`
   }
   <div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}${o.invite ? `<small>The link has a seat in ${o.crew!.name} for whoever opens it.</small>` : ''}</div>
   ${o.old ? button('today:front', 'Back to today’s paper', back ? 'ink wide' : 'red main', back ? 'data-cancel' : 'autofocus data-cancel') : end || o.over ? button('today:home', 'Back to the game', 'ink wide', 'autofocus data-cancel') : ''}${lost(o)}</div>${rest(o)}`
@@ -731,7 +745,11 @@ function weekly({ week, me, daily }: Paper) {
         late ? 'late' : '',
         day === daily.day ? 'now' : '',
       ]
-      return `<li class="${cls.filter(Boolean).join(' ')}" aria-label="${dateline(day)}${ball === null ? '' : ': ' + outcome(ball)}"><small>${dateline(day, 'short').split(' ').slice(0, 2).join(' ')}</small><b>${ball === null ? '' : ball || 'Held'}</b></li>`
+      const says = `aria-label="${dateline(day)}${ball === null ? '' : ': ' + outcome(ball)}`
+      const face = `<small>${dateline(day, 'short').split(' ').slice(0, 2).join(' ')}</small><b>${ball === null ? '' : ball || 'Held'}</b>`
+      // One that held can be gone back for, once its night is over and until it is paid.
+      const again = week.back.some((b) => b.day === day && b.stage === 'done' && !b.ball && !b.paid)
+      return `<li class="${cls.filter(Boolean).join(' ')}" ${again ? '' : says + '"'}>${again ? button('today:issue:' + day, face, '', says + '. Go back for it"') : face}</li>`
     })
     .join('')
   return `<h3>Your week</h3><ol class="stamps">${squares}</ol>${

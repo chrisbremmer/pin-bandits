@@ -941,6 +941,7 @@ export function createToday(house: House, ticket: HTMLElement) {
   async function visit(on = today()) {
     issue = on === today() ? '' : on
     copied = false
+    const card = house.modal()
     if (seat?.beat) {
       still()
       house.redraw()
@@ -959,7 +960,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     }
     await refresh(on)
     // Whatever was opened meanwhile is what the player wants to read.
-    if (!house.modal() || house.modal() === 'paper') paper()
+    if (['', 'paper', card].includes(house.modal())) paper()
   }
   /** The glass of a night: before its first ball, or once it is over. */
   async function toGlass(on: string) {

@@ -998,6 +998,54 @@ test('a vault that held can be gone back for from the next day on, and paid late
   assert.doesNotMatch(paid, /Go back for it|Try it again/)
 })
 
+test('one old vault that is still shut is offered in one line, the one that held first', () => {
+  const old = (n: number, stage: 'look' | 'glass' | 'done', more: Partial<Week['back'][number]> = {}) => ({
+    day: '2026-12-' + n,
+    seed,
+    rules: rules(),
+    stage,
+    ...more,
+  })
+  /** The line itself, and the night it leads to. */
+  const offered = (html: string) => {
+    const [, to, says] = /class="plain shut" data-cmd="today:issue:([^"]*)"[^>]*>([^<]*)</.exec(html) ?? []
+    return says && [text(says), to]
+  }
+  const held = old(25, 'done', { ball: 0 })
+  const back = [old(27, 'look'), old(26, 'done', { ball: 3 }), held, old(21, 'done', { ball: 0 })]
+  const front = (back: Week['back'], more: Partial<Paper> = {}) =>
+    offered(
+      frontPage(paper({ step: 'look', daily: daily({ stage: 'look' }), week: week({ back }), ...more })),
+    )
+  const last = (back: Week['back'], more: Partial<Paper> = {}, end?: End) =>
+    offered(done(went(3), { week: week({ back }), ...more }, {}, end))
+  // Before tonight's is done only one that held is worth a word, over the headline.
+  assert.deepEqual(front(back), ['Friday’s vault held. Go back for it', '2026-12-25'])
+  assert.deepEqual(front([old(27, 'done', { ball: 0 })])?.[0], 'Yesterday’s vault held. Go back for it')
+  assert.deepEqual(front([old(21, 'done', { ball: 0 })])?.[0], 'Last Monday’s vault held. Go back for it')
+  assert.equal(front(back.slice(0, 2)), undefined, 'one that was missed is no debt')
+  assert.equal(front([{ ...held, paid: 2 }]), undefined)
+  assert.equal(front([held], { left: held.day }), undefined, 'one that is under way has a line of its own')
+  assert.equal(front([held], { old: true }), undefined)
+  // After it any that is still shut will do, on the card and on the paper.
+  for (const end of [undefined, { state: 'in' as const, problem: '' }]) {
+    assert.deepEqual(last(back, {}, end), ['Friday’s vault held. Go back for it', '2026-12-25'])
+    assert.deepEqual(last(back.slice(0, 2), {}, end), [
+      'Want another? Yesterday’s vault is still shut',
+      '2026-12-27',
+    ])
+  }
+  assert.equal(last(back.slice(1, 2)), undefined, 'and with nothing shut there is no line')
+  // The stamp of one that held leads there as well, until it is paid.
+  const w = week({ back: [{ ...held, day: '2026-12-22' }] })
+  w.days[1] = { day: '2026-12-22', sealed: false, rows: [{ id: 1, ...went(0) }] }
+  const stamp =
+    /<li class="held"[^>]*><button type="button" class="" data-cmd="today:issue:2026-12-22"[^>]*Go back for it"/
+  assert.match(done(went(3), { week: w }), stamp)
+  w.back[0].paid = 3
+  assert.doesNotMatch(done(went(3), { week: w }), stamp)
+})
+
 test('whoever is done sees who else is, in order, and nobody is named who is not in yet', () => {
   const lefty = { id: 5, name: 'Lefty', standin: true as const }
   const at = (friends: number, sure?: number, by: Result['by'] = [null]) =>

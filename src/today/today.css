@@ -1119,6 +1119,33 @@ dialog table.crew {
 .stamps .late b {
   opacity: 0.55;
 }
+/* One that can be gone back for is a button, and looks like something to press. */
+.stamps li:has(button) {
+  padding: 0;
+  background: #fffaf0;
+  border: 1.5px solid #a3200f;
+}
+.stamps button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: 4px 0 5px;
+  color: inherit;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.stamps button b {
+  color: #a3200f !important;
+}
+/* One old vault, in one line over the headline or under the card. */
+dialog:has(.mast) button.shut {
+  display: flex;
+  margin: 0 auto;
+  padding: 0;
+}
 .link {
   overflow-wrap: anywhere;
   font-weight: 700;
@@ -1215,6 +1242,20 @@ dialog .demo p {
   }
   dialog:has(.mast) h2 {
     font-size: 27px;
+  }
+  dialog:has(.mast) button.shut {
+    font-size: 16px;
+  }
+  .stamps {
+    gap: 2px;
+  }
+  .stamps small {
+    width: min-content;
+    text-align: center;
+  }
+  .stamps b {
+    width: 28px;
+    height: 28px;
   }
 }
 
@@ -1478,7 +1519,7 @@ dialog .demo p {
   .racket > * {
     break-inside: avoid;
   }
-  .racket > :is(.mast, h2) {
+  .racket > :is(.mast, h2, .mast + .shut) {
     column-span: all;
   }
   dialog:has(.mast) h2 small {

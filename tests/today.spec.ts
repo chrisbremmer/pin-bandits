@@ -453,8 +453,16 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.telegram')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.dataset.party)).toBeUndefined()
 
+    // Whoever would like another has one older vault to go to, right from the card.
+    const shut = dialog(page).locator('.shut')
+    await expect(shut).toHaveText('Want another? Yesterday’s vault is still shut')
+    await shut.click()
+    await expect(dialog(page).locator('.mast small').first()).toContainText('Back issue', { timeout: 30000 })
+    await expect(command(page, 'today:look')).toBeVisible()
+    await command(page, 'today:front').click()
+
     // The glass as it was, and nobody's way in on it. Nothing can be thrown there.
-    await command(page, 'frame:glass').click()
+    await command(page, 'today:glass').click()
     await expect(page.locator('.tell')).toHaveText('How it was opened is shown after your second go.')
     await expect(page.locator('.lockplate')).toContainText('The vault held.')
     await expect(page.locator('.lockplate .lit')).toHaveCount(0)
@@ -466,12 +474,18 @@ test.describe('with a league', () => {
     await expect(dialog(page)).not.toContainText(/See it on the glass|See how it was opened/)
     expect(await ask(page, 'openings', { day })).toMatchObject({ code: 'sealed' })
 
-    // The next day the drawer has a way back, with everybody's chalk and their openings.
+    // The next day there is a way back, with everybody's chalk and their openings: in one
+    // line over tonight's, in the drawer, and on its stamp unless a new week has begun.
     await skipTo(page, 'tomorrow')
+    await expect(shut).toHaveText('Yesterday’s vault held. Go back for it')
+    for (const way of [shut, command(page, 'today:look')]) await expect(way).toBeInViewport({ ratio: 1 })
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
-    const issue = dialog(page).locator(`[data-cmd="today:issue:${day}"]`)
+    const issue = dialog(page).locator(`.back [data-cmd="today:issue:${day}"]`)
     await expect(issue).toContainText(/Owed: .*Held/)
-    await issue.click()
+    const sunday = new Date(day).getUTCDay() === 0
+    const stamp = dialog(page).locator(`.stamps [data-cmd="today:issue:${day}"]`)
+    await expect(stamp).toHaveCount(sunday ? 0 : 1)
+    await (sunday ? shut : stamp).click()
     await expect(command(page, 'today:glass')).toHaveText('Go back for it')
     await command(page, 'today:glass').click()
     await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
@@ -497,8 +511,9 @@ test.describe('with a league', () => {
       (r) => r.url().endsWith('/api/league') && JSON.parse(r.postData()!).day > day,
     )
     await command(page, 'today:front').click()
-    await expect(dialog(page).locator('.stamps .held b')).toHaveText('Held')
+    await expect(dialog(page).locator('.stamps .held b')).toHaveText(sunday ? [] : ['Held'])
     await expect(dialog(page).locator('.stamps .open, .stamps .late')).toHaveCount(0)
+    await expect(shut.or(stamp)).toHaveCount(0)
     await dialog(page).locator('summary', { hasText: 'Back issues' }).click()
     await expect(issue).toContainText(/Paid: .*Paid late/)
     // And the paper that is open now is the one it asks for news of.
