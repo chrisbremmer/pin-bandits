@@ -192,9 +192,14 @@ async function night(page: Page) {
   return { day, daily, lines }
 }
 async function skipTo(page: Page, when: 'evening' | 'tomorrow') {
+  const date = dialog(page).locator('.mast small').first()
+  const was = (await date.textContent())!
   await command(page, 'today:' + when).click()
-  if (when === 'tomorrow') await expect(command(page, 'today:look')).toBeVisible({ timeout: 30000 })
-  else await expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+  if (when === 'evening')
+    return expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+  // Both papers have the button, so only the date tells one from the other.
+  await expect(date).not.toHaveText(was, { timeout: 30000 })
+  await expect(command(page, 'today:look')).toBeVisible()
 }
 /** What the ordinary game keeps. This page may add its own two entries and nothing else. */
 const books = (page: Page) =>
