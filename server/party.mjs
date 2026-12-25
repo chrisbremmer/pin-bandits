@@ -275,7 +275,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const here = `http://${name}:${actual}`
     if (loopback(host)) {
       console.log('Pin Bandits party at ' + here)
-      const run = preview ? 'pb3' : 'party'
+      const run = preview ? 'pb3' : demoing ? 'today' : 'party'
       console.log(`Only this computer can join. For phones on your network: HOST=0.0.0.0 npm run ${run}`)
     } else {
       const open = host === '0.0.0.0' || host === '::' ? lanAddresses(actual) : [`http://${host}:${actual}`]

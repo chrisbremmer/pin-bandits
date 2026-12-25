@@ -76,6 +76,8 @@ test('npm run today still gives the vault alone, by the same name of this comput
   const one = command(t, 0, { LEAGUE_DATA: join(dir, 'demo.json'), PARTY_DIST: dir }, '--demo')
   const open = await one.open
   assert.match(open ?? one.said.text, /^http:\/\/localhost:\d+\/#today$/)
+  // For phones it names this command, not the one for a party.
+  assert.match(one.said.text, /HOST=0\.0\.0\.0 npm run today\n/)
   assert.equal((await hello(open)).demo.crew.name, 'Night Shift')
   assert.equal(await one.stop(), 0)
 })
