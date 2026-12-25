@@ -57,12 +57,24 @@ export async function known(request, password, now = Date.now()) {
   return false
 }
 
+/** Tells browsers to use https here from now on. They ignore it on a local http run. */
+export const secured = 'max-age=31536000'
+/** Where to send a visitor who came over plain http, which would show the password
+ * to the network. A local run has nothing else. */
+export function secure(request) {
+  const url = new URL(request.url)
+  if (url.protocol !== 'http:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return
+  url.protocol = 'https:'
+  return Response.redirect(url.href, 301)
+}
+
 export function ask(status, problem, head = false) {
   return new Response(head ? null : page(problem), {
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
+      'Strict-Transport-Security': secured,
       'X-Robots-Tag': 'noindex',
       'X-Content-Type-Options': 'nosniff',
       // With no referrer at all, a browser hides the origin of its own form.

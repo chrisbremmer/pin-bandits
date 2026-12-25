@@ -48,8 +48,8 @@ async function wrangler(port: number, folder: string, cwd: string, command: stri
   })
   return { url: 'http://127.0.0.1:' + port, stop: () => stop(child) }
 }
-const serve = (port: number, folder: string, secret = password) =>
-  wrangler(port, folder, '.', ['dev', '--persist-to', folder, '--var', 'PARTY_PASSWORD:' + secret])
+const serve = (port: number, folder: string, secret = password, ...more: string[]) =>
+  wrangler(port, folder, '.', ['dev', '--persist-to', folder, '--var', 'PARTY_PASSWORD:' + secret, ...more])
 /** The short address, which hands everything to the worker beside it. */
 async function front(port: number, folder: string) {
   // Cloudflare lists Pages projects and workers apart. Local runs share one list,
@@ -187,4 +187,14 @@ test('the short address leads to the same locked game and the same parties', asy
   const [ada, bo] = await duel(browser, url)
   for (const p of [ada, bo]) await drop(p)
   await expect(ada.locator('[data-party=pill]')).toContainText('Drop 2 of 4', { timeout: 15000 })
+})
+
+test('plain http never sees the password page', async ({ request }) => {
+  const { url } = await serve(next++, state(), password, '--host', 'vault.test')
+  for (const path of ['/', '/logo.webp', '/api/party']) {
+    const answer = await request.get(url + path, { maxRedirects: 0 })
+    // The local server rewrites where this leads. door.test.ts checks the real address.
+    expect(answer.status(), path).toBe(301)
+    expect(await answer.text()).not.toContain('password')
+  }
 })

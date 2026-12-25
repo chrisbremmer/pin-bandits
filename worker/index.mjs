@@ -6,7 +6,7 @@ import { supply } from '../src/shot.ts'
 import { createLobby, limits, PartyError, roomKey } from '../server/lobby.mjs'
 import { meter } from '../server/meter.mjs'
 import { policy } from '../server/policy.mjs'
-import { ask, known, matches, welcome } from './door.mjs'
+import { ask, known, matches, secure, secured, welcome } from './door.mjs'
 import { reader } from './shots.ts'
 import table from './shots.json'
 
@@ -154,6 +154,8 @@ async function party(request, env, who) {
 
 export default {
   async fetch(request, env) {
+    const moved = secure(request)
+    if (moved) return moved
     const { pathname } = new URL(request.url)
     const password = env.PARTY_PASSWORD
     // Fail shut rather than open to the whole internet.
@@ -193,6 +195,7 @@ export default {
     response.headers.set('Referrer-Policy', 'no-referrer')
     response.headers.set('Cross-Origin-Resource-Policy', 'same-origin')
     response.headers.set('X-Robots-Tag', 'noindex')
+    response.headers.set('Strict-Transport-Security', secured)
     response.headers.set(
       'Cache-Control',
       pathname.startsWith('/assets/') && file.ok
