@@ -10,7 +10,13 @@ const phone = { width: 390, height: 844 }
 const command = (page: Page, id: string) => page.locator('[data-cmd="' + id + '"]')
 const dialog = (page: Page) => page.locator('dialog[open]')
 const drop = (lane: number, rail = 1): Action => ({ type: 'drop', lane, rail })
-const pad = (n: number) => String(n).padStart(4, '0')
+const n = (x: number) => x.toLocaleString('en-US')
+const total = (g: Game) => g.setup + g.bonus
+/** Every way to drop the next ball, the best paid first. */
+const drops = (g: Game) =>
+  [0, 1, 2, 3, 4]
+    .flatMap((lane) => [1, -1].map((rail) => advance(g, drop(lane, rail))))
+    .sort((a, b) => b.setup - a.setup)
 
 const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
 const canvas = (page: Page) => page.locator('#board canvas')
@@ -43,18 +49,22 @@ async function settled(page: Page) {
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
   await page.waitForTimeout(200)
 }
-/** The first vault of a job on the first scale, as the page deals it. */
-async function firstVault(page: Page) {
+/** The first vault of a job, as the page deals it. */
+async function firstVault(page: Page, scale = 0) {
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
   await settled(page)
+  await command(page, 'job:tier:' + scale).click()
   await dialog(page).locator('[data-cmd="job:start"]').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
   await settled(page)
 }
-/** One ball, shown whole, with the points it was given. */
-async function ball(page: Page, a: { lane: number; rail: number }, g: Game) {
-  await page.keyboard.press(String(a.lane + 1))
-  await page.keyboard.press(a.rail < 0 ? 'ArrowLeft' : 'ArrowRight')
+const counted = (page: Page, g: Game) =>
+  expect(page.locator('#score')).toHaveText(String(total(g)).padStart(4, '0'), { timeout: 30000 })
+/** The ball that led to `g`, picked by keys, and the points it was given. */
+async function ball(page: Page, g: Game) {
+  const { lane, rail } = g.actions.at(-1) as { lane: number; rail: number }
+  await page.keyboard.press(String(lane + 1))
+  await page.keyboard.press(rail < 0 ? 'ArrowLeft' : 'ArrowRight')
   await command(page, 'drop').click()
   // Skip is deaf to the second half of a double tap.
   await page.waitForTimeout(450)
@@ -62,7 +72,7 @@ async function ball(page: Page, a: { lane: number; rail: number }, g: Game) {
     .locator('.skip:visible')
     .click({ timeout: 1000 })
     .catch(() => {})
-  await expect(page.locator('#score')).toHaveText(pad(g.setup + g.bonus), { timeout: 30000 })
+  await counted(page, g)
 }
 
 interface Heard {
@@ -102,30 +112,44 @@ const silence = { cues: [], said: [], banners: 0 }
 const rich = ['Holy moly!', 'We’re rich!', 'Jackpot!']
 
 test.describe('a goal in print', () => {
-  // One vault, two ends. Its first ball pays 460 of the 800, which is a fanfare
-  // and a “Jackpot!” on an ordinary table. A job is one more than the dice, so never 0.
-  const dealt = 101
-  let vault: job.Vault, first: Game
-  test.beforeAll(() => {
-    vault = job.deal(dealt, 0, 0, 0, [])
-    first = advance(start(vault.seed, undefined, vault.twist), drop(0))
-    expect([first.setup, vault.target]).toEqual([460, 800])
-  })
+  /** The first job on a scale whose first vault can go the way `play` wants it. The
+   * rules look it up, so a new target finds itself another vault. */
+  function find(scale: number, play: (g: Game, target: number) => Game[] | undefined) {
+    // A job is one more than the dice.
+    for (let dice = 1; dice < 99; dice++) {
+      const { seed, twist, target } = job.deal(dice + 1, scale, 0, 0, []),
+        games = play(start(seed, undefined, twist), target)
+      if (games) return { dice, target, games }
+    }
+    throw new Error('No vault goes that way')
+  }
+  // Worth a fanfare and a “Jackpot!” on an ordinary table.
+  const big = 400
 
-  test('big balls on the way to a miss are counted, and never cheered', async ({ page }) => {
-    const errors = await open(page, '#job', dealt - 1)
-    await firstVault(page)
+  test('a big ball on the way to a miss is counted, and never cheered', async ({ page }) => {
+    const { dice, target, games } = find(2, (g, target) => {
+      const games = [drops(g)[0]]
+      while (games.at(-1)!.phase === 'setup') games.push(drops(games.at(-1)!).at(-1)!)
+      const way: Action[] = [
+        { type: 'choose', mode: 'getaway' },
+        { type: 'volley', wide: false, rail: -1 },
+      ]
+      games.push(way.reduce(advance, games.at(-1)!))
+      return games[0].setup >= big && total(games.at(-1)!) < target ? games : undefined
+    })
+    const [first, ...rest] = games,
+      score = total(rest.pop()!)
+
+    const errors = await open(page, '#job', dice)
+    await firstVault(page, 2)
     await listen(page)
-    let g = first
-    await ball(page, { lane: 0, rail: 1 }, g)
+    await ball(page, first)
     // What the ball paid is said, once and plainly.
-    await expect(page.locator('.scorebox .gain')).toHaveText('+460')
+    await expect(page.locator('.scorebox .gain')).toHaveText('+' + first.setup)
     expect(await cheers(page)).toEqual(silence)
-
-    for (const a of [drop(3, -1), drop(0), drop(2)] as { lane: number; rail: number; type: 'drop' }[]) {
-      g = advance(g, a)
+    for (const g of rest) {
       await settled(page)
-      await ball(page, a, g)
+      await ball(page, g)
     }
     await expect(dialog(page).locator('h2').first()).toHaveText('Pick a door')
     await settled(page)
@@ -135,22 +159,26 @@ test.describe('a goal in print', () => {
     await command(page, 'left').click()
     await command(page, 'drop').click()
     await expect(dialog(page).locator('h2').first()).toHaveText('Alarm 1 of 3', { timeout: 30000 })
-    await expect(dialog(page)).toContainText('682 scored, 800 needed, 118 short.')
+    await expect(dialog(page)).toContainText(
+      `${n(score)} scored, ${n(target)} needed, ${n(target - score)} short.`,
+    )
     expect(await cheers(page)).toEqual(silence)
     expect(errors).toEqual([])
   })
 
   test('the fanfare and the raccoon wait for the ball that gets there', async ({ page }) => {
-    const errors = await open(page, '#job', dealt - 1)
+    const { dice, games } = find(0, (g, target) => {
+      for (const first of drops(g).filter((h) => h.setup >= big && h.setup < target))
+        for (const there of drops(first)) if (there.setup >= target) return [first, there]
+    })
+    const errors = await open(page, '#job', dice)
     await firstVault(page)
     await listen(page)
-    await ball(page, { lane: 0, rail: 1 }, first)
+    await ball(page, games[0])
     expect(await cheers(page)).toEqual(silence)
 
-    const there = advance(first, drop(1))
-    expect(there.setup).toBeGreaterThanOrEqual(vault.target)
     await settled(page)
-    await ball(page, { lane: 1, rail: 1 }, there)
+    await ball(page, games[1])
     await expect(page.locator('.fallen')).toContainText('Vault cracked')
     await settled(page)
     const { cues, said, banners } = await cheers(page)
@@ -171,7 +199,7 @@ test('a heist with nothing to reach still cheers a big ball', async ({ page }) =
   await dialog(page).locator('[data-cmd="lab"]').click()
   await command(page, 'lab:plain').click()
   await listen(page)
-  await ball(page, { lane: 1, rail: 1 }, g)
+  await ball(page, g)
   await settled(page)
   const { cues, said, banners } = await cheers(page)
   expect([cues, said.length, banners]).toEqual([['win'], 1, 1])
@@ -206,7 +234,8 @@ test.describe('the thumb', () => {
     }
     // The chute that is lit is the one that drops.
     await tap(page, 0.02, 0.6)
-    await ball(page, { lane: 0, rail: 1 }, advance(table, drop(0)))
+    await command(page, 'drop').click()
+    await counted(page, advance(table, drop(0)))
     expect(errors).toEqual([])
   })
 
