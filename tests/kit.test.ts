@@ -354,15 +354,27 @@ test('what the tags say is what the drop pays, on 400 dealt vaults: every chute,
               tags += Number(flat > 0)
               for (const [i, way] of [-1, 1].entries())
                 assert.equal(said.nudge[i], (pay(lane, rail, way) ?? flat) - flat)
-              const most = (side: number) =>
-                Math.max(...[0, -1, 1].map((nudge) => pay(lane, side, nudge) ?? 0))
-              assert.equal(said.rail, most(-1) - most(1))
+              // The rail says what its side pays at best, over what any drop pays whichever way it stands.
+              const both = [0, -1, 1].map((nudge) => [-1, 1].map((side) => pay(lane, side, nudge) ?? 0))
+              const anyhow = Math.max(...both.map((sides) => Math.min(...sides)))
+              for (const i of [0, 1]) {
+                const { points, nudge } = said.rail[i]
+                assert.equal(points, Math.max(...both.map((sides) => sides[i])) - anyhow)
+                // And that nudge gets it: none, wherever none is needed.
+                if (points) assert.equal(both[[0, -1, 1].indexOf(nudge)][i], points + anyhow)
+                if (nudge) assert.ok(both[0][i] < points + anyhow)
+              }
             }
           const all = legal(g)
           g = advance(g, all[roll(all.length)])
         }
         // Nothing is asked of a drop that is not to come.
-        assert.deepEqual(asks(g, { lane: 0, rail: 1 }), { chutes: [0, 0, 0, 0, 0], rail: 0, nudge: [0, 0] })
+        const none = { points: 0, nudge: 0 }
+        assert.deepEqual(asks(g, { lane: 0, rail: 1 }), {
+          chutes: [0, 0, 0, 0, 0],
+          rail: [none, none],
+          nudge: [0, 0],
+        })
       }
     },
   )

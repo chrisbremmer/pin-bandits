@@ -6,13 +6,13 @@ import './job.css'
 import { button, icon } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
-import { gadget, markPay, type Gadget } from './games/kit'
-import { food } from './games/hints'
+import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
+import { asks, awake, food, kitPaid } from './games/hints'
 import { jobMet, jobProgress, nudgesLeft, openDoors, rate, type Twist } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
-import { families, token } from './tokens'
+import { countUp, families, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { chance, half, often, plays } from './games/odds'
 import * as job from './job'
@@ -306,6 +306,8 @@ export function jobDesk(host: Host) {
     fresh = false
     if (v.contract && !d.met.includes(v.contract.id)) d.met.push(v.contract.id)
     const need = (g: Game) => v.target - job.sure(g)
+    /** The drop as it is set, and with its nudge once that has landed. */
+    let set: Thumb = { lane: 2, rail: 1, nudge: 0 }
     let over = false
     return (current = {
       seed: v.seed,
@@ -328,12 +330,27 @@ export function jobDesk(host: Host) {
         if (stale() || !follows) return queueMicrotask(sync)
         if (actions.length > s.actions.length) fresh = false
         const g = actions.reduce(advance, start(v.seed, undefined, v.twist))
+        const last = actions.at(-1)
+        if (last?.type === 'drop' && last.nudge) relight(kitPaid(g))
         over = g.phase === 'done'
         line.settled = job.sure(g)
         line.setup = g.setup
         settle(job.settle(s, g, cased))
       },
-      taken: (points) => climbTo(line.shown + points),
+      aimed(g, at) {
+        set = { ...at, nudge: 0 }
+        return { kit: asks(g, at) }
+      },
+      tally: (g) =>
+        countUp(kitPaid(g), still(), (points) => {
+          // The ball's own tune goes on, a note a gadget.
+          chime('tag')
+          climbTo(line.shown + points)
+        }),
+      taken(points, what) {
+        if (what === 'gate') unstick()
+        climbTo(line.shown + points)
+      },
       moment() {
         // A room just chosen has not been seen yet. Its own count says what it opens with.
         if (desk!.sheet!.actions.at(-1)?.type !== 'choose') climbTo(line.settled)
@@ -346,7 +363,7 @@ export function jobDesk(host: Host) {
         return card()
       },
       on: { exit: () => go('home') },
-      plate: (g) => plate(v, g, rung, tip),
+      plate: (g) => plate(v, g, rung, set, tip),
       doors(g) {
         const to = need(g),
           best = Math.max(...openDoors(g.tags, g.twist).map((m) => chance(m, v.venue, g.twist, to)))
@@ -393,18 +410,13 @@ export function jobDesk(host: Host) {
   }
   /** The brass plate over a job vault: which stop, what counts here, the kit and
    * the line to reach. Tapping it opens the job sheet. */
-  function plate(v: job.Vault, g: Game, rung: number, tip?: ReturnType<typeof job.tip>) {
+  function plate(v: job.Vault, g: Game, rung: number, set: Thumb, tip?: ReturnType<typeof job.tip>) {
     const last = v.stop === job.stops - 1,
       setup = ['setup', 'doors'].includes(g.phase)
-    // The drop just settled: what the kit added, and which gadgets added it.
-    const drop = setup ? g.events.filter((e) => e.action === g.actions.length - 1) : []
-    const paid = (name: string) => drop.reduce((sum, e) => sum + (e.label === name ? e.points : 0), 0)
-    const held = v.twist.kit?.map((id) => gadget(id)!.name) ?? []
-    const added = held.reduce((sum, name) => sum + paid(name), 0)
-    const kit =
-      setup && held.length
-        ? `<span class="kitline">${added ? `<mark>+${added}</mark> ` : ''}${held.map((name) => (paid(name) ? `<em>${name}</em>` : name)).join(' · ')}</span>`
-        : ''
+    // The kit pays on the drops alone. In a room there is nothing for it to say.
+    const kit = g.phase === 'setup' ? (v.twist.kit ?? []) : [],
+      paid = kitPays(g, set),
+      up = awake(g)
     const pays = rate(v.twist, g.mode)
     const rule = !setup
       ? pays === 100
@@ -414,12 +426,17 @@ export function jobDesk(host: Host) {
         ? `<em>${v.contract.name}</em>. ${terms(v.contract, g)}`
         : tip && !g.actions.length
           ? `<em>Dot</em>: ${shot(tip)} pays ${tip.points}. Nothing pays more.`
-          : kit
-            ? ''
+          : kit.length
+            ? desk!.jobs === 1 && v.stop === 1 && !g.actions.length
+              ? 'A white slip says what your kit pays on this drop.'
+              : ''
             : `Ringed symbol +${markPay.symbol}. Framed cup +${markPay.cup}.`
-    queueMicrotask(fit)
-    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. Open the job sheet">
-    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b><i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}${kit}
+    queueMicrotask(() => {
+      fit()
+      if (kit.length) slipButtons(asks(g, set))
+    })
+    return `<button type="button" class="twist jobplate${last ? ' last' : ''}" data-cmd="job:sheet" aria-label="Vault ${v.stop + 1} of ${job.stops}. ${words().replace(/<.*?>/g, '')}. ${spoken(kit, paid, up)}Open the job sheet">
+    <b>${last ? 'The last vault' : `Vault ${v.stop + 1} of ${job.stops}`}</b>${kit.length ? slot(kit, paid, up) : ''}<i>Alarms ${rung} / ${job.alarms}</i>${rule ? `<span>${rule}</span>` : ''}
     ${climb()}</button>${down() && !['doors', 'done'].includes(g.phase) ? button('job:go', 'Take it and go', 'takeit') : ''}`
   }
   /** The cabinet makes the plate exactly the room it takes, whatever is printed
@@ -490,15 +507,17 @@ export function jobDesk(host: Host) {
     requestAnimationFrame(step)
   }
 
-  /** The kit on the job sheet, card by card. */
-  const kitList = (kit: string[]) =>
-    kit
+  /** The kit on the job sheet, card by card. One that is asleep on this vault says so. */
+  const kitList = (kit: string[], g: Game) => {
+    const up = awake(g)
+    return kit
       .map((id) => gadget(id)!)
       .map(
         (card) =>
-          `<p class="tool">${token(card)}<span><b>${card.name}</b>. ${card.text}${reads(card, kit)}</span></p>`,
+          `<p class="tool">${token(card)}<span><b>${card.name}</b>. ${card.text}${reads(card, kit)}${up.includes(card) ? '' : ' <em>It cannot pay again on this vault.</em>'}</span></p>`,
       )
       .join('')
+  }
   /** What a gadget that reads others has to read in this kit. */
   const reads = (card: Gadget, kit: string[]) => {
     const all = food(card, kit).map((g) => g.name)
@@ -575,14 +594,14 @@ export function jobDesk(host: Host) {
         now = i === s.stop
       return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${i + 1}</b><span>${d.crew[i]}</span><em>${n(to.target)}</em><strong>${done ? n(done.score) : now ? '☞' : ''}</strong><small>${place(to.venue)}${rang ? ` · <u>${plural(rang, 'alarm')}</u>` : ''}${to.contract && !done ? ` · <i>${to.contract.name}</i>. ${to.contract.blurb}` : ''}</small></li>`
     })
-    const mid = s.actions.length > 0,
-      lost = mid && job.sure(job.heist(s, cased)) < plan[s.stop].target,
+    const g = job.heist(s, cased),
+      lost = s.actions.length > 0 && job.sure(g) < plan[s.stop].target,
       third = s.alarms + 1 === job.alarms
     return `<div class="paper docket"><header><small>Pin Vault Works · night shift</small><h2>Job sheet</h2><small>${job.tiers[s.tier].name}</small></header>
     ${d.jobs === 1 ? `<p class="note">“${lines[plan[s.stop].venue]}” <i>Dot</i></p>` : ''}
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
-    ${kitList(s.kit) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
+    ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red')}${out()}
     ${

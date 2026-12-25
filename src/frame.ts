@@ -4,6 +4,7 @@
 // several heists can hand the cabinet a frame in the same way.
 import type { Action, Game, Mode } from './rules'
 import type { Twist } from './games/twist'
+import type { Asks } from './slips'
 
 export interface Frame {
   seed: number
@@ -30,8 +31,13 @@ export interface Frame {
   /** The heist is still short of what its frame asks. The cabinet then keeps its
    * awards plain: no win sound, no banner and no cheer. */
   short?(g: Game): boolean
-  /** Points on the pegboard, told as a ball takes them. */
-  taken?(points: number): void
+  /** Told where the next ball is aimed, whenever that changes. What a kit pays
+   * on such a drop is drawn on the board. */
+  aimed?(g: Game, at: { lane: number; rail: number }): { kit?: Asks }
+  /** A ball has landed: time to count up what the board could not show. */
+  tally?(g: Game): Promise<void> | undefined
+  /** Points on the pegboard, told as a ball takes them, and what gave them. */
+  taken?(points: number, what: string): void
   /** Asked once an input has settled. The table waits for a moment of the frame's own. */
   moment?(): Promise<void> | undefined
 }

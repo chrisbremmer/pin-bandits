@@ -388,6 +388,7 @@ function showBoard(g: Game) {
     reduced,
     trail: trailColors(wardrobe),
     ball: vault.ball,
+    ...frame?.aimed?.(g, { lane, rail }),
     ...onBoard(g),
     ...marked(g),
   })
@@ -563,7 +564,7 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         onNudge: nudged,
         onFX: (fx) => {
           if (!fx.skipped) sound.play(fx.kind === 'mark' ? 'ring' : fx.kind, { pan: fx.x / 300 - 1 })
-          frame?.taken?.(fx.points)
+          frame?.taken?.(fx.points, fx.kind)
           if (fx.kind === 'tag') bandit.react('tag')
           if (fx.kind === 'nudge') bandit.react('nudge')
         },
@@ -610,6 +611,7 @@ async function act(a: Action) {
     const nudge = await animate(before, after)
     // The display previews the unnudged ball. Only the chosen one is scored.
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
+    if (run === epoch) await frame?.tally?.(after)
   } finally {
     live = false
     pending = undefined

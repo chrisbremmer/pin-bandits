@@ -4,6 +4,7 @@
 // promise what a drop does not pay.
 import { gadget, kitPays, thumbs, type Gadget, type Heist, type Thumb } from './kit'
 import { allows, setupDrops } from './twist'
+import type { Game } from '../rules'
 
 const lanes = [0, 1, 2, 3, 4]
 const sum = (all: number[]) => all.reduce((n, points) => n + points, 0)
@@ -13,18 +14,34 @@ const sum = (all: number[]) => all.reduce((n, points) => n + points, 0)
 export function asks(g: Heist, { lane, rail }: Pick<Thumb, 'lane' | 'rail'>) {
   const pay = (lane: number, rail: number, nudge = 0) =>
     g.phase === 'setup' && allows(g, lane, nudge) ? sum(kitPays(g, { lane, rail, nudge })) : 0
-  // A shim needs its nudge as well, and the rail has to be set before there is one.
-  const most = (rail: number) => Math.max(...[-1, 0, 1].map((nudge) => pay(lane, rail, nudge)))
   const gain = (way: number) => (allows(g, lane, way) ? pay(lane, rail, way) - pay(lane, rail) : 0)
+  // The rail is set before anybody can nudge, so each side counts with the nudge
+  // that suits it best, against what the kit pays whichever way the rail stands.
+  const ways = [0, -1, 1].filter((way) => allows(g, lane, way))
+  const anyhow = Math.max(0, ...ways.map((way) => Math.min(pay(lane, -1, way), pay(lane, 1, way))))
+  const side = (rail: number) =>
+    ways
+      .map((nudge) => ({ points: pay(lane, rail, nudge) - anyhow, nudge }))
+      .reduce((a, b) => (b.points > a.points ? b : a), { points: 0, nudge: 0 })
   return {
     /** From each chute, with the rail as it stands and no nudge. */
     chutes: lanes.map((lane) => pay(lane, rail)),
-    /** How much more the rail can bring to the left than to the right. Below zero, the right has more. */
-    rail: most(-1) - most(1),
+    /** The most the rail can add to the left and to the right, and the nudge it takes. */
+    rail: [side(-1), side(1)],
     /** What a nudge to the left and one to the right would add, or take away. */
     nudge: [gain(-1), gain(1)],
   }
 }
+
+/** What each gadget in hand paid on the input just settled, read back off the ledger. */
+export const kitPaid = (g: Pick<Game, 'twist' | 'events' | 'actions'>) =>
+  (g.twist?.kit ?? []).map((id) =>
+    sum(
+      g.events
+        .filter((e) => e.action === g.actions.length - 1 && e.label === gadget(id)!.name)
+        .map((e) => e.points),
+    ),
+  )
 
 /** The heist one drop further on, as far as a gadget can see it. */
 const after = (g: Heist, d: Thumb): Heist => ({
