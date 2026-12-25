@@ -352,6 +352,8 @@ export function checkTwist(value: unknown): Twist {
   )
   if (t.job?.kind === 'picture' && t.shut) bad('a picture has no doors')
   if (unpaid(t) && (t.marks || t.kit)) bad('marks and gadgets pay points, and nothing here counts them')
+  // Half of the gadgets go by the tilt, and their slips would promise what nobody can do.
+  if (t.rail && t.kit) bad('gadgets need a tilt that moves')
   return t
 }
 

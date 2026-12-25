@@ -782,6 +782,31 @@ test('checkTwist throws on anything malformed, unknown or out of range', () => {
   }
 })
 
+test('a picture, a look, marks, a kit and the save live side by side where they make sense, and nowhere else', () => {
+  const marks = [0, 1, 2, 3].map((n) => [n, n] as [number, number])
+  const picture = twist({ job: { kind: 'picture', want: [3, 4, 5] }, once: true })
+  const kit = ['left-glove']
+  // A contract is on the plate with marks on the glass and a kit in hand, whatever house it is.
+  for (const t of twists.filter((t) => !t.drops)) {
+    const both = { ...t, marks, kit }
+    assert.deepEqual(checkTwist(both), both, t.id)
+    assert.deepEqual(start(7, undefined, both, 'save').twist, both)
+  }
+  // Nothing is paid behind a picture or while looking round, and no door is there to be shut.
+  for (const t of [picture, twist({ look: 0 }), { ...picture, look: 2 as const }]) {
+    assert.deepEqual(checkTwist(t), t)
+    for (const more of [{ marks: t.look === undefined ? marks : marks.slice(2) }, { kit }])
+      assert.throws(() => checkTwist({ ...t, ...more }), /Invalid twist/)
+    // The crew's chalk and the odds were measured on the printed drop, so it is dealt on no other.
+    assert.throws(() => start(7, undefined, t, 'save'), /^Error: Invalid heist action$/)
+    assert.equal(start(7, undefined, t).physics, undefined)
+  }
+  assert.throws(() => checkTwist({ ...picture, shut: ['reels'] }), /Invalid twist/)
+  // A gadget may go by the tilt.
+  assert.throws(() => checkTwist(twist({ rail: 1, kit })), /Invalid twist/)
+  assert.deepEqual(checkTwist(twist({ rail: 1, marks })), twist({ rail: 1, marks }))
+})
+
 test('the catalogue: twelve twists, each well formed and one of a kind', () => {
   assert.equal(twists.length, 12)
   assert.equal(new Set(twists.map((t) => t.id)).size, 12)
