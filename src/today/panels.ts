@@ -23,6 +23,7 @@ import { fit, site, venues } from '../tricks'
 import {
   after,
   beat,
+  before,
   brag,
   chalkOn,
   clock,
@@ -319,7 +320,7 @@ export function measuredPanel(day: string) {
   <p>Nobody knows yet what your crew and Mabel will bring, so their figures are typical ones. New chalk can lower a figure: there is more to choose from, and it is easier to pick the wrong line.</p>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 }
-const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 3 and 4. Somebody in your crew gets the other two.</li>
+const how = `<ol class="how"><li><b>Look round.</b> Two free balls: 1 and 2, or 3 and 4. Others in your crew may get the other two.</li>
   <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. The same shot on the same ball always runs the same way. Plan your four balls.</li>
   <li><b>Crack it.</b> One go, four balls, and each chute works once. Light the whole picture and the vault opens. The fewer balls, the better.</li></ol>`
 /** What the question mark explains while this is on the table. */
@@ -645,15 +646,22 @@ const turning = ({ over }: Demo) =>
   `<div class="demo"><p><b>Demo clock</b> ${over ? 'It is evening. The stand-ins have been.' : 'Only this computer’s stand-ins are in it.'}</p>${over ? '' : button('today:evening', 'Skip to this evening', 'ink')}${button('today:tomorrow', 'Skip to tomorrow', 'ink')}</div>`
 
 // ---- Under the fold ------------------------------------------------------------------------
-const standings = (members: Week['members']) =>
-  `<table class="crew"><thead><tr><th scope="col">Name</th><th scope="col">Opened</th><th scope="col">Balls</th></tr></thead><tbody>${ranked(
+/** `days` are there for the week that is on. Of the last one only the sums are left. */
+function standings(members: Week['members'], days?: Week['days']) {
+  const chalk = (id: number) => {
+    const n = Math.round(10 * before(days!, id)) / 10
+    return `<td>${n || 'no'} ${n === 1 ? 'other' : 'others'}</td>`
+  }
+  return `<table class="crew"><thead><tr><th scope="col">Name</th><th scope="col">Opened</th><th scope="col">Balls</th>${days ? '<th scope="col">Chalk from</th>' : ''}</tr></thead><tbody>${ranked(
     members,
+    days,
   )
     .map(
       (m) =>
-        `<tr class="${m.you ? 'you' : ''}"><th scope="row">${m.you ? 'You' : m.name} ${label(m)}</th><td>${m.opened} of ${m.played}</td><td>${m.balls || ''}</td></tr>`,
+        `<tr class="${m.you ? 'you' : ''}"><th scope="row">${m.you ? 'You' : m.name} ${label(m)}</th><td>${m.opened} of ${m.played}</td><td>${m.balls || ''}</td>${days ? chalk(m.id) : ''}</tr>`,
     )
     .join('')}</tbody></table>`
+}
 function weekly({ week, me, daily }: Paper) {
   const days = week && stamps(week, me)
   if (!days) return ''
@@ -673,7 +681,7 @@ function weekly({ week, me, daily }: Paper) {
     .join('')
   return `<h3>Your week</h3><ol class="stamps">${squares}</ol>${
     week.crew && ranked(week.members).length
-      ? `<details class="more"><summary>The crew’s week</summary><p class="fine">The first four nights each of you plays count. The rest are for the crew and for fun.</p>${standings(week.members)}</details>`
+      ? `<details class="more"><summary>The crew’s week</summary><p class="fine">The first four nights each of you plays count. The rest are for the crew and for fun. Whoever goes in late has more chalk to go by, so if two are level, the one who had less comes first.</p>${standings(week.members, week.days)}</details>`
       : ''
   }`
 }
@@ -701,7 +709,7 @@ function people(o: Paper) {
   if (!o.me) return ''
   return o.crew
     ? `<details class="more" ${o.founded ? 'open' : ''}><summary>${o.crew.name}</summary><p class="fine">Anybody with this link can join. Every name here comes from our own list, and nobody can type one.</p><p class="link" id="invitation">${o.invite}</p>${button('today:invite', 'Copy the invitation', 'ink')}${button('today:quit', 'Leave this crew', 'plain')}</details>`
-    : `<h3>A crew</h3><p class="fine">Friends throw the two balls you do not, and you read each other’s chalk. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
+    : `<h3>A crew</h3><p class="fine">Friends may get the two balls you do not, and you read each other’s chalk. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
 }
 function rest(o: Paper) {
   if (o.old)
