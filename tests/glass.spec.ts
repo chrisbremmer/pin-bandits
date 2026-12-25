@@ -11,10 +11,17 @@ import { multiplier } from '../src/tricks'
 // so every frame is looked at however busy the computer is.
 
 type Drop = { seed: number; step: number; lane: number; rail: number }
-type Setup = Drop & { physics?: 'save'; reduced?: boolean; cups?: number[]; shut?: number[] }
+type Setup = Drop & {
+  physics?: 'save'
+  reduced?: boolean
+  cups?: number[]
+  shut?: number[]
+  /** A replay of a drop that was pushed this way, or not at all. */
+  past?: number
+}
 /** One arrow as drawn: the middle of its picture, and how large it came out. */
 type Arrow = { x: number; y: number; size: number }
-type Frame = { ms: number; up: boolean; down: boolean; arrows: Arrow[] }
+type Frame = { ms: number; up: boolean; down: boolean; arrows: Arrow[]; lamp: number }
 type Flown = {
   frames: Frame[]
   /** What onOffer named, and what the launched ball then paid. */
@@ -62,12 +69,15 @@ async function glass(page: Page) {
       await null
     }
     // Overhear what is written and where the arrows are put. An arrow is known
-    // by the size of its picture, which no other casting shares.
+    // by the size of its picture, which no other casting shares. The neon
+    // marker's plate is the ×2 written in place; an award floats at its own origin.
     let words: string[] = [],
-      arrows: { x: number; y: number; size: number }[] = []
+      arrows: { x: number; y: number; size: number }[] = [],
+      lamp = -1
     const { fillText, drawImage } = CanvasRenderingContext2D.prototype
     CanvasRenderingContext2D.prototype.fillText = function (text: string, ...rest: [number, number]) {
       words.push(text)
+      if (text === '×2' && rest[0]) lamp = Math.floor((rest[0] * 7) / 600)
       fillText.call(this, text, ...rest)
     }
     CanvasRenderingContext2D.prototype.drawImage = function (this: unknown, ...a: unknown[]) {
@@ -124,7 +134,7 @@ async function glass(page: Page) {
       return rows
     }
     const all = {
-      async fly(o: O, act?: { at: number; push?: number; tap?: number }) {
+      async fly(o: O & { past?: number }, act?: { at: number; push?: number; tap?: number }) {
         const { host, board, canvas } = two
         board.show(view(o))
         for (let i = 0; i < 20; i++) await turn()
@@ -142,8 +152,8 @@ async function glass(page: Page) {
         }
         let over = false
         board
-          .play([shoot(o.seed, o.step, o.lane, o.rail, 0, o.physics)], () => {}, {
-            live: true,
+          .play([shoot(o.seed, o.step, o.lane, o.rail, o.past ?? 0, o.physics)], () => {}, {
+            live: o.past === undefined,
             onOffer: (pays?: unknown) => out.offers.push(pays),
             onNudge: (way: number) => out.pushed.push(way),
             onFX: (f: { kind: string; ball: number; points: number }) => {
@@ -153,10 +163,11 @@ async function glass(page: Page) {
           .then(() => (over = true))
         for (let ms = 16; !over && ms < 20000; ms += 16) {
           arrows = []
+          lamp = -1
           await turn()
           const up = !!canvas.dataset.nudge,
             down = canvas.dataset.cup !== undefined
-          out.frames.push({ ms, up, down, arrows })
+          out.frames.push({ ms, up, down, arrows, lamp })
           if (up) out.wait += 16
           else if (down) out.after += 16
           else if (out.wait) out.fall += 16
@@ -338,7 +349,8 @@ test('a save is asked for by the cup, and pays the price it names', async ({ pag
     const ends = [-1, 0, 1].map((way) => {
       if (cups[free.cup + way] === undefined) return null
       const p = shoot(d.seed, d.step, d.lane, d.rail, way, 'save')
-      const times = d.seed % 5 === 1 && multiplier(d.step, p.frames.length - 1) === p.cup ? 2 : 1
+      // The marker waits for the ball, so one cup is doubled whichever way it goes.
+      const times = d.seed % 5 === 1 && multiplier(d.step, free.frames.length - 1) === p.cup ? 2 : 1
       if (times > 1) doubled++
       return (o.cups ?? cups)[p.cup] * times
     })
@@ -358,6 +370,44 @@ test('a save is asked for by the cup, and pays the price it names', async ({ pag
   const refused = await fly(wall, { at: 160, push: 1 })
   expect([refused.pushed, refused.paid]).toEqual([[], 100])
   near(refused.wait, (1000 * hover.lead) / hover.crawl, 'a push at the wall costs no time either')
+  expect(errors).toEqual([])
+})
+
+test('the neon marker stands over the cup the buttons price double until the ball is down', async ({
+  page,
+}) => {
+  test.setTimeout(240000)
+  const { fly, errors } = await glass(page)
+  // In each of these it used to step on between the choice and the cup.
+  const drops: Drop[] = [
+    { seed: 6, step: 1, lane: 4, rail: -1 },
+    { seed: 1, step: 0, lane: 4, rail: 1 },
+    { seed: 6, step: 0, lane: 1, rail: 1 },
+    { seed: 11, step: 0, lane: 0, rail: -1 },
+  ]
+  for (const d of drops) {
+    const { cup, frames } = shoot(d.seed, d.step, d.lane, d.rail, 0, 'save')
+    const lit = multiplier(d.step, frames.length - 1)
+    const price = (c: number) => (cups[c] === undefined ? null : cups[c] * (c === lit ? 2 : 1))
+    for (const way of [0, -1, 1]) {
+      const o: Setup = { ...d, reduced: way > 0, physics: 'save' }
+      const name = [...Object.values(d), way].join('/')
+      const live = await fly(o, way ? { at: 160, push: way } : undefined)
+      expect([name, live.offers[0], live.paid]).toEqual([
+        name,
+        [price(cup - 1), price(cup), price(cup + 1)],
+        price(cup + way),
+      ])
+      // The replay has no arrows to wait for, but shows the same ball paid by the same lamp.
+      const again = await fly({ ...o, past: way })
+      expect([name, again.paid]).toEqual([name, live.paid])
+      for (const [i, f] of live.frames.entries())
+        if (live.frames.slice(0, i + 1).some((f) => f.up) && !f.down)
+          expect([name, f.lamp]).toEqual([name, lit])
+      const last = again.frames.findIndex((f) => f.down)
+      if (way) expect([name, again.frames[last - 1].lamp]).toEqual([name, lit])
+    }
+  }
   expect(errors).toEqual([])
 })
 

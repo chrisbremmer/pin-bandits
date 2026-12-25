@@ -159,6 +159,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let offer = 0
   // The cup under the launched ball when its save comes up.
   let mouth = 0
+  // From which tick the neon marker waits for that ball, and the tick it stands at.
+  let lamp: { from: number; at: number } | undefined
   // Chalk: each chute's shot as far as the aim line, and how much of the
   // chosen one has been drawn in.
   let lines: (Aim & { rail: number })[] = []
@@ -706,14 +708,16 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       circle(c, x, y, 7, '#fff3b0', '#ff5a12', 3)
     }
   }
+  /** The tick the neon marker stands at. While a ball hangs for a save, and until
+   * it is down, that is where it pays, whichever cup the ball goes to. */
+  function neon(t: number) {
+    const tick = Math.max(0, Math.ceil(t - 0.0001))
+    return flight && lamp && tick >= lamp.from && tick < flight.balls[0].frames.length ? lamp.at : tick
+  }
   /** The neon marker sits on the cup the scoring clock says it does. */
   function marker(t: number) {
     if (venue !== 1) return
-    const tick = Math.max(0, Math.ceil(t - 0.0001)),
-      cup = multiplier(view.step, tick),
-      next = multiplier(view.step, tick + sweep),
-      left = 1 - (tick % sweep) / sweep
-    const x = cup * well
+    const x = multiplier(view.step, neon(t)) * well
     c.globalCompositeOperation = 'lighter'
     c.globalAlpha = 0.75
     put(c, light('#24e9ff'), x + well / 2, 668, 0.95)
@@ -730,7 +734,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       c.strokeStyle = color
       c.stroke()
     }
-    const mid = x + well / 2,
+    sign(t)
+  }
+  /** What the marker does, on a plate over its cup. */
+  function sign(t: number) {
+    const tick = neon(t),
+      cup = multiplier(view.step, tick),
+      next = multiplier(view.step, tick + sweep),
+      left = 1 - (tick % sweep) / sweep
+    const mid = (cup + 0.5) * well,
       way = Math.sign(next - cup)
     box(c, mid - 25, 632, 50, 27, 7, '#0d1238', '#27ecff', 2.5)
     label(c, '×2', mid, 646, 23, '#eaffff', '#0a5f8d', 3)
@@ -801,7 +813,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const x = cup * well
     dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
     // Step above the neon marker while it stands on the same cup.
-    const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === cup ? 600 : 634
+    const y = venue === 1 && multiplier(view.step, neon(t)) === cup ? 600 : 634
     tag('+' + markPay.cup, clamp(x + well / 2, 42, width - 42), y, true)
   }
 
@@ -1172,6 +1184,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       awards()
       const own = flight && where(flight.balls[0], t)
       if (own) chevrons(own)
+      // An arrow leads to the marker's plate, not over it.
+      if (venue === 1 && offer > 0) sign(t)
     }
     const ball = flight && balls(t)
     decorations()
@@ -1226,7 +1240,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     options = opts
     const { seed, step, rail } = view
     const live = !!opts.live && paths.length === 1
-    const variant = (way: -1 | 1) => shoot(seed, step, view.lanes[0], rail, way, view.physics)
+    const variant = (way: -1 | 0 | 1) => shoot(seed, step, view.lanes[0], rail, way, view.physics)
     fitScreen()
     reset()
     delete canvas.dataset.cup
@@ -1242,6 +1256,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       },
     )
     if (paths[0].gate) mouth = cupAt(paths[0].frames[paths[0].gate].x)
+    // The marker waits for a ball that may be saved, and in a replay for one that was.
+    const saved = live || paths[0].triggers.some((e) => e.kind === 'nudge')
+    lamp =
+      venue === 1 && saving() && saved
+        ? { from: paths[0].gate - hover.lead, at: variant(0).frames.length - 1 }
+        : undefined
     // What each way ends in, to the point: the neon marker and the house's prices are in it.
     const pays = (p: Path) => cues([p], view).find((q) => q.kind === 'cup' && !q.ball)!.points
     const side = (way: -1 | 1) => (cups[mouth + way] === undefined ? null : pays(variant(way)))

@@ -21,6 +21,7 @@ import { allows, nudgesLeft, onBoard, saves, twistById, twists } from '../src/ga
 import { aim, aimY, saveAimY } from '../src/aim'
 import { cues, Flight, hover } from '../src/flight'
 import { dice, stroll } from '../src/moves'
+import { multiplier } from '../src/tricks'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 import { fields, frames, ledger, moves, options, type Recorded } from './untwisted'
@@ -305,6 +306,28 @@ test('a save carries the ball one cup over, never into the wall, and changes not
     }
   }
   assert.ok(walls > 20, 'some of them hung by a wall: ' + walls)
+})
+
+test('in Vegas one cup pays double whichever way a hanging ball goes', () => {
+  let near = 0,
+    stepped = 0
+  for (const seed of [1, 6, 11, 16, 21, 26])
+    for (let step = 0; step < 4; step++)
+      for (let lane = 0; lane < 5; lane++) {
+        const rail = (seed + step + lane) % 2 ? 1 : -1
+        const free = shoot(seed, step, lane, rail, 0, 'save')
+        // The one a ball left alone would have met, as in the printed game.
+        const lit = multiplier(step, free.frames.length - 1)
+        for (const way of [-1, 0, 1]) {
+          const p = shoot(seed, step, lane, rail, way, 'save')
+          assert.equal(p.value, cups[p.cup] * (p.cup === lit ? 2 : 1), [seed, step, lane, way].join('/'))
+          assert.equal(p.tricks - (p.value - cups[p.cup]), free.tricks - (free.value - cups[free.cup]))
+          if (p.cup === lit) near++
+          if (multiplier(step, p.frames.length - 1) !== lit) stepped++
+        }
+      }
+  assert.ok(near > 30, 'cups paid double: ' + near)
+  assert.ok(stepped > 60, 'pushes during which the marker would have stepped on: ' + stepped)
 })
 
 test('the save hangs as long on every drop and takes only a press it can answer', () => {

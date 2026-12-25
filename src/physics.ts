@@ -45,7 +45,12 @@ export const cupAt = (x: number) => Math.max(0, Math.min(6, Math.floor((x * 7) /
 export const shove = 370
 /** Where the one nudge of a setup drop acts. With a shove it kicks the ball that
  * hard. Without one it carries the ball over the divider into the next cup. */
-export type Gate = { y: number; shove?: number }
+export type Gate = {
+  y: number
+  shove?: number
+  /** The tick whose neon marker pays a carried ball. Left out, the one it lands on. */
+  neon?: number
+}
 /** The save: a nudge taken with the ball in the mouth of a cup. Left alone from
  * there it touches no more symbols and lands in the cup it hangs over. No kick
  * that was tried does what its arrow says even nine times in ten, so this one
@@ -204,7 +209,7 @@ export function simulate(
         const s = k / hop.ticks
         ball.frames.push({ x: x + (to - x) * s, y: y + (cupY - y) * s - 4 * hop.rise * s * (1 - s) })
       }
-      land(ball, cup, frame + hop.ticks)
+      land(ball, cup, kick.neon ?? frame + hop.ticks)
     }
     function remove(n: number) {
       const collider = solids.get(n)
@@ -503,7 +508,13 @@ export function shoot(
   const key = [site(seed), step, delta, lane, rail, nudge].join('/') + (saved ? '/save' : '')
   let path = paths.get(key)
   if (!path) {
-    path = simulate(delta, lane, rail, seed, step, nudge, saved ? saveGate : undefined)
+    // The neon marker stands still while a player chooses, so a carried ball is
+    // paid by the one it would have met left alone.
+    const neon =
+      saved && nudge && site(seed) === 1
+        ? shoot(seed, step, lane, rail, 0, physics).frames.length - 1
+        : undefined
+    path = simulate(delta, lane, rail, seed, step, nudge, saved ? { ...saveGate, neon } : undefined)
     paths.set(key, path)
   }
   return path

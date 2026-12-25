@@ -67,13 +67,18 @@ for (let seed = 0; seed < 30; seed++)
         shots.push({ ...s, free: fly(s, 0) })
       }
 type Pushed = { gate: Gate; name: string; window: Slow; left: Path[]; right: Path[] }
-const push = (gate: Gate, name: string, window: Slow): Pushed => ({
-  gate,
-  name: name + ' (' + called(gate) + ')',
-  window,
-  left: shots.map((s) => fly(s, -1, gate)),
-  right: shots.map((s) => fly(s, 1, gate)),
-})
+const push = (gate: Gate, name: string, window: Slow): Pushed => {
+  // A carried ball is paid by the neon marker it would have met left alone, as in shoot().
+  const priced = ({ free }: Shot): Gate =>
+    gate.shove === undefined ? { ...gate, neon: free.frames.length - 1 } : gate
+  return {
+    gate,
+    name: name + ' (' + called(gate) + ')',
+    window,
+    left: shots.map((s) => fly(s, -1, priced(s))),
+    right: shots.map((s) => fly(s, 1, priced(s))),
+  }
+}
 const crossing = (p: Path, gate: Gate) => p.frames.findIndex((q) => q.y >= gate.y)
 
 function table(head: string[], rows: (string | number)[][]) {
