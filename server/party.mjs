@@ -208,7 +208,8 @@ export async function partyServer({
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   // The prototypes have a port of their own, and the demo's crew with them.
   const preview = process.argv.includes('--preview')
-  if (preview) process.env.PORT ||= '4190'
+  // Not 4190, which stands on the web's list of closed ports: Safari and Firefox refuse it.
+  if (preview) process.env.PORT ||= '4191'
   const flag = process.argv.indexOf('--port')
   const port = Number(flag < 0 ? process.env.PORT || 4173 : process.argv[flag + 1])
   const host = process.env.HOST || '127.0.0.1'
