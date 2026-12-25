@@ -619,7 +619,7 @@ export function createLeague({
       ...front(n, d, now),
       stage: 'look',
       from,
-      seen: seenBy(d, looks),
+      seen: lookedAt(d, looks),
       looks: [],
       ...jobOf(d, from, looks),
       ...(c ? { crew: { code: c.code, name: c.name } } : {}),
@@ -745,7 +745,7 @@ export function createLeague({
         ...front(n, d, now),
         stage: stageOf(mine),
         from: mine?.from ?? halfFor(me, d),
-        seen: seenBy(d, looks),
+        seen: lookedAt(d, looks),
         looks: looks.map(({ id, face, from, at }) => ({
           ...face,
           from,
@@ -796,7 +796,8 @@ export function createLeague({
     return play(data, me, n, d, now)
   }
   /** How many of these looks were at each half of a vault. */
-  const seenBy = (d, looks) => halves(d.rules).map((from) => looks.filter((run) => run.from === from).length)
+  const lookedAt = (d, looks) =>
+    halves(d.rules).map((from) => looks.filter((run) => run.from === from).length)
   /** What a run came to, and nothing of how it was thrown. */
   const resultOf = ({ ball, by, on, sure }) => ({ ball, by, on, ...(sure === undefined ? {} : { sure }) })
   /** The wanted symbols one look lights, as a number, and such a number as symbols. */
@@ -869,7 +870,7 @@ export function createLeague({
     const others = friends(me.id, d)
     // The same glass gets the same answer, however often it is asked for.
     const R = dice(draw(state.secret, 'odds ' + day + ' ' + JSON.stringify(now), me.id, 2 ** 31))
-    const looked = seenBy(d, [mine, ...others])
+    const looked = lookedAt(d, [mine, ...others])
     // Friends who may still look. Nobody is told what more of them would bring than
     // there are, and nothing is to come once a run or the day itself is under way or over.
     const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
