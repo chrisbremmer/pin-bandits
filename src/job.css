@@ -958,6 +958,10 @@ dialog .press .deck {
   font-style: italic;
   line-height: 1.15;
 }
+/* It comes down from above the page, and the page must not slide out from under it. */
+.press {
+  overflow-x: clip;
+}
 /* The take, and the stamp slapped down beside it. */
 .swag {
   display: flex;
@@ -969,6 +973,7 @@ dialog .press .deck {
   border-block: 1px solid #2a1a10;
 }
 dialog .press .swag p {
+  flex: none;
   margin: 0;
 }
 .swag p small {
@@ -1057,9 +1062,18 @@ dialog:has(.press) > .actions {
   border: 4px double;
   border-radius: 50%;
 }
-/* On the front page the stamp is the last thing to land. */
+/* Three words on one line would make the oval wider than a phone. */
+.stamp.s2 b {
+  max-width: 6.4em;
+  margin: auto;
+  white-space: normal;
+}
+/* On the front page the stamp is the last thing to land. It keeps to the room that the
+ * take leaves it, on two lines if it must. */
 .press .stamp {
   margin: 6px 6px 7px 0;
+  white-space: normal;
+  text-wrap: balance;
   padding: 6px 12px 4px;
   scroll-margin-bottom: 80px;
   opacity: 0.92;
@@ -1071,10 +1085,10 @@ dialog:has(.press) > .actions {
   font-size: 20px;
 }
 .press .stamp.s2 {
-  padding: 9px 16px 8px;
+  padding: 11px min(18px, 4.6vw - 5px) 10px;
 }
 .press .stamp.s2 b {
-  font-size: 16px;
+  font-size: min(19px, 4.5vw);
 }
 .press.counting .stamp {
   opacity: 0;

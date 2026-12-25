@@ -11,17 +11,18 @@ import { reader } from '../worker/shots'
 // lets go of a vault that is lost. The vaults themselves are job.spec.ts.
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 const crew = tin.next(tin.blank(), job.stops)
-/** A job that has been played as far as this vault, and put away. */
-function waiting(stop: number) {
-  let s = job.open(2026, 0)
-  while (s.stop < stop) {
+/** A job that has been played as far as this vault, and `over` past every target. */
+function played(stop: number, tier = 0, over = 0) {
+  let s = job.open(2026, tier)
+  while (s.stop < stop && s.state !== 'done') {
     const v = job.vault(s, cased),
-      done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target } as Game
+      done = { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target + over } as Game
     s = job.settle(s, done, cased)
-    s = job.pick(s, job.offer(s)[0])
+    if (s.state === 'offer') s = job.pick(s, job.offer(s)[0])
   }
-  return desk(s)
+  return s
 }
+const waiting = (stop: number) => desk(played(stop))
 /** The way the desk writes a job down. */
 const desk = (s: job.Sheet) => ({
   sheet: s,
@@ -233,5 +234,42 @@ test('a pursuit that ends in the alarm is told what it paid, and is no escape', 
   const said = (await page.evaluate(() => (window as unknown as { said: string[] }).said)).join('\n')
   expect(said).toContain('Lead +100')
   expect(said).not.toMatch(/escape|got away/i)
+  expect(errors).toEqual([])
+})
+
+test('the front page of a job keeps still under its stamp, whatever the scale and the phone', async ({
+  page,
+}) => {
+  const errors = await open(page, '#job', desk(played(job.stops, 2, 700)))
+  const dialog = page.locator('dialog[open]'),
+    seal = dialog.locator('.press .stamp')
+  await expect(dialog.locator('[data-take]')).toHaveText(/^\d\d,\d{3}$/)
+  for (const tier of job.tiers)
+    for (const width of [320, 360, 390, 414]) {
+      await page.setViewportSize({ width, height: 844 })
+      // The widest take there is, beside the stamp of every scale.
+      await seal.evaluate(
+        (el, [cls, name, note]) => {
+          el.setAttribute('class', 'stamp ' + cls)
+          el.innerHTML = `<b>${name}</b><small>${note}</small>`
+        },
+        ['s' + job.tiers.indexOf(tier), tier.stamp, tier.name],
+      )
+      const [stamp, take, paper] = await Promise.all(
+        [seal, dialog.locator('[data-take]'), dialog.locator('.press')].map(
+          async (l) => (await l.boundingBox())!,
+        ),
+      )
+      expect(stamp.x, `${tier.stamp} at ${width}`).toBeGreaterThanOrEqual(take.x + take.width)
+      expect(stamp.x + stamp.width, `${tier.stamp} at ${width}`).toBeLessThanOrEqual(paper.x + paper.width)
+    }
+  // The page brings its stamp into view as it lands, and goes up or down for it and never sideways.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.reload()
+  await expect(dialog.locator('.press.counting')).toBeVisible({ timeout: 30000 })
+  await expect(dialog.locator('.press:not(.counting)')).toBeVisible({ timeout: 30000 })
+  await expect(seal).toBeInViewport({ ratio: 1 })
+  expect(await dialog.evaluate((el) => [el.scrollLeft, el.scrollWidth - el.clientWidth])).toEqual([0, 0])
   expect(errors).toEqual([])
 })
