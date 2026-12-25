@@ -453,11 +453,15 @@ export function plea(
       const last = says.length > 1 ? ', and ' + says.pop() : ''
       return [says.length ? says.join(', ') + last + '.' : o.me.name + ' has looked.', wants]
     }
-    // Whether somebody who has been in opened it is still sealed.
-    const been = went(table).length
-    return ['The whole picture is on the glass.', been ? 'Who is next?' : 'Who opens it first?']
+    // Whether somebody who has been in opened it is still sealed. And that every symbol has a
+    // line does not say that one run can have them all.
+    const been = went(table)
+    if (table && !table.rows.some((r) => !r.you && !r.gone && !been.includes(r.id))) return []
+    return ['Every symbol has been found.', been.length ? 'Who is next?' : 'Who opens it first?']
   }
-  return [...say(), o.url].filter(Boolean).join(' ')
+  // With nobody left to go in there is nobody to ask.
+  const says = say().filter(Boolean)
+  return says.length ? [...says, o.url].join(' ') : ''
 }
 
 /** What goes with the link into a crew. Whoever has looked tonight has something there

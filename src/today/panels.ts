@@ -305,7 +305,7 @@ export function coming(
   if (!most)
     return {
       back: false,
-      says: o.old ? 'no new chalk comes in here' : been ? 'everybody has been' : 'nobody else is coming',
+      says: o.old ? 'that night is over' : been ? 'everybody has been' : 'nobody else is coming',
     }
   const more = (n: number) => `${low(n)} ${been ? 'more ' : ''}${n === 1 ? 'friend' : 'friends'}`
   const about = (p: number) =>
@@ -364,8 +364,9 @@ export function controls(o: {
   /** The next ball goes by itself, in so many milliseconds, of which some have gone. */
   beat?: { ms: number; gone: number }
   /** Without chalk: the player has set it by hand, or it was drawn by lot because none
-   * helps, or because the ball is `yours` and has none. A look round has no chalk to speak of. */
-  own?: 'hand' | 'lot' | 'yours'
+   * helps, because the ball is `yours` and has none, or because the player will not have the
+   * chalk there is and is `off` it. A look round has no chalk to speak of. */
+  own?: 'hand' | 'lot' | 'yours' | 'off'
   /** There is chalk that would, down a chute or with a nudge that the plan needs. */
   helps?: boolean
   /** A later ball of the plan that needs the chute this one would shut, or `chalk` where a
@@ -385,15 +386,19 @@ export function controls(o: {
     o.needed === undefined
       ? ''
       : `${o.needed === 'chalk' ? 'a sure way' : `ball ${o.needed + 1}`} needs this chute`
+  // Until somebody aims it the button has, and it says how.
+  const lot = {
+    yours: 'your own ball',
+    off: 'off the chalk',
+    lot: `no chalk ${o.helps ? 'fits' : 'helps'}`,
+  }
   const says = o.follow
     ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
     : o.own === 'hand'
       ? needs || 'a shot of your own'
-      : o.own === 'yours'
-        ? 'this ball is your own: aim it'
-        : o.own
-          ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
-          : ''
+      : o.own
+        ? lot[o.own] + ': at random'
+        : ''
   // A fuse goes on burning where it was when the glass is printed again.
   const fuse = o.beat ? `style="--fuse:${o.beat.ms}ms;--gone:${-Math.round(o.beat.gone)}ms"` : ''
   return `<div class="tilt">${o.beat ? hold() : `${side(-1)}<span>Rail</span>${side(1)}`}</div>
@@ -667,13 +672,15 @@ export interface Paper {
   quit?: string
 }
 export const copied = 'Copied. Paste it to your friends.'
+/** An address can hold anything, and a page prints it as text. */
+const plain = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 const paste = (o: { line?: string; copied?: boolean }) =>
   o.line
-    ? `<div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
+    ? `<div class="paste"><p id="line">${plain(o.line)}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
     : ''
 /** The one link with a seat behind it, and something to say with it. */
 const invitation = (crew: Crew, text: string) =>
-  `<div class="paste"><p id="invitation">${text}</p>${button('today:invite', 'Copy the invitation', 'ink strong')}<small>The link has a seat in ${crew.name} for whoever opens it.</small></div>`
+  `<div class="paste"><p id="invitation">${plain(text)}</p>${button('today:invite', 'Copy the invitation', 'ink strong')}<small>The link has a seat in ${crew.name} for whoever opens it.</small></div>`
 /** The latest of the news. A big crew's would push everything else off the page. */
 const latest = (all: string[], most = 5) =>
   all.length > most ? [`${count(all.length - most + 1)} more of you have been.`, ...all.slice(1 - most)] : all

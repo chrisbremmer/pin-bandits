@@ -573,7 +573,7 @@ test.describe('with a league', () => {
     await pencil(page, plan)
     await command(page, 'today:crack').click()
     // It is set on nobody's line and in no chute that the plan needs, and it waits for its player.
-    await expect(command(page, 'drop')).toContainText('this ball is your own: aim it')
+    await expect(command(page, 'drop')).toContainText('your own ball: at random')
     const aimed = page.locator('#board button[aria-pressed="true"]')
     const chute = await aimed.getAttribute('aria-keyshortcuts')
     expect(plan.filter(chalked).map((l) => String(l.lane + 1))).not.toContain(chute)
@@ -896,7 +896,7 @@ test.describe('with a league', () => {
           ? line.you
             ? 'on your own chalk'
             : `on ${line.name}’s chalk`
-          : 'no chalk helps: aim it yourself',
+          : 'no chalk helps: at random',
       )
       await perform(page, command(page, 'drop'))
       const { playing, crack } = await ask<Daily>(page, 'daily', { day })

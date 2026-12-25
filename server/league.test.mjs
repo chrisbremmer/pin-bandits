@@ -1126,6 +1126,14 @@ test('nobody is told of friends they do not have, nor of chalk that can no longe
   const old = dayName(today - 2)
   bo.look(looking(today - 2, 1), old)
   assert.deepEqual(still(bo, old), [undefined, undefined])
+  // Nor in the morning, for as long as last night goes on somewhere further west.
+  l.wind(-4 * hour)
+  const last = dayName(today - 1)
+  bo.look(looking(today - 1, 1), last, true)
+  assert.deepEqual(still(bo, last), [[1], 2])
+  const { odds, next } = bo.ask('glass', { day: last, late: true })
+  assert.deepEqual([odds.friends, next], [undefined, undefined])
+  l.wind(4 * hour)
   // And once a run is under way the chalk stays as it is.
   bo.crack(setup(today, 0).slice(0, 1))
   assert.deepEqual(still(bo), [undefined, undefined])

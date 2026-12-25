@@ -122,6 +122,8 @@ interface Kept {
   plan?: { who: string; day: string; words: string[] }
   /** What the paper had said when it was last read, and how the lock stood. */
   seen?: Seen
+  /** The same of an earlier night, for as long as the league has not said how that one ended. */
+  owed?: Seen
 }
 /** One night as the league last told it. */
 interface Night {
@@ -160,6 +162,8 @@ interface Seat {
   aim?: Aim & { ball: number }
   /** The player has set it somewhere else. */
   hand?: boolean
+  /** The chute that Drop stands over. */
+  lane?: number
   /** The chalk it goes down as it is set now, whoever set it. */
   on?: Chalk
   /** A ball whose line the player rubbed out in the run, to throw it their own way. */
@@ -314,9 +318,9 @@ export function createToday(house: House, ticket: HTMLElement) {
       const daily = await mine('daily', { day: on })
       const at = { day: on, ...lateOn(on) }
       // The last night they were here for, if today's paper is the first since.
-      const { seen } = kept
-      const ago = seen && on === today() ? nth(on) - nth(seen.day) : 0
-      const left = ago > 0 && ago < 7 && eve?.day !== seen!.day ? seen : undefined
+      const ago = (s?: Seen) => (s && on === today() ? nth(on) - nth(s.day) : 0)
+      const last = ago(kept.seen) > 0 ? kept.seen : kept.owed
+      const left = ago(last) > 0 && ago(last) < 7 && eve?.day !== last!.day ? last : undefined
       try {
         const [glass, openings, table, w, then] = await Promise.all([
           daily.stage === 'look' ? undefined : mine('glass', at),
@@ -333,7 +337,10 @@ export function createToday(house: House, ticket: HTMLElement) {
             : undefined
         learn({ daily, glass, openings, table, spare })
         if (newer('week', turn)) week = w
-        if (left) {
+        // An answer that is lost is asked for again, and what there was to compare it with stays.
+        if (left && crew && !then) keep({ owed: left })
+        else if (left) {
+          if (kept.owed) keep({ owed: undefined })
           const told = overnight(
             left,
             then,
@@ -664,9 +671,13 @@ export function createToday(house: House, ticket: HTMLElement) {
       const why = spoilt(g, planOf(on))
       if (why) return `${ball} waits: ${why}.`
       // A ball without a line is the player's to throw, and the plan waits for that.
-      if (!next(g) && plan(g)[g.step + 1]) return ball + '. After it your plan plays itself.'
-      return ball + (g.step ? '.' : '. Once it drops, no new chalk comes in.')
+      if (!next(g) && plan(g)[g.step + 1])
+        return ball + (needs(g) ? '. Your plan needs this chute.' : '. After it your plan plays itself.')
+      const aim = s.on || s.hand ? '' : ' Tap a chute to aim it.'
+      return ball + '.' + aim + (g.step ? '' : ' Once it drops, no new chalk comes in.')
     }
+    /** The line of the plan that wants the chute Drop stands over, for a ball after this one. */
+    const needs = (g: Game) => plan(g).find((l) => l && l.ball > g.step && l.lane === s.lane)
     const frame: Frame = {
       ...bare(on, rules),
       label: looking ? 'Looking round' : 'Today’s Vault',
@@ -693,6 +704,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         if (looking) return { want }
         const aim = s.aim?.ball === g.step ? s.aim : undefined
         s.hand = !!aim && (aim.lane !== lane || aim.rail !== rail)
+        s.lane = lane
         // Pointed somewhere else by hand: the line is not being followed any more. Where
         // somebody has thrown just that, it is their chalk again.
         const l = next(g)
@@ -776,7 +788,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           })
         }
         if (s.at !== g.step) return page.back(g.step)
-        const later = plan(g).find((l) => l && l.ball > g.step && l.lane === lane)
+        const later = needs(g)
         const adds = (l: Chalk) => l.lit.some((id) => !g.tags.includes(id))
         // Whoever points a ball by hand hears of it while there is still time to point it elsewhere.
         const shuts = !looking && s.hand && !s.on && blocks(g, lines(on), plan(g), { lane, rail })
@@ -787,7 +799,13 @@ export function createToday(house: House, ticket: HTMLElement) {
           beat: s.beat && { ms: s.beat.ms, gone: performance.now() - s.beat.from },
           needed: later?.ball ?? (shuts ? 'chalk' : undefined),
           ...(!looking && {
-            own: s.hand || s.own === g.step ? 'hand' : !g.step && yours(g, lines(on)) ? 'yours' : 'lot',
+            own: s.hand
+              ? 'hand'
+              : s.own === g.step
+                ? 'off'
+                : !g.step && yours(g, lines(on))
+                  ? 'yours'
+                  : 'lot',
             helps: lines(on).some((l) => l.ball === g.step && mayFollow(g, l) && adds(l)),
           }),
         })
@@ -1084,6 +1102,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     ticket.setAttribute('aria-label', `Today’s vault: ${orderOf(on)}${count ? `, ${count} new` : ''}`)
   }
   const base = () => location.href.split('#')[0]
+  /** The same to send to somebody. Whatever else came with this player's own link stays here. */
+  const home = () => location.origin + location.pathname
   /** The address says which game this is for as long as it is this one, so a refresh
    * comes back to it. A challenge or an invitation that waits there is left alone. */
   function address() {
@@ -1093,17 +1113,20 @@ export function createToday(house: House, ticket: HTMLElement) {
   }
   /** Whether anybody is in the crew besides the player. */
   const joined = (table?: Table) => !!table?.rows.some((r) => !r.you && !r.gone)
+  /** Whether somebody in the crew has their go still to come. */
+  const waiting = (table?: Table) =>
+    !!table && (table.sealed || table.rows.some((r) => !r.you && !r.gone && r.ball === null && !r.late))
   /** What to ask of the crew after a look tonight, if there is anybody in it to ask. */
   function chat(on: string, fresh = false) {
     const n = known(on)
     if (!signed() || !crew || on !== today() || !joined(n?.table)) return ''
-    return plea(n!, { me: identity()!, crew: crew.name, fresh, url: base() + '#today' })
+    return plea(n!, { me: identity()!, crew: crew.name, fresh, url: home() + '#today' })
   }
   /** What to send a friend who is to have a seat in the crew. */
   function invite(): string {
     const n = nights.get(today())
     if (!crew || !n) return ''
-    return bid(crew.name, n.daily, n.spare) + ' ' + base() + '#today/' + crew.code
+    return bid(crew.name, n.daily, n.spare) + ' ' + home() + '#today/' + crew.code
   }
   function print(on: string): page.Paper {
     const { daily, glass, openings, table } = known(on)!
@@ -1125,9 +1148,11 @@ export function createToday(house: House, ticket: HTMLElement) {
             ball: result?.ball ?? 0,
             sure: result?.sure,
             late: !!daily.paid || !!daily.crack?.late,
-            thanks: result && thanks(result.by, me(), table?.rows ?? daily.looks),
+            // A friend has one line on each ball, so a name is most of the recipe. It waits until
+            // nobody in the crew has their go before them.
+            thanks: waiting(table) || !result ? '' : thanks(result.by, me(), table?.rows ?? daily.looks),
             crew: crew?.name,
-            url: base() + '#today',
+            url: home() + '#today',
           })
     return {
       step: at,

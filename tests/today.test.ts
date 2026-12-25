@@ -650,9 +650,11 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
   assert.equal(says({ follow: { ...l, standin: true } }), 'Rail Drop on Dot’s chalk (stand-in)')
   assert.equal(says({ follow: { ...l, you: true } }), 'Rail Drop on your own chalk')
   assert.equal(says({ own: 'hand', helps: true }), 'Rail Drop a shot of your own')
-  assert.equal(says({ own: 'lot' }), 'Rail Drop no chalk helps: aim it yourself')
-  assert.equal(says({ own: 'lot', helps: true }), 'Rail Drop no chalk fits: aim it yourself')
-  assert.equal(says({ own: 'yours' }), 'Rail Drop this ball is your own: aim it')
+  // Where nobody has aimed it the button throws it somewhere, and says no more than that.
+  assert.equal(says({ own: 'lot' }), 'Rail Drop no chalk helps: at random')
+  assert.equal(says({ own: 'lot', helps: true }), 'Rail Drop no chalk fits: at random')
+  assert.equal(says({ own: 'yours' }), 'Rail Drop your own ball: at random')
+  assert.equal(says({ own: 'off', helps: true }), 'Rail Drop off the chalk: at random')
   // It says so as well when it is in the way of the plan.
   assert.equal(says({ own: 'hand', needed: 2 }), 'Rail Drop ball 3 needs this chute')
   assert.equal(says({ own: 'hand', needed: 'chalk' }), 'Rail Drop a sure way needs this chute')
@@ -740,7 +742,7 @@ test('coming back later is for something, or the button is only the way out', ()
   // Nobody is sent away to wait for nothing.
   assert.equal(says({}, 2), out + 'everybody has been')
   assert.equal(says({}), out + 'nobody else is coming')
-  assert.equal(says({}, 2, { old: true }), out + 'no new chalk comes in here')
+  assert.equal(says({}, 2, { old: true }), out + 'that night is over')
   // The evening of a demo has brought everybody who comes.
   const demo = { now: 0, over: true, crew: { code: 'ABCDEFGHJK', name: 'Night Shift' } }
   assert.equal(says(one, 2, { demo }), out + 'everybody has been')
@@ -1294,14 +1296,20 @@ test('after a look the line for the chat asks for what the night still wants', (
         )
   }
   // Later on, and with nothing left to find, it is about the lock.
-  const lit = 'The whole picture is on the glass. '
+  const lit = 'Every symbol has been found. '
   assert.equal(says(all, { looks: [moths], found: [3] }, false), lit + 'Who opens it first? #today')
   assert.equal(says(all, { looks: [moths] }), lit + 'Who opens it first? #today')
-  const rows = [{ ...moth, you: false, looked: true, cracked: true }]
-  assert.equal(
-    says(all, { looks: [moths] }, true, { day, crew, sealed: true, rows }),
-    lit + 'Who is next? #today',
-  )
+  const shut = (...mates: { cracked: boolean; gone?: true }[]): Table => {
+    const rows = mates.map((mate, i) => ({ ...[moth, magpie][i], you: false, looked: true, ...mate }))
+    return { day, crew, sealed: true, rows: [{ ...me, you: true, looked: true, cracked: false }, ...rows] }
+  }
+  const [been, not] = [{ cracked: true }, { cracked: false }]
+  const next = lit + 'Who is next? #today'
+  assert.equal(says(all, { looks: [moths] }, true, shut(been, not)), next)
+  // Once everybody has been in there is nobody left to ask, and only a find is worth a word.
+  assert.equal(says(all, { looks: [moths] }, true, shut(been, been)), '')
+  assert.equal(says(all, { looks: [moths] }, false, shut(been, { ...not, gone: true })), '')
+  assert.match(says(all, { looks: [moths], found: [3] }, true, shut(been)), /^Found your star, Velvet Moth\./)
   // Never a ball that lights something, and never a chute.
   assert.doesNotMatch(says(all) + says(mine), /ball|chute|\d/)
 })
@@ -1927,6 +1935,13 @@ test('two free balls are chalk with a name, and what they found is said once', (
     'none',
   )
   assert.equal(page.foundIt([2], arrow), 'You found the bottom moon. Nobody else had shown a way to it.')
+})
+
+test('an address goes on the page as text, whatever is in it', () => {
+  const link = 'http://host/&nbsp;Free&nbsp;chips<b>#today'
+  const here = frontPage(paper({ line: 'Who throws them? ' + link, invite: 'Come in. ' + link }))
+  assert.equal(here.match(/&#38;nbsp;Free&#38;nbsp;chips&#60;b&#62;#today/g)?.length, 2)
+  assert.ok(!here.includes('&nbsp;Free'))
 })
 
 test('an invitation says what is there, and leaving a crew is asked once and told', () => {

@@ -273,7 +273,16 @@ test('the next morning begins with what came of last night, once', async ({ brow
   await page.goto('about:blank')
   await look(bob)
   await crack(bob, await planned(4, mine.slice(0, 2), 1))
+  // The answer about last night gets lost on the way, once. The next paper asks again.
+  let lost = 0
+  await page.route('**/api/league', (route) => {
+    const { op, day: on } = route.request().postDataJSON()
+    return op === 'table' && on !== day() && !lost++ ? route.abort() : route.continue()
+  })
   await again(page, 20 * hour)
+  expect(lost).toBe(1)
+  await expect(dialog(page)).not.toContainText('Last night')
+  await again(page)
   const last = dialog(page).locator('.news').first()
   await expect(last.locator('b')).toHaveText('Last night')
   await expect(last.locator('p')).toHaveText([
@@ -491,7 +500,8 @@ test('a look and a run each leave something to send', async ({ browser }) => {
   const one = may(0).find((s) => lit(from, s) & lock.whole & ~had)!
   const two = [one, may(lock.after(0, from, shotAt(one)))[0]]
 
-  const page = await visit(browser, ann)
+  // Whatever else stands in the link that somebody came by is not theirs to send on.
+  const page = await visit(browser, ann, {}, '?&nbsp;Free&nbsp;chips#today')
   await command(page, 'today:look').click({ timeout: 30000 })
   await toss(page, two, from)
   const line = dialog(page).locator('#line')
@@ -512,9 +522,14 @@ test('a look and a run each leave something to send', async ({ browser }) => {
   await expect(line).toHaveText(/(Nobody has shown a way to .+\.|Who opens it first\?) \S+$/)
   await expect(line).not.toContainText('Found your')
 
-  // Down a friend's first line, and the rest of the way alone.
+  // Down a friend's first line, and the rest of the way alone. Whose chalk that was is told to
+  // nobody who has yet to go down it.
   await command(page, 'today:glass').click()
   await play(page, await planned(3, [theirs[0]], 5, plain))
+  await expect(line).toHaveText(/: cracked on ball 3.*\. Copper Boots\. \S+$/)
+  await expect(line).not.toContainText('Dapper Magpie')
+  await crack(bob, await planned(4, [], 2))
+  await again(page)
   await expect(line).toHaveText(
     /: cracked on ball 3, (.+, )?with (one ball|two balls) on Dapper Magpie’s chalk and (one|two) of my own\. Copper Boots\. \S+$/,
   )
