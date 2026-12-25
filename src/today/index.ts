@@ -11,7 +11,7 @@
 import './today.css'
 import type { Mood } from '../bandit'
 import type { Cabinet, Frame } from '../frame'
-import { chuteShut, jobMet } from '../games/twist'
+import { halves, jobMet } from '../games/twist'
 import {
   ask,
   enroll,
@@ -23,7 +23,6 @@ import {
   type Crew,
   type Daily,
   type Demo,
-  type From,
   type Glass,
   type Kind,
   type Openings,
@@ -476,6 +475,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         color: page.colour(k, crowd(on)),
         bright: word(k) === bright,
       }))
+  const chalkedFirst = (all: Chalk[]) => all.some((l) => !l.ball)
   /** What every frame of this page has in common. */
   const bare = (on: string, rules: Twist) => ({
     seed: nights.get(on)!.daily.seed,
@@ -483,7 +483,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     exit: icon('Newspaper') + '<span>Paper</span>',
     // A point decides nothing here, so none is counted.
     points: () => 0,
-    guide: () => page.guidePanel(on),
+    guide: () => page.guidePanel(on, rules.own),
   })
   /** The plan stops playing itself. */
   function still(s = seat) {
@@ -600,12 +600,15 @@ export function createToday(house: House, ticket: HTMLElement) {
             : s.going
               ? going(g)
               : 'Numbers: the balls that have lit it. ?: nobody yet.'
-        return page.lockPlate(rules, plate(g, read ? lines(on) : [], read ? planOf(on) : []), read, say)
+        const cells = plate(g, read ? lines(on) : [], read ? planOf(on) : [])
+        return page.lockPlate(rules, cells, read, say, chalkedFirst(lines(on)))
       },
       brief(g) {
         if (looking) {
           // What nobody has found is worth reading while there is a ball to find it with.
-          const first = g.step === run.from && !n.daily.seen[run.from / 2] ? ' Nobody has seen them.' : ''
+          // Where ball 1 is everybody's own, ball 3 is in both halves.
+          const been = n.daily.seen.some((many, i) => many && (rules.own || halves(rules)[i] === run.from))
+          const first = g.step === run.from && !been ? ' Nobody has seen them.' : ''
           return (
             page.tabs({ game: g, at: g.step, lit: lit(g), from: run.from }) +
             page.note(`You have ${half(run.from)}.${first || unfound(n.daily, g.tags)}`)
@@ -768,6 +771,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           page.bare(daily.rules, shown() ? 'lit' : 'blank'),
           false,
           shown() ? 'How it was opened, ball by ball.' : outcome(ball) + '.',
+          chalkedFirst(all()),
         ),
       brief(g) {
         const glass = { game: g, at: s.at, lines: all(), crew: crowd(on) }
@@ -998,7 +1002,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     const had = running(on)
     if (had) return sit(had)
     const n = nights.get(on)!
-    let from: From = 0
+    let { from } = n.daily
     let actions: Action[] = []
     if (signed()) {
       const got = await mine('play', { day: on, kind: 'look', actions: [], ...lateOn(on) })
@@ -1168,7 +1172,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           goHome()
           break
         case 'odds':
-          house.pop(page.measuredPanel(s?.day ?? on), 'odds')
+          house.pop(page.measuredPanel(s?.day ?? on, nights.get(s?.day ?? on)?.daily.rules.own), 'odds')
           break
         case 'sign':
           await sign(arg)

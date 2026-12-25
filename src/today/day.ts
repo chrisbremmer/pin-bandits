@@ -62,7 +62,7 @@ export const list = (names: string[], and = 'and') =>
 
 /** The half of a vault that starts at this ball. */
 // The last number never starts a line by itself.
-export const half = (from: number) => (from ? 'balls 3 and\u00a04' : 'balls 1 and\u00a02')
+export const half = (from: number) => `balls ${from + 1} and\u00a0${from + 2}`
 const nobody = (ids: number[], want: number[]) =>
   `Nobody has found ${
     ids.length === want.length
@@ -109,12 +109,13 @@ const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 /** What came of a run, in a headline's words. */
 export const outcome = (ball: number) => (ball ? 'Cracked on ball ' + ball : 'The vault held')
 /** Whose chalk my balls went down: "Two balls on Dot's chalk, one on your own and one
- * where nobody had been." */
-export function credit(by: Result['by'], me: number, crew: (Face & { you?: boolean })[]) {
+ * where nobody had been." Where ball 1 is everybody's `own` others have been and may not
+ * tell, so there it only says that there was no chalk. */
+export function credit(by: Result['by'], me: number, crew: (Face & { you?: boolean })[], own = false) {
   const sum = new Map<number | null, number>()
   for (const id of by) sum.set(id, (sum.get(id) ?? 0) + 1)
   const who = (id: number | null) => {
-    if (id === null) return 'where nobody had been'
+    if (id === null) return own ? 'where there was no chalk' : 'where nobody had been'
     if (id === me) return 'on your own'
     const friend = id ? (crew.find((r) => r.id === id) ?? { name: 'a friend' }) : { name: 'Mabel' }
     return 'on ' + named({ ...friend, name: friend.name + '’s chalk' })
@@ -185,7 +186,7 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
   const out: string[] = []
   // Chalk matters until a player has gone in, and results from then on.
   if (daily.stage !== 'done') {
-    const halves = [0, 2]
+    const halves = [0, 1, 2]
       .map((from) => daily.looks.filter((l) => l.from === from && !seen.looks.includes(l.id)))
       .filter((late) => late.length)
       .sort((a, b) => a.at(-1)!.at - b.at(-1)!.at)

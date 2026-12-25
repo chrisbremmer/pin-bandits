@@ -393,6 +393,47 @@ test('the four tabs say what each ball adds, and never the same symbol twice', (
   ])
 })
 
+test('where ball 1 is your own its tab, its glass, the plate and the help say so', () => {
+  const own = begin('own')
+  const lines = [chalk(2, 1, lights(1, [0])), chalk(2, 2, lights(2, [0]))]
+  const strip = (game: Game, o: Partial<Parameters<typeof tabs>[0]> = {}) =>
+    [
+      ...tabs({ game, at: 0, lit: [], lines, crew: [2], ...o }).matchAll(
+        /aria-label="(Ball[^"]*)".*?<span>(.*?)<\/span>/g,
+      ),
+    ].map((m) => [m[1], text(m[2])])
+  assert.deepEqual(strip(own)[0], ['Ball 1, your own, next', 'yours'])
+  assert.deepEqual(strip(own)[1], ['Ball 2, chalk on it: 1', ''])
+  assert.deepEqual(strip(begin())[0], ['Ball 1, next', ''])
+  // A look round starts after it, and it says why.
+  const look = start(seed, undefined, { ...rules('own'), look: 1 })
+  assert.deepEqual(
+    strip(look, { from: 1, lines: [] }).map(([says]) => says),
+    ['Ball 1, your own', 'Ball 2, next', 'Ball 3', 'Ball 4'],
+  )
+  // Nobody's chalk is on it, and there is one thing to know before it is thrown.
+  const under = (game: Game, more: Partial<Parameters<typeof chips>[0]> = {}) =>
+    text(chips({ game, lines, plan: [], crew: [2], at: 0, ...more }))
+  assert.equal(under(own), 'This one is your own. Leave the other balls their chutes.')
+  assert.equal(under(begin()), 'Nobody has tried this ball.')
+  assert.equal(under(own, { back: {} }), 'This one was your own.')
+  // What anybody threw is shown once a run is over, and from then on it is chalk like any other.
+  const first = chalk(2, 0, lights(0, [0]))
+  assert.equal(strip(own, { lines: [first] })[0][0], 'Ball 1, next, chalk on it: 1')
+  const plateSays = (house: House, shown?: boolean) =>
+    text(page.lockPlate(rules(house), page.bare(rules(house)), false, '', shown))
+  assert.equal(plateSays('own'), 'Light the top row Ball 1 is your own: no chalk on it.')
+  assert.equal(plateSays('own', true), 'Light the top row Ball 1 was everybody’s own.')
+  assert.equal(plateSays('left', true), plateSays('left'))
+  // Every night's help has a sentence on it, and that night's says which balls a look is at.
+  for (const house of [undefined, true])
+    assert.match(text(page.guidePanel(day, house)), /On some nights ball 1 is your own/)
+  assert.match(text(page.guidePanel(day)), /Two free balls: 1 and 2, or 3 and 4\./)
+  assert.match(text(page.guidePanel(day, true)), /Two free balls: 2 and 3, or 3 and 4\./)
+  assert.match(text(page.measuredPanel(day, true)), /The way works whatever your ball lights, as long as/)
+  assert.doesNotMatch(text(page.measuredPanel(day)), /ball 1/)
+})
+
 test('a chip says who threw a shot and what it lights, and says no points', () => {
   const moon = { ...chalk(2, 1, lights(1, [0])), standin: true as const }
   const again = chalk(3, 2, lights(2, [0]))
@@ -635,6 +676,12 @@ test('the paper tells what changed since it was read, chalk before the run and r
     'Velvet Moth was the first to look at balls 1 and\u00a02. 2:10 pm.',
     'Dot and Nell (stand-ins) looked at balls 3 and\u00a04. 2:10 pm.',
   ])
+  // Where ball 1 is everybody's own the looks start at balls 2 and 3.
+  const second = { ...looks[0], from: 1 as const }
+  const theirs = daily({ rules: rules('own'), looks: [second], seen: [1, 0], from: 2 })
+  assert.deepEqual(news(before, { daily: theirs }, 1, hour), [
+    'Dot (stand-in) was the first to look at balls 2 and\u00a03. 2:10 pm.',
+  ])
   // What a friend found is the reason to come back. It goes by symbol, never by ball.
   const finds = [{ ...looks[0], found: [0, 6] }, both]
   assert.deepEqual(news(before, { daily: daily({ looks: finds.slice(0, 1) }) }, 1, hour), [
@@ -727,6 +774,11 @@ test('it says whose chalk a run went down', () => {
   assert.equal(credit([0], 1, rows), 'One ball on Mabel’s chalk.')
   assert.equal(credit([null, null], 1, rows), 'Two balls where nobody had been.')
   assert.equal(credit([9], 1, rows), 'One ball on a friend’s chalk.')
+  // Where ball 1 is everybody's own a friend may have thrown it before, and nobody says so.
+  assert.equal(
+    credit([null, 2, 2], 1, rows, true),
+    'Two balls on Dot’s chalk (stand-in) and one where there was no chalk.',
+  )
 })
 
 test('what beat the glass is said on the card, in the table and in the copied line', () => {

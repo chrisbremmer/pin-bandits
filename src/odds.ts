@@ -13,7 +13,7 @@
 // The figures on the glass are the button's: what comes of a run in which somebody
 // only presses Drop. The page aims by the same function, so the button does what
 // is printed on it.
-import { allows, type Twist } from './games/twist'
+import { allows, halves as looks, type Twist } from './games/twist'
 import { shoot } from './shot'
 
 type Dice = (size: number) => number
@@ -75,6 +75,7 @@ export function lockOf(
 ) {
   const want = rules.job?.kind === 'picture' ? rules.job.want : []
   const whole = (1 << want.length) - 1
+  const halves = looks(rules)
   const open = new Map<number, boolean[]>()
   /** The shots the house still allows. */
   function free(at: number) {
@@ -181,7 +182,9 @@ export function lockOf(
   }
   /** The fewest balls that light the whole picture for certain by chalk alone: one
    * line a ball, in order, and a ball may also be thrown away, since there are more
-   * chutes than balls and the house never asks for a nudge. 0 when there is no such way. */
+   * chutes than balls and the house never asks for a nudge. So a first ball that nobody
+   * has chalk for takes nothing from it, whatever it lights, as long as it stays out of the
+   * chutes that the lines need. 0 when there is no such way. */
   function sure(glass: Glass): number {
     const ways = new Set([0])
     for (const [ball, chalk] of glass.entries()) {
@@ -191,7 +194,7 @@ export function lockOf(
     }
     return 0
   }
-  /** Two balls thrown to look round, from ball 0 or 2 on. */
+  /** Two balls thrown to look round, from the first ball of a half on. */
   function look(from: number, tries: number, R: Dice) {
     let at = 0
     return [from, from + 1].map((ball) => {
@@ -211,13 +214,13 @@ export function lockOf(
     for (const [i, shot] of thrown.entries()) if (!glass[from + i].includes(shot)) glass[from + i].push(shot)
   }
   /** Mabel rings. Her shots are real ones, picked blind and never to help. She
-   * makes up two lines on each ball that the player has not looked at. */
+   * makes up two lines on each ball that the player has not looked at and may see. */
   function ring(glass: Glass, own: number, R: Dice) {
     const may = free(0)
     const some = aimless.filter((shot) => may[shot])
     return glass.map((lines, ball) => {
       const hers: number[] = []
-      if (ball === own || ball === own + 1) return hers
+      if (ball === own || ball === own + 1 || ball < halves[0]) return hers
       while (lines.length + hers.length < phoned) {
         const shot = some[R(some.length)]
         if (!lines.includes(shot) && !hers.includes(shot)) hers.push(shot)
@@ -243,12 +246,12 @@ export function lockOf(
     const theirs = glass.map((lines, ball) => lines.slice(0, lines.length - (o.hers?.[ball] ?? 0)))
     for (let i = 0; i < times; i++) {
       const next = theirs.map((lines) => [...lines])
-      const [a, b] = o.looked ?? (own ? [0, 1] : [1, 0])
+      const [a, b] = o.looked ?? halves.map((from) => Number(from === own))
       const looked = [a, b]
       for (let k = 0; k < (o.friends ?? 0); k++) {
-        const from = looked[1] < looked[0] ? 2 : 0
-        looked[from / 2]++
-        chalk(next, from, look(from, friend(R), R))
+        const half = Number(looked[1] < looked[0])
+        looked[half]++
+        chalk(next, halves[half], look(halves[half], friend(R), R))
       }
       for (const [ball, lines] of glass.entries())
         for (const shot of lines) if (!next[ball].includes(shot)) next[ball].push(shot)
@@ -261,6 +264,7 @@ export function lockOf(
   return {
     want,
     whole,
+    halves,
     lights,
     after,
     free,
@@ -287,7 +291,7 @@ export interface Measured {
   copied: number
 }
 export function measure(lock: Lock, player: Player, R: Dice, times: number): Measured[] {
-  return [0, 2].map((own) => {
+  return lock.halves.map((own) => {
     const sum = { open: 0, short: 0, copied: 0 }
     for (let i = 0; i < times; i++) {
       const glass: Glass = [[], [], [], []]
@@ -313,7 +317,11 @@ export function measure(lock: Lock, player: Player, R: Dice, times: number): Mea
  * There is no hard night. A lock that is harder alone stopped being harder once
  * three friends had looked, so the paper would have warned of nothing. `slack` is
  * room for a measurement by other dice. */
-export const fair = (casual: Measured[], careful: Measured[], slack = 0) =>
+export const fair = (casual: Measured[], careful: Measured[], slack = 0, copies = 0.2) =>
   [...casual, ...careful].every((m) => m.short <= m.open - slack) &&
   casual.every((m) => m.open >= 0.5 + slack) &&
-  careful.every((m) => m.open >= 0.6 + slack && m.open <= 0.9 - slack && m.copied <= 0.2 - slack)
+  careful.every((m) => m.open >= 0.6 + slack && m.open <= 0.9 - slack && m.copied <= copies - slack)
+/** How often those two balls may light all of it. Where ball 1 is everybody's own no run
+ * is a copy: it starts with a throw that nobody has seen, and two known balls after it can
+ * open the lock on ball 3 at the earliest. */
+export const copied = (rules: Twist) => (rules.own ? 0.35 : 0.2)

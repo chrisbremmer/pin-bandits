@@ -174,10 +174,11 @@ test('ten nights are ten pictures on ten boards, the first of them an easy one',
     const list = Array.from({ length: 10 }, (_, i) => vault(secret, first + i))
     assert.equal(new Set(list.map((v) => String(v.rules.job.want))).size, 10)
     assert.equal(new Set(list.map((v) => v.seed % 30)).size, 10)
-    const second = list.map(({ rules }) => rules.nudges ?? rules.rail)
+    const second = list.map(({ rules }) => rules.own ?? rules.nudges ?? rules.rail)
     assert.equal(list[0].rules.job.want.length, 3)
     assert.equal(second[0], undefined, 'and nothing on top of the lock to begin with')
     assert.ok(second[1], 'whoever plays two has met a second house rule')
+    assert.ok([1, 2].includes(second.indexOf(true)), 'and whoever plays three a ball of their own')
     assert.ok(new Set(list.map((v) => v.seed % 5)).size >= 4, 'and most of the places')
   }
 })
@@ -188,7 +189,8 @@ test('ten nights can be played in a row, sometimes first and sometimes not', () 
   const halves = []
   for (let n = 0; n < 10; n++) {
     const on = d.ask('hello').day
-    halves.push(me.night(on).from)
+    // Where ball 1 is everybody's own the first half starts at ball 2.
+    halves.push(Math.max(0, me.night(on).from - 1))
     me.look(on)
     if (n % 2) d.ask('evening', me.key)
     me.crack(on)

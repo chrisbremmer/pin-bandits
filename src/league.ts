@@ -38,8 +38,9 @@ export interface Board {
   over?: true
 }
 /** The half of a vault somebody looks at, by its first ball: 0 for balls 1 and 2,
- * 2 for balls 3 and 4. A look is `start(seed, undefined, { ...rules, look: from })`. */
-export type From = 0 | 2
+ * 2 for balls 3 and 4. On a night when ball 1 is everybody's own it is 1 or 2, and ball 3
+ * is in both. A look is `start(seed, undefined, { ...rules, look: from })`. */
+export type From = 0 | 1 | 2
 /** `look` until this player's two free balls are in, then `glass` until their run
  * is. What is open to them goes by it. */
 export type Stage = 'look' | 'glass' | 'done'
@@ -74,7 +75,7 @@ export interface Result {
 export interface Daily extends Board {
   stage: Stage
   from: From
-  /** Friends who have looked, at balls 1 and 2 and at balls 3 and 4. */
+  /** Friends who have looked at each of the two halves. */
   seen: [number, number]
   /** The same friends by name, first come first. Empty for somebody without a name.
    * `found` is what each was the first to light, once I may read the chalk. */

@@ -129,7 +129,7 @@ npm run dev
 | `npm run doors` | How often each bonus room pays what, for the doors of the Job. `-- --write` rebuilds `src/games/odds.json` |
 | `npm run feel` | How one drop handles: today’s nudge against the save, on all 30 boards |
 | `npm run today` | Today’s Vault with a stand-in crew, to try alone. See below |
-| `npm run locks` | Which locks are fair on which board, for `server/locks.json`. Add `-- odds 42` to see how six weeks of nights play |
+| `npm run locks` | Which locks are fair on which board, for `server/locks.json`. Add `-- odds 42` to see how six weeks of nights play, or `-- own 60` to set 60 nights with a ball 1 of your own beside 60 others |
 | `npm run standins` | Stand-in players for the league. See the top of `scripts/standins.ts` |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
@@ -152,11 +152,23 @@ The doors of a job say how often each room pays what the vault still needs. That
 
 The league deals one vault a night to a crew of friends. The party server answers it at `POST /api/league` (`server/league.mjs`), and `src/league.ts` is the browser’s typed client. The screens are in `src/today/`. `#today` opens it, and so does a crew’s link. A browser that has been there, or to `#preview`, finds a ticket for it on the cabinet whenever a league answers. Everybody else plays the game as it was, and no league is asked.
 
-The lock is a picture: three to five of the nine symbols that must be lit (`src/lock.ts`). It opens with the ball that lights the last of them, and that ball’s number is the whole result. Points decide nothing, so the board prints none, and no bonus room follows. A night has two parts. First you look round with two free balls, 1 and 2 or 3 and 4, whichever fewer of your crew have thrown: each ball number plays differently. Then you crack it: four balls, one go, each chute once, with everybody’s shots chalked on the glass. Pencil in a line for each ball and the run plays your plan by itself until you press Hold. A ball without a line is set on the one that lights the most of what is missing, or where nobody has been if none does, and Drop says which it is.
+The lock is a picture: three to five of the nine symbols that must be lit (`src/lock.ts`). It opens with the ball that lights the last of them, and that ball’s number is the whole result. Points decide nothing, so the board prints none, and no bonus room follows. A night has two parts. First you look round with two free balls, 1 and 2 or 3 and 4, whichever fewer of your crew have thrown: each ball number plays differently. On some nights ball 1 is everybody’s own, and the two are 2 and 3 or 3 and 4. Then you crack it: four balls, one go, each chute once, with everybody’s shots chalked on the glass. Pencil in a line for each ball and the run plays your plan by itself until you press Hold. A ball without a line is set on the one that lights the most of what is missing, or where nobody has been if none does, and Drop says which it is.
 
 Your crew’s chalk is sealed until you have looked, and their results until your own is in. Mabel, at the telephone exchange, brings each ball you did not look at up to two shots. She rings at once where nobody has been, or while the chalk would end a casual run one symbol short more often than it opens the lock, and otherwise three hours after your look. Her shots are picked blind, and the glass says so. Miss a night and nothing happens: a week goes by a player’s first four, and the last seven stay in the drawer to play late. A vault that held can be gone back for from the next day on, as often as it takes, with the shots that opened it on the glass. That pays whoever was waiting for their wages and moves nobody’s table.
 
 The dealer (`server/league.mjs`) picks place, picture and house rule from the league’s secret, out of the locks that `npm run locks` found fair on that very board. With their own two balls and Mabel’s on the glass, a casual newcomer opens it at least half the time, and neither they nor a careful player ends one symbol short more often than it opens. No picture comes back to the same place within three weeks. The model players are in `src/odds.ts`. The same code reads the chalk that is really there: a slip of paper on the glass says in how many balls some of it opens the lock for certain, or what nobody has found yet, and never which lines to take. The figure on the big button is the chance of a third player, who only presses Drop. The page aims by that player’s rule (`button` in `src/odds.ts`), so the figure is the button’s own.
+
+On about one night in three, and never two in a row, ball 1 is everybody’s own. No look round shows it, and no line for it, not even one of Mabel’s, leaves the server for a player whose run is not over. A certain way in then lies on the other three balls alone. It works whatever ball 1 lights, as long as that ball leaves its chutes free. Over 60 nights of each kind, with three friends in and Mabel’s shots on the glass:
+
+| | Ball 1 is your own | Other nights |
+| --- | --- | --- |
+| A casual player opens it | 71% | 71% |
+| A player who plans opens it | 98% | 97% |
+| A certain way in is on the glass before ball 1 | 77% | 80% |
+| Balls of a planned run that follow no chalk | 46% | 20% |
+| Four planners who all open it do so on the same ball | 47% | 86% |
+
+The limits for these locks are the same but for one. A careful player’s own two balls may light the whole picture 35 times in 100, and not 20, because a run that starts with an unseen ball is no copy of the look. With 20 only five locks on three of the thirty boards are left, too few for one night in three.
 
 Both runs are replayed on the server, counted once and never replaced. The league’s `play` hears of each ball as it leaves its chute, so a refresh loses nothing and a second tab gets no second try. A run that ends with the league down is told as it was, kept in the browser and handed in later (`src/today/runs.ts`). Names come off a list, for players and for crews, and nothing anybody types is shown to anybody else. The night’s seed is public once the server hands it out, so a determined player can work out the board at home first. A second enrolment can look for the first, though not without a trace: whoever leaves a crew stays on its table for the nights they played there. It is a crew game with nothing to win.
 
@@ -168,7 +180,7 @@ To live a few nights of it alone:
 npm run today
 ```
 
-Open the address it prints. Add `-- --port 5241` for another port. A crew of stand-ins has played the last six nights, and one of them has looked at tonight’s balls 3 and 4. After your own look the others come in over the next four minutes, the first after half a minute and one of them down your chalk. “Skip to this evening” brings them at once, and “Skip to tomorrow” turns the night. Both are under the paper, and only here. Mabel takes 25 seconds, except on the first evening, when she has rung already. The demo is kept in `data.nosync/demo.json`; add `-- --fresh` to start it over. The wiring is in `server/demo.mjs`, outside the league.
+Open the address it prints. Add `-- --port 5241` for another port. A crew of stand-ins has played the last six nights, and one of them has looked at tonight’s balls 3 and 4. After your own look the others come in over the next four minutes, the first after half a minute and one of them down your chalk. “Skip to this evening” brings them at once, and “Skip to tomorrow” turns the night. Both are under the paper, and only here. Mabel takes 25 seconds, except on the first evening, when she has rung already. On the second or the third night ball 1 is everybody’s own. The demo is kept in `data.nosync/demo.json`; add `-- --fresh` to start it over. The wiring is in `server/demo.mjs`, outside the league.
 
 ## Host it
 

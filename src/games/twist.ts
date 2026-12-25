@@ -44,8 +44,12 @@ export interface Twist {
   once?: boolean
   /** The tilt is stuck for the whole setup: -1 left, 1 right. */
   rail?: number
-  /** A look round, and no heist: two drops from this one on, 0 or 2. The board is
-   * the one those drops always have, and no door opens after them. */
+  /** Nobody can go by anybody else on the first drop. Only for a picture that a crew
+   * looks round first: none of its looks shows that drop. */
+  own?: boolean
+  /** A look round, and no heist: two drops from this one on, 0 or 2, or 1 or 2 where the
+   * first is everybody's own. The board is the one those drops always have, and no door
+   * opens after them. */
   look?: number
   /** Every award behind these doors, or behind all of them, at this percentage. */
   bonus?: { percent: number; modes?: Mode[] }
@@ -73,6 +77,8 @@ export type Table = {
   physics?: Physics
 }
 
+/** The two looks there are at a picture, by the drop they start at. */
+export const halves = (twist: Pick<Twist, 'own'>) => (twist.own ? [1, 2] : [0, 2])
 /** The drops of a setup, counted from the first one the board has. */
 export const setupDrops = (twist: Twist | null) =>
   twist?.look === undefined ? (twist?.drops ?? 4) : twist.look + 2
@@ -289,6 +295,7 @@ export function checkTwist(value: unknown): Twist {
     'nudges',
     'once',
     'rail',
+    'own',
     'look',
     'bonus',
     'getaway',
@@ -314,7 +321,8 @@ export function checkTwist(value: unknown): Twist {
   put('nudges', (v) => whole(v, 0, 4, 'nudges'))
   put('once', (v) => (typeof v === 'boolean' ? v : bad('once')))
   put('rail', (v) => (v === -1 || v === 1 ? v : bad('rail')))
-  put('look', (v) => (v === 0 || v === 2 ? v + 0 : bad('look')))
+  put('own', (v) => (typeof v === 'boolean' ? v : bad('own')))
+  put('look', (v) => (halves(t).includes(v as number) ? (v as number) + 0 : bad('look')))
   if (t.look !== undefined && t.drops !== undefined) bad('a look round is two drops')
   put('bonus', (v) => {
     const part = fields(v, 'bonus', ['percent', 'modes'])
@@ -351,6 +359,7 @@ export function checkTwist(value: unknown): Twist {
     ),
   )
   if (t.job?.kind === 'picture' && t.shut) bad('a picture has no doors')
+  if (t.own && t.job?.kind !== 'picture') bad('only a picture has a drop of your own')
   if (unpaid(t) && (t.marks || t.kit)) bad('marks and gadgets pay points, and nothing here counts them')
   // Half of the gadgets go by the tilt, and their slips would promise what nobody can do.
   if (t.rail && t.kit) bad('gadgets need a tilt that moves')
