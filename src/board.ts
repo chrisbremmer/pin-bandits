@@ -4,7 +4,8 @@ import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } 
 import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
 import { Flight, hover, type Cue, type FX, type Run } from './flight'
-import { aim, circled, stroke, type Aim } from './aim'
+import { aim, aimY, saveAimY, type Aim } from './aim'
+import { circled, lean, stroke, tally } from './chalk'
 import {
   arc,
   box,
@@ -227,11 +228,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
 
   /** Whether chalk belongs on the glass: one chute to pick, and the option on. */
   const aiming = () => !!view.aim && view.lanes.length === 1
-  /** Symbols the chosen chute's line will tag that are not tagged yet. */
-  const fresh = () =>
-    (lines[view.lanes[0]]?.pins ?? []).filter(
-      (p) => !(view.theme === 'setup' ? view.tags : view.hits).includes(p.id),
-    )
+  /** Symbols a chute's line will tag that are not tagged yet. Left out, the chosen chute's. */
+  const fresh = (lane = view.lanes[0]) =>
+    (lines[lane]?.pins ?? []).filter((p) => !(view.theme === 'setup' ? view.tags : view.hits).includes(p.id))
   /** Work out the lines for this board. The chosen chute's comes first: it is
    * the very shot a drop will ask for. The others follow a frame apart, so a
    * slow phone never stalls on them. */
@@ -239,7 +238,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     cancelAnimationFrame(sketching)
     const { seed, step, rail, physics } = view
     const board = [seed, step, physics].join()
-    const line = (lane: number) => (lines[lane] = { ...aim(shoot(seed, step, lane, rail, 0, physics)), rail })
+    const depth = physics === 'save' ? saveAimY : aimY
+    const line = (lane: number) =>
+      (lines[lane] = { ...aim(shoot(seed, step, lane, rail, 0, physics), depth), rail })
     if (!chalked.startsWith(board + '/')) lines = []
     if (!aiming()) {
       chalked = ''
@@ -874,7 +875,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (lines[chosen]) stroke(c, lines[chosen].line, true, Math.floor(t))
       return
     }
-    lines.forEach((l, lane) => lane !== chosen && !view.shut?.includes(lane) && stroke(c, l.line, false))
+    lean(c, view.rail)
+    lines.forEach((l, lane) => {
+      if (lane === chosen || view.shut?.includes(lane)) return
+      stroke(c, l.line, false)
+      tally(c, lanes[lane], fresh(lane))
+    })
     if (!lines[chosen]) return
     stroke(c, lines[chosen].line, true, 0, drawn)
     for (const pin of fresh()) circled(c, pin, drawn)
