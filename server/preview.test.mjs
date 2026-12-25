@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { version } from '../src/challenge.ts'
 
 const server = fileURLToPath(new URL('./party.mjs', import.meta.url))
-/** The command, with everything it prints. `open` is the address it says to open. */
+/** The command as somebody types it, with no HOST, and everything it prints. `open` is the
+ * address it says to open. */
 function command(t, port, env) {
   const child = spawn(process.execPath, ['--import', 'tsx', server, '--preview', '--port', String(port)], {
-    env: { ...process.env, HOST: '127.0.0.1', ...env },
+    env: { ...process.env, HOST: '', ...env },
   })
   t.after(() => child.kill('SIGKILL'))
   const said = { text: '' }

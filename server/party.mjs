@@ -206,6 +206,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const flag = process.argv.indexOf('--port')
   const port = Number(flag < 0 ? process.env.PORT || 4173 : process.argv[flag + 1])
   const host = process.env.HOST || '127.0.0.1'
+  // One name for this computer wherever it is printed: a browser keeps what somebody
+  // has played apart for localhost and for 127.0.0.1. Whoever asks for a name gets that.
+  const name = loopback(process.env.HOST) ? host : 'localhost'
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     console.error('Use a port between 1 and 65535, for example: npm run party -- --port 4174')
     process.exit(1)
@@ -249,15 +252,13 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is busy. Try another with --port.` : e.message)
     if (preview && e.code === 'EADDRINUSE')
       console.error(
-        `If an earlier npm run pb3 has it, it is still at http://localhost:${port}/#preview\nOtherwise: npm run pb3 -- --port ${port + 1}`,
+        `If an earlier npm run pb3 has it, it is still at http://${name}:${port}/#preview\nOtherwise: npm run pb3 -- --port ${port + 1}`,
       )
     process.exit(1)
   })
   server.listen(port, host, () => {
     const actual = server.address().port
-    // One name for this computer wherever it is printed: a browser keeps what
-    // somebody has played apart for localhost and for 127.0.0.1.
-    const here = 'http://localhost:' + actual
+    const here = `http://${name}:${actual}`
     if (loopback(host)) {
       console.log('Pin Bandits party at ' + here)
       const run = preview ? 'pb3' : 'party'
