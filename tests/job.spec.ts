@@ -477,7 +477,7 @@ test('one card before the first ball, one between two vaults, and a front page a
   await page.reload()
   await ready(page)
   await expect(paper.locator('[data-take]')).toHaveText(n(take))
-  expect((await record(page)).cleared).toEqual([1, 0, 0])
+  expect((await record(page)).cleared).toEqual([1, 0, 0, 0])
 
   // A new job is for the next five in line, on the next scale up, with the last one's best to beat.
   await tap(page, 'job:new')
