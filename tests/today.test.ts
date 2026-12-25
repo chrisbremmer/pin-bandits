@@ -652,7 +652,7 @@ test('Drop says whose chalk it goes down, or that it is a shot of your own', () 
   // It says so as well when it is in the way of the plan.
   assert.equal(says({ own: 'hand', needed: 2 }), 'Rail Drop ball 3 needs this chute')
   assert.equal(says({ own: 'hand', needed: 'chalk' }), 'Rail Drop a sure way needs this chute')
-  assert.equal(says({ follow: l, needed: 2 }), 'Rail Drop on Dot’s chalk, ball 3 needs this chute')
+  assert.equal(says({ follow: l, needed: 2 }), 'Rail Drop ball 3 needs this chute')
   assert.equal(says({}), 'Rail Drop', 'a look round has no chalk to go by')
   // A line that lights only what is lit is a ball wasted, and nobody has to find out.
   const past = advance(g, drop(lights(0, [0], down(0))))

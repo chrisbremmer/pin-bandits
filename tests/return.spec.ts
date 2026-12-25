@@ -362,6 +362,38 @@ test('a paper left open overnight keeps nothing of last night’s, and tells nob
   await expect(dialog(page)).not.toContainText(/since you left|when you left/i)
 })
 
+test('whoever picks the chute where a nudged line starts gets a ball of their own there', async ({
+  browser,
+}) => {
+  const ann = await wire('Copper Fox')
+  const { seed, rules } = await ask<Daily>('daily', { day: day() })
+  const lock = lockOf(seed, rules)
+  const line = shots.find((s) => s.nudge && lock.free(0)[shotAt(s)] && lock.gain(0, 0, shotAt(s)))!
+  await look(ann, [line])
+  const page = await visit(browser, ann)
+  await command(page, 'today:glass').click({ timeout: 30000 })
+  await command(page, 'today:crack').click()
+  // The button stands over it already, to throw the line as it was thrown.
+  const chosen = page.locator('.chip[aria-pressed="true"]')
+  const go = command(page, 'drop')
+  await expect(go).toContainText('on your own chalk')
+  await page.keyboard.press(String(line.lane + 1))
+  await expect(go).not.toContainText('on your own chalk')
+  await expect(chosen).toHaveCount(0)
+  // The name brings the line back, and the chute takes it away again.
+  await page.locator('.chip', { hasText: 'You' }).first().click()
+  await expect(go).toContainText('on your own chalk')
+  await expect(chosen).toHaveCount(1)
+  await page.keyboard.press(String(line.lane + 1))
+  await expect(chosen).toHaveCount(0)
+  await page.waitForTimeout(700)
+  await go.click()
+  await command(page, 'skip').click({ timeout: 10000 })
+  await expect(page.locator('.tabs .next b')).toHaveText('2', { timeout: 30000 })
+  const { playing } = await ann.ask<Daily>('daily', { day: day() })
+  expect(playing!.actions).toEqual([{ type: 'drop', lane: line.lane, rail: line.rail }])
+})
+
 test('a card left open hears of a friend, and nothing on it moves', async ({ browser }) => {
   const ann = await wire('Copper Fox')
   const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })

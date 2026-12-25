@@ -160,8 +160,10 @@ interface Seat {
   opening?: Promise<void>
   /** Where Drop was set by itself for a ball. */
   aim?: Aim & { ball: number }
-  /** The player has set it somewhere else. */
+  /** The player has set it, somewhere else or for a ball without the nudge of that line. */
   hand?: boolean
+  /** The ball that the player has pointed, if only at where it stood already. */
+  pointed?: number
   /** The chute that Drop stands over. */
   lane?: number
   /** The chalk it goes down as it is set now, whoever set it. */
@@ -617,6 +619,7 @@ export function createToday(house: House, ticket: HTMLElement) {
   function aimFor(s: Seat, g = s.game!) {
     const lot = dice(g.seed + 7919 * me() + g.step)
     s.hand = false
+    s.pointed = undefined
     return (s.aim = { ...aimed(g, lines(s.day), planOf(s.day), lot, s.own === g.step), ball: g.step })
   }
 
@@ -697,13 +700,16 @@ export function createToday(house: House, ticket: HTMLElement) {
         const { lane, rail, line } = now ? s.aim! : aimFor(s, g)
         return { lane, rail, nudge: line?.nudge }
       },
+      pointed: (g) => (s.pointed = g.step),
       marks(g, lane, rail) {
         s.game = g
         // The pins stay as they stood for the ball that ended it.
         if (g.phase === 'done') return { want, step: g.step - 1, lanes: [] }
         if (looking) return { want }
         const aim = s.aim?.ball === g.step ? s.aim : undefined
-        s.hand = !!aim && (aim.lane !== lane || aim.rail !== rail)
+        // Whoever picks the very chute where a nudged line starts wants a ball of their own there.
+        const own = s.pointed === g.step && !!aim?.line?.nudge
+        s.hand = !!aim && (own || aim.lane !== lane || aim.rail !== rail)
         s.lane = lane
         // Pointed somewhere else by hand: the line is not being followed any more. Where
         // somebody has thrown just that, it is their chalk again.

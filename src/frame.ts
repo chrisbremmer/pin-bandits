@@ -36,6 +36,8 @@ export interface Frame {
    * that points now. One that comes with a nudge, or with 0 for none, is played as it
    * is: no nudge is offered. */
   aim?(g: Game, lane: number, rail: number): { lane: number; rail: number; nudge?: number } | undefined
+  /** The player has pointed the next drop, if only at where it stood already. */
+  pointed?(g: Game): void
   /** What the glass shows besides, or in place of, the next drop. Told where that points. */
   marks?(g: Game, lane: number, rail: number): Partial<BoardView>
   /** A strip over the controls all through the setup, redrawn with every aim. */

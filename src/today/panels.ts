@@ -391,13 +391,16 @@ export function controls(o: {
     off: 'off the chalk',
     lot: `no chalk ${o.helps ? 'fits' : 'helps'}`,
   }
-  const says = o.follow
-    ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
-    : o.own === 'hand'
-      ? needs || 'a shot of your own'
-      : o.own
-        ? lot[o.own] + ': at random'
-        : ''
+  // There is room for two lines. Whose chalk it is the lit name says as well, and this it does not.
+  const says =
+    needs ||
+    (o.follow
+      ? `on ${whose(o.follow)}${dull ? ', nothing new' : ''}`
+      : o.own === 'hand'
+        ? 'a shot of your own'
+        : o.own
+          ? lot[o.own] + ': at random'
+          : '')
   // A fuse goes on burning where it was when the glass is printed again.
   const fuse = o.beat ? `style="--fuse:${o.beat.ms}ms;--gone:${-Math.round(o.beat.gone)}ms"` : ''
   return `<div class="tilt">${o.beat ? hold() : `${side(-1)}<span>Rail</span>${side(1)}`}</div>
