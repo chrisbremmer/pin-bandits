@@ -1286,7 +1286,7 @@ async function boot() {
     venueName: (seed) => venues[site(seed)].name,
   })
   // Somebody new sees the game explained once, even on the way to a friend's
-  // room. Today's job explains itself, to those who came for it.
+  // room. Today's vault explains itself, to those who came for it.
   const linked = addressed(location.hash)
   if (linked || today.waiting()) {
     void today.boot(linked).then((there) => there || linked || welcome())
