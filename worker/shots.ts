@@ -3,6 +3,7 @@
 // `npm run shots` rebuilds shots.json, and the venue tests compare all of it
 // with the physics, so the two cannot drift apart.
 import type { Path } from '../src/physics'
+import type { Shoot } from '../src/shot'
 
 export const boards = 30
 export type Result = Pick<Path, 'cup' | 'tricks' | 'hits'>
@@ -30,16 +31,20 @@ export function unpack(text: string): Result {
   return { cup: Number(cup), tricks: Number(tricks), hits: [...hits].map(Number) }
 }
 /** Shots for the rules alone. There is nothing here to draw. */
-export function reader(table: string) {
+export function reader(table: string): Shoot {
   const shots = table.split(' ')
   if (shots.length !== boards * 170) throw Error('The shot table is incomplete')
-  return (...shot: Parameters<typeof place>): Path => ({
-    ...unpack(shots[place(...shot)]),
-    value: 0,
-    gate: 0,
-    triggers: [],
-    branches: [],
-    frames: [],
-    contacts: [],
-  })
+  return (seed, step, lane, rail, nudge, physics) => {
+    // The table holds the printed game. It cannot stand in for any other physics.
+    if (physics) throw Error('The ' + physics + ' needs real physics. This server only looks shots up.')
+    return {
+      ...unpack(shots[place(seed, step, lane, rail, nudge)]),
+      value: 0,
+      gate: 0,
+      triggers: [],
+      branches: [],
+      frames: [],
+      contacts: [],
+    }
+  }
 }

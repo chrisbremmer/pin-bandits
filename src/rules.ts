@@ -1,5 +1,5 @@
 import type { Path } from './physics'
-import { shoot } from './shot'
+import { shoot, type Physics } from './shot'
 import { unlocked, titles, motherlodeTags, type Mode } from './games/setup'
 import { settle } from './games/getaway'
 import { spin, tumble, lamps, freeSpins, type Cascade } from './games/reels'
@@ -11,7 +11,7 @@ import { goldPaid } from './games/gild'
 import { helpText, type Help } from './games/help'
 import { allows, checkTwist, jobMet, openDoors, reprice, scaled, setupDrops, type Twist } from './games/twist'
 
-export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help, type Twist }
+export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help, type Twist, type Physics }
 
 export type Action =
   | { type: 'drop'; lane: number; rail: number; nudge?: number }
@@ -86,6 +86,8 @@ export interface Game {
   nudged: number
   chutes: number[]
   landed: number[]
+  /** Set only on a heist that leaves the printed physics. Every shot asks for it. */
+  physics?: Physics
 }
 
 function legal(ok: boolean, why = 'Invalid heist action'): asserts ok {
@@ -125,8 +127,9 @@ function enter(game: Game, mode: Mode) {
   if (mode === 'diamond') game.offer = diamond.offers(game.tray)
 }
 
-export function start(seed: number, practice?: Mode, twist?: Twist | null): Game {
+export function start(seed: number, practice?: Mode, twist?: Twist | null, physics?: Physics | null): Game {
   legal(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
+  legal(physics === undefined || physics === null || physics === 'save', 'Unknown physics')
   const g: Game = {
     seed,
     practice: !!practice,
@@ -159,6 +162,13 @@ export function start(seed: number, practice?: Mode, twist?: Twist | null): Game
     nudged: 0,
     chutes: [],
     landed: [],
+  }
+  // The printed game carries no such field, so its checkpoints are what they always were.
+  if (physics) {
+    g.physics = physics
+    // Nothing can stand in for other physics. Ask for a shot now, so a server
+    // that only looks shots up turns the heist away at the door.
+    shoot(seed, 0, 0, 1, 0, physics)
   }
   if (practice) {
     legal(Object.hasOwn(titles, practice) && !g.twist?.shut?.includes(practice))
@@ -216,11 +226,11 @@ export function advance(before: Game, a: Action): Game {
           g.nudged += nudge ? 1 : 0
           g.chutes = [...g.chutes, a.lane]
         }
-        g.paths = [shoot(seed, step, a.lane, a.rail, nudge)]
+        g.paths = [shoot(seed, step, a.lane, a.rail, nudge, g.physics)]
       } else {
         legal((phase === 'gold' || phase === 'getaway') && typeof a.wide === 'boolean')
         legal([undefined, -1, g.gold].includes(a.gold))
-        g.paths = volleyLanes(phase, a.wide).map((lane) => shoot(seed, step, lane, a.rail))
+        g.paths = volleyLanes(phase, a.wide).map((lane) => shoot(seed, step, lane, a.rail, 0, g.physics))
       }
       const route = phase === 'setup' || phase === 'quiet' ? phase : 'volley'
       let s = settle(g.paths, route, g.tags, g.hits)

@@ -132,6 +132,13 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
 export const lead = 62
 /** Slowed ticks per real second, roughly 27% of the usual pace. */
 export const crawl = 44
+/** A slow window: `lead` ticks before the gate, gliding down over the first
+ * `ease` of them to `crawl` ticks a second. */
+export type Slow = { lead: number; crawl: number; ease: number }
+const printed: Slow = { lead, crawl, ease: 12 }
+/** The save's window. A push can only be read in the last moments above the
+ * cups, so the ball all but hangs there. `npm run feel` chose it to add no time. */
+export const hover: Slow = { lead: 16, crawl: 13.5, ease: 4 }
 const normal = fps * 1.35
 const swift = fps * 2.1
 export type Pace = {
@@ -143,19 +150,23 @@ export type Pace = {
   reduced: boolean
   /** Cinematic replay lingers around these ticks. */
   beats: number[]
+  /** The slow window before the gate. Left out, the printed one. */
+  window?: Slow
 }
 /** Whether the player is being offered the nudge right now. */
-export const offered = (p: Pace) => p.gate > 0 && !p.chosen && p.t >= p.gate - lead && p.t < p.gate
+export const offered = (p: Pace) =>
+  p.gate > 0 && !p.chosen && p.t >= p.gate - (p.window ?? printed).lead && p.t < p.gate
 /** Simulation ticks per real second. */
 export function pace(p: Pace): number {
   const base = p.reduced ? swift : normal
+  const w = p.window ?? printed
   if (offered(p)) {
     // Glide into the crawl over the first few ticks.
-    const settle = p.reduced ? 1 : Math.min(1, (p.t - p.gate + lead) / 12)
-    return base + (crawl - base) * settle
+    const settle = p.reduced ? 1 : Math.min(1, (p.t - p.gate + w.lead) / w.ease)
+    return base + (w.crawl - base) * settle
   }
   // A nudge has been called: hurry to the gate so the thumb feels the kick.
-  if (p.gate && p.chosen && p.t < p.gate) return base * (p.t > p.gate - lead ? 2.2 : 1)
+  if (p.gate && p.chosen && p.t < p.gate) return base * (p.t > p.gate - w.lead ? 2.2 : 1)
   if (p.slow && !p.reduced) {
     let near = 1
     for (const b of p.beats) {
@@ -183,6 +194,7 @@ export type FlightOptions = {
   reduced?: boolean
   /** Supplies the nudged variant, identical up to the gate. */
   variant?: (direction: -1 | 1) => Path
+  window?: Slow
 }
 export class Flight {
   t = 0
@@ -210,6 +222,9 @@ export class Flight {
   get end() {
     return this.cues[this.cues.length - 1].time + this.tail
   }
+  get window() {
+    return this.opts.window ?? printed
+  }
   get clock(): Pace {
     return {
       t: this.t,
@@ -218,6 +233,7 @@ export class Flight {
       slow: !!this.opts.slow,
       reduced: !!this.opts.reduced,
       beats: this.beats.map((b) => b.time),
+      window: this.opts.window,
     }
   }
   get offered() {

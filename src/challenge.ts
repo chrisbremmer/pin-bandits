@@ -62,6 +62,8 @@ function code(a: Action): string {
 export function encode(g: Game): string {
   // A code names a board and its inputs. It has no room for house rules.
   if (g.twist) throw new Error('A heist with a twist has no challenge code')
+  // Nor for physics. Whoever opens a code plays the printed board.
+  if (g.physics) throw new Error('A heist on other physics has no challenge code')
   if (g.practice || g.phase !== 'done') throw new Error('Finish a regular heist to share')
   // End on a letter so chat clients keep punctuation in the action log.
   return '#' + version + '.' + g.seed.toString(36) + '.' + g.actions.map(code).join('') + 'z'
@@ -93,7 +95,7 @@ export function decode(hash: string): Game {
 }
 
 export function replay(g: Game): Game[] {
-  let frame = start(g.seed, g.practice ? g.mode! : undefined, g.twist)
+  let frame = start(g.seed, g.practice ? g.mode! : undefined, g.twist, g.physics)
   const frames = [frame]
   for (const a of g.actions) {
     frame = advance(frame, a)

@@ -1,6 +1,6 @@
 // Coordinates in cabinet pixels. The display scales this immutable 600×720 world.
 import RAPIER from '@dimforge/rapier2d-compat'
-import { supply } from './shot'
+import { supply, type Physics } from './shot'
 import { fit, multiplier, parts, sensor, site, venues, type Branch, type Impact, type Part } from './tricks'
 
 export type Point = { x: number; y: number }
@@ -41,6 +41,11 @@ export const cupY = 658
 export const plugR = 31
 /** Nudges shove the ball this fast, in cabinet pixels per second. */
 export const shove = 370
+/** Where the one nudge of a setup drop acts, and how hard. */
+export type Gate = { y: number; shove: number }
+/** The save: the same nudge, taken where the cup is decided. `npm run feel`
+ * chose these two numbers. */
+export const saveGate: Gate = { y: 600, shove: 600 }
 
 let ready: Promise<void> | undefined
 export function initPhysics(): Promise<void> {
@@ -80,7 +85,15 @@ type Ball = {
 
 /** One shot in a fresh world: the ball, whatever it splits into, and the
  * scenery they share. Balls never collide with each other. */
-export function simulate(delta: number, lane: number, railSide: number, seed = 0, step = 0, nudge = 0): Path {
+export function simulate(
+  delta: number,
+  lane: number,
+  railSide: number,
+  seed = 0,
+  step = 0,
+  nudge = 0,
+  kick: Gate = { y: gateY, shove },
+): Path {
   const venue = site(seed)
   const all = parts(venue)
   const present = fit(venue, step)
@@ -282,11 +295,11 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
         const at = ball.body.translation()
         if (!Number.isFinite(at.x + at.y)) throw Error('Lost ball ' + [delta, lane, railSide].join('/'))
         ball.frames.push({ x: at.x, y: at.y })
-        if (i === 0 && step < 4 && !gate && at.y >= gateY) {
+        if (i === 0 && step < 4 && !gate && at.y >= kick.y) {
           gate = frame
           if (nudge) {
             const v = ball.body.linvel()
-            ball.body.setLinvel({ x: nudge * shove + v.x * 0.35, y: Math.max(40, v.y * 0.62) }, true)
+            ball.body.setLinvel({ x: nudge * kick.shove + v.x * 0.35, y: Math.max(40, v.y * 0.62) }, true)
             triggers.push({
               frame,
               kind: 'nudge',
@@ -432,8 +445,16 @@ export function simulate(delta: number, lane: number, railSide: number, seed = 0
 // The same physical shot recurs across different boards and rematches.
 // No rendering data, tags or timing can change a collider.
 const paths = new Map<string, Path>()
-export function shoot(seed: number, step: number, lane: number, rail: number, nudge = 0): Path {
+export function shoot(
+  seed: number,
+  step: number,
+  lane: number,
+  rail: number,
+  nudge = 0,
+  physics?: Physics,
+): Path {
   if (
+    (physics !== undefined && physics !== 'save') ||
     ![-1, 0, 1].includes(nudge) ||
     (step >= 4 && nudge !== 0) ||
     !Number.isInteger(step) ||
@@ -446,10 +467,12 @@ export function shoot(seed: number, step: number, lane: number, rail: number, nu
   )
     throw RangeError('Invalid shot')
   const delta = shift(seed, step)
-  const key = [site(seed), step, delta, lane, rail, nudge].join('/')
+  // Only a setup drop has a gate, so every other shot is the printed one.
+  const saved = physics === 'save' && step < 4
+  const key = [site(seed), step, delta, lane, rail, nudge].join('/') + (saved ? '/save' : '')
   let path = paths.get(key)
   if (!path) {
-    path = simulate(delta, lane, rail, seed, step, nudge)
+    path = simulate(delta, lane, rail, seed, step, nudge, saved ? saveGate : undefined)
     paths.set(key, path)
   }
   return path
