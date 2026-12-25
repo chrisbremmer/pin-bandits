@@ -485,7 +485,7 @@ const top = (o: Paper) =>
 const lead = (o: Paper) =>
   `${top(o)}<h2><small>${o.old ? 'The vault' : 'Today’s vault'}</small>${words(o.daily.rules).picture}</h2>${scene(o)}
   <p class="inside">${inside(o.daily.day)}</p>`
-/** Who the player is in all this, told once. The raccoon has no other place on a phone. */
+/** Who the player is in all this, told once. */
 const story =
   '<p class="story"><img src="/lookout.webp" alt=""><span>The Pin Vault Works never paid its night shift. You do: one vault a night, with your friends.</span></p>'
 export function frontPage(o: Paper) {

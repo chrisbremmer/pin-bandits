@@ -659,6 +659,73 @@ test.describe('with a league', () => {
     await expect(page.locator('#toast.up')).toHaveCount(0)
   })
 
+  test('the raccoon looks on during a run, and cheers for an open lock and not before', async ({
+    browser,
+  }) => {
+    const { base } = await serve()
+    const page = await visit(browser, 'about:blank')
+    // Its words have no room on a phone. They still tell when it cheers, and what was in view.
+    await page.addInitScript(() =>
+      new MutationObserver((all) => {
+        for (const node of all.flatMap((m) => [...m.addedNodes]))
+          if (node instanceof Element && node.matches('.bandit-say')) {
+            const dark = document.querySelectorAll('.lockplate .want:not(.lit)').length
+            const doors = document.querySelectorAll('.flair').length
+            const before = sessionStorage.getItem('cheers') ?? ''
+            sessionStorage.setItem('cheers', `${before}${dark} dark, ${doors} doors.`)
+          }
+      }).observe(document, { childList: true, subtree: true }),
+    )
+    await page.goto(base + '/#today')
+    await look(page)
+    const { daily, lines } = await night(page)
+    const plan = planned(daily, lines, [3, 4])
+    await pencil(page, plan)
+    await command(page, 'today:crack').click()
+    await expect(command(page, 'drop')).toBeVisible()
+
+    // It has the room that the board leaves over, and is behind everything there is to read.
+    const raccoon = page.locator('.bandit')
+    await expect(raccoon).toHaveAttribute('aria-hidden', 'true')
+    await expect(raccoon).toHaveCSS('pointer-events', 'none')
+    for (const [width, height] of [
+      [390, 844],
+      [360, 640],
+      [320, 568],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect(page.locator('.bandit-stage')).toBeInViewport({ ratio: 0.5 })
+      const seen = await page.evaluate(() => {
+        // Taps go through it. When they do not, a point answers with what is in front there.
+        const solid = document.createElement('style')
+        solid.textContent = '.bandit, .bandit * { pointer-events: auto !important }'
+        document.head.append(solid)
+        const front = (e: Element, x: number, y: number) => {
+          const b = e.getBoundingClientRect()
+          const top = b.width ? document.elementFromPoint(b.left + b.width * x, b.top + b.height * y) : null
+          return !!top?.closest('.bandit')
+        }
+        const spots = [0.1, 0.5, 0.9].flatMap((x) => [0.1, 0.5, 0.9].map((y) => [x, y]))
+        const things = [...document.querySelectorAll('.want, .lockplate p > *, .face, #app button')]
+        const covered = things.filter((e) => spots.some(([x, y]) => front(e, x, y)))
+        const face = front(document.querySelector('.bandit-stage')!, 0.6, 0.3)
+        solid.remove()
+        return { face, covered: covered.map((e) => e.className + e.textContent) }
+      })
+      expect(seen, width + 'x' + height).toEqual({ face: true, covered: [] })
+    }
+    await page.setViewportSize(phone)
+    // The board has given up nothing for it.
+    const board = await page.locator('#vault').evaluate((v) => v.getBoundingClientRect().width)
+    expect(board).toBeCloseTo(phone.width * 0.92, 0)
+
+    // One cheer in all: with the whole picture lit, and before the door covers the page.
+    await through(page, plan)
+    await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball ' + plan.length)
+    expect(await page.evaluate(() => sessionStorage.getItem('cheers'))).toBe('0 dark, 0 doors.')
+  })
+
   test('a line off the card seats a friend in the crew', async ({ browser }) => {
     const { base } = await serve({ demo: false })
     const page = await visit(browser, base + '/#today', {
