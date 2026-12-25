@@ -1318,6 +1318,43 @@ dialog .demo p {
     top: -5px;
     font-size: 13px;
   }
+  /* A job that waits has its ticket there too. Each has half of the place, and no line of
+     it breaks. */
+  #app:has(#tracker .parked) #today,
+  .has-today #tracker .parked {
+    width: 34%;
+    height: calc(50% - 2px);
+    min-height: 0;
+    padding: 0 7px;
+    align-content: center;
+    line-height: 1;
+    rotate: none;
+  }
+  #app:has(#tracker .parked) #today {
+    align-self: start;
+    justify-content: start;
+  }
+  .has-today #tracker .parked {
+    align-self: end;
+  }
+  .has-today #tracker .parked span {
+    min-width: 0;
+  }
+  .has-today #tracker .parked small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .has-today #tracker .parked b,
+  #app:has(#tracker .parked) #today b {
+    font-size: 15px;
+    line-height: 1;
+  }
+  .has-today #tracker .parked small,
+  #app:has(#tracker .parked) #today small {
+    font-size: 11px;
+    line-height: 1.2;
+  }
 }
 /* The plate has five lines on some nights. They cost the board nothing here. */
 @media (max-aspect-ratio: 6/5) and (max-width: 385px), (max-aspect-ratio: 6/5) and (max-height: 700px) {

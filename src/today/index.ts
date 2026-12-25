@@ -1139,6 +1139,9 @@ export function createToday(house: House, ticket: HTMLElement) {
           else await visit()
           break
         case 'front':
+          // A back issue with nothing left to throw lets go of the table. Its card would come
+          // up again each time the paper is closed.
+          if (s && s.day !== today() && (!s.run || g?.phase === 'done')) leave()
           await visit()
           break
         case 'issue':
@@ -1325,11 +1328,11 @@ export function createToday(house: House, ticket: HTMLElement) {
     await refresh()
     // Whatever another night still owes the league goes out now.
     if (post.waiting()) void catchUp()
-    // A run waits as it was. One of another night is offered in the paper instead.
-    // So is a look that only wants a name, unless they were in the middle of it.
-    const run = running(today())
-    const there = !!run && (came || !!run.air || stepOf(run.day) !== 'sign')
-    if (there && nights.has(run.day) && !house.shut() && !house.modal()) sit(run)
+    // A run waits as it was, and only whoever comes for it finds it on the table. There may be
+    // a heist with chips on it there by now, and the next press of Drop is meant for that.
+    // One of another night is offered in the paper instead.
+    const run = came ? running(today()) : undefined
+    if (run && nights.has(run.day) && !house.shut() && !house.modal()) sit(run)
     else if (came && !house.shut() && !house.modal()) await visit()
     clearInterval(ticker)
     ticker = setInterval(tick, 1000)
@@ -1409,8 +1412,17 @@ export function createToday(house: House, ticket: HTMLElement) {
     const run = seat?.run && find(own(), seat.run)
     if (run && further(run, seat!.run!) && !house.shut()) sit(run)
   }
+  /** The tabs have one plan between them. The table points where it says now, or Drop would
+   * give a ball of the player's own the nudge of a line from the other tab. */
+  function replan() {
+    const g = seat?.game
+    if (!seat?.run || seat.run.kind === 'look' || g?.phase !== 'setup' || house.shut()) return
+    still()
+    reprint(seat.going ? live(g, planOf(seat.day))[g.step] : undefined)
+  }
   addEventListener('storage', (e) => {
     if (e.key !== store || refused) return
+    const plan = JSON.stringify(kept.plan)
     kept = saved()
     const up = own().find((r) => r.air)
     aloft = up ? lastBall(up) : ''
@@ -1419,6 +1431,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (run?.actions.length && !find(own(), run) && !house.shut() && seat!.game?.phase !== 'done')
       return void moved(seat!)
     follow()
+    if (JSON.stringify(kept.plan) !== plan) replan()
     paint()
   })
   return {

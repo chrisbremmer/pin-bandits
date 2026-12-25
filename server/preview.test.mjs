@@ -92,10 +92,7 @@ test('npm run party names this computer as it always has, so nobody opens it to 
   writeFileSync(join(dir, 'index.html'), '<title>Pin Bandits</title>')
   const one = command(t, 0, { LEAGUE_DATA: join(dir, 'league.json'), PARTY_DIST: dir }, '--party')
   // Whoever has played at the printed address has their chips there, and nowhere else.
-  assert.match(
-    (await one.open) ?? one.said.text,
-    /^http:\/\/127\.0\.0\.1:\d+$/,
-  )
+  assert.match((await one.open) ?? one.said.text, /^http:\/\/127\.0\.0\.1:\d+$/)
   assert.equal(await one.stop(), 0)
 })
 
