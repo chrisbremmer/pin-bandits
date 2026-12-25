@@ -15,7 +15,7 @@ import type { Cabinet, Frame } from './frame'
 import { countUp, families, relight, slipButtons, slot, spoken, token, unstick } from './tokens'
 import { closed } from './lab'
 import { lined } from './feel'
-import { chance, half, here, often, plays } from './games/odds'
+import { chance, getawayHere, half, often, plays } from './games/odds'
 import * as job from './job'
 import * as tin from './tin'
 import { reader } from '../worker/shots'
@@ -367,11 +367,13 @@ export function jobDesk(host: Host) {
     let phase = g.phase
     if (v.contract && !d.met.includes(v.contract.id)) d.met.push(v.contract.id)
     const need = (g: Game) => v.target - job.sure(g)
-    /** How often a door pays this much. The count of all rooms ends at one play in a hundred. Below
-     * that the Getaway of this board is looked at itself, and 0 means that it never does. */
+    /** How often a door pays this much. The Getaway is asked on this very board, where 0 is
+     * never. The count of the other rooms ends at one play in a hundred. */
+    let asked: Game | undefined, here: (points: number) => number
     const likely = (g: Game, m: Mode, points: number) => {
-      const p = chance(m, v.venue, g.twist, points)
-      return p >= 0.015 ? p : m === 'getaway' ? here(g, points, cased) : Math.max(p, 0.005)
+      if (m !== 'getaway') return Math.max(chance(m, v.venue, g.twist, points), 0.005)
+      if (asked !== g) here = getawayHere((asked = g), cased)
+      return here(points)
     }
     /** What the tin still takes once this vault has paid into it, and whom it pays then. */
     const tinAfter = (g: Game) => {
@@ -478,7 +480,7 @@ export function jobDesk(host: Host) {
           to > 0
             ? `<b>${n(to)} to go.</b>${best ? (best < 0.15 ? ' Every open door is a long shot.' : '') : ' The one open door never pays that much here.'}`
             : bonus()
-        }</p>${to > 0 ? (best ? '' : off('red')) : button('job:go', 'Take it and go', 'red')}<p class="fine">Counted over ${n(plays)} plays of each room, picked blind.</p></div>`
+        }</p>${to > 0 ? (best ? '' : off('red')) : button('job:go', 'Take it and go', 'red')}<p class="fine">Picked blind: ${n(plays)} plays of each room, and every way through this Getaway.</p></div>`
       },
       odds(g, door) {
         const to = need(g),

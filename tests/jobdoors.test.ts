@@ -5,12 +5,12 @@ import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { shoot, using } from '../src/shot'
 import { allows, openDoors } from '../src/games/twist'
-import { chance, here } from '../src/games/odds'
+import { chance, getawayHere } from '../src/games/odds'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
 
-// What the Getaway pays is worked out for the board it stands behind, where the measured
-// table of all rooms can only say "less than 1 time in 60".
+// What the Getaway pays is worked out for the board it stands behind. The measured table
+// of all rooms knows only how often one pays somewhere.
 const cased = reader(JSON.parse(readFileSync(new URL('../worker/shots.json', import.meta.url), 'utf8')).shots)
 before(initPhysics)
 
@@ -56,23 +56,25 @@ test('a Getaway that cannot pay what a vault needs is known for one, and one tha
   assert.deepEqual([v.target, g.setup, openDoors(g.tags, g.twist)], [1300, 640, ['getaway']])
   const all = [...ways(g)].map((h) => h.bonus)
   assert.deepEqual([all.length, Math.max(...all)], [1029, 315])
-  assert.equal(here(g, 660, cased), 0)
-  assert.equal(here(g, 316, cased), 0)
-  assert.ok(here(g, 315, cased) > 0)
-  assert.equal(here(g, 0, cased), 1)
+  const here = getawayHere(g, cased)
+  assert.equal(here(660), 0)
+  assert.equal(here(316), 0)
+  assert.ok(here(315) > 0)
+  assert.ok(Math.abs(here(0) - 1) < 1e-9)
   // Asking leaves the shots of the game itself as they were.
   assert.equal(shoot(v.seed, 0, 2, 1).frames.length > 0, true)
 })
 
 test('taken over many boards, what each Getaway pays is what the measured table says of them all', () => {
-  const needs = [150, 250]
+  const needs = [100, 150, 200, 250, 300]
   const boards = 240
   const [seen, said] = [needs.map(() => 0), needs.map(() => 0)]
   for (let i = 0; i < boards; i++) {
     const v = job.deal(1 + R(2 ** 30), 0, i % 2 ? 2 : 0, 0, [], cased),
       g = using(cased, () => doors(v))
+    const here = getawayHere(g, cased)
     needs.forEach((need, k) => {
-      seen[k] += here(g, need, cased) / boards
+      seen[k] += here(need) / boards
       said[k] += chance('getaway', v.venue, v.twist, need) / boards
     })
   }

@@ -41,23 +41,24 @@ const sides = [-1, 1],
   ]),
   drops: Action[] = sides.flatMap((rail) => [0, 1, 2, 3, 4].map((lane) => ({ type: 'drop', lane, rail }))),
   roads: Action[] = [0, 1, 2].map((lane) => ({ type: 'steer', lane }))
-/** How often the Getaway of this very board pays this much or more, for a game at its
- * doors. No luck is left behind that door once a board is dealt, so every way through it
- * is gone, as often as somebody with no plan goes it: a volley half of the time, and
- * else a quiet crack or a pursuit. Mostly the table says next to never and this says never. */
-export function here(g: Game, points: number, shots: Shoot) {
-  const share = (at: Game, ways: Action[]): number =>
-    at.phase === 'done'
-      ? Number(at.bonus >= points)
-      : ways.reduce((sum, a) => sum + share(advance(at, a), ways), 0) / ways.length
-  return using(shots, () => {
+/** How often the Getaway of this very board pays some points or more, for a game at its
+ * doors. No luck is left behind that door once a board is dealt, so every way through it is
+ * gone, as often as somebody with no plan goes it: a volley half of the time, and else a
+ * quiet crack or a pursuit. Taken over all boards that is the table above. On one it is
+ * mostly either a fair chance or none, and nobody should drive off after none. */
+export function getawayHere(g: Game, shots: Shoot) {
+  const ends: [bonus: number, share: number][] = []
+  function go(at: Game, ways: Action[], share: number) {
+    if (at.phase === 'done') ends.push([at.bonus, share])
+    else for (const a of ways) go(advance(at, a), ways, share / ways.length)
+  }
+  using(shots, () => {
     const door = advance(g, { type: 'choose', mode: 'getaway' })
-    return (
-      share(door, volleys) / 2 +
-      share(advance(door, { type: 'quiet' }), drops) / 4 +
-      share(advance(door, { type: 'chase' }), roads) / 4
-    )
+    go(door, volleys, 0.5)
+    go(advance(door, { type: 'quiet' }), drops, 0.25)
+    go(advance(door, { type: 'chase' }), roads, 0.25)
   })
+  return (points: number) => ends.reduce((sum, [bonus, share]) => sum + (bonus >= points ? share : 0), 0)
 }
 
 const times: [number, string][] = [

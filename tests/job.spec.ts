@@ -4,12 +4,12 @@ import * as bank from '../src/bank'
 import { encode } from '../src/challenge'
 import { cues } from '../src/flight'
 import { initPhysics, shoot } from '../src/physics'
-import { advance, start, type Action, type Game } from '../src/rules'
+import { advance, start, type Action, type Game, type Mode } from '../src/rules'
 import { drive, escapePay, startGap, type Chase } from '../src/games/chase'
 import { gadget, kitPays, marked, markPay, raised } from '../src/games/kit'
 import { asks, awake, fights, food, lost } from '../src/games/hints'
 import { allows, onBoard, openDoors, type Twist } from '../src/games/twist'
-import { chance, half, often } from '../src/games/odds'
+import { chance, getawayHere, half, often } from '../src/games/odds'
 import { venues } from '../src/tricks'
 import * as job from '../src/job'
 import * as tin from '../src/tin'
@@ -897,13 +897,16 @@ test('a vault that is lost can be called off from the job sheet, which says what
   expect(errors).toEqual([])
 })
 
-test('each door says how often it pays what the vault still needs, from the measured table', async ({
+test('each door says how often it pays what the vault still needs, measured and never guessed', async ({
   page,
 }) => {
   test.setTimeout(120000)
   const s = played(574, ...short),
     v = job.vault(s, cased),
     need = v.target - job.heist(s, cased).setup
+  /** The Getaway is asked on the board it stands behind, the other rooms in the measured table. */
+  const share = (mode: Mode, g: Game, points: number) =>
+    mode === 'getaway' ? getawayHere(g, cased)(points) : chance(mode, g.seed % 5, g.twist, points)
   const errors = await open(page, { job: desk(s) })
   const door = (mode: string) => dialog(page).locator(`.doorlist > [data-cmd="choose:${mode}"]`)
   const card = async () => {
@@ -912,7 +915,7 @@ test('each door says how often it pays what the vault still needs, from the meas
     await expect(dialog(page).locator('.doorlist > button')).toHaveCount(3)
     for (const mode of ['getaway', 'reels', 'diamond'] as const)
       await expect(door(mode)).toContainText(
-        `${n(need)} or more: ${often(chance(mode, v.venue, v.twist, need))}`,
+        `${n(need)} or more: ${often(share(mode, job.heist(s, cased), need))}`,
       )
     // The one door nobody has to open pays half on a job, and says so.
     await expect(door('getaway')).toContainText('Pays 50%.')
@@ -930,10 +933,10 @@ test('each door says how often it pays what the vault still needs, from the meas
     for (let dealt = 1; ; dealt++) {
       const s = played(dealt, ...short),
         { target, venue, twist } = job.vault(s, cased),
-        { setup, tags } = job.heist(s, cased),
-        ways = openDoors(tags, twist)
-      const sure = ways.every((m) => chance(m, venue, twist, target - setup) > 0.95)
-      if (setup < target && ways.length > 1 && sure) return { s, venue, twist, ways }
+        g = job.heist(s, cased),
+        ways = openDoors(g.tags, twist)
+      const sure = ways.every((m) => share(m, g, target - g.setup) > 0.95)
+      if (g.setup < target && ways.length > 1 && sure) return { s, venue, twist, ways }
     }
   }
   const { ways, venue, twist, ...close } = near()
@@ -945,7 +948,7 @@ test('each door says how often it pays what the vault still needs, from the meas
 
   // When nothing behind them is likely to be enough, the card says that as plainly.
   const far = played(34, ...poor)
-  expect(chance('getaway', job.vault(far, cased).venue, job.vault(far, cased).twist, 290)).toBeLessThan(0.15)
+  expect(share('getaway', job.heist(far, cased), 290)).toBeLessThan(0.15)
   await put(page, desk(far))
   await expect(dialog(page).locator('.jobdoor')).toContainText('290 to go. Every open door is a long shot.')
   await expect(command(page, 'job:go')).toHaveCount(0)
@@ -972,7 +975,7 @@ test('each door says how often it pays what the vault still needs, from the meas
   const left = await doors({ ...signed, tin: tin.full - over - 100 })
   expect(left).toBe(100)
   await expect(door('getaway')).toContainText(
-    `100 or more fills the tin: ${often(chance('getaway', open4.venue, open4.twist, 100))}`,
+    `100 or more fills the tin: ${often(share('getaway', job.heist(at4, cased), 100))}`,
   )
   expect(errors).toEqual([])
 })
