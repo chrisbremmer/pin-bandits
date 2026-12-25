@@ -710,21 +710,69 @@ test('after two vaults in a row that held Mabel rings whoever is about, until on
     for (const who of ball === null ? [bo] : [bo, ada])
       who.look(looking(today + n, 0, who.look([], on).from), on)
     if (typeof ball === 'number') ada.crack(run(today + n, ball).actions, on)
-    return ball !== null && 'mabel' in ada.ask('daily', { day: on })
+    const { mabel } = ada.ask('daily', { day: on })
+    return mabel ? (mabel.works ? 'looked up' : 'at random') : ''
   }
-  assert.deepEqual([night(0, 0), night(1, 0)], [false, false])
-  assert.equal(night(2, 0), true)
-  // One that opens sets the count to nothing.
-  assert.deepEqual([night(3, 3), night(4, 0)], [true, false])
+  assert.deepEqual([night(0, 0), night(1, 0)], ['', ''])
+  // After a third and a fourth she has looked her shots up, and one that opens sets the
+  // count to nothing.
+  assert.deepEqual([night(2, 0), night(3, 0), night(4, 3)], ['at random', 'looked up', 'looked up'])
   // A night without a run changes nothing, and neither does one that was missed.
-  assert.deepEqual([night(5), night(6, null), night(7, 0), night(8)], [false, false, false, true])
+  assert.deepEqual([night(5, 0), night(6), night(7, null), night(8, 0)], ['', '', '', ''])
+  assert.equal(night(9), 'at random')
   // Neither does a run on an old paper, whatever comes of it: that night is over.
-  const [again, missed] = [dayName(today + 7), dayName(today + 6)]
-  assert.equal(ada.crack(run(today + 7, 2).actions, again).ball, 2)
-  assert.equal(night(9, 2), true, 'going back for one that held')
-  ada.look(looking(today + 6, 0, ada.look([], missed).from), missed)
-  assert.equal(ada.crack(run(today + 6, 0).actions, missed).ball, 0)
-  assert.deepEqual([night(10, 0), night(11), night(12, 0), night(13)], [false, false, false, true])
+  const [again, missed] = [dayName(today + 8), dayName(today + 7)]
+  assert.equal(ada.crack(run(today + 8, 2).actions, again).ball, 2)
+  assert.equal(night(10, 2), 'at random', 'going back for one that held')
+  ada.look(looking(today + 7, 0, ada.look([], missed).from), missed)
+  assert.equal(ada.crack(run(today + 7, 0).actions, missed).ball, 0)
+  assert.deepEqual([night(11, 0), night(12), night(13, 0), night(14)], ['', '', '', 'at random'])
+})
+
+test('on a first night one of the two shots Mabel brings to a ball works, and they stay hers', () => {
+  const l = league()
+  const { lock } = lights(today)
+  const [bo, cy] = l.old(BO, CY)
+  l.around(bo, cy)
+  const crew = l.crew(OWLS, bo, cy)
+  // Nobody can open it yet with the chalk that these two bring.
+  bo.look(looking(today, 14, bo.look([]).from))
+  const ada = l.enroll(ADA)
+  ada.ask('join', { code: crew })
+  ada.look(looking(today))
+  const glass = () => ada.ask('glass', { day })
+  const { mabel, lines, odds } = glass()
+  assert.deepEqual(mabel, { lines: [0, 0, 2, 2], works: true })
+  assert.deepEqual(ada.ask('daily', { day }).mabel, mabel)
+  const drawn = (some) =>
+    [0, 1, 2, 3].map((ball) => lines.filter((x) => x.ball === ball && some(x)).map(shotAt))
+  const hers = drawn((x) => !x.id)
+  assert.deepEqual([lock.sure(drawn((x) => x.id)), odds.sure > 0], [0, true], 'hers open it')
+  // Whoever throws the same shot after her is on it as well, and both of hers are still there.
+  const pairs = hers[2].flatMap((a) => hers[3].map((b) => [a, b]))
+  const same = pairs.find(([a, b]) => shots[a].lane !== shots[b].lane)
+  cy.look([])
+  l.rewrite((record) => (record.days[day].runs[cy.id].from = 2))
+  l.reopen()
+  cy.look(throwing(...same))
+  assert.deepEqual(glass().mabel, mabel)
+  assert.deepEqual(
+    glass()
+      .lines.filter((x) => !x.id)
+      .map((x) => [x.ball, shotAt(x), x.also?.map((p) => p.name)]),
+    [2, 3].flatMap((ball) =>
+      hers[ball].map((shot) => [ball, shot, shot === same[ball - 2] ? [CY] : undefined]),
+    ),
+  )
+
+  // Where nothing is to be found from a glass she brings what she always does, and says so.
+  let k = 0
+  const other = league()
+  const di = other.enroll(DI)
+  const poor = (list) => !lock.lookUp([[shotAt(list[0])], [shotAt(list[1])], [], []], 0, dice(1))
+  while (!poor(looking(today, k))) k++
+  di.look(looking(today, k))
+  assert.deepEqual(di.ask('glass', { day }).mabel, { lines: [0, 0, 2, 2] })
 })
 
 test('Mabel makes up two lines on the balls of the other half, and they stay', () => {
@@ -781,7 +829,7 @@ test('with nothing to bring Mabel does not ring, and she can be made to where sh
   di.look(looking(today))
   assert.equal('mabel' in di.ask('daily', { day }), false)
   const rung = { mabel: { lines: [0, 0, 2, 2] } }
-  assert.deepEqual(di.ask('ring', { day }), rung)
+  assert.deepEqual(di.ask('ring', { day }), rung, 'at random, whoever asks')
   const { lines } = di.ask('glass', { day })
   assert.equal(lines.filter((x) => !x.id).length, 4)
   assert.deepEqual(di.ask('ring', { day }), rung, 'once a day')
@@ -2126,7 +2174,7 @@ test('the browser client enrols, forms a crew, looks round and plays a verified 
   assert.deepEqual(await play('look', []), { kind: 'look', from: 0, playing: [] })
   assert.deepEqual(await play('look', look), { kind: 'look', from: 0 })
   assert.equal((await page.mine('glass', { day })).lines.filter((l) => l.you).length, 2)
-  assert.deepEqual((await page.mine('ring', { day })).mabel, { lines: [0, 0, 2, 2] })
+  assert.deepEqual((await page.mine('ring', { day })).mabel, { lines: [0, 0, 2, 2], works: true })
   assert.deepEqual(await play('crack', opens.actions.slice(0, 1)), {
     kind: 'crack',
     from: 0,
@@ -2612,7 +2660,7 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   const back = await mine(again, 'daily')
   assert.deepEqual([back.seed, back.rules, back.stage], [daily.seed, daily.rules, 'done'])
   assert.deepEqual([back.crack.ball, back.look], [done.ball, look])
-  assert.deepEqual(back.mabel, { lines: [0, 0, 2, 2] })
+  assert.deepEqual(back.mabel, { lines: [0, 0, 2, 2], works: true })
   // So it does when it is told to stop, or its window is closed, right after a change.
   await again.post('enroll', { name: BO })
   await again.stop('SIGTERM')

@@ -164,6 +164,50 @@ export function lockOf(seed: number, rules: Twist) {
       return hers
     })
   }
+  /** Whether some way through the chalk that lights the whole picture goes down `line` on
+   * `ball`, and would be short of it without. */
+  function leads(glass: Glass, ball: number, line: number) {
+    // A run so far, and what its other balls have lit.
+    let ways = [[0, 0]]
+    for (const [i, chalk] of glass.entries()) {
+      const next = i === ball ? [] : [...ways]
+      for (const [at, rest] of ways)
+        for (const shot of i === ball ? [line] : chalk)
+          if (free(at)[shot] && gain(at, i, shot))
+            next.push([after(at, i, shot), i === ball ? rest : rest | lights[i][shot]])
+      ways = next
+    }
+    return ways.some(([at, rest]) => (at & whole) === whole && rest !== whole)
+  }
+  /** Mabel rings, and this time she has looked them up. One of her two lines on each ball
+   * that the player has not looked at is on a way that opens the lock from this glass. The
+   * other is picked blind, and so is which comes first. No lines where there is no such way. */
+  function lookUp(glass: Glass, own: number, R: Dice) {
+    const may = free(0)
+    const some = glass.map((lines) => aimless.filter((shot) => may[shot] && !lines.includes(shot)))
+    const dark = [0, 1, 2, 3].filter((ball) => ball !== own && ball !== own + 1)
+    // Every choice of one line for each of those balls, and of these the ones that all lead there.
+    const sets = dark.reduce<Glass>(
+      (all, ball) => {
+        const lit = [...new Set(some[ball])].filter((shot) => lights[ball][shot])
+        return all.flatMap((hers) => lit.map((shot) => [...hers, shot]))
+      },
+      [[]],
+    )
+    const good = sets.filter((hers) => {
+      const on = glass.map((lines, ball) => [...lines, ...hers.filter((_, i) => dark[i] === ball)])
+      return hers.every((shot, i) => leads(on, dark[i], shot))
+    })
+    if (!good.length) return
+    const works = good[R(good.length)]
+    return glass.map((_, ball) => {
+      const one = works[dark.indexOf(ball)]
+      if (one === undefined) return []
+      const others = some[ball].filter((shot) => shot !== one)
+      const other = others[R(others.length)]
+      return R(2) ? [one, other] : [other, one]
+    })
+  }
   /** What the glass is like once `friends` more have looked, on average over many
    * tries: how often the lock opens, and how often there is a certain way in fewer
    * balls than there is now, or one where there was none. `looked` counts who has
@@ -192,7 +236,7 @@ export function lockOf(seed: number, rules: Twist) {
     }
     return sum
   }
-  return { want, whole, lights, after, free, blind, choices, run, sure, look, chalk, ring, later }
+  return { want, whole, lights, after, free, blind, choices, run, sure, look, chalk, ring, lookUp, later }
 }
 
 /** What a lock does to one kind of player with their own two balls and Mabel's on

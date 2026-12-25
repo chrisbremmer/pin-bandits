@@ -56,9 +56,11 @@ export interface Face {
   /** Left the crew. What they played while they were in it stays. */
   gone?: true
 }
-/** What Mabel phoned in: how many lines for each ball. */
+/** What Mabel phoned in: how many lines for each ball. `works` where she looked them up:
+ * one of her two on each ball is on a way that opens this lock. */
 export interface Rung {
   lines: number[]
+  works?: true
 }
 /** What a run came to. `ball` is the ball that opened the lock, or 0 where it held. */
 export interface Result {

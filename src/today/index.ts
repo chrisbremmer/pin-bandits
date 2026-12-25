@@ -421,6 +421,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     return out
   }
   const lines = (on: string) => nights.get(on)?.glass?.lines ?? []
+  /** Whether one of Mabel's two on each ball works. */
+  const works = (on: string) => !!nights.get(on)?.glass?.mabel?.works
   const planOf = (on: string): Plan => {
     const words = kept.plan?.day === on ? kept.plan.words : []
     const all = lines(on)
@@ -528,6 +530,7 @@ export function createToday(house: House, ticket: HTMLElement) {
       plate(g) {
         const done = g.phase === 'done'
         const read = !looking && !done
+        const both = read && works(on) && lines(on).filter((l) => l.ball === s.at && !l.id).length > 1
         const say = done
           ? looking
             ? 'You have looked round.'
@@ -536,7 +539,9 @@ export function createToday(house: House, ticket: HTMLElement) {
             ? 'Looking round. Nothing counts.'
             : s.going
               ? `Ball ${g.step + 1} of 4.${g.step ? '' : ' After it, the chalk stays as it is.'}`
-              : 'Numbers: the balls that have lit it. ?: nobody yet.'
+              : both
+                ? page.lookedUp
+                : 'Numbers: the balls that have lit it. ?: nobody yet.'
         return page.lockPlate(rules, plate(g, read ? lines(on) : [], read ? planOf(on) : []), read, say)
       },
       brief(g) {
@@ -549,7 +554,7 @@ export function createToday(house: House, ticket: HTMLElement) {
           )
         }
         const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
-        return page.tabs({ ...glass, lit: lit(g) }) + page.chips(glass)
+        return page.tabs({ ...glass, lit: lit(g) }) + page.chips({ ...glass, works: works(on) })
       },
       panel(g, lane, rail) {
         if (s.away) return page.away(g.step)
@@ -686,7 +691,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         const glass = { game: g, at: s.at, lines: all(), crew: crowd(on) }
         return (
           page.tabs({ ...glass, lit: [], back: true }) +
-          page.chips({ ...glass, plan: [], back: { pick: s.pick } })
+          page.chips({ ...glass, plan: [], works: works(on), back: { pick: s.pick } })
         )
       },
       panel: () =>

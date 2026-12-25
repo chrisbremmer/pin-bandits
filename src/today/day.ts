@@ -205,7 +205,7 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
     }
     if (daily.mabel && !seen.mabel)
       out.push(
-        `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. She picks them at random.`,
+        `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. ${daily.mabel.works ? 'She looked them up: one on each ball works.' : 'She picks them at random.'}`,
       )
   } else if (table && !table.sealed)
     for (const r of table.rows) {

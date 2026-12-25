@@ -362,6 +362,66 @@ test('Mabel makes up two lines on the balls you have not looked at, and picks th
     for (const shot of stuck.ring([[], [], [], []], 2, R).flat()) assert.equal(shots[shot].rail, 1)
 })
 
+test('where Mabel has looked them up one of her two lines on a ball opens the lock, by the rules', (t) => {
+  supply(reader(table.shots))
+  t.after(() => supply(shoot))
+  /** Whether a run down these lines, one a ball, opens the lock with the last of them. A
+   * ball without a line is thrown away, down a chute that no line needs. */
+  const opens = (board: number, rules: Twist, lines: (number | undefined)[]) => {
+    const needed = lines.flatMap((shot) => (shot === undefined ? [] : [shots[shot].lane]))
+    let g = start(board, undefined, rules)
+    for (const [ball, shot] of lines.entries()) {
+      const lane = [0, 1, 2, 3, 4].find((k) => !needed.includes(k) && !g.chutes.includes(k))
+      const away = { lane: lane!, rail: rules.rail ?? 1, nudge: 0 }
+      try {
+        g = advance(g, { type: 'drop', ...(shot === undefined ? away : shots[shot]) })
+      } catch {
+        return false // the chute is shut, or the nudge is spent
+      }
+      if (jobMet(rules.job!, g)) return lines.slice(ball + 1).every((later) => later === undefined)
+    }
+    return false
+  }
+  const R = dice(8)
+  const count = { balls: 0, first: 0, second: 0 }
+  for (const [house, text] of Object.entries(found.fair))
+    for (const [i, word] of text.split(' ').slice(0, 6).entries()) {
+      const [board, picture] = word.split('.').map(Number)
+      const rules = lockRules(picture, house as keyof typeof houses)
+      const lock = lockOf(board, rules)
+      const own = i % 2 ? 2 : 0
+      let [glass, hers]: Glass[] = []
+      while (!hers) {
+        glass = [[], [], [], []]
+        lock.chalk(glass, own, lock.look(own, 1, R))
+        // A friend has been at the other half, as on most first nights.
+        if (i % 3) lock.chalk(glass, 2 - own, lock.look(2 - own, 1, R))
+        hers = lock.lookUp(glass, own, R)!
+      }
+      const chalk = glass.map((on, ball) => [...on, ...hers[ball]])
+      assert.ok(lock.sure(chalk))
+      for (const [ball, on] of hers.entries()) {
+        assert.equal(on.length, ball === own || ball === own + 1 ? 0 : 2)
+        if (!on.length) continue
+        assert.equal(new Set(chalk[ball]).size, chalk[ball].length, 'both of them are new')
+        const [first, second] = on.map((line) => {
+          const [a, b, c, d] = chalk.map((all, k) => (k === ball ? [line] : [undefined, ...all]))
+          return a.some((w) => b.some((x) => c.some((y) => d.some((z) => opens(board, rules, [w, x, y, z])))))
+        })
+        assert.ok(first || second, `${house} ${word}, ball ${ball + 1}`)
+        count.balls++
+        count.first += Number(first)
+        count.second += Number(second)
+      }
+    }
+  // The other one is any shot at all, and either may come first.
+  assert.ok(count.first < count.balls && count.second < count.balls)
+  // Where no two lines can do it she has no answer, and nothing is made up.
+  const none = lockOf(5, lockRules(6, 'none'))
+  for (const on of none.lights) on.fill(1)
+  assert.equal(none.lookUp([[3], [4], [], []], 0, R), undefined)
+})
+
 test('the table of fair locks was measured on this version, and the physics says the same', () => {
   assert.equal(found.version, version)
   const read = (text: string) => text.split(' ').map((word) => word.split('.').map(Number))

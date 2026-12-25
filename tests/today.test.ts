@@ -271,7 +271,16 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   const rung = chips({ game: g, lines: [hers], plan: [], crew: [], at: 1 })
   assert.match(text(rung), /Mabel at random/)
   assert.match(rung, /aria-label="Mabel, at random: lights top moon"/)
-  assert.match(text(page.guidePanel(day)), /Mabel works at .* picked at random\. They are not advice\./)
+  const help = text(page.guidePanel(day))
+  assert.match(help, /Mabel works at .* picked at random\. They are not advice\./)
+  // On a night she has looked them up both of hers say so, and neither says which it is.
+  const pair = [hers, chalk(0, 1, lights(1, []), 'Mabel')]
+  const known = chips({ game: g, lines: pair, plan: [], crew: [], at: 1, works: true })
+  assert.deepEqual(
+    [known.match(/<small class="si">1 of 2 works</g)?.length, /random/.test(known)],
+    [2, false],
+  )
+  assert.match(help, /three that held, she looks them up .* one of her two on each ball works/)
   // Whoever threw the very same shot after them is on it as well.
   const both = { ...again, also: [{ id: 1, name: 'Me', you: true as const }] }
   const two = chips({ game: g, lines: [both], plan: [], crew: [2, 3], at: 2 })
@@ -446,6 +455,11 @@ test('Mabel is news once, before the run, and with what she really brought', () 
   assert.deepEqual(says([0, 1, 0, 0]), [
     'Mabel has rung from the telephone exchange, with one shot for ball 2. She picks them at random.',
   ])
+  const found = { daily: daily({ mabel: { lines: [0, 0, 2, 2], works: true } }) }
+  assert.match(
+    news(seen, found, 1, hour)[0],
+    /two for ball.4\. She looked them up: one on each ball works\.$/,
+  )
   assert.deepEqual(news(seen, { daily: daily() }, 1, hour), [], 'nothing to bring is nothing to tell')
   assert.deepEqual(news(look(ring([2, 2, 0, 0])), ring([2, 2, 0, 0]), 1, hour), [])
   const done = { stage: 'done' as const, crack: { ...went(3), actions: [] } }
@@ -682,7 +696,8 @@ test('a stranger is told once who is who, how it goes and what the rule is', () 
   assert.match(first, /The Pin Vault Works never paid its night shift/)
   assert.match(first, /each chute works once/)
   assert.match(first, /The same shot on the same ball always runs the same way/)
-  assert.match(first, /Mabel, at the telephone exchange/)
+  assert.match(first, /Mabel, at the telephone exchange, rings with two shots/)
+  assert.doesNotMatch(first, /random/, 'on a first night they are not')
   const back = [{ day: '2026-12-27', seed, rules: rules(), stage: 'done' as const, ball: 3 }]
   const later = text(
     frontPage(paper({ step: 'look', week: week({ back }), daily: daily({ stage: 'look' }) })),
