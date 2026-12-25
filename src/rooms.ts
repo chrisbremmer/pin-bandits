@@ -37,7 +37,9 @@ export function room(host: HTMLElement, g: Game, act: (a: Action) => void) {
 
 // All state changes happened in the rules layer. This controller can interrupt a
 // reveal at any point without advancing the game or drawing another outcome.
-export async function reveal(host: HTMLElement, before: Game, after: Game, reduced: boolean) {
+// `plain` is for a heist still short of what it was asked for: the same reveal
+// without a win sound or gold in the air.
+export async function reveal(host: HTMLElement, before: Game, after: Game, reduced: boolean, plain = false) {
   skipRoom(host)
   const scene = scenes[before.phase]
   const machine = host.querySelector<HTMLElement>('.pb-machine')
@@ -46,6 +48,7 @@ export async function reveal(host: HTMLElement, before: Game, after: Game, reduc
   active.set(host, controller)
   const { signal } = controller
   machine.classList.toggle('pb-reduced', reduced)
+  machine.classList.toggle('pb-plain', plain)
   machine.style.pointerEvents = 'none'
   $$<HTMLButtonElement>(machine, 'button').forEach((button) => (button.disabled = true))
 
@@ -72,7 +75,7 @@ export async function reveal(host: HTMLElement, before: Game, after: Game, reduc
       // A settled frame plays each cue once instead of a stack of them.
       if (!live() || (reduced && heard.has(name))) return
       heard.add(name)
-      sound(host, name)
+      sound(host, plain && ['win', 'fanfare'].includes(name) ? 'cup' : name)
     },
     async count(el, from, to, ms) {
       if (!el || reduced || from === to) {
