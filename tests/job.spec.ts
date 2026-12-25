@@ -1308,9 +1308,10 @@ for (const way of ['the arrow button', 'a tap on the glass'])
     const errors = await open(page, { still: false, job: desk(job.open(seed, 0)) })
     const nudge = async () => {
       if (way === 'the arrow button') return command(page, 'nudge:1').click()
-      // The glass answers from the moment the arrows are drawn on it.
+      // The glass answers from the moment the arrows are drawn on it. The chip table does not
+      // jolt under a tap, so it is the arrow that says the nudge was taken.
       const face = (await page.locator('.face').boundingBox())!
-      while (!(await page.locator('#app.nudged').count())) {
+      while (!(await page.locator('[data-cmd="nudge:1"].hit').count())) {
         await page.mouse.click(face.x + face.width * 0.8, face.y + face.height * 0.5)
         await page.waitForTimeout(30)
       }
