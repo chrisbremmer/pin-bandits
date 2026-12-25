@@ -279,6 +279,14 @@ test.describe('with a league', () => {
     // It opens on a ball that somebody else has chalked. Their own the player knows.
     await expect(page.locator('.chips')).toContainText(/stand-in|Mabel/)
     await expect(page.locator('.tabs button:nth-child(4) i').first()).toBeAttached()
+    // Mabel rings on a first night. Nearly always she has looked hers up, and then she says so.
+    const { mabel } = await ask<Glass>(page, 'glass', { day: await tonight(page) })
+    await expect(page.locator('.chip', { hasText: 'Mabel' }).first()).toContainText(
+      mabel!.works ? '1 of 2 works' : 'at random',
+    )
+    await expect(page.locator('.lockplate')).toContainText(
+      mabel!.works ? 'One of these on each ball works. I looked them up.' : 'nobody yet',
+    )
 
     // Planned in pencil, ball by ball, with nothing on the plate that adds up.
     const { daily, lines } = await night(page)
@@ -782,6 +790,11 @@ test.describe('with a league', () => {
     await ticket.click()
     await skipTo(page, 'tomorrow')
     await look(page)
+    // Two balls are dark. Mabel leaves them to friends, and the glass opens on the first.
+    await expect(page.locator('.chips')).toHaveText(
+      'Nobody has thrown this ball yet. Whoever looks round next gets it.',
+    )
+    await expect(command(page, 'today:later')).toContainText(/friends? in\b/)
     await command(page, 'today:crack').click()
     await through(page, planned((await night(page)).daily, [], [0]))
     await command(page, 'today:home').click()
@@ -807,6 +820,9 @@ test.describe('with a league', () => {
     for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
     await command(page, 'today:sign:alone').click()
     await expect(page.locator('.offer')).toBeVisible({ timeout: 30000 })
+    // With nobody to wait for Mabel has rung, and there is no word of waiting.
+    await expect(page.locator('.chips')).toContainText('Mabel')
+    await expect(page.locator('.offer')).not.toContainText('friend')
     await command(page, 'today:crack').click()
     await throwing(page, { lane: 0, rail: 1 })
     await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
