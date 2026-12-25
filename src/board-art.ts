@@ -1272,6 +1272,9 @@ export function hardware(
     /** Draws a waiting ball under each chosen chute. */
     queued: (x: number, y: number) => void
     preview?: number
+    /** A twist's cup values and the chutes it has closed. */
+    cups?: number[]
+    shut?: number[]
   },
   omit: Set<number>,
 ) {
@@ -1285,8 +1288,8 @@ export function hardware(
   }
   rail(c, o.rail)
   deflect(c, o.delta, o.preview)
-  chutes(c, o.lanes, o.delta, l, o.queued)
-  wells(c, l, o.gold)
+  chutes(c, o.lanes, o.delta, l, o.queued, o.shut ?? [])
+  wells(c, l, o.gold, o.cups ?? cups)
 }
 function ledge(c: Ctx, p: Part, venue: number) {
   const { half, turn } = p.bar!
@@ -1400,7 +1403,14 @@ function deflect(c: Ctx, delta: number, preview?: number) {
     circle(c, x, 89, 3, '#713215')
   }
 }
-function chutes(c: Ctx, chosen: number[], delta: number, l: Look, queued: (x: number, y: number) => void) {
+function chutes(
+  c: Ctx,
+  chosen: number[],
+  delta: number,
+  l: Look,
+  queued: (x: number, y: number) => void,
+  shut: number[],
+) {
   for (const [i, x] of lanes.entries()) {
     const on = chosen.includes(i)
     if (on) glow(c, x, 38, 75, '#e18a1b')
@@ -1418,6 +1428,17 @@ function chutes(c: Ctx, chosen: number[], delta: number, l: Look, queued: (x: nu
       2,
     )
     label(c, '' + (i + 1), x, 18, 26, on ? '#ffffde' : '#f5d498', '#36180b')
+    // Boarded over: two planks nailed across the mouth.
+    if (shut.includes(i))
+      for (const way of [-1, 1]) {
+        const plank = [
+          [x - 25 * way, -6],
+          [x + 25 * way, 42],
+        ]
+        poly(c, plank, undefined, '#1d0d06', 13, true)
+        poly(c, plank, undefined, '#9a6a3a', 8, true)
+        for (const [px, py] of plank) circle(c, px, py, 2, '#2a1408')
+      }
     if (on) {
       const gap = 43 - Math.sqrt(400 - delta * delta)
       for (let j = 17; j <= gap; j += 7) circle(c, x, 46 + j, 1.9, '#fffac6')
@@ -1426,7 +1447,7 @@ function chutes(c: Ctx, chosen: number[], delta: number, l: Look, queued: (x: nu
   }
 }
 export const well = width / 7
-function plate(c: Ctx, i: number, hot: boolean) {
+function plate(c: Ctx, i: number, hot: boolean, value: number) {
   const x = i * well
   box(c, x + 3, 663, well - 6, 53, 6, linear(c, 0, 663, 0, 53, brass), '#200e09', 2)
   box(
@@ -1447,13 +1468,13 @@ function plate(c: Ctx, i: number, hot: boolean) {
     '#291106',
     2,
   )
-  label(c, String(cups[i]), x + well / 2, 691, 31, '#20120d')
+  label(c, String(value), x + well / 2, 691, 31, '#20120d')
 }
-function wells(c: Ctx, l: Look, gold: number) {
+function wells(c: Ctx, l: Look, gold: number, values: number[]) {
   box(c, 0, 633, 600, 87, 0, linear(c, 0, 633, 0, 87, l.well))
   for (let i = 0; i < 7; i++) {
     glow(c, (i + 0.5) * well, 675, 54, i === gold ? '#fff644' : l.cup)
-    plate(c, i, i === gold)
+    plate(c, i, i === gold, values[i])
   }
   for (let i = 1; i < 7; i++) {
     const x = i * well

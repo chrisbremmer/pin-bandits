@@ -47,6 +47,14 @@ export interface BoardView {
   trail?: string[]
   /** Collectible ball worn, by ware id. Anything unknown is chrome. */
   ball?: string
+  /** A twist's prices, printed and counted in place of the usual ones. */
+  cups?: number[]
+  tag?: number[]
+  machines?: number
+  /** Chutes the house has closed for this drop. */
+  shut?: number[]
+  /** Setup ends with this drop, so no next deflector is previewed. */
+  last?: boolean
 }
 export type PlayOptions = {
   /** Setup drop: the player may nudge once before the gate. */
@@ -176,7 +184,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         lanes: chosen,
         delta: shift(seed, step),
         queued: (x: number, y: number) => ball(base, view.ball, x, y, { gold: view.gold >= 0 }),
-        preview: chosen.length && (step < 3 || step === 4 || step === 5) ? shift(seed, step + 1) : undefined,
+        preview:
+          chosen.length && !view.last && (step < 3 || step === 4 || step === 5)
+            ? shift(seed, step + 1)
+            : undefined,
       },
       omit,
     )
@@ -208,7 +219,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         ' tags.',
     )
     selectors.forEach((button, i) => {
-      button.disabled = o.lanes.length !== 1
+      button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
       button.style.pointerEvents = ''
       button.style.cursor = button.disabled ? 'default' : 'pointer'
       button.setAttribute('aria-pressed', String(o.lanes.includes(i)))

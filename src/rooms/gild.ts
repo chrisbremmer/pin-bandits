@@ -50,7 +50,7 @@ export const gild: Mount = (host, g, act) => {
     `
     <div class="pb-gantry"><i></i></div>
     <div class="pb-ladle">${ladle}<b class="pb-stream"></b></div>
-    <div class="pb-moulds">${cups
+    <div class="pb-moulds">${(g.twist?.cups ?? cups)
       .map(
         (
           value,
