@@ -37,6 +37,8 @@ import {
 } from 'lucide'
 import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
+import { getaways } from './games/help'
+import { headed } from './moment'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate, setupDrops, waiting } from './games/twist'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
@@ -167,7 +169,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
   const head = practice
     ? '<h2>Practice</h2><p>Try any bonus. Your scores stay off the record.</p>'
     : held
-      ? `<h2>${missing(g) ? (opened.length > 1 ? 'Two ways out' : 'One way out') : 'Pick a door'}</h2>`
+      ? `<h2>${missing(g) ? headed(missing(g), opened.length) : 'Pick a door'}</h2>`
       : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
   return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later, g)}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
 }
@@ -205,10 +207,12 @@ export function keys(g: Game) {
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
-/** Every room behind a door: what opens it, how it plays and what it pays. */
-export function rooms() {
+/** Every room behind a door: what opens it, how it plays and what it pays. `getaway` is the
+ * share of its prices that the Getaway pays tonight. */
+export function rooms(getaway = 100) {
+  const all = { ...helpText, ...getaways(getaway) }
   const rules = (m: keyof typeof helpText, name: string, pic: Icon) =>
-    `<details class="rules"><summary>${icon(pic)}<b>${name}</b><small>${helpText[m].key}</small></summary><p>${helpText[m].text}</p>${helpText[
+    `<details class="rules"><summary>${icon(pic)}<b>${name}</b><small>${all[m].key}</small></summary><p>${all[m].text}</p>${all[
       m
     ].lines
       .map(([k, v]) => `<div class="line">${k}<strong>${v}</strong></div>`)

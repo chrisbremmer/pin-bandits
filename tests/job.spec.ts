@@ -153,7 +153,7 @@ const rounds = (dealt: number, stop: number, alarms = 0, attempt = 0) =>
 /** The same as every card says it. */
 const shuts = (...at: Parameters<typeof rounds>) => {
   const [now, ...then] = rounds(...at).map((lane) => `chute ${lane + 1}`)
-  return `The watchman shuts ${now}${then.length ? `, after ${at[3] ? 'another' : 'an'} alarm ${then.join(', then ')}` : ''}.`
+  return `The watchman ${at[3] ? 'has moved, and shuts' : 'shuts'} ${now}${then.length ? `, after ${at[3] ? 'another' : 'an'} alarm ${then.join(', then ')}` : ''}.`
 }
 /** A chute the watchman leaves open, the first of them or a later one. */
 const free = (s: job.Sheet, i = 0) =>
@@ -436,16 +436,16 @@ test('one card before the first ball, one between two vaults, and a front page a
         `${full(crew[stop])}. ${tin.worker(crew[stop]).says}`,
       )
       // What the tin holds is told once, and folded away with the figures from then on.
-      const holds = `The tin holds ${n(books.tin)} of ${n(tin.full)}.`
+      const holds = `The tin holds ${n(books.tin)} of ${n(tin.full)}`
       await expect(dialog(page).locator('.figures')).toHaveText(
         `${n(e.score)} taken, ${n(e.target)} owed. ${n(e.score - e.target)} went in the tin.` +
           (paid.also.length
             ? ` That filled it, and it paid ${listed(paid.also)} too.`
             : stop
               ? ''
-              : ' ' + holds),
+              : ` ${holds}, and a full one pays one more name.`),
       )
-      await expect(dialog(page).locator('.foot details p')).toHaveText(holds)
+      await expect(dialog(page).locator('.foot details p')).toHaveText(holds + '.')
     }
     await card()
     const lines = await dialog(page).locator('.line strong').allTextContents()
@@ -1148,7 +1148,7 @@ test('a short vault names its ways out, how often each makes the sum, and the ma
     const after = tin.pay(books, crew, crew[0], over).books
     const left = tin.full - after.tin
     await expect(dialog(page).locator('.jobdoor')).toContainText(
-      `Paid already. The room is extra, and all of it goes in the tin. ${n(left)} more fills it, and that pays ${tin.next(after, 1, crew)[0]}.`,
+      `Paid already. The room is extra, and what is over goes in the tin. A full tin pays one more name: ${n(left)} more, and that is ${tin.next(after, 1, crew)[0]}.`,
     )
     await expect(heading(page)).toHaveText('Pick a door')
     await expect(waits).toHaveCount(0)

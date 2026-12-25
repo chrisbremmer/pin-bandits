@@ -149,7 +149,6 @@ dialog .chatline {
   bottom: -14px;
   z-index: 1;
   padding: 14px 0 16px;
-  background: linear-gradient(#0000, #061f2d 14px);
 }
 .begin .red {
   width: 100%;

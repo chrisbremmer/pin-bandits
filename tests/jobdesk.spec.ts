@@ -411,7 +411,7 @@ test('the last vault says that everyone is paid, and its plate is read out as it
       return { said, stale }
     })
   const { said, stale } = await heard()
-  expect(said[0]).toBe('Everyone paidThe last vault is cracked')
+  expect(said[0]).toBe(`Everyone paid${crew.at(-1)} was the last`)
   expect(Number(said[1])).toBeGreaterThanOrEqual(v.target)
   expect(stale).toEqual([])
   // What leads on has the colour of whatever leads on.
