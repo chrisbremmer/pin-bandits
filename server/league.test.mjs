@@ -802,6 +802,26 @@ test('Mabel makes up two lines on the balls of the other half, and they stay', (
   assert.equal(glass().friends, 2)
 })
 
+test('a record from when she kept players waiting still loads, with what she had brought by then', () => {
+  const l = league()
+  const [ada, bo] = l.old(ADA, BO)
+  l.around(ada, bo)
+  l.crew(OWLS, ada, bo)
+  ada.look(looking(today))
+  bo.look(looking(today, 1, 2))
+  // She had rung Ada, and Bo was to hear from her in three hours. Nobody waits for that now.
+  const lines = [[], [], [3, 4], [5]]
+  l.rewrite((record) => (record.days[day].runs[ada.id].mabel = { at: noon(today), lines }))
+  l.wind(5 * hour)
+  l.reopen()
+  const view = ada.ask('glass', { day })
+  assert.deepEqual(view.mabel, { lines: [0, 0, 2, 1] }, 'picked at random, as they were')
+  assert.equal(view.lines.filter((x) => !x.id).length, 3)
+  assert.equal('mabel' in bo.ask('glass', { day }), false)
+  assert.equal(ada.crack(run(today, 0).actions).ball, 0)
+  assert.equal(ada.ask('table', { day, crew: ada.ask('me').crews[0].code }).rows[0].on.mabel, true)
+})
+
 test('with nothing to bring Mabel does not ring, and she can be made to where she has', () => {
   const l = league()
   const [ada, bo, cy] = l.old(ADA, BO, CY)

@@ -46,7 +46,8 @@ function planner(lock: Lock, glass: Glass) {
   }
   return { value, blind, chalked, grabbed }
 }
-/** The chalk a careful player has once `friends` have looked, and Mabel has rung. */
+/** The chalk a careful player has once `friends` have looked, or Mabel has rung where there
+ * are none. */
 function chalked(lock: Lock, own: number, friends: number, R: (n: number) => number) {
   const glass: Glass = [[], [], [], []]
   lock.chalk(glass, own, lock.look(own, thoughts.careful, R))
@@ -54,7 +55,7 @@ function chalked(lock: Lock, own: number, friends: number, R: (n: number) => num
     const from = (own + 2 * (k + 1)) % 4
     lock.chalk(glass, from, lock.look(from, [1, 1, 2, 4][R(4)], R))
   }
-  for (const [ball, hers] of lock.ring(glass, own, R).entries()) glass[ball].push(...hers)
+  if (!friends) for (const [ball, hers] of lock.ring(glass, own, R).entries()) glass[ball].push(...hers)
   return glass
 }
 /** How often that chalk has a certain way in, by the balls it takes, and how often
@@ -149,8 +150,9 @@ if (process.argv[2] === 'odds') {
         )
       print('own two balls only', glasses(0, false))
       print('and Mabel', glasses(0, true))
+      // She does not ring where there are friends to wait for.
       for (const friends of [1, 3, 7])
-        print(`and Mabel, ${friends} friend${friends > 1 ? 's' : ''}`, glasses(friends, true))
+        print(`and ${friends} friend${friends > 1 ? 's' : ''}`, glasses(friends, false))
       row(
         `  ${player.padEnd(8)} own look already lights the picture`,
         locks.flatMap((lock) => measure(lock, player, R, 1000).map((m) => m.copied)),
