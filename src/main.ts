@@ -624,7 +624,8 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
 // Thresholds follow one action's real award, never how close it came.
 const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0,
-  dropped = 0
+  dropped = 0,
+  pressed = 0
 // The ball in the air, where a heist is kept for a refresh. A nudge is written down the moment it lands.
 let pending:
   | { book: (actions: Action[]) => void; actions: Action[]; drop: Extract<Action, { type: 'drop' }> }
@@ -1219,6 +1220,8 @@ app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
   // Skip comes up under the thumb that pressed Drop. The second half of a double tap is not a skip.
   if (el?.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
+  // Drop and the rail come back under a finger that was only hurrying the kit's count along.
+  if (frame && e.detail && pressed <= lastInput && el?.matches('.launch, .tilt *')) return
   if (el && game) go(el.dataset.cmd!)
 })
 // Nudges answer on press. The matching click arrives after the one nudge is spent.
@@ -1228,6 +1231,7 @@ app.addEventListener('pointerdown', (e) => {
 })
 document.addEventListener('pb-sound', (e) => sound.play((e as CustomEvent<string>).detail))
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => sound.unlock(), { capture: true })
+addEventListener('pointerdown', () => (pressed = performance.now()), { capture: true })
 dialog.oncancel = (e) => {
   e.preventDefault()
   if (dialog.querySelector('.close')) go('close')

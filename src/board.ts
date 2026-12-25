@@ -124,6 +124,8 @@ type Note = { text: string; x: number; y: number; size: number; color: string; a
 const chalk = '#fffbe8'
 const calm = { x: 300, y: 360, zoom: 1 }
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
+const covers = (r: DOMRect, { clientX: x, clientY: y }: PointerEvent) =>
+  x >= r.left && x < r.right && y >= r.top && y < r.bottom
 
 export async function createBoard(host: HTMLElement, select: (lane: number) => void) {
   // Letters are printed into the enamel, so wait briefly for their face.
@@ -222,7 +224,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   // of reach is no answer, and never stands for a nearer one.
   host.addEventListener('pointerdown', (e) => {
     late = !!flight || performance.now() - landed < 500
-    if (paused || !flight?.offered || !e.isPrimary || e.button > 0) return
+    if (paused || !e.isPrimary || e.button > 0) return
+    // The chutes let every press through to the glass until the last ball is counted
+    // up. The press that hurries the count along finds them back, and picks its own.
+    if (!flight && e.target === canvas) {
+      const i = selectors.findIndex((b) => !b.disabled && covers(b.getBoundingClientRect(), e))
+      if (i >= 0) select(i)
+      return
+    }
+    if (!flight?.offered) return
     const r = canvas.getBoundingClientRect()
     const x = (e.clientX - r.left) / r.width
     const way = saving() ? cupAt(x * width) - mouth : x < 0.5 ? -1 : 1
