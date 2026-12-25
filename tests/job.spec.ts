@@ -768,7 +768,7 @@ test('a chase that hit something on the way is no clean escape', async ({ page }
   const lead = (job.heist(s, cased).chase.gap * escapePay * job.getaway) / 100
   await expect(page.locator('#room .pb-gap b')).toHaveText('+' + lead)
   await page.locator('#room .pb-lane[data-lane="0"]').click()
-  await expect(page.locator('#room')).toContainText('Got away', { timeout: 30000 })
+  await expect(page.locator('#room')).toContainText('End of the road', { timeout: 30000 })
   await expect(heading(page)).toHaveText('Alarm 1 of 3', { timeout: 30000 })
   // The alarm is on the record already, and does not ring on the plate before the chase is over.
   const { frames } = await seen(page)

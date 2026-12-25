@@ -221,3 +221,34 @@ test('when the only door left cannot pay what a vault needs, the card says so an
   await expect(page.locator('.balls .full')).toHaveCount(4)
   expect(errors).toEqual([])
 })
+
+test('a pursuit that ends in the alarm is told what it paid, and is no escape', async ({ page }) => {
+  // 295 of 550, and a drive without a scratch that pays 175.
+  const lanes = [1, 0, 0]
+  const drops = [1, 1, 4, 3].map((lane): Action => ({ type: 'drop', lane, rail: -1 }))
+  const on: Action[] = [{ type: 'choose', mode: 'getaway' }, { type: 'chase' }]
+  const drive = lanes.map((lane): Action => ({ type: 'steer', lane }))
+  const s = job.act(job.open(26, 0), [...drops, ...on, ...drive.slice(0, 2)], cased)
+  const errors = await open(page, '#job', desk(s))
+  // With the motion on, for the flag that flies over the road.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.reload()
+  await expect(page.locator('#room .pb-lane').first()).toBeVisible({ timeout: 30000 })
+  await page.evaluate(() => {
+    const said: string[] = []
+    Object.assign(window, { said })
+    new MutationObserver((changes) => {
+      for (const { addedNodes, target } of changes)
+        for (const node of addedNodes)
+          if ((target as Element).closest?.('#room')) said.push(node.textContent ?? '')
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await expect(page.locator('#controls[inert]')).toHaveCount(0)
+  await page.locator(`#room .pb-lane[data-lane="${lanes[2]}"]`).click()
+  await expect(page.locator('#room .pb-readout')).toHaveText('End of the road · 175 pts', { timeout: 30000 })
+  await expect(page.locator('dialog[open] h2').first()).toHaveText('Alarm 1 of 3', { timeout: 30000 })
+  const said = (await page.evaluate(() => (window as unknown as { said: string[] }).said)).join('\n')
+  expect(said).toContain('Lead +100')
+  expect(said).not.toMatch(/escape|got away/i)
+  expect(errors).toEqual([])
+})
