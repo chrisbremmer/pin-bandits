@@ -903,10 +903,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     c.stroke()
     const sway = view.reduced ? 0 : 5 * Math.sin(clock * 7)
     for (const way of [-1, 1]) {
-      // Hold both arrows on the glass even when the ball hugs a wall.
-      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
-      put(c, arrow(way), x, ball.y)
-      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
+      // Hold both arrows on the glass even when the ball hugs a wall. The one that runs
+      // out of room goes up, and never over the ball it is about.
+      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556)
+      const y = ball.y - Math.sqrt(Math.max(0, 78 ** 2 - (x - ball.x) ** 2))
+      put(c, arrow(way), x + way * sway, y)
+      if (keyboard.matches) put(c, keycap(way), x, y < ball.y - 40 ? y - 52 : y + 56)
     }
     c.globalAlpha = 1
   }
