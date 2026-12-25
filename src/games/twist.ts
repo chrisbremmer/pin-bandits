@@ -1,0 +1,364 @@
+// A twist is one heist's house rules. The pegs, the machines and every shot
+// stay exactly as simulated: a twist only changes what things pay and what the
+// house allows, so a regular has to aim somewhere new on a board they know.
+import { counts, cups as faces, titles, unlocked, type Mode } from './setup'
+import type { settle } from './getaway'
+
+/** One contract, paid once, on the setup drop that meets it. */
+export type Job =
+  /** Tag this many different symbols. */
+  | { kind: 'tags'; count: number; pay: number }
+  /** Complete a column: 0 moons, 1 stars, 2 bolts. */
+  | { kind: 'set'; symbol: number; pay: number }
+  /** Land the launched ball in any of these cups, this many times. */
+  | { kind: 'cups'; cups: number[]; count: number; pay: number }
+  /** Reach this setup score. */
+  | { kind: 'score'; score: number; pay: number }
+
+export interface Twist {
+  /** Lowercase letters, digits and dashes. Results and links name a twist by it. */
+  id: string
+  /** Two or three words for the vault door. */
+  name: string
+  /** One line a player can act on. */
+  blurb: string
+  /** Face values of the seven cups, wherever a ball lands on the pegboard. */
+  cups?: number[]
+  /** First hit on a symbol during setup: moons, stars, bolts. Printed as 20 each. */
+  tag?: number[]
+  /** Multiplies everything the machines pay. */
+  machines?: number
+  /** Setup drops, three or four. */
+  drops?: number
+  /** Nudges for the whole setup. Printed as one per drop. */
+  nudges?: number
+  /** Each chute may be used once during setup. */
+  once?: boolean
+  /** Every award behind these doors, or behind all of them, at this percentage. */
+  bonus?: { percent: number; modes?: Mode[] }
+  /** Doors bricked up for this heist. Never the Getaway. */
+  shut?: Mode[]
+  job?: Job
+}
+
+/** What a twist reads off the heist on the table. */
+export type Table = {
+  twist: Twist | null
+  phase: string
+  setup: number
+  tags: number[]
+  /** Setup so far: nudges spent, chutes used, the cup each launched ball found. */
+  nudged: number
+  chutes: number[]
+  landed: number[]
+}
+
+export const setupDrops = (twist: Twist | null) => twist?.drops ?? 4
+export const nudgesLeft = (g: Table) => (g.twist?.nudges ?? setupDrops(g.twist)) - g.nudged
+export const chuteShut = (g: Table, lane: number) =>
+  g.phase === 'setup' && !!g.twist?.once && g.chutes.includes(lane)
+/** Whether the house lets this setup drop through. */
+export const allows = (g: Table, lane: number, nudge: number) =>
+  !chuteShut(g, lane) && (!nudge || nudgesLeft(g) > 0)
+/** Doors the tags have opened, less any the house bricked up. */
+export const openDoors = (tags: number[], twist: Twist | null) =>
+  unlocked(tags).filter((m) => !twist?.shut?.includes(m))
+/** What this door's awards pay tonight, in percent. */
+export function rate(twist: Twist | null, mode: Mode | null) {
+  const b = twist?.bonus
+  return b && mode && (!b.modes || b.modes.includes(mode)) ? b.percent : 100
+}
+export const scaled = (twist: Twist | null, mode: Mode | null, points: number) =>
+  Math.floor((points * rate(twist, mode)) / 100)
+/** What the pegboard prints and counts differently for the heist on the table. */
+export const onBoard = (g: Table & { step: number }) => ({
+  cups: g.twist?.cups,
+  tag: g.twist?.tag,
+  machines: g.twist?.machines,
+  shut: [0, 1, 2, 3, 4].filter((lane) => chuteShut(g, lane)),
+  last: g.phase === 'setup' && g.step === setupDrops(g.twist) - 1,
+})
+
+/** A ball as the physics left it: all a twist needs to price it again. */
+export interface Shot {
+  cup: number
+  /** The launched ball's cup at its printed value, doubled under the neon marker. */
+  value: number
+  branches: { cup: number; value: number }[]
+  triggers: { points: number }[]
+}
+/** How many times over a cup paid its printed value. */
+function times(ball: { cup: number; value: number }) {
+  const n = ball.value / faces[ball.cup]
+  // A shot table that keeps only totals cannot be priced any other way.
+  if (!Number.isInteger(n) || n < 1) throw new Error('A twist needs the whole shot')
+  return n
+}
+/** One shot at a twist's prices: the launched ball's cup, then everything else.
+ * With nothing changed this is the printed game, cup for cup and trick for trick. */
+export function price(twist: Twist, shot: Shot) {
+  const cups = twist.cups ?? faces
+  const face = cups[shot.cup]
+  const tricks =
+    (times(shot) - 1) * face +
+    (twist.machines ?? 1) * shot.triggers.reduce((n, e) => n + e.points, 0) +
+    shot.branches.reduce((n, b) => n + times(b) * cups[b.cup], 0)
+  return { face, tricks }
+}
+/** The pegboard settlement at a twist's prices. What was hit and which
+ * objectives were met never change, only what they pay. `tagged` holds the
+ * tags before a setup drop, and is null in the bonus games, where symbols are
+ * locks and keep their printed pay. */
+export function reprice(
+  twist: Twist,
+  s: ReturnType<typeof settle>,
+  shots: Shot[],
+  tagged: number[] | null,
+): ReturnType<typeof settle> {
+  let { pins, tricks, pockets } = s
+  if (twist.cups || twist.machines !== undefined) {
+    const paid = shots.map((shot) => price(twist, shot))
+    tricks = paid.reduce((n, p) => n + p.tricks, 0)
+    pockets = tricks + paid.reduce((n, p) => n + p.face, 0)
+  }
+  const tag = twist.tag
+  if (tag && tagged)
+    pins = s.hits.filter((id) => !tagged.includes(id)).reduce((n, id) => n + tag[Math.floor(id / 3)], 0)
+  return { ...s, pins, tricks, pockets, points: pins + pockets + s.objective + s.gilded }
+}
+
+/** How far along the contract is. Nothing here can ever go down, so a job is
+ * met on exactly one drop and paid there. */
+export function jobProgress(job: Job, g: Pick<Table, 'setup' | 'tags' | 'landed'>) {
+  switch (job.kind) {
+    case 'tags':
+      return { have: g.tags.length, need: job.count }
+    case 'set':
+      return { have: counts(g.tags)[job.symbol], need: 3 }
+    case 'cups':
+      return { have: g.landed.filter((cup) => job.cups.includes(cup)).length, need: job.count }
+    case 'score':
+      return { have: g.setup, need: job.score }
+  }
+}
+export function jobMet(job: Job, g: Pick<Table, 'setup' | 'tags' | 'landed'>) {
+  const { have, need } = jobProgress(job, g)
+  return have >= need
+}
+
+// ─────────────── checking
+
+function bad(what: string): never {
+  throw new Error('Invalid twist: ' + what)
+}
+function whole(v: unknown, low: number, high: number, what: string): number {
+  if (!Number.isInteger(v) || (v as number) < low || (v as number) > high) bad(what)
+  // JSON can spell a negative zero. Nothing downstream should meet one.
+  return (v as number) + 0
+}
+function list<T>(v: unknown, low: number, high: number, what: string, item: (v: unknown) => T): T[] {
+  if (!Array.isArray(v)) bad(what)
+  const size = whole(v.length, low, high, what)
+  const out: T[] = []
+  // By index, so a hole is read as a missing value and refused.
+  for (let i = 0; i < size; i++) out.push(item(v[i]))
+  return out
+}
+function distinct<T>(all: T[], what: string): T[] {
+  if (new Set(all).size < all.length) bad(what)
+  return all
+}
+/** Names and blurbs are printed into the page as they are, so anything that
+ * could be markup, a line break or an invisible character is refused here. */
+function words(v: unknown, max: number, what: string): string {
+  if (typeof v !== 'string' || v.length > max || !/^[^\s\p{C}<>&"]+( [^\s\p{C}<>&"]+)*$/u.test(v)) bad(what)
+  return v
+}
+const door = (v: unknown, what: string): Mode =>
+  typeof v === 'string' && Object.hasOwn(titles, v) ? (v as Mode) : bad(what)
+/** A plain object with no fields but these. Returns a reader of its own ones:
+ * undefined when a field is absent, and the checked value otherwise. */
+function fields(v: unknown, what: string, known: readonly string[]) {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(what)
+  const proto = Object.getPrototypeOf(v)
+  if (proto !== Object.prototype && proto !== null) bad(what)
+  if (!Object.keys(v).every((k) => known.includes(k))) bad(what + ' has a field it should not')
+  // Each field is read once, so a getter cannot show the check one thing and the copy another.
+  return <T>(k: string, check: (value: unknown) => T): T | undefined => {
+    const value = Object.hasOwn(v, k) ? (v as Record<string, unknown>)[k] : undefined
+    return value === undefined ? undefined : check(value)
+  }
+}
+const jobFields = { tags: ['count'], set: ['symbol'], cups: ['cups', 'count'], score: ['score'] }
+function checkJob(v: unknown, drops: number): Job {
+  const kind = fields(v, 'job', ['kind', 'pay', 'count', 'symbol', 'cups', 'score'])('kind', (k) => k)
+  if (typeof kind !== 'string' || !Object.hasOwn(jobFields, kind)) bad('job.kind')
+  const get = fields(v, 'job', ['kind', 'pay', ...jobFields[kind as Job['kind']]])
+  const need = (k: string, low: number, high: number) =>
+    get(k, (n) => whole(n, low, high, 'job.' + k)) ?? bad('job.' + k)
+  const pay = need('pay', 1, 2000)
+  switch (kind as Job['kind']) {
+    case 'tags':
+      return { kind: 'tags', count: need('count', 1, 9), pay }
+    case 'set':
+      return { kind: 'set', symbol: need('symbol', 0, 2), pay }
+    case 'cups': {
+      const cups = get('cups', (l) =>
+        distinct(
+          list(l, 1, 7, 'job.cups', (n) => whole(n, 0, 6, 'job.cups')),
+          'job.cups',
+        ),
+      )
+      // More landings than drops could never be met.
+      return { kind: 'cups', cups: cups ?? bad('job.cups'), count: need('count', 1, drops), pay }
+    }
+    case 'score':
+      return { kind: 'score', score: need('score', 1, 5000), pay }
+  }
+}
+/** Twists may arrive from a server or a link. This returns a clean copy with
+ * its fields in one fixed order, or throws on anything malformed, unknown or
+ * out of range. The rules run every twist through it. */
+export function checkTwist(value: unknown): Twist {
+  const get = fields(value, 'twist', [
+    'id',
+    'name',
+    'blurb',
+    'cups',
+    'tag',
+    'machines',
+    'drops',
+    'nudges',
+    'once',
+    'bonus',
+    'shut',
+    'job',
+  ])
+  const id = get('id', (v) => v)
+  if (typeof id !== 'string' || id.length > 24 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) bad('id')
+  const name = get('name', (v) => words(v, 24, 'name')) ?? bad('name')
+  if (!/^\S+ \S+( \S+)?$/.test(name)) bad('name')
+  const t: Twist = { id, name, blurb: get('blurb', (v) => words(v, 80, 'blurb')) ?? bad('blurb') }
+  const put = <K extends keyof Twist>(k: K, check: (v: unknown) => Twist[K]) => {
+    const v = get(k, check)
+    if (v !== undefined) t[k] = v
+  }
+  put('cups', (v) => list(v, 7, 7, 'cups', (n) => whole(n, 0, 500, 'cups')))
+  put('tag', (v) => list(v, 3, 3, 'tag', (n) => whole(n, 0, 200, 'tag')))
+  put('machines', (v) => whole(v, 0, 10, 'machines'))
+  put('drops', (v) => whole(v, 3, 4, 'drops'))
+  put('nudges', (v) => whole(v, 0, 4, 'nudges'))
+  put('once', (v) => (typeof v === 'boolean' ? v : bad('once')))
+  put('bonus', (v) => {
+    const part = fields(v, 'bonus', ['percent', 'modes'])
+    const percent = part('percent', (n) => whole(n, 0, 300, 'bonus.percent')) ?? bad('bonus.percent')
+    const modes = part('modes', (l) =>
+      distinct(
+        list(l, 1, 6, 'bonus.modes', (m) => door(m, 'bonus.modes')),
+        'bonus.modes',
+      ),
+    )
+    return modes ? { percent, modes } : { percent }
+  })
+  put('shut', (v) =>
+    distinct(
+      list(v, 1, 5, 'shut', (m) => door(m, 'shut')),
+      'shut',
+    ),
+  )
+  if (t.shut?.includes('getaway')) bad('the Getaway cannot be shut')
+  if (t.shut?.some((m) => t.bonus?.modes?.includes(m))) bad('a shut door has no rate')
+  put('job', (v) => checkJob(v, setupDrops(t)))
+  return t
+}
+
+// ─────────────── the catalogue
+
+// Tuned with `npm run twists`. A twist belongs here when it moves the best
+// first drop on at least a third of the 30 boards and keeps the mean heist
+// within about 40 percent of the printed game. A comment marks each exception.
+export const twists: Twist[] = [
+  {
+    id: 'dead-centre',
+    name: 'Dead Centre',
+    blurb: 'The middle cup pays 150. The corners pay 10.',
+    cups: [10, 20, 50, 150, 50, 20, 10],
+  },
+  {
+    id: 'crooked-floor',
+    name: 'Crooked Floor',
+    blurb: 'The floor leans right. The right corner pays 200.',
+    cups: [0, 10, 20, 30, 50, 100, 200],
+  },
+  {
+    id: 'moonshine-run',
+    name: 'Moonshine Run',
+    blurb: 'Moons pay 60 a tag. Stars and bolts pay 10.',
+    tag: [60, 10, 10],
+  },
+  {
+    // Machines alone move too few first drops. Level cups leave nothing else to aim at.
+    id: 'wrecking-crew',
+    name: 'Wrecking Crew',
+    blurb: 'Every cup pays 50. Machines pay five times over.',
+    cups: [50, 50, 50, 50, 50, 50, 50],
+    machines: 5,
+  },
+  {
+    // A drop fewer changes no single drop, so the tags are priced to.
+    id: 'short-fuse',
+    name: 'Short Fuse',
+    blurb: 'Three drops, not four. Every tag pays 80.',
+    tag: [80, 80, 80],
+    drops: 3,
+  },
+  {
+    // Every chute is still open for the first drop, so it cannot move. The
+    // route is the point: most boards' best four drops reuse a chute.
+    id: 'burned-bridges',
+    name: 'Burned Bridges',
+    blurb: 'Each chute works once. Pick your order.',
+    once: true,
+  },
+  {
+    // The first drop may still take the nudge, so it cannot move either. The
+    // point is which of the later drops has to go without.
+    id: 'steady-hands',
+    name: 'Steady Hands',
+    blurb: 'One nudge for the whole heist. Save it.',
+    nudges: 1,
+  },
+  {
+    id: 'demolition-night',
+    name: 'Demolition Night',
+    blurb: 'No Reels, no Diamond Lock. Dynamite pays 150%.',
+    bonus: { percent: 150, modes: ['dynamite'] },
+    shut: ['reels', 'diamond'],
+  },
+  {
+    id: 'clean-sweep',
+    name: 'Clean Sweep',
+    blurb: 'Tag six different symbols for 300 more.',
+    job: { kind: 'tags', count: 6, pay: 300 },
+  },
+  {
+    id: 'cut-the-power',
+    name: 'Cut the Power',
+    blurb: 'Tag all three bolts for 250 more.',
+    job: { kind: 'set', symbol: 2, pay: 250 },
+  },
+  {
+    id: 'paint-the-corners',
+    name: 'Paint the Corners',
+    blurb: 'Land two drops in the corner cups for 250 more.',
+    job: { kind: 'cups', cups: [0, 6], count: 2, pay: 250 },
+  },
+  {
+    id: 'empty-pockets',
+    name: 'Empty Pockets',
+    blurb: 'Cups pay nothing. Every bonus pays double.',
+    cups: [0, 0, 0, 0, 0, 0, 0],
+    bonus: { percent: 200 },
+  },
+]
+export const twistById = (id: string) => twists.find((t) => t.id === id)

@@ -9,8 +9,9 @@ import * as chase from './games/chase'
 import { rings, wheel } from './games/wheel'
 import { goldPaid } from './games/gild'
 import { helpText, type Help } from './games/help'
+import { allows, checkTwist, jobMet, openDoors, reprice, scaled, setupDrops, type Twist } from './games/twist'
 
-export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help }
+export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help, type Twist }
 
 export type Action =
   | { type: 'drop'; lane: number; rail: number; nudge?: number }
@@ -79,6 +80,12 @@ export interface Game {
   chase: chase.Chase
   /** Wedge landed on each ring, outer first. */
   rings: number[]
+  /** This heist's house rules, or null for the game as printed. */
+  twist: Twist | null
+  /** Setup so far: nudges spent, chutes used, the cup each launched ball found. */
+  nudged: number
+  chutes: number[]
+  landed: number[]
 }
 
 function legal(ok: boolean, why = 'Invalid heist action'): asserts ok {
@@ -118,7 +125,7 @@ function enter(game: Game, mode: Mode) {
   if (mode === 'diamond') game.offer = diamond.offers(game.tray)
 }
 
-export function start(seed: number, practice?: Mode): Game {
+export function start(seed: number, practice?: Mode, twist?: Twist | null): Game {
   legal(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
   const g: Game = {
     seed,
@@ -147,9 +154,14 @@ export function start(seed: number, practice?: Mode): Game {
     offer: [],
     chase: { route: [], turbo: false, gap: chase.startGap },
     rings: [],
+    // The game keeps its own checked copy, so nothing outside can bend the rules mid-heist.
+    twist: twist === undefined || twist === null ? null : checkTwist(twist),
+    nudged: 0,
+    chutes: [],
+    landed: [],
   }
   if (practice) {
-    legal(Object.hasOwn(titles, practice))
+    legal(Object.hasOwn(titles, practice) && !g.twist?.shut?.includes(practice))
     g.tags = [0, 1, 3, 5, 7]
     enter(g, practice)
   }
@@ -161,7 +173,9 @@ export function start(seed: number, practice?: Mode): Game {
 export function advance(before: Game, a: Action): Game {
   const { phase, mode, seed, step } = before
   const g: Game = { ...before, paths: [], actions: [...before.actions, { ...a }], events: [...before.events] }
-  function award(label: string, points: number) {
+  function award(label: string, points: number, asIs = false) {
+    // A twist can boost or dock everything a bonus game pays.
+    if (g.twist && phase !== 'setup' && !asIs) points = scaled(g.twist, mode, points)
     if (!points) return
     g.events.push({ id: g.events.length, action: before.actions.length, label, points })
     if (phase === 'setup') g.setup += points
@@ -169,7 +183,7 @@ export function advance(before: Game, a: Action): Game {
   }
   switch (a.type) {
     case 'choose':
-      legal(phase === 'doors' && unlocked(g.tags).includes(a.mode))
+      legal(phase === 'doors' && openDoors(g.tags, g.twist).includes(a.mode))
       enter(g, a.mode)
       break
     case 'quiet':
@@ -197,6 +211,11 @@ export function advance(before: Game, a: Action): Game {
         legal(phase === 'setup' || phase === 'quiet')
         const nudge = a.nudge ?? 0
         legal(nudge === 0 || (phase === 'setup' && (nudge === -1 || nudge === 1)))
+        if (phase === 'setup') {
+          legal(allows(g, a.lane, nudge))
+          g.nudged += nudge ? 1 : 0
+          g.chutes = [...g.chutes, a.lane]
+        }
         g.paths = [shoot(seed, step, a.lane, a.rail, nudge)]
       } else {
         legal((phase === 'gold' || phase === 'getaway') && typeof a.wide === 'boolean')
@@ -204,7 +223,8 @@ export function advance(before: Game, a: Action): Game {
         g.paths = volleyLanes(phase, a.wide).map((lane) => shoot(seed, step, lane, a.rail))
       }
       const route = phase === 'setup' || phase === 'quiet' ? phase : 'volley'
-      const s = settle(g.paths, route, g.tags, g.hits)
+      let s = settle(g.paths, route, g.tags, g.hits)
+      if (g.twist) s = reprice(g.twist, s, g.paths, phase === 'setup' ? g.tags : null)
       award(phase === 'setup' ? 'Tags' : 'Locks', s.pins)
       award(g.paths.length === 1 ? 'Cup' : 'Cups', s.pockets - s.tricks)
       award('Trick shots', s.tricks)
@@ -220,8 +240,11 @@ export function advance(before: Game, a: Action): Game {
       }
       if (phase === 'setup') {
         g.tags = s.hits
+        g.landed = [...g.landed, g.paths[0].cup]
+        const job = g.twist?.job
+        if (job && jobMet(job, g) && !jobMet(job, before)) award('Job done', job.pay)
         g.step++
-        if (g.step === 4) g.phase = 'doors'
+        if (g.step === setupDrops(g.twist)) g.phase = 'doors'
       } else {
         g.hits = s.hits
         if (phase !== 'quiet' || ++g.step === 7) g.phase = 'done'
@@ -296,7 +319,8 @@ export function advance(before: Game, a: Action): Game {
       const result = wheel(seed, g.rings.length, g.bonus)
       g.rings = [...g.rings, result.index]
       g.phase = result.phase
-      award('Wheel · ' + result.wedge.label, result.points)
+      // A multiplying wedge works on a pot that is already at this door's rate.
+      award('Wheel · ' + result.wedge.label, result.points, result.wedge.times > 1)
       break
     }
     case 'gild':

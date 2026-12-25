@@ -43,6 +43,10 @@ export type Scene = {
   tags: number[]
   hits: number[]
   gold: number
+  /** A twist's prices. Left out, everything pays as printed. */
+  cups?: number[]
+  tag?: number[]
+  machines?: number
 }
 
 /** Every ball of a play in a stable order. */
@@ -89,7 +93,7 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
         time: start + e.frame,
         x: e.x,
         y: e.y,
-        points: e.points,
+        points: e.points * (scene.machines ?? 1),
         ball: first + e.ball,
         impact: e,
         rank: e.kind === 'nudge' ? order.gate + 0.5 : order.act,
@@ -103,17 +107,22 @@ export function cues(paths: Path[], scene: Scene): Cue[] {
   list.sort((a, b) => a.time - b.time || a.ball - b.ball || a.rank - b.rank)
   const setup = scene.theme === 'setup'
   const seen = new Set(setup ? scene.tags : scene.hits)
+  // A twist reprices first hits during setup. Locks keep their printed pay.
+  const tag = (id: number) => (setup ? scene.tag?.[Math.floor(id / 3)] : undefined) ?? 20
   return list.map(({ rank, ...cue }) => {
     if (cue.kind === 'peg' && cue.pin!.id >= 0 && !seen.has(cue.pin!.id)) {
       seen.add(cue.pin!.id)
-      return { ...cue, kind: 'tag', points: !setup && scene.tags.includes(cue.pin!.id) ? 50 : 20 }
+      const points = !setup && scene.tags.includes(cue.pin!.id) ? 50 : tag(cue.pin!.id)
+      return { ...cue, kind: 'tag', points }
     }
     if (cue.kind === 'cup') {
       const face = [100, 50, 20, 10, 20, 50, 100][cue.cup!]
       // Golden balls are the launched ones. Balls they split into are steel.
       const gilded = cue.cup === scene.gold && !balls[cue.ball].child
       const extra = gilded ? gildPay[scene.gold] : 0
-      return { ...cue, doubled: cue.points > face, gilded, points: cue.points + extra }
+      // A twisted cup keeps the neon marker's doubling, at its own value.
+      const paid = scene.cups ? (cue.points / face) * scene.cups[cue.cup!] : cue.points
+      return { ...cue, doubled: cue.points > face, gilded, points: paid + extra }
     }
     return cue
   })

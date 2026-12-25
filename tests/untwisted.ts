@@ -122,8 +122,8 @@ export function moves(list: Game[]): string {
   }
 }
 
-/** Every legal input at this checkpoint. */
-function options(g: Game): Action[] {
+/** Every legal input at this checkpoint of the printed game. */
+export function options(g: Game): Action[] {
   const rails = [-1, 1]
   switch (g.phase) {
     case 'setup':
