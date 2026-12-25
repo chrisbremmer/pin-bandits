@@ -11,7 +11,7 @@ import { isIP } from 'node:net'
 import { hostname, networkInterfaces } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { initPhysics } from '../src/physics.ts'
-import { createLeague } from './league.mjs'
+import { checkRecord, createLeague } from './league.mjs'
 import { createLobby, PartyError } from './lobby.mjs'
 import { meter } from './meter.mjs'
 import { policy } from './policy.mjs'
@@ -200,20 +200,32 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     console.error('Use a port between 1 and 65535, for example: npm run party -- --port 4174')
     process.exit(1)
   }
+  let wait
+  try {
+    wait = lookoutWait()
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
   let file, league
   try {
-    file = fileStore(leaguePath())
-    // Read now, so a damaged file stops the server here with a sentence and not a stack.
+    file = fileStore(leaguePath(), { check: checkRecord })
+    // Read now, while a file nobody can use still costs only the league. It is
+    // left as it is: without a league, nothing is ever saved over it.
     const record = file.load()
-    league = { load: () => record, save: file.save, lookoutWait: lookoutWait() }
+    league = { load: () => record, save: file.save, lookoutWait: wait }
   } catch (error) {
-    if (!(error instanceof Taken)) {
-      console.error(error.message)
-      process.exit(1)
-    }
     // Two servers on one file would each write over the other. Parties need no file.
-    console.error(error.message + ' This server runs without a league.')
-    league = 'The league is open on another server on this computer.'
+    file?.close()
+    file = undefined
+    const why = error.code
+      ? `The league file ${leaguePath()} cannot be opened: ${error.message}.`
+      : error.message
+    console.error(why + ' This server runs without a league.')
+    league =
+      error instanceof Taken
+        ? 'The league is open on another server on this computer.'
+        : 'This server could not open its league file.'
   }
   const server = await partyServer({
     hosts: (process.env.PARTY_HOSTS ?? '').split(',').filter(Boolean),

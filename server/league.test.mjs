@@ -910,6 +910,47 @@ test('the league survives a restart: it loads what it saved', () => {
     assert.throws(() => createLeague({ load: () => other }), { message: 'That is not a league record.' })
 })
 
+test('half a record is refused before anything is saved over the other half', () => {
+  const l = league()
+  const ada = l.enroll('Ada')
+  const crew = l.crew('Owls', ada)
+  ada.play(plan())
+  const good = JSON.stringify(l.record())
+  const open = (record) => createLeague({ load: () => record, save: () => assert.fail('It was saved.') })
+  open(JSON.parse(good))
+  // What a hand can do to a file that is still good JSON when it is done.
+  const damage = {
+    'cut before its days': (r) => delete r.days,
+    'no secret': (r) => (r.secret = ''),
+    'no version': (r) => delete r.version,
+    'no serial': (r) => delete r.serial,
+    'a serial left behind': (r) => (r.serial = 0),
+    'players in a list': (r) => (r.players = Object.values(r.players)),
+    'an empty list of players': (r) => Object.assign(r, { players: [], crews: {}, days: {} }),
+    'a player who is null': (r) => (r.players[ada.id] = null),
+    'a player under another id': (r) => (r.players = { 2: r.players[ada.id] }),
+    'a player without a key': (r) => delete r.players[ada.id].key,
+    'a crew under another code': (r) => (r.crews.AAAAAAAAAA = r.crews[crew]),
+    'a crew without members': (r) => delete r.crews[crew].members,
+    'a member nobody knows': (r) => r.crews[crew].members.push(2),
+    'a day that is no date': (r) => (r.days['2026-02-30'] = r.days[day]),
+    'a day without a seed': (r) => delete r.days[day].seed,
+    'a day without a twist, or none': (r) => delete r.days[day].twist,
+    'a day without a par': (r) => (r.days[day].par = null),
+    'a day without runs': (r) => delete r.days[day].runs,
+    'a run by nobody': (r) => (r.days[day].runs[2] = r.days[day].runs[ada.id]),
+    'a run without a score': (r) => delete r.days[day].runs[ada.id].blind.score,
+    'a score in words': (r) => (r.days[day].runs[ada.id].best = 'high'),
+    'a run without a time': (r) => delete r.days[day].runs[ada.id].blind.at,
+    'inputs that are none': (r) => (r.days[day].runs[ada.id].blind.actions = [null]),
+  }
+  for (const [what, spoil] of Object.entries(damage)) {
+    const record = JSON.parse(good)
+    spoil(record)
+    assert.throws(() => open(record), { message: 'That is not a league record.' }, what)
+  }
+})
+
 test('after a rules change the scores stay and the routes go', () => {
   const l = league()
   const [ada, bo] = ['Ada', 'Bo'].map(l.enroll)
@@ -1523,43 +1564,35 @@ test('where the league is kept and how long lookouts take come from the environm
   assert.match(JSON.parse(text).secret, /^[0-9a-f]{64}$/, 'and the secret made on first run')
 })
 
+/** The local server as `npm run party` starts it, on a port of its own. */
+async function command(t, env) {
+  const child = spawn(
+    process.execPath,
+    ['--import', 'tsx', fileURLToPath(new URL('./party.mjs', import.meta.url)), '--port', '0'],
+    { env: { ...process.env, HOST: '127.0.0.1', ...env } },
+  )
+  t.after(() => child.kill('SIGKILL'))
+  const said = { out: '', err: '' }
+  child.stderr.on('data', (chunk) => (said.err += chunk))
+  const port = await new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => {
+      const url = /http:\/\/127\.0\.0\.1:(\d+)/.exec((said.out += chunk))
+      if (url) resolve(Number(url[1]))
+    })
+    child.on('exit', () => reject(Error('The party server stopped: ' + said.err)))
+  })
+  const stop = (signal) =>
+    new Promise((resolve) => {
+      child.once('exit', resolve)
+      child.kill(signal)
+    })
+  return { ...client(port), said, stop }
+}
+
 test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t) => {
   const dir = await folder(t)
   const path = join(dir, 'kept', 'league.json')
-  const children = []
-  t.after(() => children.forEach((child) => child.kill('SIGKILL')))
-  /** The local server as `npm run party` starts it, on a port of its own. */
-  async function serve() {
-    const child = spawn(
-      process.execPath,
-      ['--import', 'tsx', fileURLToPath(new URL('./party.mjs', import.meta.url)), '--port', '0'],
-      {
-        env: {
-          ...process.env,
-          HOST: '127.0.0.1',
-          LEAGUE_DATA: path,
-          LEAGUE_LOOKOUT_MINUTES: '0',
-          PARTY_DIST: dir,
-        },
-      },
-    )
-    children.push(child)
-    const said = { out: '', err: '' }
-    child.stderr.on('data', (chunk) => (said.err += chunk))
-    const port = await new Promise((resolve, reject) => {
-      child.stdout.on('data', (chunk) => {
-        const url = /http:\/\/127\.0\.0\.1:(\d+)/.exec((said.out += chunk))
-        if (url) resolve(Number(url[1]))
-      })
-      child.on('exit', () => reject(Error('The party server stopped: ' + said.err)))
-    })
-    const stop = () =>
-      new Promise((resolve) => {
-        child.once('exit', resolve)
-        child.kill()
-      })
-    return { ...client(port), said, stop }
-  }
+  const serve = () => command(t, { LEAGUE_DATA: path, LEAGUE_LOOKOUT_MINUTES: '0', PARTY_DIST: dir })
   const first = await serve()
   const on = (await first.post('hello')).day
   const ada = await first.post('enroll', { name: 'Ada' })
@@ -1602,6 +1635,41 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   assert.deepEqual(intel.routes, [{ id: ada.id, name: 'Ada', kind: 'blind', score, actions: run }])
   assert.equal(intel.lookouts.ready, true, 'LEAGUE_LOOKOUT_MINUTES=0 means at once')
   await again.stop()
+})
+
+test('a league file that cannot be used costs the league and never the party', async (t) => {
+  const dir = await folder(t)
+  const kept = {
+    'cut.json': '{"v":1,"version":"pb3","sec',
+    'other.json': '{}',
+    'half.json': `{"v":1,"version":"${version}","secret":"s","serial":1,"players":{},"crews":{}}`,
+  }
+  for (const [name, text] of Object.entries(kept)) writeFileSync(join(dir, name), text)
+  // A path through a file can be neither made nor read, whoever starts the server.
+  const paths = [...Object.keys(kept), join('cut.json', 'league.json')].map((name) => join(dir, name))
+  await Promise.all(
+    paths.map(async (path) => {
+      const server = await command(t, { LEAGUE_DATA: path, PARTY_DIST: dir })
+      assert.deepEqual(await server.post('hello'), {
+        error: 'This server could not open its league file.',
+        code: 'closed',
+      })
+      const room = JSON.stringify({ version, op: 'create', name: 'Ada', rounds: 1 })
+      assert.equal((await server.raw(room, {}, 'POST', '/api/party')).status, 200, 'rooms need no file')
+      assert.ok(!server.said.out.includes('The league is kept in'))
+      // One line for the host, with the file in it and what became of the league.
+      assert.match(server.said.err, /^The league file .+ cannot be .+ This server runs without a league\.\n$/)
+      assert.ok(server.said.err.includes(path), server.said.err)
+      await server.stop()
+    }),
+  )
+  assert.deepEqual(readdirSync(dir).sort(), Object.keys(kept).sort(), 'no lock is left behind')
+  for (const [name, text] of Object.entries(kept)) assert.equal(readFileSync(join(dir, name), 'utf8'), text)
+  // A setting nobody can read is a slip at the keyboard, so that one stops the server and says why.
+  await assert.rejects(
+    command(t, { LEAGUE_DATA: join(dir, 'new.json'), LEAGUE_LOOKOUT_MINUTES: 'soon' }),
+    /The party server stopped: LEAGUE_LOOKOUT_MINUTES is a number of minutes[^\n]+\n$/,
+  )
 })
 
 test('npm run standins seats a flagged crew, plays its days and takes it away again', async (t) => {

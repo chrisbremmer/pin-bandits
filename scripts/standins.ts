@@ -23,7 +23,8 @@ type League = {
   standin(name: string): Identity
   dismiss(): number
 }
-const { createLeague, openDays } = (await import(String('../server/league.mjs'))) as {
+const { checkRecord, createLeague, openDays } = (await import(String('../server/league.mjs'))) as {
+  checkRecord: (record: unknown) => unknown
   createLeague: (options: {
     now: () => number
     load: () => unknown
@@ -32,7 +33,10 @@ const { createLeague, openDays } = (await import(String('../server/league.mjs'))
   openDays: (now?: number) => string[]
 }
 const { fileStore, leaguePath } = (await import(String('../server/store.mjs'))) as {
-  fileStore: (path: string) => { load(): unknown; save(state: unknown): void; close(): void }
+  fileStore: (
+    path: string,
+    options: { check: (record: unknown) => unknown },
+  ) => { load(): unknown; save(state: unknown): void; close(): void }
   leaguePath: () => string
 }
 
@@ -113,7 +117,7 @@ function drops(routes: Route[]) {
 await initPhysics()
 let file, record: unknown
 try {
-  file = fileStore(leaguePath())
+  file = fileStore(leaguePath(), { check: checkRecord })
   record = file.load()
 } catch (error) {
   // A server has the league open, or the file cannot be read. Both say so in a sentence.

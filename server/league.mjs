@@ -57,6 +57,7 @@ export const limits = {
 const venues = 5
 const kinds = ['blind', 'inside']
 const total = (g) => g.setup + g.bonus
+const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 /** A record's own entry. Nothing a client names can reach what every object inherits. */
 const own = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined)
 const digest = (token) => createHash('sha256').update(token).digest('hex')
@@ -171,6 +172,48 @@ function drops(actions) {
   return words
 }
 
+/** Whether every part the league reads is there and of its kind. */
+function whole({ v, version, secret, serial, players, crews, days }) {
+  const text = (...all) => all.every((x) => x && typeof x === 'string')
+  const count = (...all) => all.every((x) => Number.isSafeInteger(x) && x >= 0)
+  const each = (group, test) => plain(group) && Object.entries(group).every(([key, x]) => test(x, key))
+  const run = (x) =>
+    !x ||
+    (Number.isFinite(x.score) && count(x.at, x.n) && (!x.actions || x.actions.every((a) => text(a.type))))
+  return (
+    v === 1 &&
+    text(version, secret) &&
+    count(serial) &&
+    // A serial left behind would give the next player somebody else's place.
+    each(players, (p, id) => String(p.id) === id && p.id <= serial && text(p.name, p.key)) &&
+    each(crews, (c, code) => c.code === code && text(c.name) && c.members.every((id) => own(players, id))) &&
+    each(
+      days,
+      (d, day) =>
+        dayNumber(day) !== undefined &&
+        (d.twist === null || text(d.twist)) &&
+        count(d.seed, d.count) &&
+        Number.isFinite(d.par) &&
+        each(
+          d.runs,
+          (r, id) => own(players, id) && Number.isFinite(r.best ?? 0) && run(r.blind) && run(r.inside),
+        ),
+    )
+  )
+}
+/** Gives a saved record back, or throws. A file mended by hand can be good JSON
+ * and half a league, and the next save would make that half all there is. */
+export function checkRecord(record) {
+  let ok = false
+  try {
+    ok = whole(record)
+  } catch {
+    /* It tripped over a part that is missing, or is something else. */
+  }
+  if (!ok) throw new Error('That is not a league record.')
+  return record
+}
+
 export function createLeague({
   now: clock = Date.now,
   load,
@@ -181,16 +224,18 @@ export function createLeague({
   lookoutWait = limits.wait,
 } = {}) {
   const saved = load?.()
-  if (saved !== undefined && saved?.v !== 1) throw new Error('That is not a league record.')
-  const state = saved ?? {
-    v: 1,
-    version,
-    secret: secret ?? randomBytes(32).toString('hex'),
-    serial: 0,
-    players: {},
-    crews: {},
-    days: {},
-  }
+  const state =
+    saved === undefined
+      ? {
+          v: 1,
+          version,
+          secret: secret ?? randomBytes(32).toString('hex'),
+          serial: 0,
+          players: {},
+          crews: {},
+          days: {},
+        }
+      : checkRecord(saved)
   if (secret !== undefined) state.secret = secret
   const keep = () => save?.(state)
   // Runs are kept as inputs, and inputs only mean something under the rules
@@ -282,7 +327,7 @@ export function createLeague({
   }
 
   function handle(request) {
-    verify(request && typeof request === 'object' && !Array.isArray(request), 'Unreadable request.')
+    verify(plain(request), 'Unreadable request.')
     // Only what the request itself carries counts, never what a prototype would lend it.
     const data = { ...request }
     verify(

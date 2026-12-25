@@ -57,9 +57,9 @@ function alive(pid) {
 /** `load` and `save` for createLeague, on one file. Saving waits `delay`
  * milliseconds and then writes the latest state once, however many changes
  * arrived in between. A save that fails is tried again every `retry`
- * milliseconds until it is through. Call `close` to write at once and let go
- * of the file. */
-export function fileStore(path, { delay = 250, retry = 5000 } = {}) {
+ * milliseconds until it is through. `check` gives back a record it takes and
+ * throws on any other JSON. Call `close` to write at once and let go of the file. */
+export function fileStore(path, { delay = 250, retry = 5000, check = (state) => state } = {}) {
   const lock = path + '.lock'
   // The folder is not in git, so make it when the league first needs it.
   mkdirSync(dirname(path), { recursive: true })
@@ -105,7 +105,7 @@ export function fileStore(path, { delay = 250, retry = 5000 } = {}) {
         throw error
       }
       try {
-        return JSON.parse(text)
+        return check(JSON.parse(text))
       } catch {
         // Never start an empty league over a file that may be mended by hand.
         throw new Error(`The league file ${path} cannot be read. Move it aside to start a new league.`)
