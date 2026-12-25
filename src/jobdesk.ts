@@ -484,7 +484,7 @@ export function jobDesk(host: Host) {
       .next(d.books, job.stops)
       .map(
         (name, i) =>
-          `<li><span><b>${name}</b>, ${tin.worker(name).shop}</span><em>is owed ${n(plan[i].target)}</em></li>`,
+          `<li><span><b>${name}</b>, ${tin.worker(name).shop}</span><em>is ${tin.owed(d.books, name) ? 'still ' : ''}owed ${n(plan[i].target)}</em></li>`,
       )
       .join('')}</ol></div>
     ${first ? `<div class="howto">${rules}</div>` : `<details class="howto"><summary>How it works</summary>${rules}</details>`}
@@ -647,7 +647,7 @@ export function jobDesk(host: Host) {
     const deck = won
       ? `${full(teller.name)}, has been told. ${teller.says} Mr. Vanderhoard could not be reached.`
       : 'The third bell sent the night shift home at a walk. Mr. Vanderhoard, a walrus, is said to have slept through it.'
-    const wire = `<b>${wins.length === job.stops ? 'All five paid' : wins.length ? `${wins.length} of ${job.stops} paid` : 'Nobody paid yet'}${paid.length ? ' stop' : ''}</b> ${paid.join(', ')}${owed.length ? ` stop <b>Still owed</b> ${owed.join(', ')} stop They will keep` : ''}${also.length > 3 ? ` stop <b>From the tin</b> ${also.length} more` : also.length ? ` stop <b>From the tin</b> ${also.join(', ')}` : ''} stop Dot`
+    const wire = `<b>${wins.length === job.stops ? 'All five paid' : wins.length ? `${wins.length} of ${job.stops} paid` : 'Nobody paid yet'}${paid.length ? ' stop' : ''}</b> ${paid.join(', ')}${owed.length ? ` stop <b>Still owed</b> ${owed.join(', ')} stop They head the next sheet` : ''}${also.length > 3 ? ` stop <b>From the tin</b> ${also.length} more` : also.length ? ` stop <b>From the tin</b> ${also.join(', ')}` : ''} stop Dot`
     const record =
       best && won && take === best.take && d.cleared[s.tier] > 1
         ? ' The best yet on this scale.'
