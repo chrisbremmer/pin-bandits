@@ -11,7 +11,7 @@ npm ci
 npm run pb3
 ```
 
-Open `http://localhost:4190/#preview`. It shows a card with **Tonight’s job** as its big red button. Under it are **A job of your own**, **Today’s Vault**, the **Readable drop** and **The Lab** with twelve bent rules. None of them moves a chip or touches a record. A small “3.0 preview” ticket then stays on the cabinet and brings you back to the card, in one tap from a board and in two from most cards.
+Open `http://localhost:4191/#preview`. It shows a card with **Tonight’s job** as its big red button. Under it are **A job of your own**, **Today’s Vault**, the **Readable drop** and **The Lab** with twelve bent rules. None of them moves a chip or touches a record. A small “3.0 preview” ticket then stays on the cabinet and brings you back to the card, in one tap from a board and in two from most cards.
 
 Start with tonight’s job: three vaults, about five minutes. Every job and today’s vault wait while you are away, and the card says how far you are in each.
 
@@ -43,7 +43,7 @@ Start with tonight’s job: three vaults, about five minutes. Every job and toda
 
 **Two people on one computer** can share a vault. Look round, press **Sign without a crew** and then **Play with friends**. That starts a crew, and the card shows what to send: a sentence, a link and **Copy the invitation**. Open the link in a private window, which is a second player with a name of their own. Once both have looked round, each reads the other’s chalk. Whoever sits in the Night Shift already can leave it at the bottom of the paper (**Paper** on the table opens it), and start a crew there.
 
-Stop it with Ctrl+C. The same command picks everything up again, crews and nights included, from `data.nosync/pb3.json`. `npm run pb3 -- --fresh` starts those over. For another port: `npm run pb3 -- --port 4191`. For phones on your own Wi-Fi: `HOST=0.0.0.0 npm run pb3`, which prints the address to open there. Your progress is kept by the browser, so a private window is a new player.
+Stop it with Ctrl+C. The same command picks everything up again, crews and nights included, from `data.nosync/pb3.json`. `npm run pb3 -- --fresh` starts those over. For another port: `npm run pb3 -- --port 4192`. For phones on your own Wi-Fi: `HOST=0.0.0.0 npm run pb3`, which prints the address to open there. Your progress is kept by the browser, so a private window is a new player.
 
 ## Play
 
