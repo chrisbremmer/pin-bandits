@@ -160,7 +160,7 @@ async function open(page: Page, { hash = '#job', still = true, job = {} as objec
       const look = () => {
         const at = (selector: string) => document.querySelector(selector)
         const frame = {
-          bar: at('#tracker .climb.live strong')?.textContent ?? '',
+          bar: at('#tracker .climb strong')?.textContent ?? '',
           gold: !!at('#tracker .climb.over'),
           alarms: at('#tracker .jobplate > i')?.textContent ?? '',
           count: Number(at('#room:not([hidden]) .pb-tally')?.textContent ?? 0),
@@ -270,6 +270,28 @@ async function begin(page: Page, tier: number) {
   return s
 }
 const at = (page: Page, where: string) => expect(plate(page).locator('b')).toHaveText(where)
+/** After a vault that held neither the card, nor the plate behind it, nor what a screen
+ * reader hears of the two says how much it was short of. One soft knock is all it gets. */
+async function unsaid(page: Page, { score, target }: Pick<job.Entry, 'score' | 'target'>) {
+  const words = await page.locator('dialog[open], .jobplate').evaluateAll((all) =>
+    all
+      .flatMap((el) => [el, ...el.querySelectorAll('*')])
+      .flatMap((el) => [
+        el.matches('dialog, .jobplate') ? el.textContent! : '',
+        ...['aria-label', 'title', 'alt'].map((name) => el.getAttribute(name) ?? ''),
+      ])
+      .join('\n'),
+  )
+  for (const points of [score, target - score])
+    expect(words).not.toMatch(new RegExp(`(?<![\\d,])${n(points)}(?![\\d,])`))
+  expect(words).not.toMatch(/\bshort\b|\bscored\b|\bneeded\b|almost|nearly/i)
+  await expect(dialog(page).locator('.climb, .line')).toHaveCount(0)
+  if (await plate(page).count()) {
+    await expect(bar(page)).toHaveText(/^Still owed to /)
+    await expect(plate(page).locator('.climb u')).toHaveCSS('width', '0px')
+  }
+  expect((await seen(page)).cues.at(-1)).toBe('stop')
+}
 
 // ─────────────── a job, played
 
@@ -495,13 +517,9 @@ test('three alarms end a job plainly, on a front page of its own', async ({ page
     await expect(plate(page)).toContainText(`Alarms ${alarm - 1} / 3`)
     await play(page, v, g, g.actions.length - 1)
     if (alarm === job.alarms) break
-    // A miss is the score, the target and the gap, who is still owed, and what comes next.
+    // A miss is the alarm that rang, who is still owed, and what comes next.
     await expect(heading(page)).toHaveText(`Alarm ${alarm} of 3`)
-    await expect(dialog(page).locator('.climb strong')).toHaveText(`${n(score)} of ${n(target)}`)
-    await expect(dialog(page).locator('.climb')).not.toHaveClass(/over/)
-    await expect(dialog(page)).toContainText(
-      `${n(score)} scored, ${n(target)} needed, ${n(target - score)} short.`,
-    )
+    await unsaid(page, { score, target })
     await expect(dialog(page).locator('.debt')).toHaveText(`Still owed: ${full(crew[0])}.`)
     await expect(dialog(page)).toContainText(
       alarm === 1 ? 'Alarm 3 ends the job.' : 'One more alarm ends the job.',
@@ -509,6 +527,14 @@ test('three alarms end a job plainly, on a front page of its own', async ({ page
     // Dot has a word for it, and it is a hint or a joke, never how close it was.
     await expect(dialog(page).locator('.note')).toHaveText(/^“.+” Dot$/)
     await expect(dialog(page).locator('.note')).not.toContainText(/almost|close|nearly/i)
+    // The way out stands beside the way on, as large as that is.
+    const [on, out] = await dialog(page)
+      .locator('.actions button')
+      .evaluateAll((all) => all.map((el) => el.getBoundingClientRect()))
+    await expect(dialog(page).locator('.actions button')).toHaveText(['Deal it again', 'Park the job'])
+    expect(out.top).toBeCloseTo(on.top, 0)
+    expect(out.width).toBeCloseTo(on.width, 0)
+    expect(out.height).toBeCloseTo(on.height, 0)
     // Enter deals it again: the keyboard starts on the one next step.
     await settled(page)
     await expect(command(page, 'job:next')).toBeFocused()
@@ -520,20 +546,19 @@ test('three alarms end a job plainly, on a front page of its own', async ({ page
   expect(boards.size).toBe(job.alarms)
   const { banners, cues } = await seen(page)
   expect(banners).toBe(0)
-  expect(cues.filter((cue) => ['win', 'fanfare'].includes(cue))).toEqual([])
+  expect(cues).toEqual(['stop', 'stop', 'stop'])
 
-  // The third alarm has a front page too: how far the night got, who is still owed, and the gap.
+  // The third alarm has a front page too: how far the night got and who is still owed.
   const paper = dialog(page).locator('.press.early')
   const page1 = async () => {
     await expect(paper.locator('h2')).toHaveText('Bells at the Works, nobody paid yet')
     await expect(paper.locator('.last')).toContainText('Nobody paid yet stop Still owed ' + crew.join(', '))
     await expect(paper.locator('[data-take]')).toHaveText('0')
-    await expect(paper.locator('.held')).toHaveText(
-      `${venues[venue].name} held, ${n(target - score)} short${n(target)}${n(score)}`,
-    )
+    await expect(paper.locator('.held')).toHaveText(`${venues[venue].name}${n(target)}Held`)
     await expect(paper.locator('.stamp')).toHaveText('Carried over5 names still owed')
   }
   await page1()
+  await unsaid(page, { score, target })
   s = await sheet(page)
   expect([s.state, s.alarms, s.log.length, job.take(s)]).toEqual(['off', 3, 3, 0])
   expect(job.replay(seed, 2, s.inputs, cased)).toEqual(s)
@@ -666,7 +691,7 @@ test('a last ball that falls short is counted to the end before the doors open o
     const times: Record<string, number> = {}
     Object.assign(window, { times })
     const look = () => {
-      const bar = document.querySelector('#tracker .climb.live strong')?.textContent ?? ''
+      const bar = document.querySelector('#tracker .climb strong')?.textContent ?? ''
       if (bar) times[bar] ??= performance.now()
       if (document.querySelector('dialog[open]')) times.card ??= performance.now()
       else requestAnimationFrame(look)
@@ -715,7 +740,7 @@ test('a vault that is missed is never cheered, whatever its drops paid and which
     await put(page, desk(played(dealt, ...before)))
     for (const button of buttons) await perform(page, page.locator('#room ' + button))
     await expect(heading(page)).toHaveText('Alarm 1 of 3')
-    await expect(dialog(page)).toContainText(`${n(missed.target - missed.score)} short.`)
+    await unsaid(page, missed)
     await quiet()
   }
   expect(errors).toEqual([])
@@ -1548,7 +1573,7 @@ test('a nudge says what it is worth to the kit, wakes its token, and the kit is 
       if (changes.some((c) => (c.target as Element).classList.contains('hop')))
         hops.push({
           at: performance.now(),
-          bar: document.querySelector('#tracker .climb.live strong')!.textContent!,
+          bar: document.querySelector('#tracker .climb strong')!.textContent!,
           hopping: document.querySelectorAll('.token.hop').length,
           slips: [...document.querySelectorAll('.token .slip')].map((el) =>
             el.getBoundingClientRect().toJSON(),
