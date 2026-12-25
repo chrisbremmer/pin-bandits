@@ -93,16 +93,19 @@ function standing(stop: number, dealt = seed, tier = 0, kit: string[] = []) {
   }
   return s
 }
+/** How many vaults a search looks at. One that finds nothing is to say so, not to go on for ever. */
+const enough = 3000
+const none = () => new Error('No vault goes that way')
 /** The first job that offers these gadgets one after the other, and deals the vault
  * after them like this. It stands at that vault. */
-function holding(kit: string[], like: (dealt: number, to: job.Stop) => boolean = () => true) {
-  let dealt = 1
-  while (
-    !kit.every((id, stop) => job.offer({ seed: dealt, stop, kit: kit.slice(0, stop) }).includes(id)) ||
-    !like(dealt, job.tour(dealt, 0)[kit.length])
-  )
-    dealt++
-  return standing(kit.length, dealt, 0, kit)
+function holding(kit: string[], like: (dealt: number, to: job.Stop) => boolean = () => true, tier = 0) {
+  for (let dealt = 1, looked = 0; looked < enough; dealt++) {
+    if (!kit.every((id, stop) => job.offer({ seed: dealt, stop, kit: kit.slice(0, stop) }).includes(id)))
+      continue
+    if (like(dealt, job.tour(dealt, tier)[kit.length])) return standing(kit.length, dealt, tier, kit)
+    looked++
+  }
+  throw none()
 }
 /** What the cards of an offer say: the gadget, what it reads in the kit and what it cannot do with it. */
 const blurb = (id: string, s: job.Sheet) => {
@@ -140,13 +143,14 @@ function stands(is: (g: Game, v: job.Vault) => boolean) {
   const balls = [0, 1, 2, 3, 4].flatMap((first) =>
     [1, -1].map((rail) => [0, 2, 4, 1].map((k) => drop((first + k) % 5, rail))),
   )
-  for (let dealt = 1; ; dealt++) {
+  for (let dealt = 1; dealt < enough; dealt++) {
     const v = job.deal(dealt, 0, 0, 0, [], cased)
     for (const four of balls) {
       const g = four.reduce(advance, start(v.seed, undefined, v.twist))
       if (is(g, v)) return { s: played(dealt, ...four), dealt, four, v, g }
     }
   }
+  throw none()
 }
 /** How often a door makes what is missing, as its card prints it. */
 const makes = (g: Game, v: job.Vault, mode: Mode) => chance(mode, v.venue, v.twist, missing(g))
@@ -235,15 +239,16 @@ async function perform(page: Page, control: Locator) {
 }
 /** A whole heist on a vault, worked out from the rules: four drops without a
  * nudge, each the best or the worst the vault allows next, then the Getaway. */
-function line(v: { seed: number; twist?: Twist }, best = true): Game {
+function line(v: { seed: number; twist?: Twist }, best: boolean | boolean[] = true): Game {
   let g = start(v.seed, undefined, v.twist)
   while (g.phase === 'setup') {
+    const most = Array.isArray(best) ? best[g.step] : best
     let pick: Game | undefined
     for (let lane = 0; lane < 5; lane++)
       for (const rail of [-1, 1]) {
         if (!allows(g, lane, 0)) continue
         const h = advance(g, drop(lane, rail))
-        if (!pick || (best ? h.setup > pick.setup : h.setup < pick.setup)) pick = h
+        if (!pick || (most ? h.setup > pick.setup : h.setup < pick.setup)) pick = h
       }
     g = pick!
   }
@@ -304,8 +309,9 @@ async function unsaid(page: Page, { score, target }: Pick<job.Entry, 'score' | '
       ])
       .join('\n'),
   )
+  // What a room pays is said in percent, and may be the same figure.
   for (const points of [score, target - score])
-    expect(words).not.toMatch(new RegExp(`(?<![\\d,])${n(points)}(?![\\d,])`))
+    expect(words).not.toMatch(new RegExp(`(?<![\\d,])${n(points)}(?![\\d,%])`))
   expect(words).not.toMatch(/\bshort\b|\bscored\b|\bneeded\b|almost|nearly/i)
   await expect(dialog(page).locator('.climb, .line')).toHaveCount(0)
   if (await plate(page).count()) {
@@ -359,7 +365,8 @@ test('one card before the first ball, one between two vaults, and a front page a
   expect(new URL(page.url()).hash).toBe('#job')
 
   // Her drop pays what she said. Then a line a ball: the nudge, the marks and what the symbols are for.
-  let g = line(v)
+  // Two dull balls in the middle leave the last one something to do.
+  let g = line(v, [true, false, false, true])
   expect(g.actions[0]).toEqual(drop(tip.lane, tip.rail))
   await play(page, v, g, 0, 1)
   await expect(page.locator('#score')).toHaveText(pad(tip.points))
@@ -714,14 +721,16 @@ test('a last ball that gets there says so before the doors open over it', async 
 })
 
 test('a last ball that falls short is counted to the end before the doors open over it', async ({ page }) => {
-  // A gadget pays its sum for the whole vault with the fourth ball, and the vault still stands.
+  // A gadget pays its sum for the whole vault with the fourth ball, and the vault still stands,
+  // which on the first two scales it does not.
   const before = [drop(3, 1), drop(0, 1), drop(2, 1)]
-  const at = (dealt: number) => job.act(standing(1, dealt, 0, ['floor-plan']), before, cased)
+  const at = (dealt: number) => job.act(standing(1, dealt, 2, ['floor-plan']), before, cased)
   const s = at(
     holding(
       ['floor-plan'],
       (dealt, to) =>
         job.watched(dealt, 1) === 4 && job.sure(advance(job.heist(at(dealt), cased), drop(1, 1))) < to.target,
+      2,
     ).seed,
   )
   const v = job.vault(s, cased),

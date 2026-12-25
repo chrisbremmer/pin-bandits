@@ -41,7 +41,7 @@ export const tiers: Tier[] = [
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [600, 700, 900, 950, 1100],
+    targets: [600, 700, 900, 1000, 1200],
   },
   {
     id: 'journeyman',
