@@ -482,6 +482,7 @@ export function jobDesk(host: Host) {
             )
         queueMicrotask(() => {
           const dialog = document.querySelector('dialog')!
+          if (to > 0 && !best) dialog.querySelector('h2')!.textContent = 'Out of reach'
           if (to > 0 && best && best < 0.15)
             dialog.querySelector('.doorlist')!.insertAdjacentHTML('afterend', off('ring'))
           dialog.insertAdjacentHTML('beforeend', button('job:sheet', 'Job sheet', 'minor'))

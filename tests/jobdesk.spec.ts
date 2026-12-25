@@ -198,6 +198,7 @@ test('when the only door left cannot pay what a vault needs, the card says so an
   const errors = await open(page, '#job', desk(s))
   const dialog = page.locator('dialog[open]'),
     off = dialog.locator('[data-cmd="job:quit"]')
+  await expect(dialog.locator('h2')).toHaveText('Out of reach')
   await expect(dialog.locator('.jobdoor')).toContainText(
     `${need.toLocaleString('en-US')} to go. The Getaway never pays that much here.`,
   )
