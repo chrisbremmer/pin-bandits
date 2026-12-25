@@ -1,16 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { demo } from './demo.mjs'
-import { createLeague } from './league.mjs'
+import { demo, goodSecret } from './demo.mjs'
+import { createLeague, vault } from './league.mjs'
+import { crack, look } from '../scripts/cast.ts'
 import { version } from '../src/challenge.ts'
-import { twistById } from '../src/games/twist.ts'
-import { dice, stroll } from '../src/moves.ts'
+import { dice } from '../src/moves.ts'
+import { alias } from '../src/names.ts'
 import { initPhysics } from '../src/physics.ts'
-import { start } from '../src/rules.ts'
 
 await initPhysics()
 
 const minute = 60 * 1000
+const [day, next] = ['2026-12-24', '2026-12-25']
 /** A demo on a record in memory, with a clock the test can turn. */
 function living(disk = {}, options = {}) {
   let now = new Date(2026, 11, 24, 9).getTime()
@@ -19,64 +20,169 @@ function living(disk = {}, options = {}) {
     save: (state) => void (disk.text = JSON.stringify(state)),
   }
   const { record, wrap } = demo(file, { clock: () => now, wait: minute, ...options })
-  const league = wrap(createLeague({ secret: 'demo-test', ...record }))
+  const league = wrap(createLeague(record))
   return { disk, wait: (ms) => (now += ms), ask: (op, body = {}) => league({ version, op, ...body }) }
 }
-const wander = (d, k) => stroll(start(d.seed, undefined, d.twist && twistById(d.twist)), dice(k)).actions
-const been = (rows, kind) => rows.filter((r) => r.standin && r[kind] !== null && r[kind] !== false).length
+/** Somebody real sits down with the stand-ins. They play like a sharp one. */
+function sitDown(d) {
+  const { code } = d.ask('hello').demo.crew
+  const { id, token } = d.ask('enroll', { name: alias(dice(3)) })
+  const me = { id, token, skill: 'Sharp', seat: 9 }
+  d.ask('join', { token, code })
+  const at = (on) => ({ token, day: on, crew: code })
+  const night = (on = day) => d.ask('daily', at(on))
+  return {
+    id,
+    key: { token },
+    night,
+    from: (on) => night(on).looks.map((l) => l.from),
+    look: (on = day) => look(d.ask, me, on),
+    crack: (on = day) => crack(d.ask, me, on),
+    glass: (on = day) => d.ask('glass', { token, day: on }),
+    table: (on = day) => d.ask('table', at(on)),
+    week: (on = day) => d.ask('week', at(on)),
+  }
+}
 
-test('a demo has a living crew, answers a real player and turns the day', () => {
+test('on the first evening one of the crew has been, and the others come once a real player has', () => {
   const d = living()
-  const day = '2026-12-24'
-  const hello = d.ask('hello')
-  assert.equal(hello.demo.crew.name, 'Night Shift')
-  const { token, id } = d.ask('enroll', { name: 'Ann' })
-  const crew = d.ask('join', { token, code: hello.demo.crew.code }).code
-  const seat = { token, crew, day }
+  assert.equal(d.ask('hello').demo.crew.name, 'Night Shift')
+  assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 24, 9).getTime(), 'the page asks what time it is')
+  const me = sitDown(d)
 
-  // Six days behind it, and three of the crew in before breakfast. All flagged.
-  const week = d.ask('week', seat)
-  assert.equal(week.members.filter((m) => m.standin).length, 6)
-  assert.ok(week.members.filter((m) => m.standin).every((m) => m.played >= 3))
-  assert.equal(week.days.filter((x) => x.rows.some((r) => r.blind)).length, 7)
-  const morning = d.ask('table', seat)
-  assert.equal(morning.sealed, true)
-  assert.equal(been(morning.rows, 'blind'), 3)
+  // Six nights behind them, all flagged, and nobody played every one of them.
+  const { members, days } = me.week()
+  const standins = members.filter((m) => m.standin)
+  assert.deepEqual([standins.length, members.length], [6, 7])
+  assert.ok(standins.every((m) => m.played >= 1 && m.played < 7))
+  assert.ok(days.every((x) => x.day >= day || x.rows.filter((r) => r.ball !== null).length >= 3))
 
-  // Nobody else turns up until a real player has been in.
+  // One has looked, at balls 3 and 4, so a new player gets the order anybody expects.
+  assert.deepEqual([me.from(), me.night().from], [[2], 0])
+  assert.ok(me.night().looks[0].standin)
   d.wait(10 * minute)
-  assert.equal(been(d.ask('table', seat).rows, 'blind'), 3)
-  const vault = d.ask('daily', { token, day })
-  assert.equal(d.ask('submit', { token, day, actions: wander(vault, 1) }).kind, 'blind')
-  assert.equal(been(d.ask('table', seat).rows, 'blind'), 3)
+  assert.equal(me.from().length, 1, 'and nobody else turns up until I have been')
+  me.look()
+  const { lines, mabel, odds } = me.glass()
+  assert.equal(mabel.rung, true, 'Mabel has rung on a first evening')
+  assert.ok(
+    lines.filter((l) => l.ball < 2 && l.id === me.id).length === 2 &&
+      lines.some((l) => l.ball > 1 && l.standin),
+  )
+  assert.ok(odds.now > 0 && odds.now < 1)
+  d.wait(0.4 * minute)
+  assert.equal(me.from().length, 1)
+  d.wait(0.2 * minute)
+  assert.equal(me.from().length, 2, 'the first of them is there within a minute')
+  d.wait(3 * minute + 1)
+  const all = me.from().length
+  assert.ok(all >= 3, 'and the last within four')
+  d.wait(60 * minute)
+  assert.equal(me.from().length, all)
+
+  // Their results are sealed until mine is in, and one of them went down my chalk.
+  assert.equal(me.table().sealed, true)
+  assert.ok(!JSON.stringify(me.table()).includes('"ball"'))
+  me.crack()
+  const { sealed, rows } = me.table()
+  assert.equal(sealed, false)
+  const theirs = rows.filter((r) => r.standin && r.ball !== null)
+  assert.equal(theirs.length, all)
+  assert.ok(theirs.some((r) => r.by.includes(me.id)))
+})
+
+test('the evening brings everybody at once, and only a player can turn the clock', () => {
+  const d = living()
+  const me = sitDown(d)
+  for (const op of ['evening', 'tomorrow']) assert.throws(() => d.ask(op), { code: 'token' })
+  me.look()
+  const before = me.glass()
+  assert.deepEqual(d.ask('evening', me.key), { day })
+  const evening = new Date(2026, 11, 24, 19, 30).getTime()
+  assert.equal(d.ask('hello').demo.now, evening)
+  const { looks } = me.night()
+  assert.ok(looks.length >= 3)
+  // They came in over the day, and not all in the minute it was skipped.
+  assert.ok(looks.every((l) => l.at < evening) && new Set(looks.map((l) => l.at)).size === looks.length)
+  assert.ok(me.glass().lines.length > before.lines.length)
+  assert.equal(me.night().stage, 'glass', 'and my own run is still to come')
+  // Asked for again, an hour and a half goes by. It never reaches the next day.
+  for (let i = 0; i < 5; i++) assert.deepEqual(d.ask('evening', me.key), { day })
+  assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 25).getTime() - minute)
+  me.crack()
+  assert.ok(me.table().rows.some((r) => r.standin && r.by?.includes(me.id)))
+})
+
+test('tomorrow is another lock, and Mabel rings a minute after a look', () => {
+  const d = living()
+  const me = sitDown(d)
+  me.look()
+  me.crack()
+  assert.deepEqual(d.ask('tomorrow', me.key), { day: next })
+  assert.equal(d.ask('hello').day, next)
+  const [first, second] = [me.night(day), me.night(next)]
+  assert.deepEqual([first.stage, second.stage], ['done', 'look'])
+  assert.notEqual(first.seed % 5, second.seed % 5)
+  // The night that was skipped is over for them all, and mine stands in the week.
+  assert.ok(me.table(day).rows.filter((r) => r.standin && r.ball !== null).length >= 3)
+  assert.equal(me.week(next).members.find((m) => m.you).played, 1)
+
+  me.look(next)
+  const quiet = me.glass(next)
+  assert.equal(quiet.mabel.rung, false)
+  assert.equal(quiet.mabel.at - d.ask('hello').demo.now, minute)
+  assert.ok(!quiet.lines.some((l) => l.id === 0))
   d.wait(minute)
-  assert.equal(been(d.ask('table', seat).rows, 'blind'), 4)
-  assert.equal(been(d.ask('table', seat).rows, 'inside'), 0)
-  assert.equal(d.ask('intel', seat).lookouts.ready, true)
-  d.wait(minute + 1)
-  // The first to come back uses a drop of mine, and I get the scout's mark.
-  const after = d.ask('table', seat)
-  assert.equal(been(after.rows, 'inside'), 1)
-  assert.ok(after.rows.find((r) => r.id === id).scout >= 1)
-  d.wait(2 * minute)
-  assert.equal(been(d.ask('table', seat).rows, 'inside'), 2)
+  assert.equal(me.glass(next).mabel.rung, true)
+})
 
-  // Tomorrow needs a player, keeps yesterday and has a crew of its own.
-  assert.throws(() => d.ask('tomorrow'), { code: 'token' })
-  assert.deepEqual(d.ask('tomorrow', { token }), { day: '2026-12-25' })
-  assert.equal(d.ask('hello').day, '2026-12-25')
-  const next = d.ask('week', { token, crew, day: '2026-12-25' })
-  assert.ok(next.members.find((m) => m.you).take > 0)
-  assert.equal(d.ask('daily', { token, day: '2026-12-25' }).stage, 'blind')
-  assert.equal(been(d.ask('table', { token, crew, day: '2026-12-25' }).rows, 'blind'), 3)
+test('ten nights are ten pictures on ten boards, the first of them an easy one', () => {
+  // Whatever the date is on which somebody tries it.
+  for (const first of [20446, 20811, 21300]) {
+    const secret = goodSecret(first)
+    const list = Array.from({ length: 10 }, (_, i) => vault(secret, first + i))
+    assert.equal(new Set(list.map((v) => String(v.rules.job.want))).size, 10)
+    assert.equal(new Set(list.map((v) => v.seed % 30)).size, 10)
+    assert.ok(!list[0].hard && !list[1].hard && list[0].rules.job.want.length === 3)
+    assert.ok(new Set(list.map((v) => v.seed % 5)).size >= 4, 'and most of the places')
+  }
+})
 
-  // A restart on the same file is the same demo, on the same day.
+test('ten nights can be played in a row, sometimes first and sometimes not', () => {
+  const d = living()
+  const me = sitDown(d)
+  const halves = []
+  for (let n = 0; n < 10; n++) {
+    const on = d.ask('hello').day
+    halves.push(me.night(on).from)
+    me.look(on)
+    if (n % 2) d.ask('evening', me.key)
+    me.crack(on)
+    const { rows } = me.table(on)
+    assert.equal(rows.filter((r) => r.you && r.ball !== null).length, 1)
+    d.ask('tomorrow', me.key)
+  }
+  assert.equal(halves[0], 0)
+  assert.ok(new Set(halves).size === 2, String(halves))
+  assert.equal(d.ask('me', me.key).crews.length, 1)
+})
+
+test('a restart is the same demo on the same evening, and a fresh one starts over', () => {
+  const d = living()
+  const me = sitDown(d)
+  me.look()
+  d.ask('tomorrow', me.key)
+  const seed = me.night(next).seed
   const again = living(d.disk)
-  assert.equal(again.ask('hello').day, '2026-12-25')
-  assert.equal(again.ask('me', { token }).name, 'Ann')
-  const fresh = living(d.disk, { fresh: true })
-  assert.equal(fresh.ask('hello').day, day)
-  assert.throws(() => fresh.ask('me', { token }), { code: 'token' })
+  assert.equal(again.ask('hello').day, next)
+  assert.equal(again.ask('me', me.key).id, me.id)
+  assert.equal(again.ask('daily', { ...me.key, day: next }).seed, seed)
+  // One from another form of the daily is of no use to this one.
+  const old = { text: JSON.stringify({ ...JSON.parse(d.disk.text), demo: true }) }
+  for (const other of [living(old), living(d.disk, { fresh: true })]) {
+    assert.equal(other.ask('hello').day, day)
+    assert.throws(() => other.ask('me', me.key), { code: 'token' })
+  }
 })
 
 test('a demo never plays over a real league, and a real league is no demo', () => {
@@ -86,6 +192,7 @@ test('a demo never plays over a real league, and a real league is no demo', () =
   assert.equal(saved, 0)
   const plain = createLeague({ now: () => Date.UTC(2026, 11, 24, 12), secret: 'plain' })
   assert.equal('demo' in plain({ version, op: 'hello' }), false)
-  const { token } = plain({ version, op: 'enroll', name: 'Ann' })
-  assert.throws(() => plain({ version, op: 'tomorrow', token }), { code: 'invalid' })
+  const { token } = plain({ version, op: 'enroll', name: alias(dice(1)) })
+  for (const op of ['evening', 'tomorrow'])
+    assert.throws(() => plain({ version, op, token }), { code: 'invalid' })
 })

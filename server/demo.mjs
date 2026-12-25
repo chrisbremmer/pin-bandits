@@ -1,48 +1,98 @@
-// The league in demo mode, so one person on one computer can live in a crew
-// and through several days. It wraps the league from outside: createLeague
-// knows nothing of it, and a server without --demo has none of this.
+// The league in demo mode, so one person on one computer can live in a crew and
+// through several nights. It wraps the league from outside: createLeague knows
+// nothing of it, and a server without --demo has none of this.
 //
 //   npm run today
 //
-// A house crew of stand-ins, flagged in every view, has played the last six
-// days and some of today. Once a real player has made a blind run, one more
-// stand-in goes in, then two come back for their inside jobs, the first of
-// them down one of that player's own chutes. `tomorrow` turns the league's
-// clock on by a day. Nothing runs on a timer: whatever is due by the league's
-// clock happens when somebody next asks something.
-import { cast, home, onDuty, skills } from '../scripts/cast.ts'
+// A crew of stand-ins, flagged in every view, has played the last six nights. On
+// the first evening one of them has looked at balls 3 and 4, so whoever is new
+// sees balls 1 and 2, the order anybody expects. Once a real player has looked,
+// the others come in over three or four minutes, one of them down that player's
+// chalk. `evening` brings them all at once, and `tomorrow` turns the night. No
+// timer runs: what is due by the league's clock happens when somebody next asks
+// something, at the time it was due.
+import table from '../worker/shots.json' with { type: 'json' }
+import { cast, crack, home, look, onDuty } from '../scripts/cast.ts'
 import { version } from '../src/challenge.ts'
-import { twistById } from '../src/games/twist.ts'
-import { dice, sensible, shownBy } from '../src/moves.ts'
-import { start } from '../src/rules.ts'
+import { pictures } from '../src/lock.ts'
+import { dice } from '../src/moves.ts'
+import { lockOf, measure } from '../src/odds.ts'
+import { supply } from '../src/shot.ts'
+import { reader } from '../worker/shots.ts'
+import { vault } from './league.mjs'
 
-const dayLong = 24 * 60 * 60 * 1000
-const numberOf = (day) => Date.parse(day + 'T00:00:00Z') / dayLong
-const nameOf = (n) => new Date(n * dayLong).toISOString().slice(0, 10)
-/** A player's day turns at their own midnight, and here that is this computer's. */
+const minute = 60 * 1000
+const dayLong = 24 * 60 * minute
+const dayName = (n) => new Date(n * dayLong).toISOString().slice(0, 10)
+/** A player's night turns at their own midnight, and here that is this computer's. */
 const localDay = (time) => {
   const d = new Date(time)
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / dayLong
 }
-const word = (step, a) => [step, a.lane, a.rail, a.nudge ?? 0].join('/')
-const total = (g) => g.setup + g.bonus
+/** An hour of night `n` on this computer's clock. */
+const oClock = (n, hour) => {
+  const d = new Date(n * dayLong)
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, hour * 60).getTime()
+}
 
-/** When the latecomers turn up after the first real blind run, counted in
- * lookout waits: a blind run, then two inside jobs. */
-const arrivals = [0.7, 2, 3.5]
+/** How many have looked before a real player gets there, night by night, so that
+ * player is sometimes the first and sometimes sees the other half. */
+const early = [1, 1, 0, 3, 2]
+/** When the others come in after that player's look, in Mabel's waits: the first
+ * and the last of them. */
+const arrivals = [0.5, 3.6]
+const nights = 10
+const lines = new Set(pictures.slice(0, 6).map((p) => String(p.want)))
+
+/** A secret whose first night is an easy one to start on, three in a line, and
+ * whose ten nights are ten different pictures on ten different boards. */
+export function goodSecret(first) {
+  for (let k = 0; ; k++) {
+    const secret = 'demo ' + k
+    const list = Array.from({ length: nights }, (_, i) => vault(secret, first + i))
+    const [{ rules, hard }, second] = list
+    if (hard || second.hard || !lines.has(String(rules.job.want)) || rules.blurb.split('.').length > 2)
+      continue
+    if (new Set(list.map((v) => v.seed % 30)).size < nights) continue
+    if (new Set(list.map((v) => String(v.rules.job.want))).size < nights) continue
+    const [half] = measure(lockOf(list[0].seed, list[0].rules), 'casual', dice(k), 60)
+    if (half.open > 0.62) return secret
+  }
+}
 
 /** What the party server needs: `record` for createLeague, and `wrap` for the
  * league it makes. `file` is a store of its own, never the real league's. */
-export function demo(file, { wait = 60 * 1000, clock = Date.now, fresh = false } = {}) {
+export function demo(file, { wait = minute, clock = Date.now, fresh = false } = {}) {
+  // Skipping a night deals the next one there and then, so shots are looked up.
+  supply(reader(table.shots))
   const kept = file.load()
   // LEAGUE_DATA may name a real league by mistake. Never play over, or empty, one of those.
   if (kept && !kept.demo) throw new Error('That league file is not a demo. Name another in LEAGUE_DATA.')
-  const saved = fresh ? undefined : kept
-  // Days skipped, days the stand-ins are done with, and each day's first real blind run.
-  const state = { demo: true, skipped: 0, over: {}, came: {}, ...saved, league: saved?.league }
+  // One from another form of the daily is of no more use.
+  const saved = fresh || kept?.demo !== 2 ? undefined : kept
+  // Nights and hours skipped, the first night, the nights the stand-ins are done
+  // with, and when a real player first looked on each.
+  const state = {
+    demo: 2,
+    skipped: 0,
+    later: 0,
+    first: localDay(clock()),
+    over: {},
+    came: {},
+    ...saved,
+  }
   const keep = () => file.save(state)
   let pinned
-  const now = () => pinned ?? clock() + state.skipped * dayLong
+  const now = () => pinned ?? clock() + state.skipped * dayLong + state.later
+  /** Does something at a time of its own, in whole milliseconds like any other. */
+  function at(time, act) {
+    pinned = Math.round(time)
+    try {
+      act()
+    } finally {
+      pinned = undefined
+    }
+  }
 
   function wrap(league) {
     const ask = (op, body) => league({ version, op, ...body })
@@ -50,113 +100,92 @@ export function demo(file, { wait = 60 * 1000, clock = Date.now, fresh = false }
     const founder = { token: crowd[0].token }
     const { code } = ask('me', founder).crews[0] ?? ask('crew', { ...founder, name: home })
     for (const { token } of crowd) ask('join', { token, code })
+    const standins = new Set(crowd.map((who) => who.token))
 
-    const stage = (who, day) => ask('daily', { token: who.token, day }).stage
-    const table = (day) => {
-      const { seed, twist } = ask('daily', { ...founder, day })
-      return { seed, fresh: () => start(seed, undefined, twist ? twistById(twist) : null) }
+    /** Everybody's part in a night, in order: who looks before a real player does,
+     * and what comes after. Whoever was there first is the first to go down that
+     * player's chalk, and the places turn over every night. */
+    function parts(n) {
+      const here = crowd.map((_, i) => crowd[(i + n) % crowd.length]).filter((who) => onDuty(n, who.seat))
+      // Somebody is always still to come, or an evening would bring nothing new.
+      const many = n < state.first ? 0 : early[(n - state.first) % early.length]
+      const before = here.slice(0, Math.min(many, here.length - 1))
+      const looks = here.slice(before.length).map((who) => () => look(ask, who, dayName(n)))
+      const cracks = here.map((who, i) => () => {
+        const mate = ask('daily', { token: who.token, day: dayName(n) }).looks.find((l) => !l.standin)
+        crack(ask, who, dayName(n), i ? undefined : mate?.id)
+      })
+      // Two more have looked before anybody goes in. Then they come as they like.
+      const rest = looks.splice(0, 2)
+      while (cracks.length || looks.length) rest.push(...cracks.splice(0, 1), ...looks.splice(0, 1))
+      return { before, rest }
     }
-    const submit = (who, day, run) => ask('submit', { token: who.token, day, actions: run.actions })
-    function blind(who, day) {
-      if (stage(who, day) !== 'blind') return
-      const { seed, fresh } = table(day)
-      submit(who, day, sensible(fresh(), skills[who.skill], dice(seed + 7919 * (who.seat + 1))))
-    }
-    /** `borrow` has them use a real player's drop, if one is new to the crew. */
-    function inside(who, day, borrow = false) {
-      if (stage(who, day) !== 'intel') return
-      const { seed, fresh } = table(day)
-      const { routes } = ask('intel', { token: who.token, day, crew: code })
-      const run = (shown) => sensible(fresh(), skills[who.skill], dice(seed - 7919 * (who.seat + 1)), shown)
-      const all = shownBy(routes)
-      const plans = [run(all)]
-      if (borrow) {
-        const first = new Map()
-        for (const r of routes)
-          for (const [step, a] of r.actions.entries())
-            if (a.type === 'drop' && step < all.length && !first.has(word(step, a)))
-              first.set(word(step, a), { step, a, real: !r.standin })
-        const borrowed = [...first.values()]
-          .filter((f) => f.real)
-          .map(({ step, a }) => run(all.map((list, i) => (i === step ? [a] : list))))
-          // House rules can close a chute, and then the drop was not borrowed after all.
-          .filter((g) => g.actions.some((a, i) => a.type === 'drop' && first.get(word(i, a))?.real))
-        if (borrowed.length) plans.splice(0, 1, ...borrowed)
-      }
-      submit(
-        who,
-        day,
-        plans.reduce((best, g) => (total(g) > total(best) ? g : best)),
-      )
-    }
-
-    /** A day that is over, played as it would have been: from noon, minutes apart. */
-    function past(n) {
-      const day = nameOf(n)
-      if (state.over[day]) return
-      const here = crowd.filter((who) => onDuty(n, who.seat))
-      pinned = n * dayLong + dayLong / 2
-      try {
-        for (const play of [blind, inside])
-          for (const who of here) {
-            pinned += 7 * 60 * 1000
-            if (play === blind || who.inside !== 'never') play(who, day)
-          }
-      } finally {
-        pinned = undefined
-      }
-      state.over[day] = true
+    /** Plays what is left of a night between two times. */
+    function finish(n, from, to) {
+      const { before, rest } = parts(n)
+      const all = [...before.map((who) => () => look(ask, who, dayName(n))), ...rest]
+      for (const [i, act] of all.entries()) at(from + ((to - from) * (i + 1)) / (all.length + 1), act)
+      state.over[dayName(n)] = true
       keep()
     }
-    /** Whatever is due by now. The places turn over daily: three go in before
-     * anybody is up, and the late ones follow the first real player. */
+    /** Whatever is due by now. */
     function visit() {
-      const n = localDay(now())
-      const day = nameOf(n)
-      const seats = crowd.map((_, i) => crowd[(i + n) % crowd.length])
-      for (const who of seats.slice(0, 3)) blind(who, day)
+      const time = now()
+      const n = localDay(time)
+      for (let past = n - 6; past < n; past++)
+        if (!state.over[dayName(past)]) finish(past, oClock(past, 9), oClock(past, 22))
+      const day = dayName(n)
+      if (state.over[day]) return
+      const { before, rest } = parts(n)
+      if (n === state.first) for (const who of before) league.seat(who.id, day, 2)
+      const morning = oClock(n, 0)
+      for (const [i, who] of before.entries())
+        at(morning + ((time - morning) * (i + 1)) / (before.length + 1), () => look(ask, who, day))
       const came = state.came[day]
       if (came === undefined) return
-      const late = [
-        () => blind(seats[3], day),
-        () => inside(seats[0], day, true),
-        () => inside(seats[1], day),
-      ]
-      for (const [i, act] of late.entries()) if (now() >= came + arrivals[i] * wait) act()
+      const [first, last] = arrivals
+      for (const [i, act] of rest.entries()) {
+        const due = came + wait * (first + ((last - first) * i) / (rest.length - 1))
+        if (time >= due) at(due, act)
+      }
+    }
+    function evening() {
+      const time = now()
+      const n = localDay(time)
+      // Half past seven, or a while from now if it is that late already.
+      const to = Math.min(Math.max(oClock(n, 19.5), time + 90 * minute), oClock(n, 24) - minute)
+      if (to > time) {
+        finish(n, time, to)
+        state.later += to - time
+        keep()
+      }
     }
     function tomorrow() {
       const n = localDay(now())
-      state.skipped++
-      past(n)
+      if (!state.over[dayName(n)]) finish(n, now(), oClock(n, 24) - minute)
+      state.later = 0
+      do state.skipped++
+      while (localDay(now()) <= n)
       keep()
       visit()
-      // Deal the vault after this one while nobody is waiting on it.
-      const deal = () => league.warm() && setImmediate(deal)
-      setImmediate(deal)
-      return { day: nameOf(localDay(now())) }
     }
-
-    const today = localDay(now())
-    for (let n = today - 6; n < today; n++) past(n)
     visit()
-    const standins = new Set(crowd.map((who) => who.token))
 
     return Object.assign((data) => {
-      if (data?.op === 'tomorrow') {
+      if (data?.op === 'evening' || data?.op === 'tomorrow') {
         // Only a player may turn the clock, so the league looks at the token first.
-        const { op, ...rest } = data
-        league({ ...rest, op: 'me' })
-        return tomorrow()
+        league({ version: data.version, op: 'me', token: data.token })
+        if (data.op === 'evening') evening()
+        else tomorrow()
+        return { day: dayName(localDay(now())) }
       }
+      visit()
       const answer = league(data)
-      if (answer.kind === 'blind' && !standins.has(data.token)) {
+      if (data.op === 'play' && answer.kind === 'look' && !answer.playing && !standins.has(data.token)) {
         state.came[data.day] ??= now()
         keep()
       }
-      visit()
-      if (data.op === 'hello') return { ...answer, demo: { now: now(), crew: { code, name: home } } }
-      // Asked again, so the news of whoever just came in is not one visit old.
-      return ['table', 'intel', 'week'].includes(data.op) ? league(data) : answer
+      return data.op === 'hello' ? { ...answer, demo: { now: now(), crew: { code, name: home } } } : answer
     }, league)
   }
   return {
@@ -167,7 +196,8 @@ export function demo(file, { wait = 60 * 1000, clock = Date.now, fresh = false }
         state.league = league
         keep()
       },
-      lookoutWait: wait,
+      ...(state.league ? {} : { secret: goodSecret(state.first) }),
+      wait,
     },
     wrap,
   }

@@ -232,7 +232,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       const { record, wrap: around } = demo(file, { wait, fresh: process.argv.includes('--fresh') })
       league = record
       wrap = around
-      console.log('The stand-ins are playing the week so far. This takes a few seconds.')
     } else {
       const record = file.load()
       league = { load: () => record, save: file.save, wait }

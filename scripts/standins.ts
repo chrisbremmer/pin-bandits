@@ -8,14 +8,15 @@
 // are flagged on the record and in every view. They use the front door like
 // anyone else: the league replays their inputs and keeps their runs in the
 // file the party server uses, so stop that server first. Run it again after
-// your own blind run and the latecomers play their inside jobs with your
-// drops in hand, which is how you earn scout marks.
+// you have looked round yourself: the latecomers go in with your chalk to read,
+// and one of them down it wherever it helps.
+import table from '../worker/shots.json' with { type: 'json' }
 import { version } from '../src/challenge'
-import { cast, home, onDuty, skills } from './cast'
-import type { Calls, Counted, Identity } from '../src/league'
-import { dice, sensible, shownBy } from '../src/moves'
-import { initPhysics } from '../src/physics'
-import { start, type Game } from '../src/rules'
+import { half, outcome } from '../src/today/day'
+import type { Calls, Identity } from '../src/league'
+import { supply } from '../src/shot'
+import { reader } from '../worker/shots'
+import { cast, crack, home, look, onDuty } from './cast'
 
 // The server is plain JavaScript, so its types are written here.
 type League = {
@@ -66,7 +67,7 @@ if (!Number.isInteger(count) || count < 1 || count > 28) fail('Use --days with a
 const live = openDays()
 if (last > live[live.length - 1]) fail('That day has not begun anywhere yet.')
 
-await initPhysics()
+supply(reader(table.shots))
 let file, record: unknown
 try {
   file = fileStore(leaguePath(), { check: checkRecord })
@@ -89,69 +90,50 @@ function play() {
   const crew = crowd.map(({ token }) => ask('join', { token, code }))[0]
   console.log(`Crew ${crew.name}, code ${crew.code}. Join it in the game to sit at their table.`)
 
-  const held = new Set<string>()
+  let held = false
   for (let n = numberOf(last) - count + 1; n <= numberOf(last); n++) {
     const day = nameOf(n)
     const open = live.includes(day)
     // A day that is over is played as it would have been: from noon, a few minutes apart.
     clock = open ? Date.now() : n * dayLong + dayLong / 2
-    const at = { day, crew: code }
+    const pass = () => void (clock += open ? 0 : 7 * 60 * 1000)
     const here = crowd.filter((who) => onDuty(n, who.seat))
-    const vault = ask('daily', { token: crowd[0].token, day })
-    const fresh = () => start(vault.seed, undefined, vault.rules)
-    const stage = (who: Identity) => ask('daily', { token: who.token, day }).stage
-    const submit = (who: Identity, kind: Counted, run: Game) => {
-      ask('submit', { token: who.token, day, kind, actions: run.actions })
-      if (!open) clock += 7 * 60 * 1000
-    }
-
-    for (const who of here)
-      if (stage(who) === 'blind')
-        submit(who, 'blind', sensible(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
+    const at = { token: here[0].token, day, crew: code }
     for (const who of here) {
-      if (who.inside === 'never' || stage(who) !== 'intel') continue
-      const real = ask('table', { token: who.token, ...at }).rows.some(
-        (row) => !row.standin && typeof row.blind === 'number',
-      )
-      // Nobody real can still play a day that is over, so there is nothing to wait for.
-      if (who.inside === 'late' && open && !real) {
-        held.add(who.name)
-        continue
-      }
-      const { routes } = ask('intel', { token: who.token, ...at })
-      const R = dice(vault.seed - 7919 * (who.seat + 1))
-      submit(who, 'inside', sensible(fresh(), skills[who.skill], R, shownBy(routes)))
+      look(ask, who, day)
+      pass()
     }
+    const mate = ask('daily', at).looks.find((l) => !l.standin)
+    // Nobody real can still play a day that is over, so there is nothing to wait for.
+    const ready = here.filter((who) => !who.late || !open || mate)
+    for (const who of ready) {
+      crack(ask, who, day, who.late && who === ready.find((p) => p.late) ? mate?.id : undefined)
+      pass()
+    }
+    held ||= ready.length < here.length
 
-    const table = ask('table', { token: here[0].token, ...at })
-    console.log(`\n${day}  ${vault.rules?.name ?? 'No twist'}  par ${table.par}` + (open ? '' : '  (over)'))
-    for (const row of table.rows) {
+    const { rules, looks } = ask('daily', at)
+    const sat = ask('table', at)
+    console.log(`\n${day}  ${rules.blurb}` + (open ? '' : '  (over)'))
+    for (const row of sat.rows) {
       const who = crowd.find((p) => p.id === row.id)
-      const score = (label: string, n: number | boolean | null) =>
-        typeof n === 'number' ? `${label} ${String(n).padStart(5)}` : ' '.repeat(label.length + 6)
-      const notes = [
-        row.scout ? 'scout ' + row.scout : '',
-        who && !here.includes(who) ? 'day off' : '',
-        who && held.has(who.name) && row.blind !== null && row.inside === null ? 'waiting for you' : '',
-      ]
+      const from = looks.find((l) => l.id === row.id)?.from ?? (row.you ? ask('daily', at).from : undefined)
+      const been = 'ball' in row && row.ball !== null ? outcome(row.ball) : ''
+      const notes = who
+        ? !here.includes(who)
+          ? 'day off'
+          : ready.includes(who)
+            ? been
+            : 'waits for you'
+        : been || (row.looked ? 'has looked' : '')
       console.log(
-        [
-          '',
-          row.name.padEnd(16),
-          (who?.skill ?? 'Player').padEnd(8),
-          score('blind', row.blind),
-          score('inside', row.inside),
-          notes.filter(Boolean).join(', '),
-        ]
-          .join('  ')
-          .trimEnd(),
+        `  ${row.name.padEnd(16)}  ${(who?.skill ?? 'Player').padEnd(8)}  ${(row.looked && from !== undefined ? half(from).replace('\u00a0', ' ') : '').padEnd(13)}  ${notes}`.trimEnd(),
       )
     }
   }
-  if (held.size)
+  if (held)
     console.log(
-      `\n${[...held].join(' and ')} will play the inside job once a real player has made a blind run. ` +
-        'Play yours, stop the server and run this again.',
+      '\nThose who wait go in once a real player has looked round. Look round, stop the server and run this again.',
     )
 }
 try {
