@@ -262,8 +262,9 @@ export const heard = ({ name, sheet }: Pick<Go, 'name' | 'sheet'>) =>
 
 /** One of several ways to say a thing, by the date and the name under the go. Their number is a prime,
  * so nobody says the same thing in the same way two nights running, and each name goes round them in
- * steps of its own, so two friends are not in step for long. */
-const turn = (ways: string[], day: string, name = '', other = 0) => {
+ * steps of its own, so two friends are not in step for long. The `other` way round is for a second
+ * list in the same line. */
+const turn = (ways: string[], day: string, name = '', other = false) => {
   const places = [first, second].map((all, i) => all.indexOf(name.split(' ')[i]) + 1),
     [step, from] = other ? places.reverse() : places
   return ways[(nth(day) * (1 + (step % (ways.length - 1))) + from) % ways.length]
@@ -376,7 +377,7 @@ export function line(go: Teller, tonight: boolean, shots?: Shoot) {
     `${capital(three)} vaults, the same for you, one go counts:`,
     `Same vaults for you, all ${three}, one go counts:`,
   ]
-  return `${turn(went, day, name)}. ${turn(you, day, name, 1)}`
+  return `${turn(went, day, name)}. ${turn(you, day, name, true)}`
 }
 
 /** One vault of a go: what it took, or nothing where it held or nobody got to it, and the alarms it rang. */
