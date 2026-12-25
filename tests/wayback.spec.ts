@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
 import { initPhysics } from '../src/physics'
 import { advance, start } from '../src/rules'
@@ -247,4 +250,44 @@ test('tonight’s job lies over no invitation, no heist with chips on it and no 
   await expect(dialog(page)).toHaveCount(0)
   expect((await record(page)).nights.offered).toBeUndefined()
   expect(errors).toEqual([])
+})
+
+// The built page, from the server that `npm run pb3` runs. Run `npm run build` first.
+test('where a demo has moved its clock on, a fresh page goes by it from its first card', async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pb-wayback-')),
+    file = join(dir, 'pb3.json')
+  writeFileSync(file, JSON.stringify({ demo: 4, skipped: 1 }))
+  const server = spawn(
+    process.execPath,
+    ['--import', 'tsx', 'server/party.mjs', '--preview', '--port', '0'],
+    { env: { ...process.env, HOST: '', LEAGUE_DATA: file } },
+  )
+  const ended = new Promise((resolve) => server.once('exit', resolve))
+  try {
+    const base = await new Promise<string>((resolve, reject) => {
+      let said = ''
+      server.stdout.on('data', (chunk) => {
+        const at = /^Open (http:\/\/localhost:\d+)\/#preview$/m.exec((said += chunk))
+        if (at) resolve(at[1])
+      })
+      void ended.then(() => reject(Error('The server stopped')))
+    })
+    const d = new Date(),
+      two = (n: number) => String(n).padStart(2, '0')
+    d.setDate(d.getDate() + 1)
+    const next = [d.getFullYear(), two(d.getMonth() + 1), two(d.getDate())].join('-')
+    const head = dialog(page).locator('.wire header')
+    // No league answers this page, so it cannot have waited for one.
+    await page.route('**/api/league', (route) => route.abort())
+    for (const address of ['#job', night.pack({ day: next, name: 'Copper Moth', sheet: lost(next) }), '']) {
+      await page.goto('about:blank')
+      await visit(page, base + '/' + address)
+      await expect(head).toContainText('Tonight, ' + night.date(next))
+    }
+    await expect(dialog(page).locator('.letter')).toContainText('Copper Moth')
+  } finally {
+    server.kill()
+    await ended
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+  }
 })

@@ -61,8 +61,9 @@ export function goodSecret(first) {
   }
 }
 
-/** What the party server needs: `record` for createLeague, and `wrap` for the
- * league it makes. `file` is a store of its own, never the real league's. */
+/** What the party server needs: `record` for createLeague, `wrap` for the league it
+ * makes, and `ahead`, which is how far the clock has been moved on. `file` is a store
+ * of its own, never the real league's. */
 export function demo(file, { clock = Date.now, fresh = false } = {}) {
   // Skipping a night deals the next one there and then, so shots are looked up.
   supply(reader(table.shots))
@@ -84,7 +85,8 @@ export function demo(file, { clock = Date.now, fresh = false } = {}) {
   }
   const keep = () => file.save(state)
   let pinned
-  const now = () => pinned ?? clock() + state.skipped * dayLong + state.later
+  const ahead = () => state.skipped * dayLong + state.later
+  const now = () => pinned ?? clock() + ahead()
   /** Does something at a time of its own, in whole milliseconds like any other. */
   function at(time, act) {
     pinned = Math.round(time)
@@ -206,5 +208,6 @@ export function demo(file, { clock = Date.now, fresh = false } = {}) {
       ...(state.league ? {} : { secret: goodSecret(state.first) }),
     },
     wrap,
+    ahead,
   }
 }

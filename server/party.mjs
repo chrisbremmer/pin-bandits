@@ -81,6 +81,8 @@ export async function partyServer({
   league: record = {},
   // Something to stand between requests and the league. Only the demo does.
   wrap = (league) => league,
+  // How far the demo's clock has been moved on, which its page has to know.
+  ahead,
   // Deal each day's vault before anybody asks for it.
   warm = false,
   log = console.error,
@@ -88,7 +90,7 @@ export async function partyServer({
   await initPhysics()
   const handle = createLobby({ now: clock, maxRooms })
   const league = typeof record === 'string' ? undefined : wrap(createLeague({ now: clock, ...record }))
-  const files = site(root)
+  const files = site(root, ahead)
   const allowed = new Set([hostname().toLowerCase(), ...hosts.map((h) => h.trim().toLowerCase())])
   const mayAsk = meter(requests.burst, requests.perSecond, clock)
   const mayJoin = meter(joins.burst, joins.perSecond, clock)
@@ -221,16 +223,14 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   }
   // A file each, so that both demos and a real crew can be open at the same time.
   const path = leaguePath(process.env, preview ? 'pb3' : demoing ? 'demo' : 'league')
-  let file, league, wrap
+  let file, league, wrap, ahead
   try {
     // The demo keeps more than a league in its file, and looks it over by itself.
     file = fileStore(path, demoing ? {} : { check: checkRecord })
     // Read now, while a file nobody can use still costs only the league. It is
     // left as it is: without a league, nothing is ever saved over it.
     if (demoing) {
-      const { record, wrap: around } = demo(file, { fresh: process.argv.includes('--fresh') })
-      league = record
-      wrap = around
+      ;({ record: league, wrap, ahead } = demo(file, { fresh: process.argv.includes('--fresh') }))
     } else {
       const record = file.load()
       league = { load: () => record, save: file.save }
@@ -250,7 +250,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     hosts: (process.env.PARTY_HOSTS ?? '').split(',').filter(Boolean),
     ...(process.env.PARTY_DIST ? { root: process.env.PARTY_DIST } : {}),
     league,
-    ...(wrap ? { wrap } : {}),
+    ...(wrap ? { wrap, ahead } : {}),
     warm: true,
   })
   // Ctrl+C must not cost the league its last quarter second: exiting writes it.
