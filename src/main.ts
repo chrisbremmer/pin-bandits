@@ -1515,10 +1515,10 @@ async function boot() {
   // room. Today's vault explains itself, to those who came for it.
   const linked = addressed(location.hash)
   if (linked) come()
-  arrived = frame
   // Whoever has only ever been here for today's vault is not met by another game.
   const came = linked || (!frame && !dialog.open && !met() && today.known())
   if (came || today.waiting()) {
+    arrived = frame
     void today.boot(linked, came).then((there) => {
       arrived = undefined
       if (!there && !linked) welcome()
