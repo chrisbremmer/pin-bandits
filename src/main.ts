@@ -1170,6 +1170,7 @@ function go(id: string) {
     case 'left':
     case 'right':
       rail = cmd === 'left' ? -1 : 1
+      frame?.pointed?.(game)
       display(game)
       break
     case 'quiet':
@@ -1506,6 +1507,7 @@ document.addEventListener('keydown', (e) => {
   if (/^[1-5]$/.test(e.key) && aiming() && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
     lane = Number(e.key) - 1
     picked = true
+    frame?.pointed?.(game)
     display(game)
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -1549,6 +1551,7 @@ async function boot() {
     if (game && !busy && physical(game) && !side(game)) {
       lane = n
       picked = true
+      frame?.pointed?.(game)
       display(game)
     }
   })

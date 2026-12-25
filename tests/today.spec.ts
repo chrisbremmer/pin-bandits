@@ -377,10 +377,10 @@ test.describe('with a league', () => {
     // Mabel rings on a first night. Nearly always she has looked hers up, and then she says so.
     const { mabel } = await ask<Glass>(page, 'glass', { day: await tonight(page) })
     await expect(page.locator('.chip', { hasText: 'Mabel' }).first()).toContainText(
-      mabel!.works ? '1 of 2 works' : 'at random',
+      mabel!.works ? 'looked up' : 'at random',
     )
     await expect(page.locator('.lockplate')).toContainText(
-      mabel!.works ? 'One of these on each ball works. I looked them up.' : 'nobody yet',
+      mabel!.works ? 'I looked them up. On each ball at least one of these works.' : 'nobody yet',
     )
 
     // Planned in pencil, ball by ball, with nothing on the plate that adds up.
@@ -420,9 +420,10 @@ test.describe('with a league', () => {
     await expect(dialog(page).locator('.crew .you').first()).toContainText('Ball ' + plan.length)
     if (chalk.length < plan.length)
       await expect(dialog(page).locator('.credit')).toContainText('where nobody had been')
+    // Most of the crew are still to come, so it gives nobody's chalk away.
     const line = await dialog(page).locator('#line').innerText()
     expect(line).toMatch(
-      /^Pin Bandits, \w{3} \d+ \w{3,4}: cracked on ball [34](, .*glass)?, with (one|two|three|four) balls? .*\. Night Shift\. http\S+#today$/,
+      /^Pin Bandits, \w{3} \d+ \w{3,4}: cracked on ball [34](, [^,]*glass[^,]*)?\. Night Shift\. http\S+#today$/,
     )
 
     // The glass is still there, with the shots that did it.
@@ -573,7 +574,7 @@ test.describe('with a league', () => {
     await pencil(page, plan)
     await command(page, 'today:crack').click()
     // It is set on nobody's line and in no chute that the plan needs, and it waits for its player.
-    await expect(command(page, 'drop')).toContainText('this ball is your own: aim it')
+    await expect(command(page, 'drop')).toContainText('your own ball: at random')
     const aimed = page.locator('#board button[aria-pressed="true"]')
     const chute = await aimed.getAttribute('aria-keyshortcuts')
     expect(plan.filter(chalked).map((l) => String(l.lane + 1))).not.toContain(chute)
@@ -892,11 +893,7 @@ test.describe('with a league', () => {
       await expect(lit).toHaveCount(line ? 1 : 0)
       if (line) await expect(lit).toBeInViewport({ ratio: 1 })
       await expect(command(page, 'drop')).toContainText(
-        line
-          ? line.you
-            ? 'on your own chalk'
-            : `on ${line.name}’s chalk`
-          : 'no chalk helps: aim it yourself',
+        line ? (line.you ? 'on your own chalk' : `on ${line.name}’s chalk`) : 'no chalk helps: at random',
       )
       await perform(page, command(page, 'drop'))
       const { playing, crack } = await ask<Daily>(page, 'daily', { day })
@@ -1048,9 +1045,7 @@ test.describe('with a league', () => {
     await command(page, 'today:invite').click()
     await expect(command(page, 'today:invite')).toContainText('Copied')
     const pasted = () => page.evaluate(() => navigator.clipboard.readText())
-    const [, link] = /^I left chalk on tonight’s vault\. .+ are yours\. (\S+#today\/\w{10})$/.exec(
-      await pasted(),
-    )!
+    const [, link] = /^I left chalk on tonight’s vault\. .+\. (\S+#today\/\w{10})$/.exec(await pasted())!
     const { crews } = await ask<{ crews: Crew[] }>(page, 'me')
     const crew = crews[0].name
     await command(page, 'frame:glass').click()

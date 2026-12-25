@@ -863,7 +863,8 @@ export function createLeague({
         ring(data.day, d, me.id, now)
         return { mabel: null, ...mabelOf(d, me.id) }
       }
-      return glass(me, data.day, d, n < first, back)
+      // Whoever reads an old paper has friends in town who do too, and those bring nothing to it.
+      return glass(me, data.day, d, n < first || !!data.late, back)
     }
     if (op === 'openings') {
       verify(mine?.crack?.ball || mine?.paid, 'Open it first.', 'sealed', 403)

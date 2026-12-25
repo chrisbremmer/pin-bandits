@@ -114,12 +114,12 @@ export function lock(cells: Cell[], read = false) {
     })
     .join('')}</span>`
 }
-/** The lock with nothing said of it, or with the whole picture lit. */
-export const bare = (rules: Twist, state: 'blank' | 'lit' = 'blank'): Cell[] =>
+/** The lock with nothing said of it but what is `lit`. */
+export const bare = (rules: Twist, lit: number[] = []): Cell[] =>
   Array.from({ length: 9 }, (_, id) => ({
     id,
     want: wanted({ twist: rules }).includes(id),
-    state,
+    state: lit.includes(id) ? 'lit' : 'blank',
     balls: [],
     taken: [],
   }))
@@ -226,9 +226,10 @@ export function chips(o: {
       const others = l.also ?? []
       const name = l.own ? (l.you ? 'Your own' : l.name + '’s own') : l.you ? 'You' : l.name
       // Mabel's are nobody's advice, and whoever reads them should know. Where she has looked
-      // them up both say the same: which of the two it is, is for the player to find out.
-      // It was so of the glass before the first ball. After that the way may be shut.
-      const hers = !o.works ? 'at random' : o.game.step ? 'looked up' : '1 of 2 works'
+      // them up both say the same: which of them works is for the player to find out. What that
+      // is worth is said over the board, of the glass before the first ball. After that the way
+      // may be shut.
+      const hers = o.works ? 'looked up' : 'at random'
       const kind = (p: Face) => (p.standin ? 'stand-in' : p.id ? '' : hers)
       const called = [l, ...others].map((p) => (p.you ? 'You' : [p.name, kind(p)].filter(Boolean).join(', ')))
       // The same chute without it is another ball, and on some nights there is only one.
@@ -239,7 +240,7 @@ export function chips(o: {
     .join('')}</div>`
 }
 /** What she says when she has looked them up, over the glass of such a ball. */
-export const lookedUp = 'Mabel: “One of these on each ball works. I looked them up.”'
+export const lookedUp = 'Mabel: “I looked them up. On each ball at least one of these works.”'
 const tenths = (p: number) => Math.round(10 * p)
 const times = (p: number) =>
   tenths(p) > 9
@@ -303,7 +304,7 @@ export function coming(
   if (!most)
     return {
       back: false,
-      says: o.old ? 'no new chalk comes in here' : been ? 'everybody has been' : 'nobody else is coming',
+      says: o.old ? 'that night is over' : been ? 'everybody has been' : 'nobody else is coming',
     }
   const more = (n: number) => `${low(n)} ${been ? 'more ' : ''}${n === 1 ? 'friend' : 'friends'}`
   const about = (p: number) =>
@@ -362,8 +363,9 @@ export function controls(o: {
   /** The next ball goes by itself, in so many milliseconds, of which some have gone. */
   beat?: { ms: number; gone: number }
   /** Without chalk: the player has set it by hand, or it was drawn by lot because none
-   * helps, or because the ball is `yours` and has none. A look round has no chalk to speak of. */
-  own?: 'hand' | 'lot' | 'yours'
+   * helps, because the ball is `yours` and has none, or because the player will not have the
+   * chalk there is and is `off` it. A look round has no chalk to speak of. */
+  own?: 'hand' | 'lot' | 'yours' | 'off'
   /** There is chalk that would, down a chute or with a nudge that the plan needs. */
   helps?: boolean
   /** A later ball of the plan that needs the chute this one would shut, or `chalk` where a
@@ -383,15 +385,22 @@ export function controls(o: {
     o.needed === undefined
       ? ''
       : `${o.needed === 'chalk' ? 'a sure way' : `ball ${o.needed + 1}`} needs this chute`
-  const says = o.follow
-    ? [`on ${whose(o.follow)}`, needs || (dull ? 'nothing new' : '')].filter(Boolean).join(', ')
-    : o.own === 'hand'
-      ? needs || 'a shot of your own'
-      : o.own === 'yours'
-        ? 'this ball is your own: aim it'
+  // Until somebody aims it the button has, and it says how.
+  const lot = {
+    yours: 'your own ball',
+    off: 'off the chalk',
+    lot: `no chalk ${o.helps ? 'fits' : 'helps'}`,
+  }
+  // There is room for two lines. Whose chalk it is the lit name says as well, and this it does not.
+  const says =
+    needs ||
+    (o.follow
+      ? `on ${whose(o.follow)}${dull ? ', nothing new' : ''}`
+      : o.own === 'hand'
+        ? 'a shot of your own'
         : o.own
-          ? `no chalk ${o.helps ? 'fits' : 'helps'}: aim it yourself`
-          : ''
+          ? lot[o.own] + ': at random'
+          : '')
   // A fuse goes on burning where it was when the glass is printed again.
   const fuse = o.beat ? `style="--fuse:${o.beat.ms}ms;--gone:${-Math.round(o.beat.gone)}ms"` : ''
   return `<div class="tilt">${o.beat ? hold() : `${side(-1)}<span>Rail</span>${side(1)}`}</div>
@@ -468,8 +477,9 @@ export const guidePanel = (day: string, own?: boolean) => `${mast(day)}<h2>How i
   <li>The pins stand a little differently for every ball. A line on ball 1 is no use on ball 2.</li>
   <li>On some nights ball 1 is your own: nobody’s chalk is on it before you have had your go. Your plan waits for that ball, and plays itself after it if it left the plan its chutes.</li>
   <li>On a ball of your own time slows down once. Tap left or right to nudge it.</li>
-  <li>Mabel, at the telephone exchange, rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots are picked at random and no advice, unless the glass says that she looked them up, which she tries on your first night and after three that held.</li>
-  <li>Once your first ball drops, no new chalk comes in. The run is played on the glass as it is then.</li></ul>
+  <li>Mabel, at the telephone exchange, rings right after your look or not at all: on your first night, when nobody else in your crews looked round the day before, and after two vaults in a row that held. Her shots hang on nobody’s glass but yours, picked at random and no advice, unless the glass says that she looked them up, which she tries on your first night and after three that held.</li>
+  <li>Once your first ball drops, no new chalk comes in. The run is played on the glass as it is then.</li>
+  <li>Keys: 1–5 aim, ← → tilt and nudge, Space drops.</li></ul>
   ${button('close', 'Back to the glass', 'red main', 'autofocus')}`
 
 // ---- What you leave ---------------------------------------------------------------
@@ -667,13 +677,15 @@ export interface Paper {
   quit?: string
 }
 export const copied = 'Copied. Paste it to your friends.'
+/** An address can hold anything, and a page prints it as text. */
+const plain = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 const paste = (o: { line?: string; copied?: boolean }) =>
   o.line
-    ? `<div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
+    ? `<div class="paste"><p id="line">${plain(o.line)}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
     : ''
 /** The one link with a seat behind it, and something to say with it. */
 const invitation = (crew: Crew, text: string) =>
-  `<div class="paste"><p id="invitation">${text}</p>${button('today:invite', 'Copy the invitation', 'ink strong')}<small>The link has a seat in ${crew.name} for whoever opens it.</small></div>`
+  `<div class="paste"><p id="invitation">${plain(text)}</p>${button('today:invite', 'Copy the invitation', 'ink strong')}<small>The link has a seat in ${crew.name} for whoever opens it.</small></div>`
 /** The latest of the news. A big crew's would push everything else off the page. */
 const latest = (all: string[], most = 5) =>
   all.length > most ? [`${count(all.length - most + 1)} more of you have been.`, ...all.slice(1 - most)] : all

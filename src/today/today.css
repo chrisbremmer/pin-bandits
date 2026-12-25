@@ -706,6 +706,14 @@ dialog:has(.mast) button.main {
 dialog:has(.mast) button.main:disabled {
   opacity: 0.6;
 }
+/* However much news a front page has, the one thing to press is in view, and the paper goes
+   on under it. */
+.racket:not(:has(.verdict)) > .main {
+  position: sticky;
+  z-index: 1;
+  bottom: -14px;
+  filter: drop-shadow(0 0 5px #fbefcd) drop-shadow(0 0 9px #fbefcd);
+}
 dialog p.problem {
   color: #a3200f !important;
   font-weight: 700;
@@ -1300,6 +1308,19 @@ dialog .demo p {
   dialog:has(.mast) h2 {
     font-size: 27px;
   }
+  .scene {
+    grid-template-columns: 114px 1fr;
+    gap: 7px;
+    min-height: 100px;
+    padding: 7px;
+  }
+  .scene .nine {
+    --cell: 21px;
+    padding: 8px 4px;
+  }
+  .scene p b {
+    font-size: 15px;
+  }
   dialog:has(.mast) button.shut {
     font-size: 16px;
   }
@@ -1570,6 +1591,45 @@ dialog .demo p {
   .offer {
     grid-template-columns: 1fr;
   }
+  /* However many names a ball has, the buttons under them stay in view. The names that do
+     not fit over them slide, and fade out where there is more to see. */
+  .chips {
+    --room: max(48px, 100dvh - 690px);
+    min-height: min(94px, var(--room));
+    max-height: var(--room);
+    padding: 2px;
+    overflow-y: auto;
+    scroll-padding-bottom: 22px;
+    scrollbar-width: thin;
+    scrollbar-color: #c78735 #0000;
+  }
+  .chips.more {
+    padding-bottom: 22px;
+    mask-image: linear-gradient(#000 calc(100% - 22px), #0000);
+  }
+}
+/* Three names in three rows are as much as a low window holds. */
+@media (min-aspect-ratio: 6/5) and (min-height: 621px) and (max-height: 880px) {
+  .chips {
+    --room: max(48px, 100dvh - 620px);
+  }
+  .lockplate {
+    --cell: clamp(26px, 11cqw, 36px);
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 8px 9px 7px;
+  }
+  .offer button {
+    min-height: 54px;
+    padding: 5px 6px;
+  }
+  .how-measured {
+    min-height: 30px;
+    margin-top: 2px;
+  }
+  .tell {
+    margin-bottom: 5px;
+  }
 }
 /* ---- The lookout ----
    The raccoon says nothing here. What it shouts in the other game is about riches. */
@@ -1613,6 +1673,10 @@ dialog .demo p {
     --spare: calc(100dvh - 366px - var(--pad) - var(--cab) * 1.188);
     --up: clamp(0px, (var(--spare) - 28px) * 999, min(var(--spare), 80px));
   }
+  /* Where a vault is only looked at, two lines and a button stand under the names. */
+  #app:has(.lockplate):has(#controls [data-cmd='frame:exit']) {
+    --spare: calc(100dvh - 412px - var(--pad) - var(--cab) * 1.188);
+  }
   .lockplate {
     margin-top: var(--up);
   }
@@ -1645,6 +1709,10 @@ dialog .demo p {
   }
   .racket > * {
     break-inside: avoid;
+  }
+  .racket:not(:has(.verdict)) > .main {
+    position: static;
+    filter: none;
   }
   .racket > :is(.mast, h2, .mast + .shut) {
     column-span: all;
