@@ -37,6 +37,8 @@ export interface Twist {
   nudges?: number
   /** Each chute may be used once during setup. */
   once?: boolean
+  /** The chute the watchman sits at. It is shut for the whole setup. */
+  watch?: number
   /** Every award behind these doors, or behind all of them, at this percentage. */
   bonus?: { percent: number; modes?: Mode[] }
   /** The Getaway's own percentage. It is the one door that nobody has to open. */
@@ -65,7 +67,7 @@ export type Table = {
 export const setupDrops = (twist: Twist | null) => twist?.drops ?? 4
 export const nudgesLeft = (g: Table) => (g.twist?.nudges ?? setupDrops(g.twist)) - g.nudged
 export const chuteShut = (g: Table, lane: number) =>
-  g.phase === 'setup' && !!g.twist?.once && g.chutes.includes(lane)
+  g.phase === 'setup' && (g.twist?.watch === lane || (!!g.twist?.once && g.chutes.includes(lane)))
 /** Whether the house lets this setup drop through. */
 export const allows = (g: Table, lane: number, nudge: number) =>
   !chuteShut(g, lane) && (!nudge || nudgesLeft(g) > 0)
@@ -90,6 +92,7 @@ export const onBoard = (g: Table & { step: number; mode: Mode | null }) => ({
   machines: g.twist?.machines,
   shut: [0, 1, 2, 3, 4].filter((lane) => chuteShut(g, lane)),
   last: g.phase === 'setup' && g.step === setupDrops(g.twist) - 1,
+  ...(g.phase === 'setup' && g.twist?.watch !== undefined && { watch: g.twist.watch }),
   ...(rate(g.twist, g.mode) !== 100 && { percent: rate(g.twist, g.mode) }),
 })
 
@@ -246,6 +249,7 @@ export function checkTwist(value: unknown): Twist {
     'drops',
     'nudges',
     'once',
+    'watch',
     'bonus',
     'getaway',
     'shut',
@@ -269,6 +273,7 @@ export function checkTwist(value: unknown): Twist {
   put('drops', (v) => whole(v, 3, 4, 'drops'))
   put('nudges', (v) => whole(v, 0, 4, 'nudges'))
   put('once', (v) => (typeof v === 'boolean' ? v : bad('once')))
+  put('watch', (v) => whole(v, 0, 4, 'watch'))
   put('bonus', (v) => {
     const part = fields(v, 'bonus', ['percent', 'modes'])
     const percent = part('percent', (n) => whole(n, 0, 300, 'bonus.percent')) ?? bad('bonus.percent')

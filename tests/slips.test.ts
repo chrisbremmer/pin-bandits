@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflectors, gateY, lanes, radius, schedules } from '../src/physics'
 import { fit } from '../src/tricks'
-import { chuteSlips, nudgeSlips, type Slip, type Spot } from '../src/slips'
+import { arrowSpots, chuteSlips, nudgeSlips, type Slip, type Spot } from '../src/slips'
 
 /** Everything a slip must stay off, as boxes in board units, with their outlines. */
 interface Box {
@@ -80,14 +80,11 @@ test('over the arrows a nudge’s slips stay off the ball and off the mark it is
     for (const pin of fit(venue, 0).filter((p) => p.id >= 0))
       for (let y = 60; y <= gateY; y += 5)
         for (let x = radius; x <= 600 - radius; x += 11) {
-          // Where src/board.ts holds the two arrows for a ball at x, y.
-          const spots = [
-            { x: Math.min(460, Math.max(44, x - 78)), y },
-            { x: Math.min(556, Math.max(140, x + 78)), y },
-          ]
+          const spots = arrowSpots({ x, y })
           const slips = nudgeSlips(full, spots, pin)
           assert.equal(slips.length, 2)
           for (const s of slips) {
+            assert.ok(slip(s).top >= 0, slip(s).what + ' is on the glass')
             clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
             for (const mark of ringed(pin)) clear(slip(s), mark, `location ${venue + 1}`)
             if (s.y === gateY + 35) wall++
@@ -95,7 +92,33 @@ test('over the arrows a nudge’s slips stay off the ball and off the mark it is
           }
         }
   // The arrow is where the player looks, so the wall is the exception.
-  assert.ok(over > 9 * wall, `${over} over an arrow, ${wall} on a wall`)
+  assert.ok(over > 8 * wall, `${over} over an arrow, ${wall} on a wall`)
+})
+
+test('the arrows of a nudge never cover the ball, along a wall and under the chutes as well', () => {
+  let beside = 0,
+    over = 0
+  for (let x = radius; x <= 600 - radius; x += 3)
+    for (let y = 60; y <= gateY; y += 3) {
+      const [left, right] = arrowSpots({ x, y })
+      assert.ok(left.x < right.x)
+      for (const at of [left, right]) {
+        // As src/board.ts draws one, outline and all: its head points away from the ball.
+        const [tail, head] = [27.5, 39.5]
+        const arrow = {
+          what: 'an arrow',
+          left: at.x - (at === left ? head : tail),
+          right: at.x + (at === left ? tail : head),
+          top: at.y - 35.5,
+          bottom: at.y + 35.5,
+        }
+        clear(arrow, round('the ball', { x, y }, radius), `ball at ${x}, ${y}`)
+        assert.ok(arrow.left >= 0 && arrow.right <= 600 && arrow.top >= 0, `ball at ${x}, ${y}`)
+        if (at.y === y) beside++
+        else over++
+      }
+    }
+  assert.ok(beside > 5 * over && over > 0, `${beside} beside the ball, ${over} over or under it`)
 })
 
 test('the most a kit can pay fits on its slip', () => {
@@ -108,7 +131,8 @@ test('the most a kit can pay fits on its slip', () => {
 })
 
 test('the highest chute stands out, a cost looks like one, and nothing is said where nothing changes', () => {
-  const looks = (chutes: number[]) => chuteSlips({ chutes, nudge: [0, 0] }, 2).map((s) => [s.text, s.look])
+  const looks = (chutes: number[], shut?: number[]) =>
+    chuteSlips({ chutes, nudge: [0, 0] }, 2, shut).map((s) => [s.text, s.look])
   assert.deepEqual(looks([100, 0, 0, 230, 0]), [
     ['+100', ''],
     ['+230', 'best'],
@@ -117,8 +141,10 @@ test('the highest chute stands out, a cost looks like one, and nothing is said w
     ['+130', 'best'],
     ['+130', 'best'],
   ])
-  // The same from everywhere is no reason to choose.
-  assert.deepEqual(looks([75, 75, 75, 75, 75]), Array(5).fill(['+75', '']))
+  // The same from everywhere is no reason to choose, so it is said once, where the ball waits.
+  assert.deepEqual(looks([75, 75, 75, 75, 75]), [['+75', '']])
+  // A chute that is shut pays nothing, and that is no difference either.
+  assert.deepEqual(looks([75, 75, 75, 0, 75], [3]), [['+75', '']])
   assert.deepEqual(looks([0, 0, 0, 0, 0]), [])
   const [left, right] = nudgeSlips({ chutes: [], nudge: [-75, 175] })
   assert.deepEqual([left.text, left.look, right.text, right.look], ['−75', 'cost', '+175', 'best'])

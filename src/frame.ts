@@ -26,6 +26,8 @@ export interface Frame {
   on: Record<string, () => void>
   /** The plate over the heist, in place of the twist's own. */
   plate?(g: Game): string
+  /** How to play this, in place of the game's own guide. */
+  guide?(): string
   /** A line for an open door, in place of its pitch. */
   odds?(g: Game, door: Mode): string
   /** The heist is still short of what its frame asks. The cabinet then keeps its

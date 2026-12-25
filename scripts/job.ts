@@ -17,11 +17,14 @@ import {
   dice,
   heedless,
   heist,
+  hooded,
   newcomer,
   read,
   regular,
   sharp,
+  spot,
   take,
+  thumb,
   trial,
   type Player,
   type Pull,
@@ -29,7 +32,7 @@ import {
 
 const { cracked, stops, tiers } = desk
 const jobs = Number(process.env.PB_JOBS ?? 2000)
-const people = [newcomer, regular, sharp, heedless]
+const people = [newcomer, regular, sharp, heedless, hooded, thumb]
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
 const paidBy = (g: Game, label: string) => sum(g.events.filter((e) => e.label === label).map((e) => e.points))
 
@@ -44,6 +47,8 @@ type Played = {
   score: number
   marks: number
   kit: number
+  /** The kit in hand could have paid the target by itself, down its best route. */
+  alone: boolean
   pulls: Pull[]
 }
 /** One whole job, with every heist it took, every card it showed and everybody the
@@ -65,7 +70,8 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
     }
     const v = desk.vault(sheet, cased)
     const { stop, kit } = sheet
-    const { g, pulls } = heist(p, v, roll)
+    const { g, pulls } = heist(p, v, roll),
+      { nudges, watch } = spot(v)
     heists.push({
       stop,
       venue: v.venue,
@@ -75,6 +81,7 @@ function play(p: Player, tier: number, turn: number, books: tin.Books) {
       score: g.setup + g.bonus,
       marks: paidBy(g, 'Marked symbol') + paidBy(g, 'Marked cup'),
       kit: sum(kit.map((id) => paidBy(g, gadget(id)!.name))),
+      alone: read(kit, nudges, watch).route(0, 0) >= v.target,
       pulls,
     })
     sheet = desk.settle(sheet, g, cased)
@@ -157,36 +164,33 @@ const gate = gadgets.map((g) => {
   return { g, ignored, aimed, accident: ignored / aimed, moved: adds({ ...planner, blind: 0 }, 'moved') }
 })
 
-/** The most any kit of this many can pay on one vault, with every nudge allowed or
- * with the one that Steady Hands leaves. */
+/** The most that every kit of this many can pay on one vault, the least first, with
+ * every nudge allowed or with the one that Steady Hands leaves. */
 function largest(size: number) {
-  let top = 0,
-    best: string[] = []
+  const all: { top: number; kit: string[] }[] = []
   const add = (from: number, kit: string[]) => {
-    if (kit.length < size) {
-      for (let i = from; i < gadgets.length; i++) add(i + 1, [...kit, gadgets[i].id])
-      return
-    }
-    for (const nudges of [4, 1]) {
-      const most = read(kit, nudges).route(0, 0)
-      if (most > top) [top, best] = [most, kit]
-    }
+    if (kit.length === size)
+      all.push({ top: Math.max(...[4, 1].map((nudges) => read(kit, nudges).route(0, 0))), kit })
+    else for (let i = from; i < gadgets.length; i++) add(i + 1, [...kit, gadgets[i].id])
   }
   add(0, [])
-  return { top, best }
+  return all.sort((a, b) => a.top - b.top)
 }
-const lowest = upTo(stops).map((stop) =>
-  Math.min(...upTo(5000).map((seed) => desk.tour(seed, 2)[stop].target)),
-)
-const most = upTo(stops - 1).map((i) => largest(i + 1))
+/** The lowest target each vault can have on a tier. */
+const lowest = tiers.map((_, tier) => {
+  const tours = upTo(5000).map((seed) => desk.tour(seed, tier))
+  return upTo(stops).map((stop) => Math.min(...tours.map((plan) => plan[stop].target)))
+})
+const kits = upTo(stops - 1).map((i) => largest(i + 1)),
+  most = kits.map((all) => all.at(-1)!)
 
 console.log(
-  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A sharp player never slips and plans the kit's route over the drops that are left. The regular who ignores the kit holds the same gadgets and never looks at them. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, the others the one they reckon adds the most at the locations ahead.`,
+  `${n(jobs)} jobs a row, the same jobs for everybody. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Three more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. The last only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, the others the one they reckon adds the most at the locations ahead.`,
 )
 
 say('The goals, in the order that counts when they fight. "About" is within seven points in a hundred.')
 const about = (x: number, goal: number) => Math.abs(x - goal) <= 0.07
-const [reads, ignores] = [finished(1, regular), finished(1, heedless)]
+const [reads, ignores, blinkered] = [regular, heedless, hooded].map((p) => finished(1, p))
 const picks = gadgets.map((g) => taken(regular, g.id))
 const accidents = gate.map((g) => g.accident)
 const atHome = inRoom(played[1][1])
@@ -208,6 +212,16 @@ const goals: [string, string, boolean][] = [
     ignores <= reads / 2,
   ],
   [
+    'So does looking: on Journeyman the regular who ignores the board finishes at least 10 in 100 fewer',
+    `${pct(blinkered)} against ${pct(reads)}`,
+    blinkered <= reads - 0.1,
+  ],
+  [
+    'Apprentice: a thumb that only taps Drop fails most jobs',
+    pct(finished(0, thumb)) + ' finished',
+    finished(0, thumb) < 0.25,
+  ],
+  [
     'No gadget is the pick every time or never: a regular takes each one about 15 to 60% of the time',
     span(picks),
     picks.every((x) => x > 0.13 && x < 0.62),
@@ -219,8 +233,8 @@ const goals: [string, string, boolean][] = [
   ],
   [
     'No kit reaches a Master target by itself where it can first be held',
-    `${n(most[3].top)} against ${n(lowest[4])} with four gadgets`,
-    most.every(({ top }, i) => top < lowest[i + 1]),
+    `${n(most[3].top)} against ${n(lowest[2][4])} with four gadgets`,
+    most.every(({ top }, i) => top < lowest[2][i + 1]),
   ],
   [
     'The gate: less than half of what a gadget is worth comes by accident',
@@ -362,17 +376,42 @@ table(
 )
 
 say(
-  'The most a kit can pay on one vault, over every kit, with every nudge allowed or only one, against the lowest target a Master job can set where that many gadgets are first held.',
+  'The most a kit can pay on one vault, over every kit, with every nudge allowed or only one, and how many of all kits could pay the lowest target of a tier by themselves where that many gadgets are first held.',
 )
 table(
   2,
-  ['Gadgets', 'Kit', 'Most it can pay', 'Lowest Master target'],
-  most.map(({ top, best }, i) => [
+  ['Gadgets', 'Kit', 'Most it can pay', ...tiers.map((t) => t.name)],
+  most.map(({ top, kit }, i) => [
     String(i + 1),
-    best.map((id) => gadget(id)!.name).join(', '),
+    kit.map((id) => gadget(id)!.name).join(', '),
     n(top),
-    n(lowest[i + 1]),
+    ...lowest.map((all) => `${pct(share(kits[i], (k) => k.top >= all[i + 1]))} reach ${n(all[i + 1])}`),
   ]),
+)
+
+say(
+  'And in whole jobs: how many of the vaults on the table the kit in hand could have cracked by itself, with every drop made for it and not one point from the ball.',
+)
+table(
+  2,
+  ['Tier', 'Player', ...heads],
+  tiers.flatMap((tier, t) =>
+    [regular, sharp].map((p) => {
+      const heists = played[t][people.indexOf(p)].flatMap((r) => r.heists)
+      return [
+        tier.name,
+        p.name,
+        ...upTo(stops).map((stop) =>
+          pct(
+            share(
+              heists.filter((h) => h.stop === stop),
+              (h) => h.alone,
+            ),
+          ),
+        ),
+      ]
+    }),
+  ),
 )
 
 // The scale each kind of player is at home on.

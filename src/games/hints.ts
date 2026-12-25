@@ -2,7 +2,7 @@
 // rail, the tokens on the plate and the cards worth offering. The rules never
 // read this file. It asks the function they pay from, so nothing here can
 // promise what a drop does not pay.
-import { gadget, kitPays, thumbs, type Gadget, type Heist, type Thumb } from './kit'
+import { gadget, kitPays, raised, thumbs, type Gadget, type Heist, type Thumb } from './kit'
 import { allows, setupDrops } from './twist'
 import type { Game } from '../rules'
 
@@ -12,8 +12,9 @@ const sum = (all: number[]) => all.reduce((n, points) => n + points, 0)
 /** What the kit pays for the drop as it is set and for each way to set it
  * otherwise. This drop only: the plan for the vault is the player's. */
 export function asks(g: Heist, { lane, rail }: Pick<Thumb, 'lane' | 'rail'>) {
-  const pay = (lane: number, rail: number, nudge = 0) =>
-    g.phase === 'setup' && allows(g, lane, nudge) ? sum(kitPays(g, { lane, rail, nudge })) : 0
+  const paid = (lane: number, rail: number, nudge = 0) =>
+    g.phase === 'setup' && allows(g, lane, nudge) ? kitPays(g, { lane, rail, nudge }) : []
+  const pay = (lane: number, rail: number, nudge = 0) => sum(paid(lane, rail, nudge))
   const flat = pay(lane, rail)
   const gain = (way: number) => (allows(g, lane, way) ? pay(lane, rail, way) - flat : 0)
   // The rail is set before anybody can nudge, so each side counts with the nudge
@@ -34,7 +35,25 @@ export function asks(g: Heist, { lane, rail }: Pick<Thumb, 'lane' | 'rail'>) {
     rail: [side(-1), side(1)],
     /** What a nudge to the left and one to the right would add, or take away. */
     nudge: [gain(-1), gain(1)],
+    /** What both marks pay on top: with a nudge to the left, with none and with one to the right. */
+    raise: [-1, 0, 1].map((way) => raised(paid(lane, rail, allows(g, lane, way) ? way : 0))),
+    /** The chutes used so far, where the kit minds: a used one is a move back, or the end of a plan. */
+    used: awake(g).some((c) => c.family === 'foot') ? lanes.filter((lane) => g.chutes.includes(lane)) : [],
   }
+}
+/** Whether some way to make this drop pays, and so has its slip before the ball is let go. */
+export const slipped = ({ chutes, rail, nudge }: ReturnType<typeof asks>) =>
+  [...chutes, ...rail.map((r) => r.points), ...nudge].some((points) => points > 0)
+/** Gadgets that could still pay on this vault and never will again after this drop.
+ * One that this very drop pays has not been lost. */
+export function lost(g: Heist, d: Thumb): Gadget[] {
+  if (g.phase !== 'setup' || !allows(g, d.lane, d.nudge)) return []
+  const paid = kitPays(g, d),
+    on = after(g, d)
+  if (on.landed.length === setupDrops(g.twist)) return []
+  const kit = (g.twist?.kit ?? []).map((id) => gadget(id)!),
+    up = awake(on)
+  return awake(g).filter((c) => !up.includes(c) && !paid[kit.indexOf(c)])
 }
 
 /** What each gadget in hand paid on the input just settled, read back off the ledger. */
@@ -87,21 +106,54 @@ export function awake(g: Heist): Gadget[] {
   })
 }
 
-/** What a kit gadget reads in a kit. */
-export const food = (card: Gadget, kit: string[]) =>
-  kit.map((id) => gadget(id)!).filter((c) => card.reads?.includes(c.family))
+/** A vault with nothing on it but a kit. */
+const bench = (kit: string[]): Heist => ({
+  phase: 'setup',
+  setup: 0,
+  tags: [],
+  nudged: 0,
+  chutes: [],
+  landed: [],
+  actions: [],
+  twist: { id: 'bench', name: 'A Bench', blurb: 'A bench.', kit },
+})
 const known = new Map<string, boolean>()
+function once(key: string, work: () => boolean) {
+  if (!known.has(key)) known.set(key, work())
+  return known.get(key)!
+}
+/** Whether some drop of a vault pays both. */
+const pair = (a: Gadget, b: Gadget) => once('pair ' + [a.id, b.id].sort(), () => possible(bench([]), [a, b]))
+/** What a kit gadget has to read in a kit. One that takes two at a time reads only
+ * those that can pay on the same drop as another. */
+export function food(card: Gadget, kit: string[]) {
+  const all = kit.map((id) => gadget(id)!).filter((c) => card.reads?.includes(c.family))
+  return !card.reads || card.times!(1) ? all : all.filter((a) => all.some((b) => a !== b && pair(a, b)))
+}
 /** Whether a card is any use to somebody who holds this kit. Only a gadget that reads
  * others can fail to be: it needs something to read. */
-export function useful(card: Gadget, kit: string[]) {
-  if (!card.reads) return true
-  const key = [card.id, ...kit].join()
-  let fine = known.get(key)
-  if (fine === undefined) {
-    const bench = { phase: 'setup', setup: 0, tags: [], nudged: 0, chutes: [], landed: [], actions: [] }
-    const twist = { id: 'bench', name: 'A Bench', blurb: 'A bench.', kit: [...kit, card.id] }
-    fine = awake({ ...bench, twist }).includes(card)
-    known.set(key, fine)
-  }
-  return fine
+export const useful = (card: Gadget, kit: string[]) =>
+  !card.reads || once([card.id, ...kit].join(), () => awake(bench([...kit, card.id])).includes(card))
+/** The gadgets of a kit that no vault can pay as well as this one: what wakes the
+ * one puts the other to sleep. */
+export const fights = (card: Gadget, kit: string[]) =>
+  kit
+    .map((id) => gadget(id)!)
+    .filter((c) => c.earns && card.earns && !once('both ' + [c.id, card.id].sort(), () => both(c, card)))
+/** Whether four drops can pay each of the two at least once. */
+function both(a: Gadget, b: Gadget, g = bench([]), had = [false, false]): boolean {
+  if (had[0] && had[1]) return true
+  const last = setupDrops(g.twist) - g.landed.length - 1
+  if (last < 0) return false
+  const past = thumbs(g),
+    hands = a.family === 'hand' || b.family === 'hand',
+    feet = a.family !== 'hand' || b.family !== 'hand'
+  for (const lane of feet ? lanes : [0])
+    for (const nudge of hands ? [0, -1, 1] : [0])
+      for (const rail of hands ? [-1, 1] : [1]) {
+        const d = { lane, rail, nudge }
+        const now = [a, b].map((c, i) => had[i] || c.earns!(d, past, !last))
+        if (both(a, b, after(g, d), now)) return true
+      }
+  return false
 }

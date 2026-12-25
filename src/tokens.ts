@@ -3,19 +3,18 @@
 // What any of them says comes from src/games/hints.ts.
 import {
   createElement,
-  ArrowDownLeft,
-  ArrowDownRight,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
   BicepsFlexed,
+  ChevronsLeftRight,
+  ChevronsRight,
   Droplet,
-  Equal,
   EqualNot,
   Footprints,
   KeyRound,
   Layers2,
-  Menu,
+  Metronome,
   RotateCcw,
   type IconNode,
 } from 'lucide'
@@ -25,21 +24,21 @@ import type { asks } from './games/hints'
 const drawn = (icon: IconNode) => createElement(icon).outerHTML
 /** One short sign a gadget. Drawn where a letter would change with the phone's own fonts. */
 const signs: Record<string, string> = {
-  'left-glove': '1',
+  'pair-of-gloves': '1·5',
+  'knee-pads': '2·4',
   'plumb-bob': '3',
-  'right-glove': '5',
-  doorstop: drawn(Equal),
   'right-boot': drawn(ArrowRight),
   'left-boot': drawn(ArrowLeft),
-  'hand-mirror': drawn(ArrowLeftRight),
+  'side-step': '±1',
+  'skipping-rope': '±2',
   'long-rope': '3+',
-  'floor-plan': drawn(EqualNot),
+  'hand-mirror': drawn(ArrowLeftRight),
   'return-ticket': drawn(RotateCcw),
-  'left-shim': drawn(ArrowDownLeft),
-  'right-shim': drawn(ArrowDownRight),
-  'kid-gloves': '0',
+  'floor-plan': drawn(EqualNot),
+  'door-shim': drawn(ChevronsRight),
+  'crow-bar': drawn(ChevronsLeftRight),
+  metronome: drawn(Metronome),
   'rubber-mallet': '1×',
-  'spirit-level': drawn(Menu),
   'ring-of-keys': drawn(KeyRound),
   'matched-set': drawn(Layers2),
   'oil-can': drawn(Droplet),
@@ -50,36 +49,42 @@ const signs: Record<string, string> = {
 export const families: Record<Family, string> = {
   chute: 'Chute',
   foot: 'Footwork',
-  hand: 'Rail and nudge',
+  hand: 'Nudge',
   kit: 'Kit',
 }
 export const token = (g: Gadget, state = '') =>
   `<i class="token ${state}" aria-hidden="true">${signs[g.id]}</i>`
 
 /** The slot on the plate: one token a gadget, lit when it pays on the drop as it
- * is set, dark when it does not, crossed out when nothing can wake it on this vault. */
-export function slot(kit: string[], paid: number[], up: Gadget[]) {
+ * is set, dark when it does not, ringed red when this very drop would be the end of
+ * it, and crossed out when nothing can wake it on this vault. */
+export function slot(kit: string[], paid: number[], up: Gadget[], lost: Gadget[]) {
   const cards = kit.map((id) => gadget(id)!)
   return `<span class="tokens">${cards
-    .map((g, i) => token(g, paid[i] ? 'lit' : up.includes(g) ? '' : 'asleep'))
+    .map((g, i) => token(g, paid[i] ? 'lit' : lost.includes(g) ? 'risk' : up.includes(g) ? '' : 'asleep'))
     .join('')}</span>`
 }
 /** The same in words, for the plate's label. */
-export const spoken = (kit: string[], paid: number[], up: Gadget[]) =>
+export const spoken = (kit: string[], paid: number[], up: Gadget[], lost: Gadget[]) =>
   kit
     .map((id) => gadget(id)!)
     .map((g, i) =>
       paid[i]
         ? `${g.name} pays ${paid[i]} on this drop. `
-        : up.includes(g)
-          ? ''
-          : `${g.name} cannot pay again on this vault. `,
+        : lost.includes(g)
+          ? `${g.name} cannot pay on this vault any more after this drop. `
+          : up.includes(g)
+            ? ''
+            : `${g.name} cannot pay again on this vault. `,
     )
     .join('')
 const lamps = () => [...document.querySelectorAll<HTMLElement>('.jobplate .token')]
 /** The drop has changed under the thumb: a nudge has been called. */
 export function relight(paid: number[]) {
-  lamps().forEach((lamp, i) => lamp.classList.toggle('lit', !!paid[i]))
+  lamps().forEach((lamp, i) => {
+    lamp.classList.toggle('lit', !!paid[i])
+    lamp.classList.remove('risk')
+  })
   unstick()
 }
 /** Nothing is left to nudge for once one is called, or once the ball is past the gate. */

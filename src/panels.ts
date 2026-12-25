@@ -159,23 +159,27 @@ export function keys(g: Game) {
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
-export function guide() {
+/** Every room behind a door: what opens it, how it plays and what it pays. */
+export function rooms() {
   const rules = (m: keyof typeof helpText, name: string, pic: Icon) =>
     `<details class="rules"><summary>${icon(pic)}<b>${name}</b><small>${helpText[m].key}</small></summary><p>${helpText[m].text}</p>${helpText[
       m
     ].lines
       .map(([k, v]) => `<div class="line">${k}<strong>${v}</strong></div>`)
       .join('')}</details>`
+  return `${rules('getaway', titles.getaway, 'Car')}${rules('quiet', 'Quiet Crack', 'Moon')}${rules('chase', 'Pursuit', 'Zap')}${modes
+    .filter((m) => m !== 'getaway')
+    .map((m) => rules(m, titles[m], pictures[m]))
+    .join('')}`
+}
+export function guide() {
   return `<h2>How to play</h2>
  <ol class="steps"><li><b>Buy in.</b> Pick your chips. Bigger tables pay more and ask for a better score.</li>
  <li><b>Aim.</b> Pick a chute, tilt the rail and drop.</li>
  <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride.</li>
  <li><b>Tag.</b> Each new symbol pays 20 and helps open a bonus.</li>
  <li><b>Crack it.</b> After four drops, choose one bonus, or double down first. Your score sets the payout.</li></ol>
- <h3>The bonuses</h3>${rules('getaway', titles.getaway, 'Car')}${rules('quiet', 'Quiet Crack', 'Moon')}${rules('chase', 'Pursuit', 'Zap')}${modes
-   .filter((m) => m !== 'getaway')
-   .map((m) => rules(m, titles[m], pictures[m]))
-   .join('')}
+ <h3>The bonuses</h3>${rooms()}
  <h3>The locations</h3>${venues.map((v) => `<p class="venue-line"><b>${v.name}</b> ${v.blurb}</p>`).join('')}
  <h3>The Job</h3><p>Five vaults in a row, and each holds what somebody is owed. Score that much to crack it. Fall short and an alarm rings, and the third ends the job. What you take over the target goes in the tin and pays more people. No chips, no clock. Find it in the Lab, under Settings.</p>
  <h3>With friends</h3><p>Party opens live rooms for duels and five-round tournaments. Or finish a heist and send the challenge link. Everyone gets the same board and the same luck.</p>

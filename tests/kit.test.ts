@@ -2,8 +2,19 @@ import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
-import { dropName, gadget, gadgets, kitPays, kitSize, pays, type Gadget, type Thumb } from '../src/games/kit'
-import { asks, awake, food, useful } from '../src/games/hints'
+import {
+  dropName,
+  gadget,
+  gadgets,
+  kitPays,
+  kitSize,
+  pays,
+  twins,
+  type Gadget,
+  type Thumb,
+} from '../src/games/kit'
+import { asks, awake, fights, food, lost, slipped, useful } from '../src/games/hints'
+import { chuteSlips, nudgeSlips } from '../src/slips'
 import { allows, setupDrops, twistById, type Twist } from '../src/games/twist'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
@@ -57,10 +68,16 @@ const legal = (g: Game) =>
 
 /** Routes for each gadget, and how many times over its card is earned on each drop. */
 const cases: Record<string, [kit: string[], drops: string, times: number[]][]> = {
-  'left-glove': [[[], '1 2 1L- 1', [1, 0, 1, 1]]],
-  'plumb-bob': [[[], '3 3+ 1 5', [1, 1, 0, 0]]],
-  'right-glove': [[[], '5 4 5L 1', [1, 0, 1, 0]]],
-  doorstop: [[[], '2 2L+ 3 3', [0, 1, 0, 1]]],
+  // Nothing pays a first drop for its chute, and nothing pays for staying in one.
+  'pair-of-gloves': [
+    [[], '1 5 5 1', [0, 1, 0, 1]],
+    [[], '2 1 1L- 3', [0, 1, 0, 0]],
+  ],
+  'knee-pads': [
+    [[], '2 4 4 3', [0, 1, 0, 0]],
+    [[], '3 2 4 2+', [0, 1, 1, 1]],
+  ],
+  'plumb-bob': [[[], '3 3+ 1 3', [0, 0, 0, 1]]],
   // Past the fifth chute there is no sixth, and no way round to the first.
   'right-boot': [
     [[], '1 2 3L- 5', [0, 1, 1, 0]],
@@ -70,31 +87,40 @@ const cases: Record<string, [kit: string[], drops: string, times: number[]][]> =
     [[], '5 4 3L+ 1', [0, 1, 1, 0]],
     [[], '1 5 4 4', [0, 0, 1, 0]],
   ],
+  'side-step': [
+    [[], '2 3 2 4', [0, 1, 1, 0]],
+    [[], '5 1 1 2', [0, 0, 0, 1]],
+  ],
+  'skipping-rope': [
+    [[], '1 3 5 4', [0, 1, 1, 0]],
+    [[], '2 4 1 1', [0, 1, 0, 0]],
+  ],
+  'long-rope': [
+    [[], '1 4 1 3', [0, 1, 1, 0]],
+    [[], '5 1 4 2', [0, 1, 1, 0]],
+  ],
   // Nothing is opposite chute 3, not even chute 3.
   'hand-mirror': [
     [[], '1 5 2 4', [0, 1, 0, 1]],
     [[], '3 3 1 5', [0, 0, 0, 1]],
   ],
-  'long-rope': [
-    [[], '1 4 1 3', [0, 1, 1, 0]],
-    [[], '5 1 4 2', [0, 1, 1, 0]],
+  // A chute that was never left cannot be come back to.
+  'return-ticket': [
+    [[], '2 4 2 2', [0, 0, 1, 0]],
+    [[], '1 2 3 1', [0, 0, 0, 1]],
+    [[], '2 2 2 3', [0, 0, 0, 0]],
   ],
   'floor-plan': [
     [[], '1 2 3 5', [0, 0, 0, 1]],
     [[], '1 2 1 5', [0, 0, 0, 0]],
     [[], '1 2 3 2', [0, 0, 0, 0]],
   ],
-  'return-ticket': [
-    [[], '2 4 2 2', [0, 0, 0, 1]],
-    [[], '2 2 2 3', [0, 0, 0, 0]],
-  ],
-  'left-shim': [[[], '1L- 1- 1L+ 1L', [1, 0, 0, 0]]],
-  'right-shim': [[[], '1+ 1L+ 1- 1', [1, 0, 0, 0]]],
-  // The nudged drop is no drop before the nudge.
-  'kid-gloves': [
-    [[], '1 2 3- 4', [1, 1, 0, 0]],
-    [[], '1 1 1 1', [1, 1, 1, 1]],
-    [[], '1+ 1 1 1', [0, 0, 0, 0]],
+  'door-shim': [[[], '1L- 1+ 1L+ 1', [1, 1, 0, 0]]],
+  'crow-bar': [[[], '1L+ 1- 1+ 1L', [1, 1, 0, 0]]],
+  // A drop without a nudge in between is not the last nudge.
+  metronome: [
+    [[], '1- 1+ 1 1L-', [0, 1, 0, 1]],
+    [[], '1- 1- 1+ 1+', [0, 0, 1, 0]],
   ],
   'rubber-mallet': [
     [[], '1 2+ 3 4', [0, 0, 0, 1]],
@@ -102,24 +128,19 @@ const cases: Record<string, [kit: string[], drops: string, times: number[]][]> =
     [[], '1 2+ 3- 4', [0, 0, 0, 0]],
     [[], '1 2 3 4', [0, 0, 0, 0]],
   ],
-  // No nudge twice over is the same nudge.
-  'spirit-level': [
-    [[], '1L- 2L- 3L 4', [0, 1, 0, 0]],
-    [[], '1 2 3+ 4+', [0, 1, 0, 1]],
-  ],
   'ring-of-keys': [
-    [['left-glove', 'kid-gloves'], '1 2 1- 3', [2, 1, 1, 0]],
+    [['knee-pads', 'side-step'], '1 2 4 3', [0, 2, 1, 1]],
     // The oil is a kit gadget, and no key of the ring.
-    [['left-glove', 'oil-can'], '1 1 2 2', [1, 1, 0, 0]],
+    [['knee-pads', 'oil-can'], '1 2 2 4', [0, 1, 0, 1]],
   ],
   'matched-set': [
-    [['left-glove', 'kid-gloves'], '1 2 1- 1', [1, 0, 0, 0]],
-    [['left-glove', 'kid-gloves', 'spirit-level'], '1 1 2 1-', [1, 1, 1, 0]],
-    [['left-glove', 'oil-can', 'ring-of-keys'], '1 1 1 1', [0, 0, 0, 0]],
+    [['knee-pads', 'side-step'], '1 2 4 3', [0, 1, 0, 0]],
+    [['knee-pads', 'side-step', 'door-shim'], '1 2+ 3+ 3', [0, 1, 1, 0]],
+    [['knee-pads', 'oil-can', 'ring-of-keys'], '1 2 4 2', [0, 0, 0, 0]],
   ],
-  'oil-can': [[['left-glove', 'plumb-bob', 'kid-gloves'], '1 2 3- 5', [1, 0, 1, 0]]],
-  'dance-card': [[['hand-mirror', 'long-rope', 'kid-gloves'], '1 5 1 2', [0, 2, 2, 0]]],
-  'strong-arm': [[['left-shim', 'spirit-level', 'left-glove'], '1L- 2L- 3L 1', [1, 2, 0, 0]]],
+  'oil-can': [[['knee-pads', 'plumb-bob', 'side-step'], '1 2 3 5', [0, 1, 1, 0]]],
+  'dance-card': [[['hand-mirror', 'long-rope', 'knee-pads'], '1 5 1 2', [0, 2, 2, 0]]],
+  'strong-arm': [[['door-shim', 'metronome', 'knee-pads'], '1- 1+ 1L+ 2', [0, 2, 0, 0]]],
 }
 
 test('each of the twenty gadgets pays exactly what its card says, wherever the ball goes', () => {
@@ -129,26 +150,26 @@ test('each of the twenty gadgets pays exactly what its card says, wherever the b
   assert.deepEqual(
     gadgets.map((g) => [g.name, g.text]),
     [
-      ['Left Glove', 'A drop from chute 1 pays 210.'],
-      ['Plumb Bob', 'A drop from chute 3 pays 170.'],
-      ['Right Glove', 'A drop from chute 5 pays 210.'],
-      ['Doorstop', 'The same chute as your last drop pays 200.'],
-      ['Right Boot', 'One chute right of your last drop pays 230.'],
-      ['Left Boot', 'One chute left of your last drop pays 230.'],
-      ['Hand Mirror', 'The chute opposite your last one pays 210. Chute 3 has no opposite.'],
-      ['Long Rope', 'Moving three chutes or more pays 210.'],
-      ['Floor Plan', 'A different chute on every drop pays 530 on the last.'],
-      ['Return Ticket', 'Ending in the chute you began in pays 420.'],
-      ['Left Shim', 'Rail left and nudge left pays 140.'],
-      ['Right Shim', 'Rail right and nudge right pays 140.'],
-      ['Kid Gloves', 'Every drop before your first nudge pays 120.'],
-      ['Rubber Mallet', 'Exactly one nudge in the vault pays 440 on the last drop.'],
-      ['Spirit Level', 'The same rail and nudge as your last drop pays 160.'],
-      ['Ring of Keys', 'Every gadget that pays on a drop adds 60, kit gadgets aside.'],
-      ['Matched Set', 'Two or more gadgets paying on one drop add 160, kit gadgets aside.'],
-      ['Oil Can', 'Your chute gadgets pay 110 more.'],
-      ['Dance Card', 'Your footwork gadgets pay 130 more.'],
-      ['Strong Arm', 'Your rail and nudge gadgets pay 110 more.'],
+      ['Pair of Gloves', 'Moving to chute 1 or 5 pays 230.'],
+      ['Knee Pads', 'Moving to chute 2 or 4 pays 180.'],
+      ['Plumb Bob', 'Moving to chute 3 pays 360.'],
+      ['Right Boot', 'One chute right of your last drop pays 290.'],
+      ['Left Boot', 'One chute left of your last drop pays 290.'],
+      ['Side Step', 'Either chute next to your last one pays 170.'],
+      ['Skipping Rope', 'Skipping over one chute pays 190.'],
+      ['Long Rope', 'Moving three chutes or more pays 230. Chute 3 is too near to all.'],
+      ['Hand Mirror', 'The chute opposite your last one pays 240. Chute 3 has no opposite.'],
+      ['Return Ticket', 'Coming back to a chute you have left pays 260.'],
+      ['Floor Plan', 'A different chute on every drop pays 720 on the last.'],
+      ['Door Shim', 'Rail and nudge the same way pays 90.'],
+      ['Crow Bar', 'Rail one way and nudge the other pays 90.'],
+      ['Metronome', 'A nudge the other way from your last one pays 160.'],
+      ['Rubber Mallet', 'Exactly one nudge in the vault pays 530 on the last drop.'],
+      ['Ring of Keys', 'Every chute, footwork or nudge gadget that pays adds 60.'],
+      ['Matched Set', 'Two or more chute, footwork or nudge gadgets paying on one drop add 170.'],
+      ['Oil Can', 'Your chute gadgets pay 130 more.'],
+      ['Dance Card', 'Your footwork gadgets pay 110 more.'],
+      ['Strong Arm', 'Your nudge gadgets pay 60 more.'],
     ],
   )
   assert.deepEqual(
@@ -203,38 +224,43 @@ function earned(name: string, all: Drop[], n: number, drops: number): boolean {
     last = chutes[n - 1],
     { rail, nudge } = all[n],
     pushes = all.slice(0, n + 1).filter((d) => d.nudge).length,
+    before = all
+      .slice(0, n)
+      .filter((d) => d.nudge)
+      .pop(),
     end = n + 1 === drops
+  const step = last + '>' + now
   switch (name) {
-    case 'Left Glove':
-      return now === 1
+    case 'Pair of Gloves':
+      return n > 0 && now !== last && [1, 5].includes(now)
+    case 'Knee Pads':
+      return n > 0 && now !== last && [2, 4].includes(now)
     case 'Plumb Bob':
-      return now === 3
-    case 'Right Glove':
-      return now === 5
-    case 'Doorstop':
-      return n > 0 && now === last
+      return n > 0 && now !== last && now === 3
     case 'Right Boot':
-      return n > 0 && now - last === 1
+      return ['1>2', '2>3', '3>4', '4>5'].includes(step)
     case 'Left Boot':
-      return n > 0 && last - now === 1
-    case 'Hand Mirror':
-      return n > 0 && ['1>5', '5>1', '2>4', '4>2'].includes(last + '>' + now)
+      return ['5>4', '4>3', '3>2', '2>1'].includes(step)
+    case 'Side Step':
+      return ['1>2', '2>3', '3>4', '4>5', '5>4', '4>3', '3>2', '2>1'].includes(step)
+    case 'Skipping Rope':
+      return ['1>3', '2>4', '3>5', '5>3', '4>2', '3>1'].includes(step)
     case 'Long Rope':
-      return n > 0 && ['1>4', '1>5', '2>5', '4>1', '5>1', '5>2'].includes(last + '>' + now)
+      return ['1>4', '1>5', '2>5', '4>1', '5>1', '5>2'].includes(step)
+    case 'Hand Mirror':
+      return ['1>5', '5>1', '2>4', '4>2'].includes(step)
+    case 'Return Ticket':
+      return n > 0 && now !== last && chutes.indexOf(now) < n
     case 'Floor Plan':
       return end && chutes.every((c, i) => chutes.indexOf(c) === i)
-    case 'Return Ticket':
-      return end && now === chutes[0]
-    case 'Left Shim':
-      return rail === -1 && nudge === -1
-    case 'Right Shim':
-      return rail === 1 && nudge === 1
-    case 'Kid Gloves':
-      return pushes === 0
+    case 'Door Shim':
+      return (rail === -1 && nudge === -1) || (rail === 1 && nudge === 1)
+    case 'Crow Bar':
+      return (rail === -1 && nudge === 1) || (rail === 1 && nudge === -1)
+    case 'Metronome':
+      return !!nudge && !!before && before.nudge !== nudge
     case 'Rubber Mallet':
       return end && pushes === 1
-    case 'Spirit Level':
-      return n > 0 && all[n - 1].rail === rail && all[n - 1].nudge === nudge
   }
   throw Error(name)
 }
@@ -287,21 +313,24 @@ test('any kit pays what its cards say on every drop, nudged or not, under every 
         }
     },
   )
-  // Every gadget has been seen to pay under every one of them. Burned Bridges puts two to sleep.
+  // Every gadget has been seen to pay under every one of them, but for the one that wants two
+  // nudges where there is one, and the one that comes back where no chute works twice.
   const still = rules.flatMap((id) =>
     gadgets.filter((g) => !fired.has([id, g.name].join())).map((g) => [id, g.name].join(': ')),
   )
-  assert.deepEqual(still, ['burned-bridges: Doorstop', 'burned-bridges: Return Ticket'])
+  assert.deepEqual(still, ['steady-hands: Metronome', 'burned-bridges: Return Ticket'])
 })
 
 test('the kit’s lines follow the marks, in the order it was picked, under names of their own', () => {
   const marks = Array(4).fill([0, 2])
-  const kit = ['oil-can', 'kid-gloves', 'left-glove', 'ring-of-keys']
+  const kit = ['oil-can', 'door-shim', 'knee-pads', 'ring-of-keys']
   rigged(
-    () => ({ cup: 2, double: true, hits: [0, 1, 2], machines: [10] }),
+    (step) => ({ cup: 2, double: true, hits: [0, 1 + step], machines: [10] }),
     () => {
       const labels = (extra: Partial<Twist>) =>
-        advance(start(1, undefined, twist(extra)), drop(0)).events.map((e) => e.label)
+        route('1 2+')
+          .reduce(advance, start(1, undefined, twist(extra)))
+          .events.flatMap((e) => (e.action ? [e.label] : []))
       const printed = labels({})
       assert.deepEqual(printed, ['Tags', 'Cup', 'Trick shots'])
       assert.deepEqual(labels({ marks, kit }), [...printed, 'Marked symbol', 'Marked cup', ...names(kit)])
@@ -313,7 +342,7 @@ test('the kit’s lines follow the marks, in the order it was picked, under name
 })
 
 test('a banner for a drop paid on several lines names the drop, not its last line', () => {
-  const g = start(3, undefined, twist({ kit: ['kid-gloves'] }))
+  const g = start(3, undefined, twist({ kit: ['knee-pads'] }))
   assert.equal(dropName(g), 'Drop 1')
   assert.equal(dropName({ ...g, step: 3 }), 'Drop 4')
   assert.equal(dropName({ ...g, phase: 'doors' }), undefined)
@@ -381,13 +410,88 @@ test('what the tags say is what the drop pays, on 400 dealt vaults: every chute,
           chutes: [0, 0, 0, 0, 0],
           rail: [none, none],
           nudge: [0, 0],
+          raise: [0, 0, 0],
+          used: [],
         })
       }
     },
   )
-  assert.ok(tags > 2500, 'tags read: ' + tags)
-  // Slips on the side in use and on the other one, with and without a nudge.
-  assert.deepEqual([...rails].sort(), ['false,-1', 'false,0', 'false,1', 'true,-1', 'true,1'])
+  assert.ok(tags > 2000, 'tags read: ' + tags)
+  // Slips on the side in use and on the other one. Nothing in the box pays for the rail
+  // alone, so every one of them says which way to nudge.
+  assert.deepEqual([...rails].sort(), ['false,-1', 'false,1', 'true,-1', 'true,1'])
+})
+
+test('every gadget that pays on a drop lifts both marks for that ball, and the tags over them say so', () => {
+  const roll = dice(11)
+  const lifts = new Set<number>()
+  let marks: number[] = []
+  rigged(
+    // A ball that finds both of its marks.
+    () => ({ cup: marks[1], hits: [marks[0]] }),
+    () => {
+      for (let k = 0; k < 400; k++) {
+        const kit = some(
+          roll,
+          gadgets.map((g) => g.id),
+          1 + (k % kitSize),
+        )
+        const house = { kit, marks: Array.from({ length: 4 }, () => [roll(9), roll(7)]), watch: roll(5) }
+        let g = start(k, undefined, twist(house))
+        while (g.phase === 'setup') {
+          const d = legal(g)[roll(legal(g).length)] as Drop
+          marks = house.marks[g.step]
+          const said = asks(g, d).raise[1 + d.nudge!],
+            step = g.step
+          g = advance(g, d)
+          const paying = names(kit).filter((name) => paid(g, name)[step]).length
+          assert.equal(said, 100 * paying)
+          assert.equal(paid(g, 'Marked symbol')[step], 150 + said)
+          assert.equal(paid(g, 'Marked cup')[step], 200 + said)
+          lifts.add(paying)
+        }
+      }
+    },
+  )
+  assert.deepEqual([...lifts].sort(), [0, 1, 2, 3, 4])
+})
+
+test('a slip is printed before the drop exactly when some way to make it pays', () => {
+  // One gadget in hand, as in the second vault, whatever the drops before it were.
+  const roll = dice(13)
+  const told = new Set<string>()
+  const works = gadgets.filter((g) => !g.reads).map((g) => g.id)
+  rigged(
+    () => ({}),
+    () => {
+      for (const id of works)
+        for (let k = 0; k < 60; k++) {
+          const watch = k % 5
+          let g = start(k, undefined, twist({ kit: [id], watch }))
+          while (g.phase === 'setup') {
+            const all = legal(g) as Drop[]
+            for (const d of all) {
+              const said = asks(g, d),
+                rail = said.rail.filter((side) => side.points > 0).length
+              // As src/board.ts and the buttons under it print them.
+              const paper = [...chuteSlips(said, d.lane, [watch]), ...(rail ? [] : nudgeSlips(said))]
+              assert.equal(slipped(said), rail + paper.filter((s) => s.look !== 'cost').length > 0)
+              told.add(id + slipped(said))
+            }
+            // Wherever the ball waits, a drop that could pay is not passed over in silence.
+            const pays = all.some((d) => kitPays(g, d as Thumb)[0] > 0)
+            assert.ok(all.every((d) => slipped(asks(g, d)) === pays))
+            g = advance(g, all[roll(all.length)])
+          }
+        }
+    },
+  )
+  // Every one of them gets a slip some time, and all but the two that pay any drop go without one too.
+  assert.ok(works.every((id) => told.has(id + 'true')))
+  assert.deepEqual(
+    works.filter((id) => !told.has(id + 'false')),
+    ['door-shim', 'crow-bar'],
+  )
 })
 
 test('a gadget is asleep exactly when nothing that can still be dropped would make it pay', () => {
@@ -433,27 +537,63 @@ test('a gadget is asleep exactly when nothing that can still be dropped would ma
     const up = awake(start(1, undefined, { ...twistById(id)!, kit })).map((c) => c.id)
     return kit.filter((one) => !up.includes(one))
   }
-  // Where each chute works once, nobody drops twice down the same one.
-  assert.deepEqual(asleep('burned-bridges', 'doorstop', 'return-ticket', 'floor-plan'), [
-    'doorstop',
-    'return-ticket',
+  // Where each chute works once, nobody comes back to one.
+  assert.deepEqual(asleep('burned-bridges', 'return-ticket', 'floor-plan'), ['return-ticket'])
+  assert.deepEqual(asleep('burned-bridges', 'return-ticket', 'dance-card'), ['return-ticket', 'dance-card'])
+  // One nudge for the vault leaves nothing to a gadget that wants two.
+  assert.deepEqual(asleep('steady-hands', 'door-shim', 'rubber-mallet', 'metronome', 'strong-arm'), [
+    'metronome',
   ])
-  assert.deepEqual(asleep('burned-bridges', 'doorstop', 'dance-card'), ['doorstop', 'dance-card'])
-  // One nudge for the vault still leaves every card of the kit something to pay for.
-  assert.deepEqual(asleep('steady-hands', 'left-shim', 'rubber-mallet', 'kid-gloves', 'strong-arm'), [])
-  // Once it is spent, a shim is no use any more, and Kid Gloves were lost with it.
+  // Once it is spent a shim is no use any more either.
   const spent = rigged(
     () => ({}),
     () =>
       advance(
         start(1, undefined, {
           ...twistById('steady-hands')!,
-          kit: ['left-shim', 'rubber-mallet', 'kid-gloves', 'strong-arm'],
+          kit: ['door-shim', 'rubber-mallet', 'metronome', 'strong-arm'],
         }),
         drop(0, 1, 1),
       ),
   )
   assert.deepEqual(names(awake(spent).map((c) => c.id)), ['Rubber Mallet', 'Strong Arm'])
+  // Nobody can move to the chute the watchman sits at.
+  const guarded = start(1, undefined, twist({ watch: 2, kit: ['plumb-bob', 'oil-can', 'knee-pads'] }))
+  assert.deepEqual(names(awake(guarded).map((c) => c.id)), ['Oil Can', 'Knee Pads'])
+})
+
+test('a gadget is about to be lost exactly when it could pay before the drop and never can after it', () => {
+  const roll = dice(29)
+  const seen = new Set<string>()
+  rigged(
+    () => ({}),
+    () => {
+      for (let k = 0; k < 400; k++) {
+        const kit = some(
+          roll,
+          gadgets.map((g) => g.id),
+          kitSize,
+        )
+        let g = start(k, undefined, twist({ kit, watch: roll(5) }))
+        while (g.phase === 'setup') {
+          const all = legal(g) as Drop[]
+          for (const d of all) {
+            const next = advance(g, d),
+              paying = kitPays(g, d as Thumb)
+            const want = awake(g).filter(
+              (c) => next.phase === 'setup' && !awake(next).includes(c) && !paying[kit.indexOf(c.id)],
+            )
+            assert.deepEqual(lost(g, d as Thumb), want)
+            want.forEach((c) => seen.add(c.id))
+          }
+          g = advance(g, all[roll(all.length)])
+        }
+        assert.deepEqual(lost(g, { lane: 0, rail: 1, nudge: 0 }), [])
+      }
+    },
+  )
+  // A used chute ends a Floor Plan, and a second nudge a Mallet.
+  assert.ok(seen.has('floor-plan') && seen.has('rubber-mallet'))
 })
 
 // ─────────────── the offer
@@ -463,31 +603,69 @@ test('a gadget that reads others is only offered to a kit that gives it somethin
   // Nothing in hand, nothing to read.
   for (const g of gadgets) assert.equal(useful(g, []), !g.reads, g.name)
   const reads: [string, string[], boolean][] = [
-    ['Ring of Keys', ['left-shim'], true],
+    ['Ring of Keys', ['door-shim'], true],
     ['Ring of Keys', ['oil-can'], false],
     ['Oil Can', ['plumb-bob'], true],
-    ['Oil Can', ['doorstop', 'left-shim'], false],
+    ['Oil Can', ['side-step', 'door-shim'], false],
     ['Dance Card', ['floor-plan'], true],
-    ['Dance Card', ['left-glove', 'kid-gloves'], false],
-    ['Strong Arm', ['spirit-level'], true],
-    ['Strong Arm', ['left-glove', 'right-boot'], false],
+    ['Dance Card', ['knee-pads', 'door-shim'], false],
+    ['Strong Arm', ['metronome'], true],
+    ['Strong Arm', ['knee-pads', 'right-boot'], false],
     // It takes two at a time, and these can never pay on the same drop.
-    ['Matched Set', ['left-glove'], false],
-    ['Matched Set', ['left-glove', 'plumb-bob'], false],
-    ['Matched Set', ['left-boot', 'right-boot', 'doorstop'], false],
-    ['Matched Set', ['left-shim', 'kid-gloves'], false],
-    ['Matched Set', ['left-glove', 'left-boot'], true],
-    ['Matched Set', ['left-glove', 'kid-gloves'], true],
+    ['Matched Set', ['knee-pads'], false],
+    ['Matched Set', ['knee-pads', 'plumb-bob'], false],
+    ['Matched Set', ['left-boot', 'right-boot', 'long-rope'], false],
+    ['Matched Set', ['door-shim', 'crow-bar'], false],
+    ['Matched Set', ['knee-pads', 'left-boot'], true],
+    ['Matched Set', ['knee-pads', 'door-shim'], true],
   ]
   for (const [name, kit, want] of reads) assert.equal(useful(card(name), kit), want, [name, ...kit] + '')
-  assert.deepEqual(
-    food(card('Dance Card'), ['left-glove', 'hand-mirror', 'long-rope', 'oil-can']).map((g) => g.name),
-    ['Hand Mirror', 'Long Rope'],
+  const finds = (name: string, ...kit: string[]) => food(card(name), kit).map((g) => g.name)
+  assert.deepEqual(finds('Dance Card', 'knee-pads', 'hand-mirror', 'long-rope', 'oil-can'), [
+    'Hand Mirror',
+    'Long Rope',
+  ])
+  assert.deepEqual(finds('Ring of Keys', 'knee-pads', 'door-shim', 'oil-can'), ['Knee Pads', 'Door Shim'])
+  // A card names nothing that can never pay along with another of the kit.
+  assert.deepEqual(finds('Matched Set', 'skipping-rope', 'right-boot', 'side-step'), [
+    'Right Boot',
+    'Side Step',
+  ])
+  assert.deepEqual(finds('Matched Set', 'door-shim', 'crow-bar'), [])
+})
+
+test('what a Matched Set is said to work with can pay on the same drop as something else in the kit', () => {
+  // The cards themselves say so: every pair of drops, and all that can come before them.
+  const drops = [0, 1, 2, 3, 4].flatMap((lane) =>
+    [-1, 1].flatMap((rail) => [-1, 0, 1].map((nudge) => ({ lane, rail, nudge }))),
   )
-  assert.deepEqual(
-    food(card('Ring of Keys'), ['left-glove', 'kid-gloves', 'oil-can']).map((g) => g.name),
-    ['Left Glove', 'Kid Gloves'],
+  const works = gadgets.filter((g) => !g.reads),
+    met = new Set<string>()
+  const roll = dice(31)
+  for (let k = 0; k < 60000; k++) {
+    const past = Array.from({ length: roll(4) }, () => drops[roll(30)])
+    const paid = works.filter((g) => g.earns!(drops[k % 30], past, past.length === 3))
+    for (const a of paid) for (const b of paid) if (a !== b) met.add(a.id + b.id)
+  }
+  const set = gadget('matched-set')!
+  for (const a of works)
+    for (const b of works)
+      if (a !== b) assert.equal(food(set, [a.id, b.id]).length === 2, met.has(a.id + b.id), a.id + ' ' + b.id)
+})
+
+test('two cards are said to fight exactly when no vault can pay both', () => {
+  const pairs = gadgets.flatMap((a) =>
+    fights(
+      a,
+      gadgets.filter((b) => b !== a).map((b) => b.id),
+    ).map((b) => [a.name, b.name].join(' and ')),
   )
+  assert.deepEqual(pairs, [
+    'Return Ticket and Floor Plan',
+    'Floor Plan and Return Ticket',
+    'Metronome and Rubber Mallet',
+    'Rubber Mallet and Metronome',
+  ])
 })
 
 test('three cards after every cracked vault, none of them twice in a job, and never three that read the kit', () => {
@@ -503,6 +681,8 @@ test('three cards after every cracked vault, none of them twice in a job, and ne
       // The same every time it is asked for, whatever else the sheet says.
       assert.deepEqual(job.offer({ ...job.open(seed, 1), stop, kit }), cards)
       const linked = cards.map((id) => gadget(id)!).filter((g) => g.reads)
+      // Two that say the same thing the other way round are no choice.
+      for (const two of twins) assert.ok(!two.every((id) => cards.includes(id)), cards.join())
       assert.ok(linked.length < 3 && linked.every((g) => useful(g, kit) && food(g, kit).length > 0))
       seen.push(...cards)
       for (const id of cards) shown.set(id, (shown.get(id) ?? 0) + 1)

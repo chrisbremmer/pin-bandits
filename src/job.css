@@ -267,7 +267,8 @@ body:has(.jobplate) #toast {
   order: -1;
 }
 /* The kit, as brass tokens in a dark slot: bright when it pays on the drop as it
- * is set, dull when it does not, struck through when it is asleep. */
+ * is set, dull when it does not, ringed red when this drop would be the end of it,
+ * struck through when it is asleep. */
 .token,
 .jobplate .token {
   position: relative;
@@ -309,6 +310,10 @@ body:has(.jobplate) #toast {
   background: radial-gradient(circle at 35% 28%, #74492a, #4a2912 60%, #371b0a);
   box-shadow: inset 0 0 0 1.5px #1c0c04;
 }
+.tokens .token.risk {
+  color: #ffd1bd;
+  box-shadow: 0 0 0 2px #e2573c;
+}
 .tokens .token.asleep {
   color: #8d6a41;
 }
@@ -332,7 +337,7 @@ body:has(.jobplate) #toast {
     scale: 1.18;
   }
 }
-/* Paper slips: what the kit pays, stuck where the thumb would go. */
+/* Brass slips: what the kit pays, stuck where the thumb would go. A mark's tag is white. */
 .slip {
   position: absolute;
   z-index: 2;
@@ -340,7 +345,7 @@ body:has(.jobplate) #toast {
   align-items: center;
   padding: 1px 5px;
   color: #1a0d08;
-  background: #fffbe8;
+  background: #ffd25e;
   border: 2px solid #1a0d08;
   border-radius: 6px;
   font: 400 15px/1.1 'Lilita One';

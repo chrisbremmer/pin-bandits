@@ -8,7 +8,14 @@ import { gateY, lanes } from './physics'
 export interface Asks {
   chutes: number[]
   nudge: number[]
+  /** What each side of the rail would add, which its own button says. */
+  rail: { points: number }[]
+  /** What both marks pay on top: nudged to the left, not nudged, nudged to the right. */
+  raise: number[]
+  /** Chutes used so far, where the kit minds. */
+  used: number[]
 }
+type Sums = Pick<Asks, 'chutes' | 'nudge'>
 export interface Spot {
   x: number
   y: number
@@ -32,12 +39,14 @@ const printed = (points: number, w: number) => {
 
 /** One slip for every chute that pays. It hangs between the chute and the gold
  * pin below it, and in the mouth of the chute that holds the ball. The highest
- * stand out, unless every chute pays the same. */
-export function chuteSlips({ chutes }: Asks, chosen: number): Slip[] {
-  const most = Math.max(...chutes),
-    apart = most > Math.min(...chutes)
+ * stand out. Where every open chute pays the same there is nothing to choose, and
+ * the one that holds the ball says it for all. */
+export function chuteSlips({ chutes }: Sums, chosen: number, shut: number[] = []): Slip[] {
+  const open = chutes.filter((_, i) => !shut.includes(i))
+  const most = Math.max(...open),
+    apart = most > Math.min(...open)
   return chutes.flatMap((points, i) =>
-    points
+    points && (apart || i === chosen)
       ? [
           {
             ...printed(points, 62),
@@ -50,16 +59,25 @@ export function chuteSlips({ chutes }: Asks, chosen: number): Slip[] {
       : [],
   )
 }
+/** Where the arrows of a nudge stand: either side of the ball, and on the side where
+ * a wall leaves no room over it, or under it near the top, so that it is always seen. */
+export const arrowSpots = (ball: Spot): Spot[] =>
+  [-1, 1].map((way) => {
+    const [low, high] = way < 0 ? [44, 460] : [140, 556]
+    const x = Math.min(high, Math.max(low, ball.x + way * 78))
+    const off = Math.abs(x - ball.x) > 48 ? 0 : ball.y < 116 ? 78 : -78
+    return { x, y: ball.y + off }
+  })
 /** The ring round a marked symbol, and the tag above it. */
 const hides = (s: Spot, mark: Spot) => Math.abs(s.x - mark.x) < 72 && s.y > mark.y - 95 && s.y < mark.y + 46
 /** What a nudge would change, a slip each way: on the wall, under the mark of the
  * gate that closes it, and over the arrow once that is up. It stays on the wall
  * where it would hide the marked symbol from a player who is aiming at it. */
-export const nudgeSlips = ({ nudge }: Asks, arrows?: Spot[], mark?: Spot): Slip[] =>
+export const nudgeSlips = ({ nudge }: Sums, arrows?: Spot[], mark?: Spot): Slip[] =>
   nudge.flatMap((points, i) => {
     if (!points) return []
     const wall = { x: i ? 569 : 31, y: gateY + 35 },
       over = arrows && { x: arrows[i].x, y: arrows[i].y - 49 }
-    const at = over && !(mark && hides(over, mark)) ? over : wall
+    const at = over && over.y > 16 && !(mark && hides(over, mark)) ? over : wall
     return [{ ...at, ...printed(points, 56), h: 30, look: points < 0 ? 'cost' : 'best' } as Slip]
   })
