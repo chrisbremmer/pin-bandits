@@ -18,7 +18,20 @@ import {
 } from './rules'
 import { decode, encode, replay, version } from './challenge'
 import { room, reveal, skipRoom } from './rooms'
-import { icon, button as btn, doors, meters, guide, keys, records, total, places, twistPlate } from './panels'
+import {
+  icon,
+  button as btn,
+  doors,
+  meters,
+  guide,
+  keys,
+  news,
+  records,
+  total,
+  places,
+  twistPlate,
+  ways,
+} from './panels'
 import { site, venues } from './tricks'
 import { sound } from './sound'
 import { canRecord, playCard, record, saveClip, shareClip, type Clip } from './clips'
@@ -44,7 +57,7 @@ import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
-import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops } from './games/twist'
+import { chuteShut, nudgesLeft, onBoard, scaled, setupDrops } from './games/twist'
 import { dropName, marked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labPanel, labPick } from './lab'
@@ -354,7 +367,7 @@ function HUD(g: Game) {
     : `
   <div class="roundname"><div class="caption">${label}</div>${count ? `<div class="balls" aria-label="${count} drops left">${balls}</div>` : ''}</div>
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
-  ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
+  ${setup ? `<button class="openlist" data-cmd="keys">${ways(g)}</button>` : ''}
   <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
   $('#controls').innerHTML =
     brief +
@@ -826,10 +839,9 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   display(after)
-  const known = openDoors(before)
-  const news = openDoors(after).filter((m) => !known.includes(m))
-  if (news.length) {
-    toast('Unlocked • ' + news.map((m) => titles[m]).join(' + '))
+  const opened = news(before, after)
+  if (opened) {
+    toast(opened)
     sound.play('lock')
   } else if (a.type === 'spin') {
     if (!added) toast('No matching line')
