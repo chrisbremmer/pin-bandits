@@ -111,6 +111,12 @@ type Runs = ReturnType<typeof runs>
 const avg = (list: number[]) => sum(list) / (list.length || 1)
 const share = <T>(list: T[], is: (one: T) => boolean) => avg(list.map((one) => Number(is(one))))
 const cleared = (all: Runs) => share(all, (r) => r.sheet.state === 'done')
+/** Of the vaults that were cracked, those still short when the last ball settled. */
+const inRoom = (runs: Runs) =>
+  share(
+    runs.flatMap((r) => r.heists.filter((h) => h.score >= h.target)),
+    (h) => h.setup < h.target,
+  )
 /** What the marks and the kit ask for on the balls of the third vault and the later ones,
  * and how much of what a cracked vault scored was certain before its balls were let go. */
 function digest(all: Runs) {
@@ -123,6 +129,7 @@ function digest(all: Runs) {
     kit: share(apart, (x) => x === 'kit'),
     marks: share(apart, (x) => x === 'marks'),
     sure: sum(paid.map((h) => h.sure)) / sum(paid.map((h) => h.score)),
+    home: inRoom(all),
   }
 }
 /** A tier for everybody, and how those who see the aim line do there. */
@@ -161,12 +168,6 @@ const every = (cells: (runs: Runs, p: Player, tier: number) => string[]) =>
 const heads = upTo(stops).map((i) => 'Vault ' + (i + 1))
 
 const finished = (tier: number, p: Player) => cleared(played[tier][people.indexOf(p)])
-/** Of the vaults that were cracked, those still short when the last ball settled. */
-const inRoom = (runs: Runs) =>
-  share(
-    runs.flatMap((r) => r.heists.filter((h) => h.score >= h.target)),
-    (h) => h.setup < h.target,
-  )
 /** How often a gadget is taken when it is one of the three shown. */
 const taken = (p: Player, id: string) =>
   share(
@@ -204,39 +205,34 @@ const gate = gadgets.map((g) => {
 const all = await playing,
   played = all.map((tier) => tier.plain),
   sighted = all.map((tier) => tier.lined)
-const [, regularSees, sharpSees] = sighted[2].map((d) => d.done),
+/** Newcomer, regular, sharp and the regular who ignores the kit, all with the aim line on. */
+const [apprentice, journeyman, master] = sighted.map((tier) => tier.map((d) => d.done)),
   reader = sighted[1][1]
 
 console.log(
   `${n(jobs)} jobs a row, the same jobs for everybody, each vault as it is dealt: its contract, its watchman, and marks that pay more with every gadget that is awake. On half of the drops a newcomer does what the slips on the chutes say and on the other half presses anything. A regular knows how each of the thirty drops tends to come out at a location and reads the marks, the doors and the kit, one drop at a time, but plays one drop in five without looking. A regular is never glad to lose a gadget either: what a drop puts to sleep counts against it for half of what it could still have paid on that vault. A sharp player never slips and plans the kit's route over the drops that are left. Five more play badly on purpose. One is the regular who holds the same gadgets and never looks at them. One is the regular who does whatever the kit pays best and never looks at the board: not at a symbol, a mark or the location. One only taps Drop, with the ball and the rail where the page puts them, and picks the gadgets that pay the most for that. One presses the highest number: they know no location, and drop every ball through the chute whose slip raises the marks the most. The last is a metronome, who does whatever the slips ask for with the chute, the rail and the nudge, on every ball, and never looks at the marks. With the aim line on, as a job starts, people also see which symbols each chute is sure to light above the gate, and whoever went by the numbers alone then goes by the whole slip. Nobody is told where the ball in hand will land. At the doors everybody takes the one likeliest to pay what is still needed, as printed, but a newcomer takes any open door half of the time. A newcomer takes any gadget, whoever goes by the slips the one that pays them the most, and the others the one they reckon adds the most at the locations ahead.`,
 )
 
-say('The goals, in the order that counts when they fight. "About" is within seven points in a hundred.')
+say(
+  'The goals, in the order that counts when they fight, for people who play with the aim line on. "About" is within seven points in a hundred.',
+)
 const about = (x: number, goal: number) => Math.abs(x - goal) <= 0.07
-const [reads, ignores, blinkered] = [regular, heedless, hooded].map((p) => finished(1, p))
+const [starts, reads, , ignores] = journeyman,
+  blinkered = finished(1, hooded)
 const picks = gadgets.map((g) => taken(regular, g.id))
 const accidents = gate.map((g) => g.accident)
-const atHome = inRoom(played[1][1])
 const span = (list: number[]) => `${pct(Math.min(...list))} to ${pct(Math.max(...list))}`
 const goals: [string, string, boolean][] = [
-  [
-    'Apprentice: a newcomer finishes about 3 jobs in 4',
-    pct(finished(0, newcomer)),
-    about(finished(0, newcomer), 0.75),
-  ],
-  ['Apprentice: a regular nearly always', pct(finished(0, regular)), finished(0, regular) > 0.95],
+  ['Apprentice: a newcomer finishes about 3 jobs in 4', pct(apprentice[0]), about(apprentice[0], 0.75)],
+  ['Apprentice: a regular nearly always', pct(apprentice[1]), apprentice[1] > 0.95],
   ['Journeyman: a regular about 9 in 10', pct(reads), about(reads, 0.9)],
-  ['Journeyman: a newcomer about 1 in 4', pct(finished(1, newcomer)), about(finished(1, newcomer), 0.25)],
+  ['Journeyman: a newcomer about 1 in 4', pct(starts), about(starts, 0.25)],
   [
-    'Master, with the aim line on: a sharp player finishes 85 to 90 jobs in 100',
-    pct(sharpSees),
-    sharpSees > 0.845 && sharpSees < 0.905,
+    'Master: a sharp player finishes 85 to 90 jobs in 100',
+    pct(master[2]),
+    master[2] > 0.845 && master[2] < 0.905,
   ],
-  [
-    'Master, with the aim line on: a regular finishes 45 to 55',
-    pct(regularSees),
-    regularSees > 0.445 && regularSees < 0.555,
-  ],
+  ['Master: a regular finishes 45 to 55', pct(master[1]), master[1] > 0.445 && master[1] < 0.555],
   [
     'Reading matters: on Journeyman the regular who ignores the kit finishes at most half as many',
     `${pct(ignores)} against ${pct(reads)}`,
@@ -274,8 +270,8 @@ const goals: [string, string, boolean][] = [
   ],
   [
     'The room matters: a quarter to a half of the vaults a regular cracks on Journeyman are cracked in it',
-    pct(atHome),
-    atHome >= 0.25 && atHome <= 0.5,
+    pct(reader.home),
+    reader.home >= 0.25 && reader.home <= 0.5,
   ],
   [
     'The gate: less than half of what a gadget is worth comes by accident',
@@ -290,7 +286,7 @@ table(
 )
 
 say(
-  'What the aim line changes: the jobs finished without it and with it. The targets of the first two tiers are set without it, for whoever has turned it off, and those of the last with it.',
+  'What the aim line changes: the jobs finished without it and with it. All the targets are set with it, as a job starts.',
 )
 table(
   1,

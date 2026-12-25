@@ -33,8 +33,7 @@ export interface Tier {
 }
 // Set with `npm run job`, never by feel. See the tables it prints. The odds of a
 // miss climb from stop to stop, so the way in is the easiest vault and the last
-// door the hardest. The first two are set without the aim line, for whoever has
-// turned it off, and the last with it, as a job starts.
+// door the hardest. All three are set with the aim line on, as a job starts.
 export const tiers: Tier[] = [
   {
     id: 'apprentice',
