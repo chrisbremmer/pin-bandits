@@ -6,6 +6,7 @@ import './choice.css'
 
 // Said once a page. Nothing about it is stored.
 let told = false
+const count = ['', '', 'Two', 'Three', 'Four', 'Five']
 /** `open` while a drop is being aimed and nobody has picked its chute. */
 export function choice(app: HTMLElement, open: boolean) {
   app.classList.toggle('choosing', open)
@@ -14,12 +15,14 @@ export function choice(app: HTMLElement, open: boolean) {
     told = true
     strip.remove()
   }
+  // A chute that is crossed out is no way down, and one way is no choice.
+  const ways = app.querySelectorAll('#board button:not(:disabled)').length
   // The chutes are buttons with names of their own, so this is for the eye alone.
-  if (open && !told && !strip)
+  if (open && !told && !strip && ways > 1)
     app
       .querySelector('#vault')!
       .insertAdjacentHTML(
         'beforeend',
-        '<p class="pickone" aria-hidden="true"><span>Five ways down. </span><b>Tap under a chute to pick it.</b></p>',
+        `<p class="pickone" aria-hidden="true"><span>${count[ways]} ways down. </span><b>Tap under a chute to pick it.</b></p>`,
       )
 }

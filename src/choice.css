@@ -92,8 +92,9 @@
     display: none;
   }
 }
-/* The chute DROP would use, on the button that uses it. */
-.launch small {
+/* The chute DROP would use, on the button that uses it. Today's Vault has words of its
+ * own there, straight on the button. */
+#controls .launch span small {
   display: block;
   margin-top: 1px;
   font: 700 0.46em/1 'Barlow Condensed';

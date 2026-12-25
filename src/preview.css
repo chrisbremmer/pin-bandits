@@ -3,7 +3,7 @@
   display: grid;
   grid-template: 'kid small' 1fr 'kid title' auto / 102px 1fr;
   gap: 2px 9px;
-  margin: -8px 34px 8px -4px;
+  margin: -8px 34px 6px -4px;
   text-align: left;
 }
 /* The Kid leans on his rail beside the title. */
@@ -25,7 +25,7 @@ dialog .bill h2 {
   font-size: 26px;
 }
 dialog .bill p {
-  margin: 0 0 9px;
+  margin: 0 0 8px;
   font-size: 16px;
   text-wrap: balance;
 }
@@ -103,11 +103,11 @@ dialog .act.bottle {
   cursor: default;
 }
 dialog .bill .fine {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
 }
 /* The one setting, with whom it is for underneath. */
 .bill .feel {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
 }
 dialog .feel button > span {
   color: inherit;

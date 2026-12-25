@@ -192,9 +192,14 @@ async function night(page: Page) {
   return { day, daily, lines }
 }
 async function skipTo(page: Page, when: 'evening' | 'tomorrow') {
+  const date = dialog(page).locator('.mast small').first()
+  const was = await date.innerText()
   await command(page, 'today:' + when).click()
-  if (when === 'tomorrow') await expect(command(page, 'today:look')).toBeVisible({ timeout: 30000 })
-  else await expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+  if (when === 'evening')
+    return expect(dialog(page).locator('.demo')).toContainText('It is evening', { timeout: 30000 })
+  // Both papers have the button, so only the date tells one from the other.
+  await expect(date).not.toHaveText(was, { timeout: 30000 })
+  await expect(command(page, 'today:look')).toBeVisible()
 }
 /** What the ordinary game keeps. This page may add its own two entries and nothing else. */
 const books = (page: Page) =>
@@ -225,8 +230,11 @@ test.describe('with a league', () => {
             sessionStorage.setItem('said', (sessionStorage.getItem('said') ?? '') + node.textContent)
       }).observe(document, { childList: true, subtree: true }),
     )
-    await page.goto(base)
-    await expect(command(page, 'today:open')).toContainText('Look round', { timeout: 30000 })
+    // The ticket hangs there for whoever has been to its address before.
+    await page.goto(base + '/#today')
+    await expect(command(page, 'today:look')).toBeVisible({ timeout: 30000 })
+    await command(page, 'close').click()
+    await expect(command(page, 'today:open')).toContainText('Look round')
     await expect(command(page, 'today:open')).toBeInViewport({ ratio: 1 })
     const before = await books(page)
     const chips = await page.locator('#chips').textContent()
@@ -861,6 +869,8 @@ test.describe('with a league', () => {
 
 test('without a league there is no sign of today’s vault', async ({ page }) => {
   await page.setViewportSize(phone)
+  // Somebody who has been to it before, or no league would be looked for at all.
+  await page.addInitScript(() => localStorage.setItem('pb-vault', '{}'))
   const answered = page.waitForResponse('**/api/league', { timeout: 30000 })
   await page.goto('/')
   await expect(command(page, 'drop')).toBeVisible({ timeout: 30000 })

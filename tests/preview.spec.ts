@@ -66,20 +66,19 @@ test('the address opens a card with a big button for each prototype, and what to
   expect(errors).toEqual([])
 })
 
-test('Today’s Vault has its place on the card, and says in one line why it is shut', async ({ page }) => {
-  // Its own address leads here too until it is built.
-  const errors = await open(page, '/#today')
+test('Today’s Vault comes first on the card, and says in one line why it is shut', async ({ page }) => {
+  // What it is like with a league to play in is in together.spec.ts.
+  const errors = await open(page)
   const today = act(page, 'today:open')
+  await expect(today.locator('em')).toHaveText('No league is running here: npm run pb3 starts one.')
   await expect(today).toBeDisabled()
-  await expect(today.locator('em')).toHaveText(
-    'Not in this build yet. No league is running here: npm run pb3 starts one.',
-  )
-  // With a league to play in, one of the two reasons is gone.
   await page.route('**/api/league', (route) => route.fulfill({ json: { version: 'any', day: 20812 } }))
   await dialog(page).locator('[data-cmd="close"]').click()
   await back(page)
-  await expect(today.locator('em')).toHaveText('Not in this build yet.')
-  await expect(today).toBeDisabled()
+  await expect(today).toBeEnabled()
+  await expect(today.locator('em')).toHaveText(/^Watch /)
+  // In the league of a real crew nobody is played by the computer.
+  await expect(today.locator('small')).not.toContainText('computer')
   expect(errors).toEqual([])
 })
 

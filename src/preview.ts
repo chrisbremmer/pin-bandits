@@ -25,8 +25,8 @@ const acts: Act[] = [
     name: 'Today’s Vault',
     icon: 'Vault',
     look: 'newsprint',
-    what: 'Look round half of it, read what your crew saw, then crack it in one go.',
-    watch: 'Watch whether you wait for their chalk.',
+    what: 'One vault a night for a crew. Look round, read the chalk, then crack it in one go.',
+    watch: 'Watch whether you wait for more chalk.',
     league: true,
   },
   {
@@ -58,16 +58,24 @@ const store = 'pb-preview'
 /** The card's own address. Today's Vault has another one. */
 export const calls = (hash: string) => hash === '#preview'
 
-/** Why nobody can play with the league from this page, in one line. Empty when they can. */
-const shut = () =>
+/** What the card says of the league: why nobody can play with it from this page, or
+ * nothing, and whether the crew that waits in it is the demo's. */
+interface Word {
+  why: string
+  played: boolean
+}
+const heard = (): Promise<Word> =>
   ask('hello', {}).then(
-    () => '',
-    (e: Fault) =>
-      e.code === 'absent'
-        ? 'No league is running here: npm run pb3 starts one.'
-        : e.code === 'closed'
-          ? e.message
-          : 'The league did not answer just now.',
+    ({ demo }) => ({ why: '', played: !!demo }),
+    (e: Fault) => ({
+      why:
+        e.code === 'absent'
+          ? 'No league is running here: npm run pb3 starts one.'
+          : e.code === 'closed'
+            ? e.message
+            : 'The league did not answer just now.',
+      played: false,
+    }),
   )
 
 export function previewDesk(host: Memory & { show(html: string): void }) {
@@ -85,12 +93,14 @@ export function previewDesk(host: Memory & { show(html: string): void }) {
     document.querySelector('#vault')!.insertAdjacentHTML('beforeend', ticket())
   }
   /** What the league last answered, so a card opened again starts from it. */
-  let why = ''
+  let word: Word = { why: '', played: true }
   const act = (a: Act, i: number) => {
-    const no = a.league ? why : ''
+    const no = a.league ? word.why : ''
+    // Nobody should take the names in it for people.
+    const what = a.what + (a.league && word.played ? ' The computer plays the crew.' : '')
     return button(
       a.cmd,
-      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${a.what}</small><em>${no || a.watch}</em></span>`,
+      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small><em>${no || a.watch}</em></span>`,
       'act ' + a.look,
       `data-act="${i}"${no ? ' disabled' : ''}`,
     )
@@ -103,20 +113,20 @@ export function previewDesk(host: Memory & { show(html: string): void }) {
   const card =
     () => `<div class="bill"><header><img src="/lookout.webp" alt=""><small>Coming attractions</small>
     <h2 tabindex="-1">Pin Bandits 3.0</h2></header>
-    <p>Four acts in rehearsal. No chips change hands.</p>
+    <p>Look round today’s vault. Crack a vault or two in the Job. Then come back and crack today’s.</p>
     <div class="acts">${acts.map(act).join('')}</div>
     ${drop()}
-    <p class="fine">For the Job and the Lab. Today’s Vault always has today’s drop: its odds are measured on it, and your crew’s chalk shows each shot.</p>
+    <p class="fine">For the Job and the Lab. Today’s Vault always has today’s drop: its odds and its chalk go by it.</p>
     <p class="fine">${
       out()
-        ? `The ticket on the cabinet brings you back here. ${button('preview:away', 'Put it away', 'putaway')}`
+        ? `No chips change hands. The ticket on the cabinet leads back here. ${button('preview:away', 'Put it away', 'putaway')}`
         : 'The ticket is put away. An address ending in #preview brings it back.'
     }</p></div>`
   /** The league is asked while the card is read. Without one its acts say so and stay shut. */
   async function wire() {
-    const was = why
-    why = await shut()
-    if (why === was) return
+    const was = word
+    word = await heard()
+    if (word.why === was.why && word.played === was.played) return
     // Only its own acts are drawn again, so a keyboard keeps its place on the card.
     for (const [i, a] of acts.entries()) {
       const el = document.querySelector(`.bill [data-act="${i}"]`)
