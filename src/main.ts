@@ -1017,7 +1017,7 @@ function go(id: string) {
       break
     case 'lab': {
       // A buy-in on the table or a party round comes first.
-      const shut = vault.ride ? 'stake' : party.active ? 'party' : ''
+      const shut = vault.ride ? 'stake' : party.active || party.waiting ? 'party' : ''
       const twist = twistById(arg)
       if (twist && !shut) cabinet.play(labHeist(twist, cabinet, () => go('lab')))
       else pop(labPanel(shut), 'lab')
@@ -1171,7 +1171,8 @@ async function boot() {
     home() {
       const old = partyBoard
       partyBoard = -1
-      if (game.practice) {
+      // A frame's heist hides the round just as practice does.
+      if (game.practice || frame) {
         if (suspended?.seed === old) suspended = undefined
         return
       }
