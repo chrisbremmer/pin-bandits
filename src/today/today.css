@@ -318,18 +318,23 @@ p.chips.none,
   color: #ffd257;
   fill: #ffd257;
 }
-/* Three heights, as on the glass, with a tick for each of them. */
+/* Three heights, as on the glass, with a dot for each of them. */
 .chip u {
+  box-sizing: border-box;
   display: block;
   height: 36px;
+  padding: 4.5px 0;
   text-decoration: none;
-  background: radial-gradient(circle, #7d8b89 1.4px, #0000 1.9px) 50% 4.5px/9px 9px repeat-y;
+  background: radial-gradient(circle, #7d8b89 1.4px, #0000 1.9px) 50% 0/9px 9px repeat-y content-box;
+}
+.chip .r0 svg {
+  margin-top: -4.5px;
 }
 .chip .r1 svg {
-  margin-top: 9px;
+  margin-top: 4.5px;
 }
 .chip .r2 svg {
-  margin-top: 18px;
+  margin-top: 13.5px;
 }
 .chip s svg {
   color: #7d8b89;
@@ -728,7 +733,7 @@ time {
 /* ---- Two lines on a slate ---- */
 .slate {
   display: block;
-  width: min(100%, 38dvh, 300px);
+  width: clamp(150px, 62dvh - 195px, 300px);
   margin: 2px auto 8px;
   background:
     radial-gradient(circle at 30% 20%, #ffffff12, transparent 45%),
@@ -1030,17 +1035,51 @@ dialog .demo p {
   font-size: 15px;
 }
 
+/* "The Underworld" is the longest name of a place, and it has to fit. */
+@media (max-width: 480px) {
+  .scene {
+    grid-template-columns: 150px 1fr;
+    gap: 10px;
+  }
+  .scene .lock {
+    --cell: 28px;
+    padding: 10px 7px;
+  }
+  .scene p b {
+    font-size: 19px;
+  }
+}
 @media (max-width: 380px) {
   .close ~ .mast b,
   .close ~ .paper .mast b {
     font-size: 21px;
   }
   .scene {
-    grid-template-columns: 146px 1fr;
-    gap: 9px;
+    grid-template-columns: 132px 1fr;
+    gap: 8px;
+    padding: 9px;
   }
   .scene .lock {
-    --cell: 28px;
+    --cell: 25px;
+    padding: 9px 5px;
+  }
+  .scene p b {
+    font-size: 17px;
+  }
+  dialog:has(.mast) button.main {
+    font-size: 21px;
+  }
+}
+@media (max-width: 340px) {
+  .mast b {
+    font-size: 22px;
+  }
+  .close ~ .mast b,
+  .close ~ .paper .mast b {
+    font-size: 19px;
+  }
+  dialog:has(.mast) h2 {
+    font-size: 27px;
   }
 }
 
@@ -1111,12 +1150,21 @@ dialog .demo p {
   .offer button {
     min-height: 58px;
   }
+  /* The line that explains the figures is beside the menu, which moves over. */
+  #app:has(.offer) #controls {
+    position: relative;
+  }
   .how-measured {
     position: absolute;
-    right: 3%;
-    bottom: calc(6px + env(safe-area-inset-bottom));
+    right: 0;
+    top: calc(100% + 4px);
     min-height: 44px;
     margin: 0;
+  }
+  #app:has(.offer) nav {
+    justify-self: start;
+    margin-left: 3%;
+    gap: 10px;
   }
   /* The ticket stands in for the logo: it is always in view there, and it
      costs the cabinet nothing. */
@@ -1152,9 +1200,13 @@ dialog .demo p {
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 620px) {
   #app:has(.lockplate) {
-    --cab: min(92vw, calc((100dvh - 286px - var(--pad)) * 0.84));
+    --cab: min(92vw, calc((100dvh - 294px - var(--pad)) * 0.84));
     grid-template-rows: auto 0 auto auto 40px;
     gap: 2px;
+  }
+  #app.twisted:has(.lockplate) #vault {
+    width: var(--cab);
+    margin-top: 6px;
   }
   .lockplate {
     --cell: 20px;
@@ -1169,15 +1221,51 @@ dialog .demo p {
     flex-direction: row;
   }
   .chips {
-    height: 42px;
+    height: 44px;
   }
   .offer button {
     min-height: 48px;
     padding: 4px;
   }
+  .offer b {
+    font-size: 17px;
+  }
+  .how-measured {
+    font-size: 13px;
+  }
+  #app:has(.offer) nav {
+    gap: 6px;
+  }
 }
-/* A phone on its side, or a low window: everything is beside the board. */
+/* A phone on its side, or a low window: everything is beside the board, and the
+   paper is set in two columns. */
 @media (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  dialog:has(.mast) {
+    width: min(700px, 94vw);
+    max-height: 94dvh;
+    padding: 12px 18px 14px;
+  }
+  .paper {
+    columns: 2;
+    column-gap: 20px;
+  }
+  .paper > * {
+    break-inside: avoid;
+  }
+  .paper > :is(.mast, h2) {
+    column-span: all;
+  }
+  dialog:has(.mast) h2 small {
+    display: inline;
+    margin-right: 10px;
+  }
+  .slate {
+    float: left;
+    margin: 0 18px 0 0;
+  }
+  .how {
+    grid-template-columns: repeat(3, 1fr);
+  }
   #today {
     right: auto;
     left: calc(14px + env(safe-area-inset-left));
@@ -1224,5 +1312,41 @@ dialog .demo p {
   }
   .offer small {
     font-size: 12px;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 465px) {
+  .lockplate {
+    --cell: 18px;
+    gap: 3px;
+    margin: 0 0 3px;
+    padding: 4px;
+  }
+  .lockplate p {
+    font-size: 12px;
+  }
+  .lock {
+    gap: 3px;
+  }
+  .tabs {
+    margin: 0 0 3px;
+  }
+  .tabs button {
+    min-height: 30px;
+  }
+  .offer {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .offer button {
+    min-height: 40px;
+    padding: 3px;
+  }
+  .offer b {
+    font-size: 17px;
+  }
+  .how-measured {
+    min-height: 24px;
+    margin-top: 4px;
+    font-size: 13px;
   }
 }
