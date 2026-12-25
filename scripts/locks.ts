@@ -1,6 +1,7 @@
 // npm run locks                  writes server/locks.json: every lock the dealer may deal
 // npm run locks -- house own     measures one house rule again and keeps the rest of the file
 // npm run locks -- odds 42       plays the nights a league would deal and prints what they do
+// npm run locks -- own 60        plays as many nights with a ball of one's own as without
 //
 // A board is one of 30 (the seed mod 30 fixes its pegs, machines and deflectors)
 // and a picture one of those in src/lock.ts. Which of them make a fair lock, and
@@ -10,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { version } from '../src/challenge'
 import { houses, lockRules, pictures, type House } from '../src/lock'
 import { dice } from '../src/moves'
+import type { Twist } from '../src/games/twist'
 import { copied, fair, lockOf, measure, thoughts, type Glass, type Lock } from '../src/odds'
 import { supply } from '../src/shot'
 import { boards, reader } from '../worker/shots'
@@ -103,20 +105,136 @@ function parted(lock: Lock, friends: number, R: (n: number) => number, times: nu
   return sum
 }
 
-if (process.argv[2] === 'odds') {
-  const { vault } = (await import(String('../server/league.mjs'))) as {
-    vault: (secret: string, n: number) => { seed: number; rules: ReturnType<typeof lockRules> }
+/** A run that counts, as the shots that were thrown: by the casual player, or by somebody
+ * who plans. Where no line is worth following, a planner takes a chute that the rest of
+ * the plan can spare. What such a ball will light nobody knows. */
+function thrown(
+  lock: Lock,
+  glass: Glass,
+  plan: ReturnType<typeof planner> | undefined,
+  R: (n: number) => number,
+) {
+  const run: number[] = []
+  for (let at = 0; run.length < 4 && (at & lock.whole) !== lock.whole;) {
+    const ball = run.length
+    let next = lock.choices(at, ball, glass[ball], 'casual')
+    if (plan) {
+      const best = plan.value(at, ball) - 1e-9
+      const worth = (shot: number, lit = 0) => plan.value(lock.after(at, ball, shot) & ~lit, ball + 1)
+      next = plan.chalked(at, ball).filter((shot) => worth(shot) >= best)
+      if (!next.length) {
+        const blind = lock.blind(at, glass[ball])
+        const left = blind.map((shot) => worth(shot, lock.lights[ball][shot] & ~at))
+        next = blind.filter((_, i) => left[i] >= Math.max(...left) - 1e-9)
+      }
+    }
+    run.push(next[R(next.length)])
+    at = lock.after(at, ball, run[ball])
   }
+  return run
+}
+const lit = (lock: Lock, run: number[]) => run.reduce((at, shot, ball) => lock.after(at, ball, shot), 0)
+const opens = (lock: Lock, run: number[]) => (lit(lock, run) & lock.whole) === lock.whole
+
+/** The calendar of the league in this script. */
+async function dealt(nights: number, some: (rules: Twist) => unknown = () => true) {
+  const { vault } = (await import(String('../server/league.mjs'))) as {
+    vault: (secret: string, n: number) => { seed: number; rules: Twist }
+  }
+  const list: ReturnType<typeof vault>[] = []
+  for (let n = 20812; list.length < nights; n++) {
+    const night = vault('odds', n)
+    if (some(night.rules)) list.push(night)
+  }
+  return list
+}
+
+if (process.argv[2] === 'own') {
+  const nights = Number(process.argv[3] ?? 60)
+  const share = (n: number, of: number) => (of ? ((100 * n) / of).toFixed(0) + '%' : '-').padStart(5)
+  for (const own of [true, false]) {
+    const deals = await dealt(nights, (rules) => !!rules.own === own)
+    const locks = deals.map((d) => lockOf(d.seed, d.rules))
+    const R = dice(20261225)
+    /** The glass of each of these players, once all of them have looked and Mabel has rung. */
+    const glasses = (lock: Lock, looks: { half: number; thoughts: number }[], many = 1) => {
+      const chalk = looks.map(
+        ({ half, thoughts }) => [half, lock.look(lock.halves[half], thoughts, R)] as const,
+      )
+      return looks.slice(0, many).map(({ half }) => {
+        const glass: Glass = [[], [], [], []]
+        for (const [on, two] of chalk) lock.chalk(glass, lock.halves[on], two)
+        for (const [ball, hers] of lock.ring(glass, lock.halves[half], R).entries()) glass[ball].push(...hers)
+        return glass
+      })
+    }
+    console.log(`\n${nights} nights ${own ? 'on which ball 1 is your own' : 'of the others'}`)
+    console.log(
+      '                      opens   on ball 1    2    3    4   a certain way  balls off the chalk  runs with one',
+    )
+    for (const player of ['casual', 'planning'] as const)
+      for (const friends of [0, 1, 3, 7]) {
+        const mind = player === 'casual' ? thoughts.casual : thoughts.careful
+        const on = [0, 0, 0, 0, 0]
+        let [runs, sure, balls, off, any] = [0, 0, 0, 0, 0]
+        for (const lock of locks)
+          for (let i = 0; i < 100; i++) {
+            const others = Array.from({ length: friends }, (_, k) => ({
+              half: (i + k + 1) % 2,
+              thoughts: [1, 1, 1, 2, 2, 4][R(6)],
+            }))
+            const [glass] = glasses(lock, [{ half: i % 2, thoughts: mind }, ...others])
+            const run = thrown(lock, glass, player === 'casual' ? undefined : planner(lock, glass), R)
+            const fresh = run.filter((shot, ball) => !glass[ball].includes(shot)).length
+            on[opens(lock, run) ? run.length : 0]++
+            runs++
+            sure += lock.sure(glass) ? 1 : 0
+            balls += run.length
+            off += fresh
+            any += fresh ? 1 : 0
+          }
+        console.log(
+          `  ${player.padEnd(8)} ${friends} friends  ${share(runs - on[0], runs)}       ${on
+            .slice(1)
+            .map((n) => share(n, runs))
+            .join('')}` +
+            `           ${share(sure, runs)}                ${share(off, balls)}          ${share(any, runs)}`,
+        )
+      }
+    // Four friends who have all looked, and go in by the same chalk.
+    for (const player of ['casual', 'planning'] as const) {
+      let [crews, all, same] = [0, 0, 0]
+      for (const lock of locks)
+        for (let i = 0; i < 50; i++) {
+          const looks = [0, 1, 0, 1].map((half) => ({
+            half,
+            thoughts: player === 'casual' ? thoughts.casual : thoughts.careful,
+          }))
+          const ends = glasses(lock, looks, 4).map((glass) => {
+            const run = thrown(lock, glass, player === 'casual' ? undefined : planner(lock, glass), R)
+            return opens(lock, run) ? run.length : 0
+          })
+          crews++
+          if (!ends.includes(0)) all++
+          if (ends[0] && new Set(ends).size === 1) same++
+        }
+      console.log(
+        `  a ${player} crew of four: all of them open it on ${share(all, crews).trim()} of nights, and then all on the same ball ${share(same, all).trim()} of the time`,
+      )
+    }
+  }
+} else if (process.argv[2] === 'odds') {
   const nights = Number(process.argv[3] ?? 60)
   const R = dice(20261225)
-  const deals = Array.from({ length: nights }, (_, n) => vault('odds', 20812 + n))
+  const deals = await dealt(nights)
   const row = (name: string, list: number[]) => console.log(name.padEnd(58) + mean(list).toFixed(3))
   const percent = (list: number[]) => (100 * mean(list)).toFixed(0) + '%'
   for (const [title, some] of [
     ['All nights', deals],
-    ['No second rule', deals.filter((d) => !d.rules.nudges && !d.rules.rail)],
+    ['No second rule', deals.filter((d) => !d.rules.nudges && !d.rules.rail && !d.rules.own)],
     ['One nudge', deals.filter((d) => d.rules.nudges)],
     ['The tilt is stuck', deals.filter((d) => d.rules.rail)],
+    ['Ball 1 is your own', deals.filter((d) => d.rules.own)],
   ] as const) {
     const locks = some.map((d) => lockOf(d.seed, d.rules))
     console.log(`\n${title}: ${locks.length}`)
