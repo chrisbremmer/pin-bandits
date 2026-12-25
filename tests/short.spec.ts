@@ -23,11 +23,11 @@ const plate = (page: Page) => page.locator('#tracker .jobplate')
 test.beforeAll(() => initPhysics())
 
 /** A night's job in hand, the way the desk writes one down. */
-const desk = (sheet: job.Sheet | undefined, more = {}) => ({
+const desk = (sheet: job.Sheet, more = {}) => ({
   sheet,
-  told: !!sheet?.log.length,
-  crew: sheet ? crew : [],
-  also: sheet?.log.map(() => []) ?? [],
+  told: !!sheet.log.length,
+  crew,
+  also: sheet.log.map(() => []),
   jobs: 2,
   books: tin.sign(tin.blank(), crew),
   ...more,
@@ -75,12 +75,12 @@ async function counted(page: Page) {
   return words
 }
 
-test('a night’s job is for three names on one scale, and every card counts to three', async ({ page }) => {
-  test.setTimeout(120000)
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-
-  // The start card: three names, what each is owed, and no scale to pick.
+test('the start card of a night’s job has three names, what each is owed, and no scale to pick', async ({
+  page,
+}) => {
+  // The wire of a later night first, and then that of the very first.
+  await open(page, { draft: seed, jobs: 1 }, '/?night#job')
+  await counted(page)
   await open(page, { draft: seed, tier: 1 }, '/?night#job')
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
   await expect(dialog(page).locator('.owed li')).toHaveText(
@@ -96,9 +96,15 @@ test('a night’s job is for three names on one scale, and every card counts to 
   expect([record.sheet.seed, record.sheet.tier, record.crew]).toEqual([seed, job.tonight, crew])
   // The scale somebody picked for jobs of their own is still theirs.
   expect(record.tier).toBe(1)
+})
+
+test('every card of a night’s job counts to three', async ({ page }) => {
+  test.setTimeout(120000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
 
   // The ? and the job sheet, over the first vault.
-  await settled(page)
+  await open(page, desk(job.open(seed, job.tonight)))
   await command(page, 'guide').first().click()
   const about = dialog(page).locator('.venue-line')
   await expect(about.filter({ hasText: 'Contracts' })).toHaveText(
@@ -226,13 +232,8 @@ test('the last vault of a night’s job is played, and its front page has all th
   await expect(paper.locator('.last')).toContainText('All three paid')
 })
 
-test('every telegram and every front page of a night’s job goes by three', async ({ page }) => {
+test('every front page of a night’s job goes by three, with everybody paid or not', async ({ page }) => {
   test.setTimeout(120000)
-  // The wires that open a job, the first of them and the next.
-  for (const jobs of [0, 1]) {
-    await open(page, { draft: seed, jobs }, '/?night#job')
-    await counted(page)
-  }
   // Every headline of a night that paid them all.
   const done = finish(next(finish(next(finish(job.open(seed, job.tonight), 0)), 0)), 0)
   const heads = new Set<string>()
