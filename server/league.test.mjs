@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { getEventListeners } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
@@ -1726,7 +1727,9 @@ test('the browser client enrols, forms a crew and trades verified runs', async (
   await assert.rejects(dropped, fault('aborted'))
   await assert.rejects(page.ask('hello', {}, stop.signal), fault('aborted'), 'or before asking')
   t.mock.timers.tick(1)
-  await assert.rejects(quiet, fault('offline', 'The league did not answer.'))
+  // By the next turn of the loop it has given up, or it would keep this test waiting for good.
+  const patient = new Promise((_, no) => setImmediate(no, Error('Eight seconds were not enough.')))
+  await assert.rejects(Promise.race([quiet, patient]), fault('offline', 'The league did not answer.'))
   t.mock.timers.reset()
   globalThis.location.protocol = 'file:'
   await assert.rejects(page.ask('hello', {}), fault('absent'))
@@ -1744,6 +1747,62 @@ test('the browser client enrols, forms a crew and trades verified runs', async (
   assert.equal((await next('/api/party')).data.day, undefined)
   assert.equal((await post('create', { name: 'Ada', rounds: 1 })).error, 'Unknown request.')
   assert.equal((await next('/api/league/')).status, 405)
+})
+
+test('the browser client plays a run as it goes, and takes nobody else\u2019s JSON for the league\u2019s', async (t) => {
+  const { port } = await listen(t, { clock: () => noon(today), league: { secret, twist: () => undefined } })
+  browser(t, port)
+  await page.enroll('Ada')
+  const run = plan()
+  const play = (length) => page.mine('play', { day, kind: 'blind', actions: run.slice(0, length) })
+  assert.deepEqual(await play(3), { kind: 'blind', playing: run.slice(0, 3) })
+  assert.deepEqual((await page.mine('daily', { day })).playing, run.slice(0, 3))
+  const done = await play(run.length)
+  assert.deepEqual([done.kind, done.score], ['blind', replay(vault(secret, today).seed, run)])
+  assert.deepEqual(await page.mine('submit', { day, kind: 'blind', actions: run }), done)
+
+  // It asks this site only, with its cookies, and lets go of the caller's signal afterwards.
+  const { fetch } = globalThis
+  const asked = []
+  globalThis.fetch = (path, init) => (asked.push([path, init]), fetch(path, init))
+  const { signal } = new AbortController()
+  await page.mine('me', {}, signal)
+  const [[path, { method, credentials, cache }]] = asked
+  assert.deepEqual([path, method, credentials, cache], ['/api/league', 'POST', 'same-origin', 'no-store'])
+  assert.deepEqual(getEventListeners(signal, 'abort'), [])
+
+  // Something else may answer at this address, and cheerfully.
+  const ops = ['hello', 'enroll', 'me', 'crew', 'join', 'leave']
+  for (const text of ['{"status":"ok"}', '{}', '[]', 'null', '7', '"day"'])
+    for (const op of [...ops, 'daily', 'play', 'submit', 'table', 'intel', 'week']) {
+      globalThis.fetch = async () => new Response(text)
+      await assert.rejects(page.ask(op, {}), fault('absent', 'No league here.'), op + ' ' + text)
+    }
+})
+
+test('a browser that will not keep a new player still plays as them', async (t) => {
+  const { port } = await listen(t, { league: { secret } })
+  const kept = browser(t, port)
+  const old = await page.enroll('Old')
+  const full = () => {
+    throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+  }
+  const { setItem, removeItem } = localStorage
+  localStorage.setItem = full
+  const fresh = await page.enroll('New')
+  assert.equal(JSON.parse(kept.get('pb-league')).name, 'Old', 'the storage still has the old one')
+  assert.deepEqual(page.identity(), fresh)
+  assert.equal((await page.mine('me', {})).name, 'New')
+  localStorage.removeItem = full
+  page.remember()
+  assert.equal(page.identity(), undefined, 'and forgetting works as well')
+  // Once there is room, storage is right again, and another tab may write to it.
+  Object.assign(localStorage, { setItem, removeItem })
+  page.remember(fresh)
+  assert.deepEqual(page.identity(), fresh)
+  kept.set('pb-league', JSON.stringify(old))
+  assert.deepEqual(page.identity(), old)
+  page.remember()
 })
 
 test('the league has the same guards on its door as the party', async (t) => {

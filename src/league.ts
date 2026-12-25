@@ -11,7 +11,8 @@ import type { Action, Twist } from './rules'
  * league does not know this browser), `name`, `crew`, `day`, `full`, `sealed`,
  * `illegal`, `unfinished`, `counted` (that run is in already), `diverged` (the
  * league has the run going another way, so ask `daily` for it), `version`,
- * `busy`, `closed` (this server keeps no league) and `invalid`. */
+ * `busy`, `closed` (this server keeps no league), `invalid` and `server` (it
+ * tripped over itself, and may not the next time). */
 export { Fault }
 
 /** A player. The token is the only key to them, so it stays in this browser. */
@@ -145,6 +146,21 @@ export interface Calls {
   intel: [Key & { day: string; crew: string }, Intel]
   week: [Key & { day: string; crew: string }, Week]
 }
+/** A field that every answer to an operation has. JSON without it is somebody else's. */
+const signs: { [K in keyof Calls]: keyof Calls[K][1] } = {
+  hello: 'day',
+  enroll: 'token',
+  me: 'crews',
+  crew: 'code',
+  join: 'size',
+  leave: 'left',
+  daily: 'stage',
+  play: 'kind',
+  submit: 'kind',
+  table: 'rows',
+  intel: 'routes',
+  week: 'members',
+}
 
 export async function ask<K extends keyof Calls>(
   op: K,
@@ -187,22 +203,24 @@ export async function ask<K extends keyof Calls>(
       : new Fault('No league here.', 'absent')
   }
   if (typeof data?.code === 'string' && typeof data.error === 'string') throw new Fault(data.error, data.code)
-  if (response.ok && data && typeof data === 'object') return data
+  if (response.ok && data && Object.hasOwn(data, signs[op])) return data
   throw new Fault('No league here.', 'absent')
 }
 
 // ---- Who this browser is ------------------------------------------------------
 const store = 'pb-league'
-// Private browsing may refuse to keep anything. The identity then lasts as long as the page.
-const memory = new Map<string, string>()
+// What the browser would not keep: private browsing may refuse everything, and
+// storage can be full with an older player still in it. This page then goes by
+// this for as long as it lives. Otherwise storage is right, whichever tab wrote it.
+let unkept: string | undefined
 
 /** The player this browser enrolled as, or undefined. */
 export function identity(): Identity | undefined {
-  let text: string | null | undefined
+  let text: string | null | undefined = unkept
   try {
-    text = localStorage.getItem(store) ?? memory.get(store)
+    text ??= localStorage.getItem(store)
   } catch {
-    text = memory.get(store)
+    /* private mode */
   }
   try {
     const x = JSON.parse(text ?? 'null')
@@ -220,13 +238,13 @@ export function identity(): Identity | undefined {
 /** Keeps a player in this browser. Pass nothing to forget them, which cannot be undone:
  * the league holds no copy of a token. */
 export function remember(who?: Identity) {
+  const text = JSON.stringify(who ?? null)
   try {
-    if (who) memory.set(store, JSON.stringify(who))
-    else memory.delete(store)
-    if (who) localStorage.setItem(store, JSON.stringify(who))
+    if (who) localStorage.setItem(store, text)
     else localStorage.removeItem(store)
+    unkept = undefined
   } catch {
-    /* private mode */
+    unkept = text
   }
 }
 /** Enrols under a name and keeps the new player in this browser. */
