@@ -6,11 +6,13 @@ import './job.css'
 import { button, icon } from './panels'
 import { burst } from './flair'
 import { venues } from './tricks'
-import { gadget, markPay } from './games/kit'
+import { gadget, markPay, type Gadget } from './games/kit'
+import { food } from './games/hints'
 import { jobMet, jobProgress, nudgesLeft, openDoors, rate, type Twist } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
+import { families, token } from './tokens'
 import { closed } from './lab'
 import { chance, half, often, plays } from './games/odds'
 import * as job from './job'
@@ -488,11 +490,22 @@ export function jobDesk(host: Host) {
     requestAnimationFrame(step)
   }
 
+  /** The kit on the job sheet, card by card. */
   const kitList = (kit: string[]) =>
     kit
       .map((id) => gadget(id)!)
-      .map((g) => `<p class="tool"><b>${g.name}</b>. ${g.text}</p>`)
+      .map(
+        (card) =>
+          `<p class="tool">${token(card)}<span><b>${card.name}</b>. ${card.text}${reads(card, kit)}</span></p>`,
+      )
       .join('')
+  /** What a gadget that reads others has to read in this kit. */
+  const reads = (card: Gadget, kit: string[]) => {
+    const all = food(card, kit).map((g) => g.name)
+    return all.length
+      ? ` <em>It reads your ${all.slice(0, -1).join(', ')}${all.length > 1 ? ' and ' : ''}${all.at(-1)}.</em>`
+      : ''
+  }
   const ledger = (e: job.Entry) =>
     `<details><summary>Score breakdown</summary>${e.lines.map(([label, points]) => `<div class="line">${label}<strong>+${n(points)}</strong></div>`).join('')}</details>`
 
@@ -517,9 +530,22 @@ export function jobDesk(host: Host) {
     <div class="gadgets">${job
       .offer(s)
       .map((id) => gadget(id)!)
-      .map((g) => button('job:take:' + g.id, `<b>${g.name}</b><span>${g.text}</span>`, 'gadget'))
+      .map((g) =>
+        button(
+          'job:take:' + g.id,
+          `${token(g)}<b>${g.name}</b><small>${families[g.family]}</small><span>${g.text}${reads(g, s.kit)}</span>`,
+          'gadget',
+        ),
+      )
       .join('')}</div>
-    ${s.kit.length ? `<p class="fine">In your kit: ${s.kit.map((id) => gadget(id)!.name).join(', ')}.</p>` : '<p class="fine">It stays in your kit for the rest of the job. One passed over does not come back.</p>'}${out()}${ledger(e)}`
+    ${
+      s.kit.length
+        ? `<p class="fine inkit">In your kit: ${s.kit
+            .map((id) => gadget(id)!)
+            .map((g) => `<span>${token(g)}${g.name}</span>`)
+            .join(' ')}</p>`
+        : '<p class="fine">It stays in your kit for the rest of the job. One passed over does not come back.</p>'
+    }${out()}${ledger(e)}`
   }
 
   const lamps = (rung: number) =>

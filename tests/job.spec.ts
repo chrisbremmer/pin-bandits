@@ -6,6 +6,7 @@ import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { drive, escapePay, startGap, type Chase } from '../src/games/chase'
 import { gadget } from '../src/games/kit'
+import { food } from '../src/games/hints'
 import { allows, type Twist } from '../src/games/twist'
 import { chance, half, often } from '../src/games/odds'
 import { venues } from '../src/tricks'
@@ -75,15 +76,27 @@ const desk = (s: job.Sheet, more = {}) => ({
   met: [],
   ...more,
 })
+/** The vault in hand is cracked to the point, and the gadgets are on the table. */
+function cracked(s: job.Sheet) {
+  const v = job.vault(s, cased)
+  return job.settle(s, { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target }, cased)
+}
 /** A job that stands at this vault, each one before it cracked to the point. */
-function standing(stop: number, dealt = seed, tier = 0) {
+function standing(stop: number, dealt = seed, tier = 0, kit: string[] = []) {
   let s = job.open(dealt, tier)
   while (s.stop < stop) {
-    const v = job.vault(s, cased)
-    s = job.settle(s, { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target }, cased)
-    s = job.pick(s, job.offer(s)[0])
+    s = cracked(s)
+    s = job.pick(s, kit[s.stop] ?? job.offer(s)[0])
   }
   return s
+}
+/** What the cards of an offer say. One that reads others names what it finds in the kit. */
+const blurb = (id: string, kit: string[]) => {
+  const all = food(gadget(id)!, kit).map((g) => g.name)
+  const last = all.pop()
+  return (
+    gadget(id)!.text + (last ? ` It reads your ${all.length ? all.join(', ') + ' and ' : ''}${last}.` : '')
+  )
 }
 /** The first vault of a job after these inputs. */
 const played = (dealt: number, ...actions: Action[]) => job.act(job.open(dealt, 0), actions, cased)
@@ -314,7 +327,7 @@ test('one card before the first ball, one between two vaults, and a front page a
     for (const [i, id] of cards.entries()) {
       await expect(gadgets.nth(i)).toHaveAttribute('data-cmd', 'job:take:' + id)
       await expect(gadgets.nth(i).locator('b')).toHaveText(gadget(id)!.name)
-      await expect(gadgets.nth(i).locator('span')).toHaveText(gadget(id)!.text)
+      await expect(gadgets.nth(i).locator('span')).toHaveText(blurb(id, s.kit))
     }
     if (!stop) {
       // A refresh comes back to the card, and nobody is paid twice for it.
@@ -1153,6 +1166,37 @@ test('the fullest plate leaves the chutes and the Drop button clear on every scr
       for (const part of ['span', 'i', '.climb'])
         await expect(plate(page).locator(part).first(), where).toBeVisible()
     }
+  }
+  expect(errors).toEqual([])
+})
+
+test('an offer shows three gadgets by their token, and says what one that reads the kit will find in it', async ({
+  page,
+}) => {
+  const kit = ['left-glove', 'hand-mirror']
+  let dealt = 1
+  const offered = (stop: number) => job.offer({ seed: dealt, stop, kit: kit.slice(0, stop) })
+  while (!kit.every((id, stop) => offered(stop).includes(id)) || !offered(2).includes('ring-of-keys')) dealt++
+  const s = cracked(standing(2, dealt, 0, kit))
+  const errors = await open(page, { job: desk(s, { told: true }) })
+  await expect(heading(page)).toHaveText('Paid in full')
+  const cards = dialog(page).locator('.gadget')
+  await expect(cards.locator('span')).toHaveText(job.offer(s).map((id) => blurb(id, kit)))
+  await expect(cards.locator('.token')).toHaveCount(3)
+  await expect(dialog(page).locator('[data-cmd="job:take:ring-of-keys"]')).toContainText(
+    'It reads your Left Glove and Hand Mirror.',
+  )
+  await expect(dialog(page).locator('.inkit')).toHaveText(/In your kit:\s*1\s*Left Glove\s*Hand Mirror/)
+  // Nothing here says which one would have paid more.
+  await expect(dialog(page)).not.toContainText('just cracked')
+  for (const size of [phone, { width: 360, height: 640 }, { width: 1366, height: 768 }]) {
+    await page.setViewportSize(size)
+    await page.waitForTimeout(100)
+    if (size.height > 700)
+      for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: 1 })
+    // The words stay on their card.
+    for (const card of await cards.all())
+      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
   expect(errors).toEqual([])
 })
