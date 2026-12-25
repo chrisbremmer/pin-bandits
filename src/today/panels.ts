@@ -483,7 +483,7 @@ export function frontPage(o: Paper) {
   const main = (id: string) => button(id, orders[o.step], 'red main', 'autofocus')
   const first = !o.me || (!o.week?.back.some((b) => b.stage !== 'look') && daily.stage === 'look')
   const body: Record<Exclude<Step, 'done'>, string> = {
-    look: `<p class="seen">${crew || daily.seen[0] + daily.seen[1] ? errand(daily, crew ? 'the ' + crew.replace(/^The /, '') : 'your crew') : 'Your first two balls are free.'}</p>
+    look: `<p class="seen">${crew || daily.seen[0] + daily.seen[1] ? errand(daily, crew ? 'the ' + crew.replace(/^The /, '') : 'your crew', first) : 'Your first two balls are free.'}</p>
     ${main('today:look')}<p class="fine">Two balls. Nothing counts yet.</p>`,
     looking: `${main('today:resume')}<p class="fine">You have ${half(daily.from)}. Nothing counts yet.</p>`,
     sign: `${main('today:resume')}<p class="fine">Your two balls are thrown. They want a name.</p>`,

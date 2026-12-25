@@ -73,11 +73,16 @@ const nobody = (ids: number[], want: number[]) =>
         )
   } yet.`
 /** What a look could still do for a crew that has been, for the front page. It goes
- * by symbol, never by ball: where to look is not the paper's to say. */
-export function errand({ seen, job, rules }: Pick<Daily, 'seen' | 'job' | 'rules'>, crew: string) {
+ * by symbol, never by ball: where to look is not the paper's to say. Somebody `fresh`
+ * has never seen a way to light anything, and is not asked for a shorter one. */
+export function errand(
+  { seen, job, rules }: Pick<Daily, 'seen' | 'job' | 'rules'>,
+  crew: string,
+  fresh = false,
+) {
   const n = seen[0] + seen[1]
   if (!n) return 'Nobody has looked yet. You would be the first.'
-  if (job?.way)
+  if (job?.way && !fresh)
     return `Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
   const been = `${count(n)} of ${crew} ${n === 1 ? 'has' : 'have'} looked.`
   return job?.missing ? `${been} ${nobody(job.missing, wanted({ twist: rules }))}` : been

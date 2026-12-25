@@ -476,6 +476,11 @@ test('before a look the paper says what is still to be found, by symbol and neve
     says({ seen: [2, 2], job: { way: 'any' } }),
     'Every symbol has been found. A way to light them all has not.',
   )
+  // To somebody who has yet to see one, a way means nothing.
+  assert.equal(
+    errand(daily({ seen: [2, 2], job: { way: 'shorter' } }), 'the Owls', true),
+    'Four of the Owls have looked.',
+  )
   // Nothing left to do is no reason to say that there is.
   assert.equal(says({ seen: [2, 2], job: {} }), 'Four of the Owls have looked.')
   assert.equal(says({ seen: [2, 2] }), 'Four of the Owls have looked.')
