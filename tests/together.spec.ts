@@ -222,3 +222,259 @@ test('the front page opens Today’s Vault first, and is one or two taps away fr
   await expect(command(page, 'today:sign:crew')).toBeVisible()
   expect(errors).toEqual([])
 })
+
+/** What is on the table, as a player reads it. */
+const table = (page: Page) =>
+  page.evaluate(() => {
+    const read = (at: string) =>
+      [...document.querySelectorAll(at)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim())
+    return {
+      address: location.hash,
+      name: read('#best'),
+      plate: read('#tracker'),
+      score: read('#score'),
+      balls: read('.tabs button'),
+      lit: [...document.querySelectorAll('.lockplate .lit')].map((e) => e.getAttribute('data-id')),
+      slips: document.querySelector<HTMLElement>('#board canvas')!.dataset.slips,
+      shut: read('#board button:disabled'),
+    }
+  })
+
+test('a vault of the Job and a run of Today’s Vault each come back as they were', async ({ page }) => {
+  test.setTimeout(120000)
+  const { errors } = await open(page, '/#preview')
+  const to = async (id: string) => {
+    if (!(await card(page).isVisible())) await pass(page).click()
+    await settled(page)
+    await act(page, id).click()
+  }
+  await to('job')
+  await settled(page)
+  await command(page, 'job:start').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await ball(page, { lane: 1, rail: 1 })
+  await expect(page.locator('#score')).not.toHaveText('0000')
+  await page.waitForTimeout(1000)
+  const vault = await table(page)
+  expect(vault).toMatchObject({ address: '#job', name: [expect.stringMatching(/^Target /)], balls: [] })
+
+  // Half a look round, and a refresh in the middle of it.
+  await to('today:open')
+  await lookRound(page)
+  await ball(page, { lane: 1, rail: 1 })
+  await expect(next(page, 2).or(next(page, 4))).toBeVisible()
+  const run = await table(page)
+  expect(run).toMatchObject({ address: '#today', name: ['Looking round'], score: ['0000'], slips: undefined })
+  await page.reload()
+  await expect(page.locator('.lockplate')).toBeVisible({ timeout: 30000 })
+  expect(await table(page)).toEqual(run)
+
+  // The Job has kept its table through all of that, and keeps it through a refresh of its own.
+  await to('job')
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect.poll(() => table(page)).toEqual(vault)
+  await page.reload()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5', { timeout: 30000 })
+  // The run that waits as well does not take the table from it.
+  await page.waitForTimeout(1500)
+  await expect.poll(() => table(page)).toEqual(vault)
+
+  // Today's vault offers its second ball, and gives the table back once it is left.
+  await to('today:open')
+  await command(page, 'today:resume').click()
+  await expect.poll(() => table(page)).toEqual(run)
+  await ball(page, { lane: 3, rail: 1 })
+  await command(page, 'today:sign:alone').click()
+  await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
+  await settled(page)
+  await command(page, 'today:later').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(command(page, 'today:glass')).toBeVisible()
+  await settled(page)
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await expect.poll(() => table(page)).toEqual(vault)
+  expect(errors).toEqual([])
+})
+
+for (const feel of ['save', 'line'])
+  test(`Today’s Vault has today’s drop while the drop feel is on “${feel}”`, async ({ page }) => {
+    test.setTimeout(120000)
+    await page.addInitScript((feel) => {
+      localStorage.setItem('pb-preview', 'out')
+      localStorage.setItem('pb-feel', feel)
+      localStorage.setItem('pb-intro', '1')
+    }, feel)
+    const { errors } = await open(page, '/#preview')
+    await expect(card(page).locator('.feel [aria-pressed="true"]')).toHaveAttribute(
+      'data-cmd',
+      'preview:feel-' + feel,
+    )
+    // The Job goes by the switch, so it is on.
+    await act(page, 'today:open').click()
+    await lookRound(page)
+    const bare = async () => {
+      for (const mark of ['data-aim', 'data-slips']) await expect(canvas(page)).not.toHaveAttribute(mark)
+    }
+    await bare()
+    const { seed, rules } = await daily(page)
+    const from = (await next(page, 3).isVisible()) ? 2 : 0
+
+    // Nobody has picked a chute yet, and a tap on the glass will do.
+    await expect(page.locator('.pickone')).toHaveText('Five ways down. Tap under a chute to pick it.')
+    expect(await glowing(page)).toEqual([0, 1, 3, 4])
+    await tap(page, 1)
+    await aimed(page, 1)
+    await expect(page.locator('#app.choosing, .pickone')).toHaveCount(0)
+
+    // One nudge while the ball falls, and no push from one cup to the next.
+    await command(page, 'drop').click()
+    await expect(page.locator('.nudges')).toBeVisible()
+    await expect(page.locator('.saves')).toHaveCount(0)
+    await bare()
+    await page.keyboard.press('ArrowLeft')
+    await expect(next(page, from + 2)).toBeVisible({ timeout: 30000 })
+    // The league has thrown the same ball down the same board, and lit the same symbols.
+    const { playing } = await daily(page).then(async (d) => (d.playing ? d : run(page)))
+    const actions = playing!.actions as Action[]
+    expect(actions).toHaveLength(1)
+    const g = actions.reduce(advance, start(seed, undefined, { ...rules, look: from as 0 | 2 }))
+    expect(g.physics).toBeUndefined()
+    const lit = await page
+      .locator('.lockplate .lit')
+      .evaluateAll((all) => all.map((e) => Number(e.getAttribute('data-id'))))
+    const want = rules.job?.kind === 'picture' ? rules.job.want : []
+    expect(lit.sort()).toEqual(want.filter((id) => g.tags.includes(id)).sort())
+    expect(errors).toEqual([])
+  })
+/** The run that this browser keeps, before anybody has signed for it. */
+const run = (page: Page) =>
+  page.evaluate(() => ({ playing: JSON.parse(localStorage.getItem('pb-vault')!).runs[0] }))
+
+test('nothing points at a chute that is crossed out, and a tap on the glass leaves a pencilled line alone', async ({
+  page,
+}) => {
+  test.setTimeout(120000)
+  const { errors } = await open(page, '/#today')
+  await sign(page)
+  await command(page, 'today:crack').click()
+  await settled(page)
+  // The first ball by hand, down chute 1.
+  await ball(page, { lane: 0, rail: 1 })
+  await expect(next(page, 2)).toBeVisible()
+  await page.reload()
+  await expect(next(page, 2)).toBeVisible({ timeout: 30000 })
+  await settled(page)
+  await expect(chutes(page).nth(0)).toBeDisabled()
+  const at = await chutes(page).evaluateAll((all) => all.findIndex((b) => b.ariaPressed === 'true'))
+  expect(at).toBeGreaterThan(0)
+  await expect(page.locator('.pickone')).toHaveText('Four ways down. Tap under a chute to pick it.')
+  expect(await glowing(page)).toEqual([1, 2, 3, 4].filter((lane) => lane !== at))
+  await tap(page, 0)
+  await page.keyboard.press('1')
+  await aimed(page, at)
+  await expect(command(page, 'drop')).not.toContainText('chute')
+
+  // A line is pencilled in for ball 2, and one for a ball after it.
+  const lines = page.locator('.chip[data-cmd^="today:chalk"]:enabled'),
+    tabs = page.locator('.tabs button')
+  let pencilled = 0
+  for (const later of [3, 1, 2]) {
+    await tabs.nth(later).click()
+    if (!(await lines.count())) continue
+    await lines.first().click()
+    pencilled = await page.locator('.tabs .pencil').count()
+    if (pencilled) break
+  }
+  expect(pencilled).toBeGreaterThan(0)
+  await tabs.nth(1).click()
+  await expect(command(page, 'drop')).toBeVisible()
+  await expect(page.locator('#app.choosing, .pickone')).toHaveCount(0)
+  expect(await glowing(page)).toEqual([])
+  const plan = () =>
+    page.evaluate(() => [
+      JSON.parse(localStorage.getItem('pb-vault')!).plan,
+      [...document.querySelectorAll('#board button')].map((b) => b.ariaPressed),
+    ])
+  const before = await plan()
+  for (const lane of [1, 2, 3, 4]) await tap(page, lane)
+  expect(await plan()).toEqual(before)
+  await expect(page.locator('.tabs .pencil')).toHaveCount(pencilled)
+  expect(errors).toEqual([])
+})
+
+interface Heard {
+  cues: string[]
+  said: string[]
+  banners: number
+}
+/** Every sound the game asks for, every word out of the raccoon and every win banner, from here on. */
+const listen = (page: Page) =>
+  page.evaluate(async () => {
+    const path = '/src/sound.ts',
+      { sound } = (await import(path)) as typeof import('../src/sound'),
+      heard: Heard = { cues: [], said: [], banners: 0 },
+      play = sound.play.bind(sound)
+    Object.assign(window, { heard })
+    sound.play = (name, options) => {
+      heard.cues.push(name)
+      play(name, options)
+    }
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap((c) => [...c.addedNodes]) as Element[]) {
+        if (node.classList?.contains('flair')) heard.banners++
+        if (node.classList?.contains('bandit-say')) heard.said.push(node.textContent!.trim())
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+/** Only what cheers: the note of a symbol that lights does not. */
+const cheers = async (page: Page) => {
+  const { cues, said, banners } = await page.evaluate(() => (window as unknown as { heard: Heard }).heard)
+  return { cues: cues.filter((cue) => ['win', 'fanfare', 'coin'].includes(cue)), said, banners }
+}
+const silence = { cues: [], said: [], banners: 0 }
+
+test('nothing cheers in Today’s Vault before the lock opens, and nothing at all if it holds', async ({
+  browser,
+}) => {
+  test.setTimeout(180000)
+  for (const opens of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    const { errors } = await open(page, '/#today')
+    await sign(page)
+    const tonight = await daily(page)
+    const balls = opens ? (planned(tonight, 4) ?? planned(tonight, 3))! : planned(tonight, 0)!
+    await listen(page)
+    await command(page, 'today:crack').click()
+    for (const [i, shot] of balls.slice(0, -1).entries()) {
+      await ball(page, shot)
+      await expect(next(page, i + 2)).toBeVisible({ timeout: 30000 })
+      expect(await cheers(page)).toEqual(silence)
+    }
+    await ball(page, balls.at(-1)!)
+    await expect(dialog(page).locator('.verdict')).toHaveText(
+      opens ? 'Cracked on ball ' + balls.length : 'The vault held',
+      { timeout: 30000 },
+    )
+    if (opens) expect((await cheers(page)).cues).toEqual(['fanfare'])
+    else {
+      await page.waitForTimeout(1500)
+      expect(await cheers(page)).toEqual(silence)
+    }
+    expect(errors).toEqual([])
+    await page.close()
+  }
+})
+
+test('Skip is deaf for as long as a double tap takes, on a ball of Today’s Vault too', async ({ page }) => {
+  await open(page, '/#today', 'no-preference')
+  await lookRound(page)
+  await command(page, 'drop').click()
+  const skip = page.locator('.skip:visible')
+  // As the second half of a double tap, and then as somebody who has seen enough.
+  await skip.click()
+  await expect(flying(page)).toBeVisible()
+  await page.waitForTimeout(450)
+  await expect(flying(page)).toBeVisible()
+  await skip.click()
+  await expect(next(page, 2).or(next(page, 4))).toBeVisible({ timeout: 2500 })
+})
