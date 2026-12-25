@@ -1,7 +1,7 @@
 // Everything the board draws in chalk while a drop is being aimed: the lines,
 // the symbols they will tag, the way the rail throws and the saves left.
 import { railHalf, railY, tilt, type Pin, type Point } from './physics'
-import { emblem, label, poly, type Ctx } from './board-art'
+import { label, poly, type Ctx } from './board-art'
 
 const chalk = '#fff4d6',
   ink = '#150a08'
@@ -68,17 +68,6 @@ export function circled(c: Ctx, pin: Pin, alpha = 1) {
     c.stroke()
   }
   c.restore()
-}
-/** The symbols another chute's line would tag, hung small under its number, so
- * all five can be compared without picking each in turn. */
-export function tally(c: Ctx, x: number, pins: Pin[]) {
-  for (const [i, pin] of pins.entries()) {
-    c.save()
-    c.translate(x + (i - (pins.length - 1) / 2) * 27, 66)
-    c.scale(0.86, 0.86)
-    emblem(c, Math.floor(pin.id / 3), chalk, ink)
-    c.restore()
-  }
 }
 /** The rail is below the line, so tilting it moves no chalk up there. This
  * arrow shows what a tilt does change: the way balls roll off it. */
