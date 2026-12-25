@@ -52,6 +52,8 @@ export interface BoardView {
   cups?: number[]
   tag?: number[]
   machines?: number
+  /** What tonight's door pays, when that is not 100. */
+  percent?: number
   /** Chutes the house has closed for this drop. */
   shut?: number[]
   /** Setup ends with this drop, so no next deflector is previewed. */

@@ -684,6 +684,10 @@ export const party = {
     host.append(receipt)
     paint()
   },
+  /** The table is still waiting for this member's run, whatever the cabinet is showing. */
+  get waiting() {
+    return unfinished()
+  },
   /** The cabinet is showing this member's run in the current round. */
   get active() {
     return seated() && board === view()!.seed

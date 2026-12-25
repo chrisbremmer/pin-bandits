@@ -348,6 +348,43 @@ test('party, solo and practice never trap or free-ride each other', async ({ bro
   expect(await ride(bo)).not.toBeNull()
 })
 
+test('the Lab stays shut while the table waits, even from a practice board', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', phone)
+  await room(ada, 'next').click()
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await move(bo, 'drop')
+  const lab = async () => {
+    await bo.locator('nav [data-cmd=options]').click()
+    await bo.locator('dialog[open] [data-cmd=lab]').click()
+    await expect(bo.locator('dialog[open] h2')).toHaveText('The Lab')
+  }
+  const refused = async () => {
+    await lab()
+    await expect(bo.locator('dialog[open]')).toContainText('Finish the party round first')
+    await expect(bo.locator('.labrow')).toHaveCount(0)
+    await bo.locator('dialog[open] [data-cmd=close]').last().click()
+  }
+  await refused()
+  await bo.locator('nav [data-cmd=practice]').click()
+  await bo.locator('[data-cmd="try:getaway"]').click()
+  await expect(bo.locator('#best')).toHaveText('Practice mode')
+  await refused()
+  // Out of the room, the Lab opens and leaves no trace of the abandoned round behind it.
+  await bo.locator('nav [data-cmd=party]').click()
+  await room(bo, 'leave').click()
+  await room(bo, 'leave').click()
+  await expect(room(bo, 'create')).toBeVisible()
+  await room(bo, 'close').click()
+  await lab()
+  await bo.locator('[data-cmd="lab:dead-centre"]').click()
+  await expect(bo.locator('#best')).toHaveText('Lab heist')
+  await bo.locator('nav [data-cmd=options]').click()
+  await bo.locator('dialog[open] [data-cmd=leave]').click()
+  await expect(bo.locator('#score')).toHaveText('0000')
+  await expect(bo.locator('.stake')).toBeVisible()
+})
+
 test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   const bo = await join(browser, code, 'Bo', phone)

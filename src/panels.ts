@@ -36,7 +36,7 @@ import {
 } from 'lucide'
 import { helpText, motherlodeTags, titles, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
-import { jobMet, jobProgress, openDoors, rate, setupDrops } from './games/twist'
+import { jobMet, jobProgress, nudgesLeft, openDoors, rate, setupDrops } from './games/twist'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
 import cove from './media/scene-cove.webp'
@@ -192,15 +192,17 @@ export function meters(tags: number[], hits: number[], bonus: boolean) {
     })
     .join('')
 }
+const nudges = (n: number) => (n ? n + (n > 1 ? ' nudges' : ' nudge') + ' left' : 'No nudges left')
 /** The brass plate over a twisted heist: its name, its one rule, how the job
- * stands and, behind a door, what that door pays tonight. The rooms print
- * their own numbers as usual, so the plate is where a rate is spelled out. */
+ * stands, how many nudges a tight-fisted house has left and, behind a door,
+ * the rate that every number in the room is already at. */
 export function twistPlate(g: Game) {
   const t = g.twist
   if (!t) return ''
   const job = t.job && jobProgress(t.job, g)
   const notes = [
     job && (jobMet(t.job!, g) ? 'Job done' : job.have + ' / ' + job.need),
+    t.nudges !== undefined && g.phase === 'setup' && nudges(nudgesLeft(g)),
     rate(t, g.mode) !== 100 && 'Pays ' + rate(t, g.mode) + '%',
   ]
   return `<p class="twist"><b>${t.name}</b>${notes.map((n) => (n ? `<i>${n}</i>` : '')).join('')}<span>${t.blurb}</span></p>`

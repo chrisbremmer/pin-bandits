@@ -21,6 +21,7 @@ import {
   spray,
   tally,
   thump,
+  worth,
   type Fx,
   type Mount,
   type Reveal,
@@ -104,16 +105,16 @@ const wreck = `<svg class="pb-wreck" viewBox="0 0 100 80" preserveAspectRatio="n
   <path d="M16 64L22 78M38 60L42 77M63 61L60 77M84 63L80 78" stroke="#c9764b" stroke-width="2"/>
   <path d="M3 4L16 10 9 21 3 17ZM97 4L83 9 90 22 97 18Z" fill="url(#pb-steel)" stroke="#12060a" stroke-width="2.4"/></svg>`
 
-const prize = (v: number) =>
+const prize = (g: Game, v: number) =>
   v === keg
     ? `<svg viewBox="-34 -34 68 68" aria-hidden="true">${barrel(0, 0, 0.95)}</svg>`
     : v === detonator
       ? `<svg viewBox="-34 -46 68 80" aria-hidden="true">${plunger(0, 0, 1)}</svg>`
       : v
-        ? `<b>${v}</b>`
+        ? `<b>${worth(g, v)}</b>`
         : ''
-const spoken = (v: number) =>
-  v === keg ? 'powder keg' : v === detonator ? `detonator times ${boom}` : v + ' points'
+const spoken = (g: Game, v: number) =>
+  v === keg ? 'powder keg' : v === detonator ? `detonator times ${boom}` : worth(g, v) + ' points'
 
 // A jagged heap along the floor. The hall leaves it behind in every later room.
 const rubble = `<svg class="pb-rubble" viewBox="0 0 600 90" preserveAspectRatio="none" aria-hidden="true">
@@ -136,7 +137,7 @@ function promise(g: Game) {
       ? `Wheel prize · <b>${charges(g)}</b> to blow · Kegs blow their neighbours`
       : 'Powder kegs blow the safes beside them'
   const room = tunnels[g.tunnel]
-  if (room.id === 'count') return `Every safe pays ${room.tiles[0]} or more`
+  if (room.id === 'count') return `Every safe pays ${worth(g, room.tiles[0])} or more`
   if (room.id === 'gems') return `One of six is the detonator · ×${boom} on everything`
   return `Burns ${fuseMin} to 6 safes · Every one pays`
 }
@@ -147,7 +148,7 @@ function inventory(g: Game) {
   return `<div class="pb-inventory" aria-hidden="true">${list
     .map(
       (v) =>
-        `<span data-v="${v}" class="${found.includes(v) ? 'pb-picked' : ''}">${v === keg ? 'Keg' : v === detonator ? '×' + boom : v}</span>`,
+        `<span data-v="${v}" class="${found.includes(v) ? 'pb-picked' : ''}">${v === keg ? 'Keg' : v === detonator ? '×' + boom : worth(g, v)}</span>`,
     )
     .join('')}</div>`
 }
@@ -172,8 +173,8 @@ function safes(host: HTMLElement, g: Game) {
     <div class="pb-safes ${hall ? '' : 'six'}">${list
       .map(
         (v, i) => `
-      <button type="button" aria-label="Safe ${i + 1}${v ? ', ' + spoken(v) : ''}" class="pb-safe pb-primary ${v ? 'pb-open' : ''}" ${v ? 'disabled' : ''}>
-        ${wreck}<span class="pb-prize">${prize(v)}</span><span class="pb-hatch">${door(i + 1, room)}</span>${fuse}
+      <button type="button" aria-label="Safe ${i + 1}${v ? ', ' + spoken(g, v) : ''}" class="pb-safe pb-primary ${v ? 'pb-open' : ''}" ${v ? 'disabled' : ''}>
+        ${wreck}<span class="pb-prize">${prize(g, v)}</span><span class="pb-hatch">${door(i + 1, room)}</span>${fuse}
       </button>`,
       )
       .join('')}
@@ -195,16 +196,25 @@ const archway =
   '<path d="M6 126V46Q6 5 50 5T94 46V126Z" fill="#0a0508" stroke="#e2a44e" stroke-width="5"/><path d="M13 126V48Q13 12 50 12T87 48V126Z" class="glow"/><path d="M13 126L26 112H74L87 126Z" fill="#0006"/><path d="M50 12V24M29 18L34 29M71 18L66 29" stroke="#0a0508" stroke-width="3" opacity=".5"/>'
 /** The three openings, glimpsed through the dust as the wall comes down. */
 const arches = `<div class="pb-arches" aria-hidden="true">${tunnels.map((t) => `<svg class="${t.id}" viewBox="0 0 100 126">${archway}</svg>`).join('')}</div>`
-const signs = [
-  ['Steady', `Open ${tunnels[0].charges} of 6`, `${tunnels[0].tiles[0]} to ${tunnels[0].tiles.at(-1)} each`],
+const signs = (g: Game) => [
+  [
+    'Steady',
+    `Open ${tunnels[0].charges} of 6`,
+    `${worth(g, tunnels[0].tiles[0])} to ${worth(g, tunnels[0].tiles.at(-1)!)} each`,
+  ],
   [
     'Wild',
     `Open ${tunnels[1].charges} of 6`,
-    `${tunnels[1].tiles[0]} to ${Math.max(...tunnels[1].tiles)}, or a detonator: <b>×${boom}</b> all`,
+    `${worth(g, tunnels[1].tiles[0])} to ${worth(g, Math.max(...tunnels[1].tiles))}, or a detonator: <b>×${boom}</b> all`,
   ],
-  ['Chain', 'Light one', `${fuseMin} to 6 blow, ${tunnels[2].tiles[0]} to ${tunnels[2].tiles.at(-1)} each`],
+  [
+    'Chain',
+    'Light one',
+    `${fuseMin} to 6 blow, ${worth(g, tunnels[2].tiles[0])} to ${worth(g, tunnels[2].tiles.at(-1)!)} each`,
+  ],
 ]
 function crossroads(host: HTMLElement, g: Game) {
+  const sign = signs(g)
   frame(
     host,
     'pb-blast pb-tunnels',
@@ -214,7 +224,7 @@ function crossroads(host: HTMLElement, g: Game) {
       .map(
         (t, i) => `<button type="button" class="pb-doorway pb-primary ${t.id}">
         <svg viewBox="0 0 100 126" aria-hidden="true">${archway}<g transform="translate(0 34)">${doorArt[i]}</g></svg>
-        <em>${signs[i][0]}</em><strong>${t.name}</strong><span>${signs[i][1]}</span><small>${signs[i][2]}</small>
+        <em>${sign[i][0]}</em><strong>${t.name}</strong><span>${sign[i][1]}</span><small>${sign[i][2]}</small>
       </button>`,
       )
       .join('')}</div>${rubble}`,
@@ -232,13 +242,13 @@ export const dynamite: Mount = (el, g, act) => {
   })
 }
 
-function explode(el: HTMLElement, fx: Fx, index: number, value: number, big: boolean) {
+function explode(el: HTMLElement, g: Game, fx: Fx, index: number, value: number, big: boolean) {
   const btn = $$(el, '.pb-safe')[index]
   if (!btn) return
   const [x, y] = centre(el, btn)
   fx.sound('boom')
   btn.classList.add('pb-open', 'pb-bang')
-  $(btn, '.pb-prize')!.innerHTML = prize(value)
+  $(btn, '.pb-prize')!.innerHTML = prize(g, value)
   $(el, `.pb-inventory [data-v="${value}"]`)?.classList.add('pb-picked')
   spray(el, x, y, 'rock', big ? 12 : 8, big ? 34 : 24)
   spray(el, x, y, 'smoke', 4, 14)
@@ -287,7 +297,7 @@ export const blast: Reveal = async (el, before, after, fx) => {
       if (!(await fx.wait(powder ? 430 : n === 1 ? 420 : 210))) return
     }
     const value = now[i]
-    explode(el, fx, i, value, value <= detonator)
+    explode(el, before, fx, i, value, value <= detonator)
     const [x, y] = centre(el, buttons[i])
     if (value === detonator) {
       if (line) line.textContent = `Detonator! Everything ×${boom}`
@@ -302,18 +312,19 @@ export const blast: Reveal = async (el, before, after, fx) => {
       spray(el, x, y, 'spark', 8, 26)
     } else {
       const factor = !hall && before.chamber.includes(detonator) ? boom : 1
-      scoreFlag(el, x, y - 6, `+${value * factor}`)
+      const paid = worth(before, value * factor)
+      scoreFlag(el, x, y - 6, `+${paid}`)
       if (line)
         line.textContent =
           factor > 1
-            ? `${value} ×${boom} in the bag`
+            ? `${worth(before, value)} ×${boom} in the bag`
             : powder
               ? n
                 ? `${n + 1} safes and counting`
                 : 'The fuse runs on'
-              : `+${value} in the bag`
-      if (!(await fx.count(count, points, points + value * factor, n ? 200 : 320))) return
-      points += value * factor
+              : `+${paid} in the bag`
+      if (!(await fx.count(count, points, points + paid, n ? 200 : 320))) return
+      points += paid
     }
   }
   $(el, '.pb-sub')!.innerHTML = `${left(after)} left · ${tally(after.bonus)}`
