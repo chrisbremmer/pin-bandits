@@ -2,7 +2,20 @@
 // chalk's chips under it, and the cards between them. Plain strings, like every
 // other panel. Nothing here asks the league or remembers anything.
 import type { Game, Twist } from '../rules'
-import type { Chalk, Crew, Daily, Demo, Face, Glass, Odds, Openings, Result, Table, Week } from '../league'
+import type {
+  Chalk,
+  Crew,
+  Daily,
+  Demo,
+  Face,
+  From,
+  Glass,
+  Odds,
+  Openings,
+  Result,
+  Table,
+  Week,
+} from '../league'
 import { button, icon, scenes } from '../panels'
 import { cupY, type Path } from '../physics'
 import { shoot } from '../shot'
@@ -162,12 +175,20 @@ export function chips(o: {
   at: number
   /** Mabel has looked hers up. */
   works?: boolean
+  /** The half that whoever looks round next will be given. */
+  next?: From
   /** The glass of a vault that is done with, and the shot held up to the light. */
-  back?: { pick?: string }
+  back?: { pick?: string; opened?: boolean }
 }) {
   const lines = o.lines.filter((l) => l.ball === o.at)
-  if (!lines.length)
-    return `<p class="chips none">${o.back ? 'Nobody needed this ball.' : 'Nobody has seen this ball.'}</p>`
+  if (!lines.length) {
+    // A dark ball is what a friend is wanted for, and it says so while one can still come.
+    const comes = o.next === o.at || o.next === o.at - 1 ? ' Whoever looks round next gets it.' : ''
+    const says = o.back
+      ? `Nobody ${o.back.opened ? 'needed' : 'looked at'} this ball.`
+      : 'Nobody has thrown this ball yet.' + comes
+    return `<p class="chips none">${says}</p>`
+  }
   const pick = o.back ? o.back.pick : o.plan[o.at] && word(o.plan[o.at]!)
   return `<div class="chips" role="group" aria-label="Chalk on ball ${o.at + 1}">${lines
     .map((l) => {
@@ -196,28 +217,34 @@ const times = (p: number) =>
       : tenths(p) === 1
         ? 'about once in 10'
         : `about ${tenths(p)} times in 10`
-const others = (n: number) => `${low(n)} more ${n === 1 ? 'friend' : 'friends'}`
-/** What there is to wait for, up or down, and nothing that has not been measured. */
-function waiting({ now, sure, friends }: Odds) {
+/** What there is to wait for, up or down, and nothing that has not been measured: with one
+ * friend in, and with as many as can still come. */
+function waiting({ odds: { now, sure, friends = [] }, friends: been }: Pick<Glass, 'odds' | 'friends'>) {
   const keeps = 'the chalk will still be here'
-  if (!friends) return keeps
+  const most = friends.at(-1)
+  if (!most) return keeps
+  const more = (n: number) => `${low(n)} ${been ? 'more ' : ''}${n === 1 ? 'friend' : 'friends'}`
   if (sure)
-    return tenths(friends.shorter) >= 3
-      ? `with ${others(friends.friends)}, a shorter way ${times(friends.shorter)}`
+    return tenths(most.shorter) >= 3
+      ? `with ${more(most.friends)}, a shorter way ${times(most.shorter)}`
       : keeps
-  const then = tenths(friends.open)
-  if (then === tenths(now)) return keeps
-  return `${then > 9 ? 'nearly always' : 'about ' + then} with ${others(friends.friends)} in`
+  const says = (p: number) =>
+    tenths(p) > 9 ? 'nearly always' : tenths(p) < 1 ? 'hardly ever' : String(tenths(p))
+  const steps = friends.filter((at, i) => says(at.open) !== says(i ? friends[i - 1].open : now))
+  if (!steps.length) return `about the same with ${more(most.friends)} in`
+  const all = steps.map((at, i) => `${says(at.open)} with ${i ? low(at.friends) : more(at.friends) + ' in'}`)
+  return (/^\d/.test(all[0]) ? 'about ' : '') + all.join(', ')
 }
 /** Now or later, side by side. The figures are the reason for either. `plan` is the
  * ball the player's own plan opens it on. */
-export function offer({ odds }: Pick<Glass, 'odds'>, plan: number) {
+export function offer(glass: Pick<Glass, 'odds' | 'friends'>, plan: number) {
+  const { odds } = glass
   const now = plan
     ? 'your plan opens it on ball ' + plan
     : odds.sure
       ? 'the chalk can open it in ' + low(odds.sure)
       : 'opens ' + times(odds.now)
-  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>${now}</small>`)}${button('today:later', `<b>Come back later</b><small>${waiting(odds)}</small>`)}</div>
+  return `<div class="offer">${button('today:crack', `<b>Crack it now</b><small>${now}</small>`)}${button('today:later', `<b>Come back later</b><small>${waiting(glass)}</small>`)}</div>
   ${button('today:odds', 'How is that measured?', 'how-measured')}`
 }
 export const whose = (l: Chalk) => (l.you ? 'your own' : l.name + '’s') + ' chalk'
@@ -492,10 +519,12 @@ export function frontPage(o: Paper) {
 }
 /** What the chalk is good for, in the words of the buttons over the board. */
 const good = (at: Pick<Odds, 'now' | 'sure'>) => (at.sure ? 'in ' + low(at.sure) : times(at.now))
-function odds(o: Paper, { odds: at }: Glass) {
+function odds(o: Paper, glass: Glass) {
+  const { odds: at } = glass
+  const then = at.friends ? ', and ' + waiting(glass) : ''
   const now = at.sure
     ? `The chalk can open this lock <b>${good(at)}</b>. It does not say with which lines.`
-    : `With the chalk on the glass now, this lock opens <b>${good(at)}</b>.`
+    : `With the chalk on the glass now, this lock opens <b>${good(at)}</b>${then}.`
   const was = o.was && good(o.was) !== good(at) ? ` It was ${good(o.was)} when you left.` : ''
   return `<p class="seen">${now}${was}</p>`
 }

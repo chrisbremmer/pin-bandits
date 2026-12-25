@@ -554,7 +554,8 @@ export function createToday(house: House, ticket: HTMLElement) {
           )
         }
         const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
-        return page.tabs({ ...glass, lit: lit(g) }) + page.chips({ ...glass, works: works(on) })
+        const next = s.going ? undefined : nights.get(on)!.glass!.next
+        return page.tabs({ ...glass, lit: lit(g) }) + page.chips({ ...glass, works: works(on), next })
       },
       panel(g, lane, rail) {
         if (s.away) return page.away(g.step)
@@ -622,8 +623,14 @@ export function createToday(house: House, ticket: HTMLElement) {
       frame,
       run,
       going: looking || run.actions.length > 0,
-      // The player knows their own lines. It opens on the first one they have not seen.
-      at: lines(on).find((l) => !l.you)?.ball ?? 0,
+      // The player knows their own lines. It opens on the first one they have not seen, and
+      // where nobody else has been on the first ball that is dark.
+      at:
+        lines(on).find((l) => !l.you)?.ball ??
+        Math.max(
+          0,
+          [0, 1, 2, 3].findIndex((ball) => !lines(on).some((l) => l.ball === ball)),
+        ),
       state: 'sending',
       ...(away && { away }),
     }
@@ -691,7 +698,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         const glass = { game: g, at: s.at, lines: all(), crew: crowd(on) }
         return (
           page.tabs({ ...glass, lit: [], back: true }) +
-          page.chips({ ...glass, plan: [], works: works(on), back: { pick: s.pick } })
+          page.chips({ ...glass, plan: [], works: works(on), back: { pick: s.pick, opened: !!shown() } })
         )
       },
       panel: () =>

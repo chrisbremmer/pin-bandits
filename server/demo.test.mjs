@@ -109,6 +109,9 @@ test('the evening brings everybody at once, and only a player can turn the clock
   assert.ok(looks.every((l) => l.at < evening) && new Set(looks.map((l) => l.at)).size === looks.length)
   assert.ok(me.glass().lines.length > before.lines.length)
   assert.equal(me.night().stage, 'glass', 'and my own run is still to come')
+  // Whoever has the night off is nobody to wait for.
+  assert.ok(before.odds.friends)
+  assert.deepEqual([me.glass().odds.friends, me.glass().next], [undefined, undefined])
   // Asked for again, an hour and a half goes by. It never reaches the next day.
   for (let i = 0; i < 5; i++) assert.deepEqual(d.ask('evening', me.key), { day })
   assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 25).getTime() - minute)

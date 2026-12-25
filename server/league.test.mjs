@@ -866,18 +866,19 @@ test('the figures on the glass are the ones measured for the chalk that is on it
     return odds
   }
   const alone = check()
-  // Nobody else has been, so Mabel is in. Three more of the crew could come.
-  assert.equal(alone.friends.friends, 3)
-  assert.ok(alone.friends.open > alone.now, JSON.stringify(alone))
+  // Three more of the crew could come, and the first of them makes a difference.
+  const come = ({ friends }) => friends.map((x) => x.friends)
+  assert.deepEqual(come(alone), [1, 3])
+  assert.ok(alone.friends[1].open > alone.now, JSON.stringify(alone))
   assert.deepEqual(ada.ask('glass', { day }).odds, alone, 'the same glass has the same figures')
   // Bo thinks before he throws, so his chalk is of some use.
   bo.look(throwing(...lock.look(2, 8, dice(5))))
   const two = check()
   assert.ok(two.now > alone.now + 0.05, `${alone.now} and ${two.now}`)
-  assert.equal(two.friends.friends, 2, 'no more is promised than there are to come')
+  assert.deepEqual(come(two), [1, 2], 'no more is promised than there are to come')
   cy.look([])
   cy.look(looking(today, 2, cy.look([]).from))
-  assert.equal(check().friends.friends, 1, 'whoever has begun to look has yet to bring anything')
+  assert.deepEqual(come(check()), [1], 'whoever has begun to look has yet to bring anything')
   di.look(looking(today, 3, di.look([]).from))
   assert.equal(ada.ask('glass', { day }).friends, 3)
   assert.deepEqual(Object.keys(check()), ['now', 'sure'], 'and nothing at all once they have all been')
@@ -887,19 +888,42 @@ test('nobody is told of friends they do not have, nor of chalk that can no longe
   const l = league()
   const [ada, bo, cy] = l.old(ADA, BO, CY)
   l.crew(OWLS, bo, cy)
-  const odds = (who, on = day) => who.ask('glass', { day: on }).odds
+  /** How many friends the figures are for, and the half that the next of them will get. */
+  const still = (who, on = day) => {
+    const { odds, next } = who.ask('glass', { day: on })
+    return [odds.friends?.map((x) => x.friends), next]
+  }
   // Without a crew there is nobody to wait for, and in a crew of two there is one.
   ada.look(looking(today))
-  assert.equal('friends' in odds(ada), false)
+  assert.deepEqual(still(ada), [undefined, undefined])
   bo.look(looking(today, 1))
-  assert.equal(odds(bo).friends.friends, 1)
+  assert.deepEqual(still(bo), [[1], 2])
   // On an old paper nobody is still to come.
   const old = dayName(today - 2)
   bo.look(looking(today - 2, 1), old)
-  assert.deepEqual(Object.keys(odds(bo, old)), ['now', 'sure'])
+  assert.deepEqual(still(bo, old), [undefined, undefined])
   // And once a run is under way the chalk stays as it is.
   bo.crack(setup(today, 0).slice(0, 1))
-  assert.deepEqual(Object.keys(odds(bo)), ['now', 'sure'])
+  assert.deepEqual(still(bo), [undefined, undefined])
+})
+
+test('a dark ball is promised to whoever comes next only while that is settled', () => {
+  const l = league()
+  const [ada, bo, cy] = l.old(ADA, BO, CY)
+  l.around(ada, bo, cy)
+  const crew = l.crew(OWLS, ada, bo, cy)
+  const { next, lines } = (ada.look(looking(today)), ada.ask('glass', { day }))
+  assert.deepEqual([next, new Set(lines.map((x) => x.ball))], [2, new Set([0, 1])])
+  // Once Bo has begun with that half, Cy will be given the other one.
+  assert.equal(bo.look([]).from, 2)
+  const after = () => ada.ask('glass', { day }).next
+  assert.equal(after(), undefined)
+  bo.look(looking(today, 1, 2))
+  assert.deepEqual([after(), cy.look([]).from], [0, 0])
+  // Somebody who has never looked anywhere starts with balls 1 and 2, whoever has been there.
+  cy.look(looking(today, 2, 0))
+  l.enroll(DI).ask('join', { code: crew })
+  assert.equal(after(), 0)
 })
 
 test('a certain way is certain: thrown for real it opens the lock on that ball, and nothing shorter does', () => {

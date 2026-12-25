@@ -270,12 +270,12 @@ p.chips.none,
   color: #cfe6e3;
   font-size: 17px;
   line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
 }
 .tell {
   width: 100%;
   margin: 0 0 9px;
-  text-align: center;
-  text-wrap: balance;
 }
 /* A line of chalk, in the colour it has on the glass. */
 .chip {
@@ -400,6 +400,7 @@ p.chips.none,
   font-size: 14px;
   font-weight: 600;
   line-height: 1.05;
+  text-wrap: balance;
 }
 .how-measured {
   min-height: 34px;

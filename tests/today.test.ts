@@ -262,10 +262,19 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.match(under, /aria-label="Dot, stand-in: lights top moon"/)
   assert.ok(!under.includes(word(again)), 'chalk hangs on its own ball')
   assert.doesNotMatch(text(under), /\d/, 'and says no points')
-  assert.match(
-    text(chips({ game: g, lines: [moon], plan: [], crew: [2], at: 3 })),
-    /Nobody has seen this ball/,
+  // A dark ball says who gets it, where that is settled, and else only that it is dark.
+  const dark = (at: number, more: Partial<Parameters<typeof chips>[0]> = {}) =>
+    text(chips({ game: g, lines: [moon], plan: [], crew: [2], at, ...more }))
+  const invited = 'Nobody has thrown this ball yet. Whoever looks round next gets it.'
+  assert.deepEqual(
+    [2, 3].map((at) => dark(at, { next: 2 })),
+    [invited, invited],
   )
+  assert.equal(dark(3), 'Nobody has thrown this ball yet.')
+  assert.equal(dark(3, { next: 0 }), 'Nobody has thrown this ball yet.')
+  // Once a vault is done with that is no news of any use, but what became of it is.
+  assert.equal(dark(3, { back: { opened: true } }), 'Nobody needed this ball.')
+  assert.equal(dark(3, { back: {} }), 'Nobody looked at this ball.')
   // Mabel's are nobody's advice. The glass says so, and so does the question mark.
   const hers = chalk(0, 1, lights(1, [0]), 'Mabel')
   const rung = chips({ game: g, lines: [hers], plan: [], crew: [], at: 1 })
@@ -322,35 +331,49 @@ test('Drop says whose chalk it goes down, and when it is in the way of the plan'
 })
 
 test('both buttons say what the glass can do, and nothing that was not measured', () => {
-  const says = (odds: Glass['odds'], plan = 0) => {
+  const says = (odds: Glass['odds'], { plan = 0, friends = 0 } = {}) => {
     const [, now, later] = /Crack it now (.*) Come back later (.*) How is that measured\?/.exec(
-      text(offer({ odds }, plan)),
+      text(offer({ odds, friends }, plan)),
     )!
     return [now, later]
   }
-  const more = { friends: 3, open: 0.8, shorter: 0.4 }
+  /** With one friend in, and with three. */
+  const come = (one: number, three: number, shorter = 0.4) => [
+    { friends: 1, open: one, shorter: 0 },
+    { friends: 3, open: three, shorter },
+  ]
   const keeps = 'the chalk will still be here'
-  // No certain way: the measured figures, now and later.
-  assert.deepEqual(says({ now: 0.42, sure: 0, friends: more }), [
+  // No certain way: the measured figures, now, with one friend in and with three.
+  assert.deepEqual(says({ now: 0.42, sure: 0, friends: come(0.61, 0.74) }), [
     'opens about 4 times in 10',
-    'about 8 with three more friends in',
+    'about 6 with one friend in, 7 with three',
   ])
-  assert.deepEqual(says({ now: 0.8, sure: 0, friends: more }), ['opens about 8 times in 10', keeps])
-  assert.equal(
-    says({ now: 0.7, sure: 0, friends: { ...more, open: 0.97 } })[1],
-    'nearly always with three more friends in',
-  )
+  const later = (now: number, one: number, three: number, friends = 0) =>
+    says({ now, sure: 0, friends: come(one, three) }, { friends })[1]
+  assert.equal(later(0.42, 0.61, 0.74, 1), 'about 6 with one more friend in, 7 with three')
+  assert.equal(later(0.7, 0.81, 0.97), 'about 8 with one friend in, nearly always with three')
+  // A figure that stays what it was is not said twice.
+  assert.equal(later(0.42, 0.44, 0.61), 'about 6 with three friends in')
+  assert.equal(later(0.42, 0.61, 0.62), 'about 6 with one friend in')
+  assert.equal(later(0.42, 0.4, 0.44, 2), 'about the same with three more friends in')
   // One night's friends can make the choice harder, and that is said as well.
-  assert.equal(says({ now: 0.92, sure: 0, friends: more })[1], 'about 8 with three more friends in')
+  assert.equal(later(0.92, 0.8, 0.8), 'about 8 with one friend in')
+  assert.equal(
+    says({ now: 0.42, sure: 0, friends: [{ friends: 1, open: 0.6, shorter: 0 }] })[1],
+    'about 6 with one friend in',
+  )
+  // Where nobody can come any more it says nothing about waiting for them.
+  assert.deepEqual(says({ now: 0.8, sure: 0 }), ['opens about 8 times in 10', keeps])
   // A certain way says in how many balls, and never by which lines.
-  assert.deepEqual(says({ now: 0.7, sure: 3, friends: more }), [
+  assert.deepEqual(says({ now: 0.7, sure: 3, friends: come(0.8, 0.8) }, { friends: 1 }), [
     'the chalk can open it in three',
     'with three more friends, a shorter way about 4 times in 10',
   ])
-  assert.equal(says({ now: 0.7, sure: 3, friends: { ...more, shorter: 0.24 } })[1], keeps)
+  assert.equal(says({ now: 0.7, sure: 3, friends: come(0.8, 0.8, 0.24) })[1], keeps)
   assert.equal(says({ now: 0.7, sure: 2 })[1], keeps)
   // A player's own plan goes before either.
-  assert.equal(says({ now: 0.7, sure: 3, friends: more }, 4)[0], 'your plan opens it on ball 4')
+  const planned = says({ now: 0.7, sure: 3, friends: come(0.8, 0.8) }, { plan: 4 })
+  assert.equal(planned[0], 'your plan opens it on ball 4')
 })
 
 // ---- The day ----------------------------------------------------------------------
@@ -674,6 +697,15 @@ test('a front page has one main button, and tells an old issue from today’s', 
 test('the front page says what the chalk can do in the words of the glass, and what it was before', () => {
   const says = (o: Partial<Paper>) => text(frontPage(paper(o)))
   assert.match(says({ glass: glass() }), /this lock opens about 4 times in 10\./)
+  // While friends may still come it says what for. Here one has been.
+  const friends = [
+    { friends: 1, open: 0.6, shorter: 0 },
+    { friends: 3, open: 0.7, shorter: 0 },
+  ]
+  assert.match(
+    says({ glass: glass({ friends }) }),
+    /opens about 4 times in 10, and about 6 with one more friend in, 7 with three\./,
+  )
   assert.match(
     says({ glass: glass({ sure: 3 }) }),
     /The chalk can open this lock in three\. It does not say with which lines\./,
@@ -875,7 +907,7 @@ test('the glass of a night that is done says by whom it was opened, and to whom 
     'Thrown by you, and by Dot (stand-in). Nobody had chalked it.',
   )
   const g = begin()
-  const back = { game: g, crew: [2], plan: [], back: {} }
+  const back = { game: g, crew: [2], plan: [], back: { opened: true } }
   assert.match(text(chips({ ...back, lines: [{ ...shot, also: undefined }], at: 1 })), /Dot’s own stand-in/)
   assert.match(text(chips({ ...back, lines: [{ ...shot, ...me, also: undefined }], at: 1 })), /Your own/)
   assert.match(text(chips({ ...back, lines: [], at: 0 })), /Nobody needed this ball/)

@@ -871,8 +871,10 @@ export function createLeague({
     // Friends who may still look. Nobody is told what more of them would bring than
     // there are, and nothing is to come once a run or the day itself is under way or over.
     const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
-    const more = Math.min(3, [...mates].filter((id) => id !== me.id && !own(d.runs, id)?.look).length)
     const still = !over && !mine.log?.glass && !mine.crack
+    const coming = [...mates].filter((id) => still && id !== me.id && !own(d.runs, id)?.look)
+    // The half that whoever comes next will be given, as long as that is one and the same.
+    const next = new Set(coming.map((id) => own(d.runs, id)?.from ?? halfFor(state.players[id], d)))
     const later = (friends) => ({ friends, ...lock.later(now, mine.from, { friends, looked }, R) })
     return {
       day,
@@ -880,10 +882,12 @@ export function createLeague({
       lines: signed(me.id, d, lines),
       ...mabelOf(d, me.id),
       friends: others.length,
+      ...(next.size === 1 ? { next: [...next][0] } : {}),
       odds: {
         now: lock.run(now, 'casual').open,
         sure: lock.sure(now),
-        ...(still && more ? { friends: later(more) } : {}),
+        // With one of them in, and with three, or with all there are.
+        ...(coming.length ? { friends: [...new Set([1, Math.min(3, coming.length)])].map(later) } : {}),
       },
     }
   }

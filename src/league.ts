@@ -140,7 +140,9 @@ export interface Later {
 export interface Odds {
   now: number
   sure: number
-  friends?: Later
+  /** With one more friend in, and with three, or with as many as can still come today.
+   * Missing when nobody can. */
+  friends?: Later[]
 }
 export interface Glass {
   day: string
@@ -151,6 +153,8 @@ export interface Glass {
   mabel?: Rung
   /** How many friends have looked. */
   friends: number
+  /** The half that whoever looks round next will be given, where that is settled. */
+  next?: From
   odds: Odds
 }
 /** How a vault was opened, for whoever has opened it themselves. */

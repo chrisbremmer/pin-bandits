@@ -184,8 +184,14 @@ export function demo(file, { clock = Date.now, fresh = false } = {}) {
         state.came[data.day] ??= now()
         keep()
       }
+      const day = dayName(localDay(now()))
+      const over = !!state.over[day]
+      // Whoever has not come by the end of the evening has the night off.
+      if (over && data.op === 'glass' && data.day === day) {
+        delete answer.next
+        delete answer.odds.friends
+      }
       if (data.op !== 'hello') return answer
-      const over = !!state.over[dayName(localDay(now()))]
       return { ...answer, demo: { now: now(), over, crew: { code, name: home } } }
     }, league)
   }
