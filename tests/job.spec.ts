@@ -1957,8 +1957,11 @@ test('a gadget that was awake says why it paid nothing, once the last ball is in
     const at = (dealt: number) => job.act(standing(1, dealt, 0, ['right-boot']), [drop(2, 1)], cased)
     const { seed: dealt } = holding(['right-boot'], (dealt) => {
       if ([1, 2, 3].includes(job.watched(dealt, 1)!)) return false
-      const now = job.heist(at(dealt), cased)
-      const paid = advance(now, drop(lane, 1)).events.slice(now.events.length)
+      const now = job.heist(at(dealt), cased),
+        then = advance(now, drop(lane, 1)),
+        paid = then.events.slice(now.events.length)
+      // What makes the sum has a moment of its own, and other coins.
+      if (job.sure(then) >= job.vault(at(dealt), cased).target) return false
       return paid.some((e) => e.label.startsWith('Marked')) === struck
     })
     const now = job.heist(at(dealt), cased)
