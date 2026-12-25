@@ -38,6 +38,7 @@ import { advance, start, type Action, type Game, type Twist } from '../rules'
 import { shoot } from '../shot'
 import {
   arrivals,
+  bid,
   clock,
   dateline,
   half,
@@ -108,6 +109,8 @@ interface Night {
   glass?: Glass
   openings?: Openings
   table?: Table
+  /** The half that the first friend of a new crew would be given. */
+  spare?: From
 }
 /** What this module has on the table: a run, or a glass that is only there to look at. */
 interface Seat {
@@ -208,7 +211,9 @@ export function createToday(house: House, ticket: HTMLElement) {
   let told = ''
   /** The crew behind an invitation, for somebody who has signed already. */
   let host: Crew | undefined
-  let founded = false
+  /** The player has asked to leave the crew, and the one they have left. */
+  let quitting = false
+  let quit = ''
   /** News the player has not read, and what this visit to the paper has printed of it. */
   let unread: string[] = []
   let printed: string[] = []
@@ -266,7 +271,12 @@ export function createToday(house: House, ticket: HTMLElement) {
           // Without it there is still a paper.
           crew && left && mine('table', { day: left.day, crew: crew.code }).catch(() => undefined),
         ])
-        nights.set(on, { daily, glass, openings, table })
+        // As long as nobody has come, an invitation says which balls it is about.
+        const spare =
+          crew && !joined(table) && on === today()
+            ? (await ask('daily', { day: on, crew: crew.code }).catch(() => undefined))?.from
+            : undefined
+        nights.set(on, { daily, glass, openings, table, spare })
         week = w
         if (left) {
           const told = overnight(
@@ -814,7 +824,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     // Once the league has the look it says what nobody had found. Before that a
     // friend may have been quicker, so only somebody without a name is told now.
     const missing = signed() ? [] : (daily.job?.missing ?? [])
-    const wants = s.state === 'sending' || s.state === 'failed' ? '' : chat(s.day, true)
+    const taken = s.state === 'in' || s.state === 'other'
+    const tonight = signed() && s.day === today()
+    const wants = taken ? chat(s.day, true) : ''
     return page.leavePanel({
       day: s.day,
       daily,
@@ -828,6 +840,9 @@ export function createToday(house: House, ticket: HTMLElement) {
       problem,
       line: wants,
       copied: wants === copied,
+      invite: tonight && taken && !joined(nights.get(s.day)?.table) ? invite() : '',
+      solo: tonight && taken && !crew,
+      host,
     })
   }
   /** The card a run ends on. The result is the page's own until the league has it. */
@@ -873,12 +888,19 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (here === addressed(location.hash) || (here && location.hash)) return
     history.replaceState(null, '', base() + (here ? '#today' : ''))
   }
+  /** Whether anybody is in the crew besides the player. */
+  const joined = (table?: Table) => !!table?.rows.some((r) => !r.you && !r.gone)
   /** What to ask of the crew after a look tonight, if there is anybody in it to ask. */
   function chat(on: string, fresh = false) {
     const n = known(on)
-    const all = n?.table?.rows ?? []
-    if (!signed() || !crew || on !== today() || !all.some((r) => !r.you && !r.gone)) return ''
+    if (!signed() || !crew || on !== today() || !joined(n?.table)) return ''
     return plea(n!, { me: identity()!, crew: crew.name, fresh, url: base() + '#today' })
+  }
+  /** What to send a friend who is to have a seat in the crew. */
+  function invite(): string {
+    const n = nights.get(today())
+    if (!crew || !n) return ''
+    return bid(crew.name, n.daily, n.spare) + ' ' + base() + '#today/' + crew.code
   }
   function print(on: string): page.Paper {
     const { daily, glass, openings, table } = known(on)!
@@ -887,7 +909,6 @@ export function createToday(house: House, ticket: HTMLElement) {
     const old = on !== today()
     const mine = own()
     const result = daily.paid ?? daily.crack
-    const invite = crew ? base() + '#today/' + crew.code : ''
     const at = stepOf(on)
     const says =
       at === 'glass'
@@ -927,8 +948,10 @@ export function createToday(house: House, ticket: HTMLElement) {
       host: old ? undefined : host,
       line: says,
       copied: says === copied,
-      invite,
-      founded,
+      invite: invite(),
+      alone: !joined(nights.get(today())?.table),
+      quitting,
+      quit,
     }
   }
   let drawn = ''
@@ -1007,6 +1030,8 @@ export function createToday(house: House, ticket: HTMLElement) {
       printed = []
       about = 0
       just = undefined
+      quitting = false
+      quit = ''
       if (eve?.read) eve = undefined
       was = kept.seen?.day === on ? kept.seen.odds : undefined
       if (notice === told) notice = ''
@@ -1093,7 +1118,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     if (!s?.run) return
     await hand(s)
     if (s !== seat || s.state !== 'in') return
-    // One tap from a name to the glass: there is nothing else to decide here.
+    // The card has something to send to friends, or a crew to start. Stand-ins read no
+    // chat, so with them it is one tap from a name to the glass.
+    if (!demo || crew?.code !== demo.crew.code) return
     const { found = [], rules } = nights.get(s.day)!.daily
     await toGlass(s.day)
     if (found.length) house.toast(page.foundIt(found, rules))
@@ -1223,20 +1250,36 @@ export function createToday(house: House, ticket: HTMLElement) {
           break
         case 'join':
           await join(kept.invite!)
-          await visit()
+          if (house.modal() !== 'results') await visit()
+          else {
+            await refresh(on)
+            recard(s!)
+          }
           break
         case 'found':
           crew = await mine('crew', { name: gang(R) })
           keep({ crew: crew.code })
-          founded = true
-          await visit()
-          founded = false
+          quit = ''
+          await refresh(on)
+          // The invitation is what somebody starts a crew for. It comes where they are.
+          if (house.modal() === 'results') recard(s!)
+          else paper(true)
+          reveal('.paste:has(#invitation)')
           break
         case 'quit':
-          await mine('leave', { crew: crew!.code })
-          crew = undefined
-          keep({ crew: undefined })
-          await visit()
+          quitting = !arg
+          if (arg === 'yes') {
+            await mine('leave', { crew: crew!.code })
+            quit = crew!.name
+            crew = undefined
+            keep({ crew: undefined })
+            // Nothing of theirs is news from now on.
+            printed = []
+            just = eve = undefined
+            await refresh(on)
+          }
+          paper(true)
+          reveal('.rest :is(.leave, .left)')
           break
         case 'evening':
         case 'tomorrow':
@@ -1275,6 +1318,8 @@ export function createToday(house: House, ticket: HTMLElement) {
     const chip = row?.querySelector('[aria-pressed="true"]')
     if (chip) row!.scrollLeft += chip.getBoundingClientRect().left - row!.getBoundingClientRect().left - 8
   }
+  /** What a tap has just brought up is in view, and the page moves no further than that. */
+  const reveal = (what: string) => document.querySelector(what)?.scrollIntoView({ block: 'nearest' })
   function complain(error: unknown) {
     if (!(error instanceof Fault)) console.error(error)
     tell(error instanceof Fault ? error.message : 'Something went wrong. Try again.')

@@ -9,6 +9,7 @@ import { Fault, type Chalk, type Daily, type Glass, type Result, type Table, typ
 import { nightly } from '../src/payroll'
 import {
   beat,
+  bid,
   brag,
   clock,
   credit,
@@ -813,7 +814,6 @@ const paper = (more: Partial<Paper> = {}): Paper => ({
   line: '',
   copied: false,
   invite: '',
-  founded: false,
   ...more,
 })
 const glass = (odds: Partial<Glass['odds']> = {}): Glass => ({
@@ -1136,6 +1136,20 @@ test('two free balls are chalk with a name, and what they found is said once', (
     card([moon, { ...star, lit: [3, 6] }]),
     /They light the whole picture\. The same two shots will do it again\./,
   )
+  // Whoever has friends in the crew has a line for them. Whoever has none yet can get some.
+  const more = (o: Partial<Parameters<typeof leavePanel>[0]>) => card([moon, star], o)
+  assert.match(
+    more({ line: 'Who is next?' }),
+    /and you can read theirs\. Who is next\? Copy that for your friends$/,
+  )
+  assert.match(
+    more({ invite: 'Two balls are yours.' }),
+    /Read the chalk Two balls are yours\. Copy the invitation The link has a seat in Quiet Owls for whoever opens it\.$/,
+    'nobody is said to be there who is not',
+  )
+  assert.match(more({ crew: undefined, solo: true }), /Read the chalk Play with friends It starts a crew/)
+  const host = { code: 'ZYXWVUTSRQ', name: 'Midnight Keys' }
+  assert.match(more({ crew: undefined, solo: true, host }), /Read the chalk Join Midnight Keys$/)
   assert.equal(page.foundIt([0, 6], rules()), 'You found the moon and the bolt. Nobody else had.')
   // A picture with two moons has to say which.
   const arrow = lockRules(
@@ -1143,6 +1157,29 @@ test('two free balls are chalk with a name, and what they found is said once', (
     'none',
   )
   assert.equal(page.foundIt([2], arrow), 'You found the bottom moon. Nobody else had.')
+})
+
+test('an invitation says what is there, and leaving a crew is asked once and told', () => {
+  assert.equal(
+    bid('Quiet Owls', { stage: 'glass', from: 0 }, 2),
+    'I left chalk on tonight’s vault. Balls 3 and\u00a04 are yours.',
+  )
+  // Nobody is sent to the balls that have been looked at, and nothing is promised unseen.
+  for (const theirs of [2, undefined] as const)
+    assert.match(bid('Quiet Owls', { stage: 'done', from: 2 }, theirs), /Two balls are yours\.$/)
+  assert.doesNotMatch(bid('Quiet Owls', { stage: 'look', from: 0 }, 2), /I left/)
+  const html = (o: Partial<Paper>) => frontPage(paper({ invite: 'Come in.', ...o }))
+  const says = (o: Partial<Paper>) => text(html(o))
+  // It lies open for as long as nobody has come.
+  assert.match(html({ alone: true }), /<details class="more" open><summary>Quiet Owls/)
+  assert.match(html({}), /<details class="more" ><summary>Quiet Owls/)
+  assert.match(says({}), /Come in\. Copy the invitation .* Leave this crew$/)
+  assert.match(says({ quitting: true }), /Leave Quiet Owls\? The link above brings you back\. Leave Stay$/)
+  assert.match(says({ quitting: true, alone: true }), /Nobody else is in it, so it closes\. Leave Stay$/)
+  assert.match(
+    says({ crew: undefined, quit: 'Quiet Owls' }),
+    /A crew You have left Quiet Owls\. .* Start a crew$/,
+  )
 })
 
 test('a week shows its days, and a new one opens with how the last one ended, for whoever was in it', () => {

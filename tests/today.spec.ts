@@ -178,8 +178,14 @@ async function look(page: Page, how = 'crew') {
   const two = planned({ seed, rules: { ...rules, look: from } }, [], [0], from + 2)
   for (const s of from ? two.slice(2) : two) await throwing(page, s as Shot)
   const sign = command(page, 'today:sign:' + how)
-  await expect(sign.or(command(page, 'frame:glass'))).toBeEnabled({ timeout: 30000 })
-  await ((await sign.isVisible()) ? sign : command(page, 'frame:glass')).click()
+  const glass = command(page, 'frame:glass')
+  await expect(sign.or(glass)).toBeEnabled({ timeout: 30000 })
+  if (await sign.isVisible()) await sign.click()
+  // With stand-ins that is all. With friends, or with nobody yet, the card has something to send.
+  await expect(page.locator('.offer, [data-cmd="frame:glass"]:enabled').first()).toBeVisible({
+    timeout: 30000,
+  })
+  if (await glass.isVisible()) await glass.click()
   await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
 }
 /** The night as the league has it for this page. */
@@ -674,23 +680,27 @@ test.describe('with a league', () => {
     const page = await visit(browser, base + '/#today', {
       permissions: ['clipboard-read', 'clipboard-write'],
     })
-    await look(page, 'alone')
-    await command(page, 'today:later').click()
+    await command(page, 'today:look').click({ timeout: 30000 })
+    for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
+    await command(page, 'today:sign:alone').click()
+    // One tap starts the crew, right there on the card, and what to send is in view at once.
     await command(page, 'today:found').click()
-    // The invitation is what somebody starts a crew for, so it is there to copy.
+    await expect(dialog(page).locator('.paste')).toBeInViewport({ ratio: 1, timeout: 30000 })
     await command(page, 'today:invite').click()
     await expect(command(page, 'today:invite')).toContainText('Copied')
     const pasted = () => page.evaluate(() => navigator.clipboard.readText())
-    const link = (await pasted()).split(' ').at(-1)!
-    expect(link).toMatch(/#today\/\w{10}$/)
-    const crew = await dialog(page).locator('summary').last().innerText()
-    await command(page, 'today:glass').click()
+    const [, link] = /^I left chalk on tonight’s vault\. .+ are yours\. (\S+#today\/\w{10})$/.exec(
+      await pasted(),
+    )!
+    const { crews } = await ask<{ crews: Crew[] }>(page, 'me')
+    const crew = crews[0].name
+    await command(page, 'frame:glass').click()
     await command(page, 'today:crack').click()
     const { daily } = await night(page)
     await through(page, planned(daily, [], [0]))
     await command(page, 'today:copy').click()
     await expect(command(page, 'today:copy')).toContainText('Copied')
-    expect(await pasted()).toMatch(new RegExp(`with .+ of my own\\. ${crew}\\. \\S+#today$`))
+    expect(await pasted()).toMatch(new RegExp(`^Pin Bandits, .+: held\\. ${crew}\\. \\S+#today$`))
 
     const friend = await visit(browser, link)
     await expect(dialog(friend).locator('.seen')).toContainText('has looked', { timeout: 30000 })
@@ -705,6 +715,15 @@ test.describe('with a league', () => {
     const other = await tab(page.context(), base + '/#today')
     await dialog(other).locator('summary', { hasText: crew }).click({ timeout: 30000 })
     await command(other, 'today:quit').click()
+    // It asks once, and whoever stays is still in it.
+    await expect(dialog(other).locator('.leave')).toContainText(`Leave ${crew}?`)
+    await command(other, 'today:quit:no').click()
+    await expect(dialog(other).locator('.leave')).toHaveCount(0)
+    await command(other, 'today:quit').click()
+    await expect(command(other, 'today:quit:yes')).toBeInViewport({ ratio: 1 })
+    await command(other, 'today:quit:yes').click()
+    await expect(dialog(other).locator('.left')).toHaveText(`You have left ${crew}.`)
+    await expect(dialog(other).locator('.left')).toBeInViewport({ ratio: 1 })
     await expect(command(other, 'today:found')).toBeVisible()
     await command(page, 'today:home').click()
     await page.keyboard.press('Escape')
@@ -818,6 +837,7 @@ test.describe('with a league', () => {
     await command(page, 'today:look').click()
     for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
     await command(page, 'today:sign:alone').click()
+    await command(page, 'frame:glass').click()
     await expect(page.locator('.offer')).toBeVisible({ timeout: 30000 })
     await command(page, 'today:crack').click()
     await throwing(page, { lane: 0, rail: 1 })
@@ -862,6 +882,9 @@ test.describe('with a league', () => {
       )
       expect(below).toBeLessThan(0)
       await command(page, 'today:sign:alone').click()
+      for (const id of ['frame:glass', 'today:found'])
+        await expect(command(page, id)).toBeInViewport({ ratio: 1, timeout: 30000 })
+      await command(page, 'frame:glass').click()
       await expect(page.locator('.offer button')).toHaveCount(2, { timeout: 30000 })
       for (const id of ['today:crack', 'today:later', 'today:odds', 'frame:exit'])
         await expect(command(page, id)).toBeInViewport({ ratio: 1 })

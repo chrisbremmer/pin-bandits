@@ -998,6 +998,7 @@ dialog p.credit {
 }
 dialog .paste p {
   margin: 0 0 9px !important;
+  text-wrap: balance;
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
@@ -1008,6 +1009,7 @@ dialog .paste p {
   font-size: 15px;
   line-height: 1.15;
   color: #5a3a1e;
+  text-wrap: balance;
 }
 dialog table.crew {
   width: 100%;

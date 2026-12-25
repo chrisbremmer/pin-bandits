@@ -389,6 +389,11 @@ export function leavePanel(o: {
   /** For the group chat, once the league has the look and there is somebody to ask. */
   line?: string
   copied?: boolean
+  /** Nobody is in it with them yet: what to send a friend, or a crew to start first, or
+   * the one that has asked them in. */
+  invite?: string
+  solo?: boolean
+  host?: Crew
 }) {
   const want = wanted({ twist: o.daily.rules })
   const lit = want.filter((id) => o.thrown.some((l) => l.lit.includes(id)))
@@ -418,8 +423,14 @@ export function leavePanel(o: {
             'red main',
             o.state === 'sending' ? 'disabled' : 'autofocus',
           ) +
-          (crew ? `<p class="fine">${crew} can read it now, and you can read theirs.</p>` : '') +
-          paste(o)
+          (crew && !o.invite ? `<p class="fine">${crew} can read it now, and you can read theirs.</p>` : '') +
+          paste(o) +
+          (o.crew && o.invite ? invitation(o.crew, o.invite) : '') +
+          (o.solo && o.host ? button('today:join', 'Join ' + o.host.name, 'ink wide') : '') +
+          (o.solo && !o.host
+            ? button('today:found', 'Play with friends', 'ink wide') +
+              '<p class="fine">It starts a crew, and you send them the link.</p>'
+            : '')
       : o.crew
         ? button('today:sign:crew', `Sign and join ${o.crew.name}`, 'red main', 'autofocus') +
           (o.house ? '<p class="fine">Six stand-ins, played by this computer.</p>' : '') +
@@ -483,16 +494,23 @@ export interface Paper {
   /** For the group chat: what this night still wants, or how it went. */
   line: string
   copied: boolean
-  /** The link that leads to this player's crew. */
+  /** What to send a friend: a sentence, and the link that leads to this player's crew. */
   invite: string
-  /** The crew was started a moment ago, and wants its first friend. */
-  founded: boolean
+  /** Nobody else is in the crew yet. */
+  alone?: boolean
+  /** The player wants out of the crew, and is asked once. */
+  quitting?: boolean
+  /** The crew they have just left. */
+  quit?: string
 }
 export const copied = 'Copied. Paste it to your friends.'
 const paste = (o: { line?: string; copied?: boolean }) =>
   o.line
     ? `<div class="paste"><p id="line">${o.line}</p>${button('today:copy', o.copied ? copied : 'Copy that for your friends', 'ink strong')}</div>`
     : ''
+/** The one link with a seat behind it, and something to say with it. */
+const invitation = (crew: Crew, text: string) =>
+  `<div class="paste"><p id="invitation">${text}</p>${button('today:invite', 'Copy the invitation', 'ink strong')}<small>The link has a seat in ${crew.name} for whoever opens it.</small></div>`
 /** The latest of the news. A big crew's would push everything else off the page. */
 const latest = (all: string[], most = 5) =>
   all.length > most ? [`${count(all.length - most + 1)} more of you have been.`, ...all.slice(1 - most)] : all
@@ -724,9 +742,14 @@ function drawer(o: Paper) {
 }
 function people(o: Paper) {
   if (!o.me) return ''
-  return o.crew
-    ? `<details class="more" ${o.founded ? 'open' : ''}><summary>${o.crew.name}</summary><p class="fine">Anybody with this link can join. Only names off our list are ever shown.</p><p class="link" id="invitation">${o.invite}</p>${button('today:invite', 'Copy the invitation', 'ink')}${button('today:quit', 'Leave this crew', 'plain')}</details>`
-    : `<h3>A crew</h3><p class="fine">Friends throw the two balls you do not, and you read each other’s chalk. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
+  const left = o.quit ? `<p class="fine left" role="status"><b>You have left ${o.quit}.</b></p>` : ''
+  if (!o.crew)
+    return `<h3>A crew</h3>${left}<p class="fine">Friends throw the two balls you do not, and you read each other’s chalk. Start one and send them the invitation.</p>${button('today:found', 'Start a crew', 'ink wide')}`
+  const { name } = o.crew
+  const leave = o.quitting
+    ? `<div class="demo leave" role="group"><p><b>Leave ${name}?</b> ${o.alone ? 'Nobody else is in it, so it closes.' : 'The link above brings you back.'}</p>${button('today:quit:yes', 'Leave', 'ink')}${button('today:quit:no', 'Stay', 'ink')}</div>`
+    : button('today:quit', 'Leave this crew', 'plain')
+  return `${left}<details class="more" ${o.alone ? 'open' : ''}><summary>${name}</summary><p class="fine">Anybody with this link can join. Only names off our list are ever shown.</p>${invitation(o.crew, o.invite)}${leave}</details>`
 }
 function rest(o: Paper) {
   if (o.old)
