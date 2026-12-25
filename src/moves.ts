@@ -1,9 +1,8 @@
-// Every legal input at a checkpoint, a player who takes any of them, and one
-// who looks first. The league's par, its crack line, its stand-ins and the
-// tests all need heists that nobody at a screen steered, under whatever twist
-// is on the table.
-import { advance, atTunnels, type Action, type Game, type Mode } from './rules'
-import { allows, chuteShut, nudgesLeft, openDoors } from './games/twist'
+// Every legal input at a checkpoint, and a player who takes any of them. The
+// league's stand-ins and the tests need heists that nobody at a screen steered,
+// under whatever twist is on the table.
+import { advance, atTunnels, type Action, type Game } from './rules'
+import { chuteShut, nudgesLeft, openDoors } from './games/twist'
 
 const n = (size: number) => Array.from({ length: size }, (_, i) => i)
 const rails = [-1, 1]
@@ -88,36 +87,4 @@ export function stroll(g: Game, R: (size: number) => number): Game {
     g = advance(g, open[R(open.length)])
   }
   return g
-}
-
-/** What a player reads off a checkpoint, as in the bankroll report: the points
- * banked, 25 a tag and 20 an open door. */
-export const worth = (g: Game) => g.setup + 25 * g.tags.length + 20 * openDoors(g.tags, g.twist).length
-const rank: Mode[] = ['motherlode', 'reels', 'diamond', 'dynamite', 'wheel', 'getaway']
-
-/** One heist by somebody who looks before dropping. A blind run takes the best
- * of as many guesses as the player has skill. An inside job takes the best
- * drop the crew has shown for each step, and guesses only where the house
- * rules leave none of them open. The bonus room is played as it comes. */
-export function sensible(g: Game, skill: number, R: (size: number) => number, shown: Action[][] = []) {
-  while (g.phase === 'setup') {
-    const open = options(g)
-    const seen = (shown[g.step] ?? []).filter((a) => a.type === 'drop' && allows(g, a.lane, a.nudge ?? 0))
-    const tries = seen.length ? seen : Array.from({ length: skill }, () => open[R(open.length)])
-    g = tries.map((a) => advance(g, a)).reduce((best, h) => (worth(h) > worth(best) ? h : best))
-  }
-  const doors = openDoors(g.tags, g.twist)
-  // Newcomers take a random open door half of the time.
-  const door = skill === 1 && R(2) ? doors[R(doors.length)] : rank.find((m) => doors.includes(m))!
-  return stroll(advance(g, { type: 'choose', mode: door }), R)
-}
-/** The setup drops that runs have shown, listed by step. */
-export function shownBy(runs: { actions: Action[] }[]) {
-  const shown: Action[][] = []
-  for (const run of runs)
-    for (const [step, a] of run.actions.entries()) {
-      if (a.type !== 'drop') break
-      ;(shown[step] ??= []).push(a)
-    }
-  return shown
 }
