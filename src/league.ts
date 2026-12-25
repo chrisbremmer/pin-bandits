@@ -209,8 +209,9 @@ export interface Calls {
   /** A run as it goes: all its balls so far, sent as each one leaves its chute, with
    * `air`, and again when it has landed. The league keeps it from its first ball,
    * gives it back in `daily` and takes no other start. No balls at all begins a
-   * look, and says which half it is. */
-  play: [Day & { kind: Kind; late?: true; air?: true; actions: Action[] }, Taken]
+   * look, and says which half it is. `from` goes with one that was thrown before its
+   * player had a name, and is not the half that the league would have given them. */
+  play: [Day & { kind: Kind; from?: From; late?: true; air?: true; actions: Action[] }, Taken]
   /** `late` is a page with an old paper that goes back for a vault that held. The shots
    * that opened it are chalk then. */
   glass: [Day & { late?: true }, Glass]

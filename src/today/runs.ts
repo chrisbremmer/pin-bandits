@@ -12,6 +12,8 @@ export interface Run {
   seed: number
   kind: Kind
   from: From
+  /** Thrown before the league knew the player, who would have had the other half. */
+  thrown?: true
   /** Begun after its night was over, so it is nobody's but the player's. */
   late?: true
   /** It goes back for a vault that held. */

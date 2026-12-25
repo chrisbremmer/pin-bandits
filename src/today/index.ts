@@ -238,10 +238,10 @@ export function createToday(house: House, ticket: HTMLElement) {
     else {
       if (!crew || kept.invite) {
         ;({ crews } = await mine('me', {}))
-        const seat = (code?: string) => crews.find((c) => c.code === code)
+        const sits = (code?: string) => crews.find((c) => c.code === code)
         // A friend's line can lead to a crew they have been in all along.
-        crew = seat(kept.invite) ?? crew ?? seat(kept.crew) ?? crews[0]
-        if (seat(kept.invite)) keep({ crew: kept.invite, invite: undefined })
+        crew = sits(kept.invite) ?? crew ?? sits(kept.crew) ?? crews[0]
+        if (sits(kept.invite)) keep({ crew: kept.invite, invite: undefined })
       }
       const behind = kept.invite ? (await front(on)).crew : undefined
       // They may have joined it meanwhile.
@@ -322,8 +322,15 @@ export function createToday(house: House, ticket: HTMLElement) {
   }
   const post = courier({
     runs: () => (signed() ? own() : []),
-    send: ({ day, kind, late, air, actions }) =>
-      mine('play', { day, kind, actions, ...(late && { late }), ...(air && { air }) }),
+    send: ({ day, kind, from, thrown, late, air, actions }) =>
+      mine('play', {
+        day,
+        kind,
+        actions,
+        ...(thrown && { from }),
+        ...(late && { late }),
+        ...(air && { air }),
+      }),
     done(run, fault) {
       // What the league has of it is only read again in a moment.
       const n = fault ? undefined : known(run.day)
@@ -1042,6 +1049,15 @@ export function createToday(house: House, ticket: HTMLElement) {
       }
       const code = invitation()
       if (how === 'crew' && code) await join(code)
+      const run = seat?.run
+      if (run?.kind === 'look') {
+        const d = await mine('daily', { day: run.day })
+        // The paper gave this half to somebody it did not know. By now the league may have
+        // the other one for them, but these balls are thrown.
+        const thrown = d.from !== run.from && { thrown: true as const }
+        seat!.run = { ...run, ...thrown, ...(d.over && { late: true }) }
+        keep({ runs: put(saved().runs ?? [], seat!.run) })
+      }
       sound('chalk')
     } catch (error) {
       return complain(error)
