@@ -81,8 +81,10 @@ function possible(g: Heist, cards: Gadget[]): boolean {
   if (left < 1) return false
   const hands = cards.some((c) => c.family === 'hand'),
     feet = cards.some((c) => c.family !== 'hand')
-  const past = thumbs(g)
-  for (const lane of feet ? lanes : lanes.filter((n) => !g.chutes.includes(n)).slice(0, 1))
+  const past = thumbs(g),
+    // An open chute nobody has used is open under every contract.
+    open = lanes.filter((lane) => allows(g, lane, 0) && !g.chutes.includes(lane))
+  for (const lane of feet ? lanes : open.slice(0, 1))
     for (const rail of hands ? [-1, 1] : [1])
       for (const nudge of hands ? [0, -1, 1] : [0]) {
         if (!allows(g, lane, nudge)) continue

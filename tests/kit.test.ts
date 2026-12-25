@@ -508,7 +508,9 @@ test('a gadget is asleep exactly when nothing that can still be dropped would ma
           kitSize,
         )
         const id = rules[k % rules.length]
-        let g = start(k, undefined, { ...(id ? twistById(id)! : twist()), kit })
+        // The watchman may sit at any chute, or at none.
+        const watch = [undefined, 0, 1, 2, 3, 4][roll(6)]
+        let g = start(k, undefined, { ...(id ? twistById(id)! : twist()), kit, watch })
         // With two drops left or fewer, every way to end the vault can be tried.
         while (g.step < setupDrops(g.twist) - 1 - (k % 2)) {
           const all = legal(g)
@@ -525,7 +527,7 @@ test('a gadget is asleep exactly when nothing that can still be dropped would ma
         assert.deepEqual(
           awake(g).map((c) => c.id),
           kit.filter((_, i) => can[i]),
-          [id, kit, JSON.stringify(g.actions)].join(' '),
+          [id, watch, kit, JSON.stringify(g.actions)].join(' '),
         )
         kit.forEach((c, i) => can[i] || slept.add(c))
       }
