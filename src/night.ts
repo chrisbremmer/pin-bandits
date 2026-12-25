@@ -18,7 +18,8 @@ export { nth }
 
 // ─────────────── the night
 
-const dated = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10)
+/** The date so many days after the first of 1970. */
+export const dated = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10)
 /** Whether this is a calendar day, written as the league writes one. */
 export const isDay = (day: unknown): day is string =>
   typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && nth(day) > 0 && dated(nth(day)) === day
@@ -259,30 +260,122 @@ export const heard = ({ name, sheet }: Pick<Go, 'name' | 'sheet'>) =>
     ? `${name} has done this job: ${outcome(sheet)}.`
     : `${name} has done this job, and the bells rang before anybody was paid.`
 
-/** The best thing that happened on a go, in a few words, or nothing where nothing stands out. */
-export function story(sheet: job.Sheet, shots?: Shoot): string {
-  const all = deals(sheet, shots),
-    end = all.at(-1)
-  if (!end) return ''
-  if (sheet.state === 'off') {
-    const day = dayOf(sheet),
-      short = figure(end.target - end.score)
-    return day ? `${short} short at ${crew(day)[end.stop]}’s` : `${short} short on the last one`
+/** One of several ways to say a thing, by the date and the name under the go. Their number is a prime,
+ * so nobody says the same thing in the same way two nights running, and each name goes round them in
+ * steps of its own, so two friends are not in step for long. */
+const turn = (ways: string[], day: string, name = '', other = 0) => {
+  const places = [first, second].map((all, i) => all.indexOf(name.split(' ')[i]) + 1),
+    [step, from] = other ? places.reverse() : places
+  return ways[(nth(day) * (1 + (step % (ways.length - 1))) + from) % ways.length]
+}
+/** A go, and the name under it where there is one. */
+type Teller = Pick<Go, 'day' | 'sheet'> & { name?: string }
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
+/** Which of its balls opened a vault, or none and so the room after them, and what was still
+ * missing before that. */
+function fell({ balls, target }: Deal) {
+  let missing = target
+  for (const [i, { points }] of balls.entries()) {
+    if (points >= missing) return { ball: i + 1, missing }
+    missing -= points
   }
-  if (made(end) < end.target) return 'the last chance came off'
-  if (made(end) - end.balls.at(-1)!.points < end.target) return 'the last vault went on the very last ball'
-  if (!sheet.alarms) return 'not one alarm'
-  return sheet.alarms === job.alarms - 1 ? 'two alarms, and still through' : ''
+  return { ball: 0, missing }
+}
+/** What stands out on a go that is over. A number that was missing is the true one, and nothing
+ * else in the sentence goes by how large it is. */
+function told({ day, sheet, name }: Teller, shots?: Shoot): string {
+  if (sheet.state === 'off') {
+    const { stop, short } = stuck(sheet).at(-1)!
+    return `${figure(short)} short at ${crew(day)[stop]}’s`
+  }
+  const end = deals(sheet, shots).at(-1)!,
+    { ball, missing } = fell(end),
+    at = where(sheet, end.stop),
+    left = figure(missing),
+    spare = ball && 4 - ball,
+    tense = sheet.alarms === job.alarms - 1
+  const ways = !ball
+    ? end.mode === 'dynamite'
+      ? [
+          `the last ${left} out of a safe`,
+          `${left} short until the right safe`,
+          `a safe had the last ${left}`,
+        ]
+      : [
+          `the last ${left} in the Getaway`,
+          `${left} short until the Getaway`,
+          `the Getaway had the last ${left}`,
+        ]
+    : end.balls[ball - 1].marks > 1
+      ? [
+          `${at} with both marks on the last ball`,
+          'both marks on the very last ball',
+          `the last ${left} on the last ball`,
+        ]
+      : [`${at} on the last ball`, 'down to the very last ball', `the last ${left} on the last ball`]
+  const how = spare
+    ? `${at} with ${spare > 1 ? low(spare) + ' balls' : 'a ball'} to spare`
+    : turn(ways, day, name)
+  if (tense) return spare ? 'two alarms and still through' : `two alarms, then ${how}`
+  return sheet.alarms ? how : turn(['not one alarm', `no alarm, and ${how}`], day, name)
+}
+/** Where a vault of a job is. */
+const where = ({ seed, tier }: job.Sheet, stop: number) => venues[job.tour(seed, tier)[stop].venue].name
+/** The best thing that happened on a go, in a few words that start small, have no stop and are
+ * nobody's in particular. Of one that ended early it is where, and what was missing. Nothing
+ * for a go that is still on. */
+export function story(sheet: job.Sheet, shots?: Shoot): string {
+  const day = over(sheet) && dayOf(sheet)
+  return day ? told({ day, sheet }, shots) : ''
 }
 
-/** What goes in a chat ahead of the link. It says how the job went, and nothing about how it is
- * done or how much a vault that held was short of. */
-export function line({ day, sheet }: Pick<Go, 'day' | 'sheet'>, tonight: boolean) {
-  const rang = sheet.alarms ? `${low(sheet.alarms)} alarm${sheet.alarms === 1 ? '' : 's'}` : 'not one alarm'
-  const how = paid(sheet)
-    ? `${outcome(sheet)}, ${sheet.state === 'off' ? 'and then the third alarm' : rang}`
-    : 'three alarms before anybody was paid'
-  return `${tonight ? 'Tonight’s job,' : 'The job of'} ${date(day)}: ${how}. The same ${low(stops)} vaults are waiting for you:`
+/** What goes in a chat ahead of the link, as whoever sends it would put it: the game by its name, because
+ * a stranger may read it, how the job went, and that a friend has the same vaults and one go. */
+export function line(go: Teller, tonight: boolean, shots?: Shoot) {
+  const { day, sheet, name } = go,
+    game = `Pin Bandits ${tonight ? 'tonight' : 'for ' + date(day)}`,
+    points = figure(job.take(sheet)) + ' points',
+    three = low(stops),
+    done = low(paid(sheet)),
+    what = told(go, shots),
+    at = where(sheet, sheet.stop)
+  const went =
+    sheet.state === 'done'
+      ? [
+          `${game}: all ${three} cracked, ${points}, ${what}`,
+          `Cracked all ${three} in ${game}, ${points}. ${capital(what)}`,
+          `${capital(what)}: all ${three} cracked in ${game}, ${points}`,
+          `${points} in ${game} and all ${three} cracked. ${capital(what)}`,
+          `${capital(three)} out of ${three} cracked in ${game}, ${what}. ${points}`,
+          `${game}. ${capital(what)}. All ${three} cracked, ${points}`,
+          `${game}, ${points}. All ${three} cracked, ${what}`,
+        ]
+      : paid(sheet)
+        ? [
+            `${game}: ${done} cracked, ${points}, then ${what}`,
+            `Cracked ${done} in ${game}, then ended ${what}. ${points}`,
+            `${at} stopped me in ${game}, ${what.split(' at ')[0]}. ${capital(done)} cracked, ${points}`,
+            `${capital(done)} out of ${three} cracked in ${game}, ${points}, ${what}`,
+            `${capital(what)}, and that was ${game}. ${capital(done)} cracked, ${points}`,
+            `${points} in ${game}, ${done} cracked and ${what}`,
+            `${game}, ${points}. ${capital(done)} cracked, then ${what}`,
+          ]
+        : [
+            // Nothing else on such a line says what the number counts.
+            `${game}: none cracked, ${what}`,
+            `Cracked nothing in ${game}. It ended ${what}`,
+            `${at} stopped me in ${game}, ${what}. None cracked`,
+          ].map((text) => text.replace(' short', ' points short'))
+  const you = [
+    `Same ${three} vaults for you, one go counts:`,
+    `Now you, same ${three} vaults, one go counts:`,
+    `The same ${three} vaults are yours, one go counts:`,
+    `You get the same ${three} vaults, one go counts:`,
+    `Your turn at the same ${three} vaults, one go counts:`,
+    `${capital(three)} vaults, the same for you, one go counts:`,
+    `Same vaults for you, all ${three}, one go counts:`,
+  ]
+  return `${turn(went, day, name)}. ${turn(you, day, name, 1)}`
 }
 
 /** One vault of a go: what it took, or nothing where it held or nobody got to it, and the alarms it rang. */
