@@ -518,8 +518,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
   function took(own: number, at: number, low: number, size: number, cue: Partial<Cue> = {}, by = awake()) {
     const { x = at, y = low, ball = 0, skipped } = cue
     const points = own + by.reduce((sum, [, more]) => sum + more, 0)
+    // High enough that the points of the cup itself, which rise faster, stay clear of the names.
     if (!skipped && by.length)
-      note('+' + points, at, low - 24 * by.length, size * 1.25, '#ffd23f', {
+      note('+' + points, at, low - 16 - 24 * by.length, size * 1.25, '#ffd23f', {
         from: own,
         by: by.map(([name]) => name),
       })
@@ -999,12 +1000,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number, glas
       c.globalCompositeOperation = 'source-over'
       // On the rim itself: a ball that passes outside the ring has not touched the symbol.
       dashed(() => c.arc(pin.x, pin.y, 22 + 1.5 * beat, 0, round), struck)
-      tag(markPay.symbol + now, clamp(pin.x, 42, width - 42), pin.y - 60)
+      // What a mark has paid goes up over it. The price is off the glass by then.
+      if (!struck) tag(markPay.symbol + now, clamp(pin.x, 42, width - 42), pin.y - 60)
     }
     const x = cup * well
     dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
     const at = cupTag(cup, venue === 1 && multiplier(view.step, neon(t)) === cup)
-    tag(markPay.cup + now, at.x, at.y, at.lean)
+    if (!framed) tag(markPay.cup + now, at.x, at.y, at.lean)
   }
 
   /** The symbol with the ring, wherever this drop has it. */

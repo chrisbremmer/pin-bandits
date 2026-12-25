@@ -1607,6 +1607,10 @@ test('a nudge says how far it would raise the marks, and wakes its token', async
   await page.keyboard.press('ArrowRight')
   await command(page, 'drop').click()
   await expect(command(page, 'nudge:1').locator('.slip')).toHaveText(String(more))
+  // The arrow on the slip is as small as its number, and the one on the button stays in view.
+  const tall = async (at: Locator) => (await at.boundingBox())!.height
+  const button = command(page, 'nudge:1')
+  expect(await tall(button.locator('.slip'))).toBeLessThan((await tall(button)) / 2)
   const lit = () =>
     plate(page)
       .locator('.token')
