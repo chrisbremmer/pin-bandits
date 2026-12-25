@@ -8,6 +8,7 @@ import {
   balls,
   cased,
   dice,
+  door,
   metronome,
   newcomer,
   regular,
@@ -21,10 +22,9 @@ import {
 const upTo = (count: number) => Array.from({ length: count }, (_, i) => i)
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
 
-/** How often a vault rings before it is cracked, for each of these targets, the least
- * first. The four balls never mind the target, so they are dropped once. The door does,
- * and nothing after it, so between two targets that send somebody through one door all the
- * others go there too. */
+/** How often a vault rings before it is cracked, for each of these targets. The four balls
+ * never mind the target, so they are dropped once. Behind a door it only decides what is
+ * enough, so each door is gone through once too, by everybody whose target sends them there. */
 export function rings(
   p: Player,
   targets: number[],
@@ -38,34 +38,26 @@ export function rings(
       roll = luck(attempt)
     let rolled = 0
     const { g } = balls(p, v, (n) => (rolled++, roll(n)))
-    // What the balls pay for by themselves is cracked, whatever the room.
-    const short = left.filter((i) => targets[i] > g.setup)
-    /** The room under one target, with the luck of whoever has just dropped the last ball. */
-    const seen = new Map<number, { mode: Mode | null; score: number }>()
-    const at = (target: number) => {
-      if (!seen.has(target)) {
-        const on = luck(attempt)
-        for (let i = 0; i < rolled; i++) on(1)
-        const owing = { ...g, twist: { ...g.twist!, owed: target } }
-        const { mode, setup, bonus } = room(p, { ...v, target }, owing, on)
-        seen.set(target, { mode, score: setup + bonus })
-      }
-      return seen.get(target)!
+    /** The luck of whoever has just dropped the last ball. */
+    const on = () => {
+      const again = luck(attempt)
+      for (let i = 0; i < rolled; i++) again(1)
+      return again
     }
-    const missed: number[] = []
-    const judge = (from: number, to: number) => {
-      const a = at(targets[short[from]]),
-        b = at(targets[short[to]])
-      if (a.mode !== b.mode && to - from > 1) {
-        const half = (from + to) >> 1
-        judge(from, half)
-        return judge(half + 1, to)
+    const scores = new Map<Mode, number>()
+    left = left.filter((i) => {
+      const target = targets[i]
+      if (g.setup >= target) return false
+      const to = { ...v, target },
+        owing = { ...g, twist: { ...g.twist!, owed: target } },
+        mode = door(p, owing, to, on())
+      if (!scores.has(mode)) {
+        const { setup, bonus } = room(p, to, owing, on())
+        scores.set(mode, setup + bonus)
       }
-      for (let i = from; i <= to; i++) if ((i === to ? b : a).score < targets[short[i]]) missed.push(short[i])
-    }
-    if (short.length) judge(0, short.length - 1)
-    for (const i of missed) rang[i]++
-    left = missed
+      return scores.get(mode)! < target
+    })
+    for (const i of left) rang[i]++
   }
   return rang
 }
@@ -93,11 +85,14 @@ export function scales(jobs: number) {
   for (const [tier, wants] of goals.entries()) {
     const { name, targets } = job.tiers[tier]
     const seeds = upTo(jobs).map((turn) => (turn * 2654435761) >>> 0)
-    /** What each vault of each job is owed under every sum. */
-    const owed = grid.map((points) => {
-      job.tiers[tier].targets = targets.map(() => points)
-      return seeds.map((seed) => job.tour(seed, tier).map((stop) => stop.target))
-    })
+    /** What each vault of each job is owed under every sum. The last asks for more than
+     * any before it, so each is worked out with nothing owed at the others. */
+    const owed = targets.map((_, stop) =>
+      grid.map((points) => {
+        job.tiers[tier].targets = targets.map((_, i) => (i === stop ? points : 0))
+        return seeds.map((seed) => job.tour(seed, tier)[stop].target)
+      }),
+    )
     job.tiers[tier].targets = targets
     // For each player, each vault and each sum: the alarms it rings on every job.
     const books = wants.map(([p]) => {
@@ -110,7 +105,7 @@ export function scales(jobs: number) {
           const { kit } = s
           rings(
             p,
-            owed.map((plan) => plan[turn][stop]),
+            owed[stop].map((plan) => plan[turn]),
             (attempt) => job.deal(seed, tier, stop, attempt, kit, cased),
             (attempt) => luck(stop, attempt),
           ).forEach((rang, i) => (book[stop][i][turn] = rang))
@@ -126,7 +121,7 @@ export function scales(jobs: number) {
     const rung = books[0].map((stop) => stop.map((rang) => rang.filter((n) => n > 0).length / jobs))
     // The vaults get harder in even steps, from the first to the last. How hard, and by
     // how much the last is harder than the first, is what is looked for.
-    let top: { sums: number[]; shares: number[]; miss: number } | undefined
+    let top: { sums: number[]; shares: number[]; weight: number } | undefined
     for (const first of upTo(40).map((i) => 0.01 * (i + 1)))
       for (const last of upTo(17).map((i) => 2 + i / 2)) {
         const sums = rung.map((odds, stop) => {
@@ -134,14 +129,18 @@ export function scales(jobs: number) {
           return Math.max(0, odds.filter((x) => x <= most).length - 1)
         })
         const shares = books.map((book) => finish(book, sums))
-        // To a tenth of the way into a goal, or the next sample would fall out of it again.
-        const miss = sum(
-          wants.map(([, from, to], i) => {
+        // To a tenth of the way into a goal, or the next sample would fall out of it again. Where
+        // two goals pull apart, each gives way a little before one gives way a lot.
+        const miss = Math.hypot(
+          ...wants.map(([, from, to], i) => {
             const edge = 0.1 * (to - from)
             return Math.max(0, from + edge - shares[i], shares[i] - to + edge)
           }),
         )
-        if (!top || miss < top.miss - 1e-9) top = { sums, shares, miss }
+        // Of sums that do as well, the ones without a cliff between two vaults.
+        const climb = sums.map((i, stop) => rung[stop][i] - (stop ? rung[stop - 1][sums[stop - 1]] : 0)),
+          weight = miss + Math.max(...climb) / 10
+        if (!top || weight < top.weight - 1e-9) top = { sums, shares, weight }
       }
     const best = top!
     const row = (cells: string[]) => console.log('| ' + cells.join(' | ') + ' |')

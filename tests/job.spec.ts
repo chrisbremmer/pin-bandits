@@ -372,9 +372,7 @@ test('one card before the first ball, one between two vaults, and a front page a
   // With one ball to go she names the ways out, and so does the list of doors beside the symbols.
   const three = g.actions.slice(0, 3).reduce(advance, start(v.seed, undefined, v.twist))
   expect([missing(three) > 0, openDoors(three).length]).toEqual([true, 1])
-  await expect(plate(page)).toContainText(
-    'Dot: if this one falls short, the Getaway is your way out. Three lit bolts are a second.',
-  )
+  await expect(plate(page)).toContainText('Dot: if this one falls short, you have one throw in the Getaway.')
   await expect(command(page, 'keys').last()).toHaveText('Three bolts light a second way out')
   await play(page, v, g, 3)
 

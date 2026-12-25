@@ -10,7 +10,6 @@ const phone = { width: 390, height: 844 }
 const command = (page: Page, id: string) => page.locator('[data-cmd="' + id + '"]')
 const dialog = (page: Page) => page.locator('dialog[open]')
 const drop = (lane: number, rail = 1): Action => ({ type: 'drop', lane, rail })
-const n = (x: number) => x.toLocaleString('en-US')
 const total = (g: Game) => g.setup + g.bonus
 /** Every way to drop the next ball, the best paid first. */
 const drops = (g: Game) =>
@@ -127,18 +126,18 @@ test.describe('a goal in print', () => {
   const big = 400
 
   test('a big ball on the way to a miss is counted, and never cheered', async ({ page }) => {
-    const { dice, target, games } = find(2, (g, target) => {
+    const { dice, games } = find(2, (g, target) => {
       const games = [drops(g)[0]]
+      if (games[0].setup < big) return
       while (games.at(-1)!.phase === 'setup') games.push(drops(games.at(-1)!).at(-1)!)
       const way: Action[] = [
         { type: 'choose', mode: 'getaway' },
         { type: 'volley', wide: false, rail: -1 },
       ]
       games.push(way.reduce(advance, games.at(-1)!))
-      return games[0].setup >= big && total(games.at(-1)!) < target ? games : undefined
+      return total(games.at(-1)!) < target ? games : undefined
     })
-    const [first, ...rest] = games,
-      score = total(rest.pop()!)
+    const [first, ...rest] = games.slice(0, -1)
 
     const errors = await open(page, '#job', dice)
     await firstVault(page, 2)
@@ -160,9 +159,9 @@ test.describe('a goal in print', () => {
     await command(page, 'left').click()
     await command(page, 'drop').click()
     await expect(dialog(page).locator('h2').first()).toHaveText('Alarm 1 of 3', { timeout: 30000 })
-    await expect(dialog(page)).toContainText(
-      `${n(score)} scored, ${n(target)} needed, ${n(target - score)} short.`,
-    )
+    // Who is still owed, and not by how much it was missed.
+    await expect(dialog(page).locator('.debt')).toHaveText(/^Still owed: .+\.$/)
+    await expect(dialog(page)).not.toContainText(/\bshort\b|\bscored\b|\bneeded\b|almost|nearly/i)
     expect(await cheers(page)).toEqual(silence)
     expect(errors).toEqual([])
   })

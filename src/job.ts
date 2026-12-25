@@ -41,21 +41,21 @@ export const tiers: Tier[] = [
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [750, 900, 1000, 1150, 1400],
+    targets: [600, 700, 900, 950, 1100],
   },
   {
     id: 'journeyman',
     name: 'Journeyman Scale',
     blurb: 'Honest targets for a steady hand.',
     stamp: 'Paid in full',
-    targets: [900, 1300, 1550, 1800, 2150],
+    targets: [900, 1050, 1300, 1450, 1750],
   },
   {
     id: 'master',
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1250, 1800, 2000, 2300, 2800],
+    targets: [1100, 1350, 1650, 1950, 2400],
   },
 ]
 
@@ -70,7 +70,7 @@ export const scales: Tier[] = [
     blurb: 'Three vaults, and the same sums for everybody.',
     stamp: 'Paid\u00a0by morning',
     // Set with `npm run nights -- fit`, with the aim line on, as a job starts.
-    targets: [1150, 2100, 3150],
+    targets: [900, 1350, 2300],
   },
 ]
 /** The place of the night's. */

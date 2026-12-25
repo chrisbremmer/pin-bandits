@@ -10,6 +10,7 @@
 // mark or a gadget pays, run the fit and write its sums in src/job.ts.
 import { draw } from '../src/games/setup'
 import * as job from '../src/job'
+import { titles } from '../src/rules'
 import * as crew from './crew'
 import type { Player } from './crew'
 import { rings } from './fit'
@@ -64,9 +65,10 @@ interface Score {
 }
 /** Whose goals are kept when not all can be met, and how much more a night outside them counts. */
 const newcomers: (keyof Score)[] = ['first', 'second', 'newcomers']
-const firm = 5
+const firm = 10
 const goals: [of: keyof Score, words: string, from: number, to: number][] = [
-  ['first', 'A newcomer pays at least one name on 90 nights in 100', 0.9, 1],
+  // More than that, and the first vault is a gift that nobody else has to play for.
+  ['first', 'A newcomer pays at least one name on 90 to 97 nights in 100', 0.9, 0.97],
   ['second', 'A newcomer pays two or more on at least half of them', 0.5, 1],
   ['newcomers', 'A newcomer pays all three on 10 to 20', 0.1, 0.2],
   ['regulars', 'A regular pays all three on 50 to 65', 0.5, 0.65],
@@ -95,27 +97,37 @@ interface Night {
   vaults: number
   balls: number
   rooms: number
+  /** What made each cracked vault, and what each alarm rang behind: the balls, or a door. */
+  made: string[]
+  behind: string[]
 }
 function play(p: Player, who: number, night: number): Night {
   let s = job.open(seeds[night], tonight),
     balls = 0,
     rooms = 0
-  const rang = upTo(stops).map(() => 0)
+  const rang = upTo(stops).map(() => 0),
+    made: string[] = [],
+    behind: string[] = []
   while (s.state === 'vault' || s.state === 'offer') {
     if (s.state === 'offer') {
       s = job.pick(s, pick(p, who, night, s))
       continue
     }
-    const { g } = heist(p, job.vault(s, cased), luck(who, night, s.stop, s.attempt)),
+    const v = job.vault(s, cased),
+      { g } = heist(p, v, luck(who, night, s.stop, s.attempt)),
       { stop } = s
     s = job.settle(s, g, cased)
     if (job.cracked(s.log.at(-1)!)) {
       balls += g.setup
       rooms += g.bonus
-    } else rang[stop]++
+      made.push(g.setup < v.target ? titles[g.mode!] : 'balls')
+    } else {
+      rang[stop]++
+      behind.push(titles[g.mode!])
+    }
   }
   const vaults = s.log.length
-  return { paid: vaults - s.alarms, rang, alarms: s.alarms, vaults, balls, rooms }
+  return { paid: vaults - s.alarms, rang, alarms: s.alarms, vaults, balls, rooms, made, behind }
 }
 const differ = (a: Night[], b: Night[]) =>
   share(a, (one, i) => one.paid !== b[i].paid || one.alarms !== b[i].alarms)
@@ -203,6 +215,32 @@ function report() {
         return pct(rang / (rang + cracked))
       }),
     ]),
+  )
+
+  say(
+    'What decides a vault. Of the vaults that were cracked, how many the four balls made alone and how many hung on the last room, and then which door the alarms rang behind.',
+  )
+  const [hand, blast] = [titles.getaway, titles.dynamite]
+  table(
+    [
+      'Player',
+      'Made by the balls',
+      'Saved in the ' + hand,
+      'Saved in ' + blast,
+      'Alarms behind the ' + hand,
+      'Behind ' + blast,
+      'Behind any other door',
+    ],
+    [newcomer, regular, sharp].map((p) => {
+      const made = run(p).flatMap((r) => r.made),
+        behind = run(p).flatMap((r) => r.behind)
+      return [
+        p.name,
+        ...['balls', hand, blast].map((by) => pct(share(made, (x) => x === by))),
+        ...[hand, blast].map((by) => pct(share(behind, (x) => x === by))),
+        pct(share(behind, (x) => x !== hand && x !== blast)),
+      ]
+    }),
   )
 
   say('Two friends on the same nights, and how often they have something to tell each other.')

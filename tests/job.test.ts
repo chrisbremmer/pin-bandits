@@ -267,9 +267,9 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   assert.deepEqual(
     job.tiers.map((t) => t.targets),
     [
-      [750, 900, 1000, 1150, 1400],
-      [900, 1300, 1550, 1800, 2150],
-      [1250, 1800, 2000, 2300, 2800],
+      [600, 700, 900, 950, 1100],
+      [900, 1050, 1300, 1450, 1750],
+      [1100, 1350, 1650, 1950, 2400],
     ],
   )
   assert.deepEqual(job.pitch, [3, -9, -1, 2, 5])

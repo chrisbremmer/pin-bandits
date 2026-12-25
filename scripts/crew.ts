@@ -564,7 +564,7 @@ export const trial = memo(
 /** At the doors people read what is printed there: the one likeliest to pay what
  * the vault still needs, and once it is cracked the one that pays the most half
  * of the time. A newcomer takes any open door half of the time. */
-function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
+export function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
   const doors = openDoors(g),
     need = v.target - g.setup
   if (p.green && roll(2)) return doors[roll(doors.length)]

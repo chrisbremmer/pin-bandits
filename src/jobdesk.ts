@@ -526,8 +526,8 @@ export function jobDesk(host: Host) {
       'when time slows, tap an arrow and the ball is nudged that way.',
       `the ringed symbol pays ${markPay.symbol} more, and the framed cup ${markPay.cup}.`,
       missing(g)
-        ? 'if this one falls short, the Getaway is your way out. Three lit bolts are a second.'
-        : 'that is made, and all you lit is open. What a room pays now is extra.',
+        ? 'if this one falls short, you have one throw in the Getaway.'
+        : 'that is made. What a ball or a room pays now is extra.',
     ][g.step]
     return says ? `<em>Dot</em>: ${says}` : ''
   }
