@@ -417,6 +417,8 @@ test.describe('with a league', () => {
     await expect(next(page, 2)).toBeVisible()
     // A tab that is closed on a ball in the air leaves it to the other one, as it fell.
     const free = page.locator('#board button:not(:disabled)').first()
+    // The cabinet takes no drop in the first moment after a ball has landed.
+    await page.waitForTimeout(250)
     await free.click()
     await command(page, 'drop').click()
     await expect(flying(page)).toBeVisible()
