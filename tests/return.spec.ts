@@ -293,6 +293,13 @@ test('the next morning begins with what came of last night, once', async ({ brow
     'Yours is still shut, and you can go back for it.',
   ])
   await expect(last.getByRole('button')).toHaveCount(0)
+  // The card of the night that follows has its own to tell, and so has every paper after it.
+  const { from } = await ann.ask<Daily>('daily', { day: day() })
+  await command(page, 'today:look').click()
+  await toss(page, (await planned(0, [], 0, plain)).slice(from, from + 2), from)
+  await command(page, 'frame:glass').click()
+  await play(page, await planned(4, [], 3, plain))
+  await expect(dialog(page)).not.toContainText('Last night')
   await again(page)
   await expect(dialog(page)).not.toContainText('Last night')
 })

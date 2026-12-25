@@ -837,6 +837,7 @@ const done = (r: Result, more: Partial<Paper> = {}, day: Partial<Daily> = {}, en
       daily: daily({ stage: 'done', crack: { ...r, actions: [] }, ...day }),
       glass: glass(),
       table: table([[dot, went(2)]], r),
+      line: line({ ...r, day: daily().day, url: '#today' }),
       ...more,
     }),
     end,
