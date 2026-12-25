@@ -1,0 +1,229 @@
+import { test, expect, type Page } from '@playwright/test'
+
+// The door to the 3.0 prototypes, as somebody meets it who opens the address on a
+// phone for the first time. What is behind each button has a file of its own.
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } })
+
+const command = (page: Page, id: string) => page.locator('[data-cmd="' + id + '"]')
+const dialog = (page: Page) => page.locator('dialog[open]')
+const heading = (page: Page) => dialog(page).locator('h2').first()
+const card = (page: Page) => page.locator('dialog[open] .bill')
+const act = (page: Page, id: string) => card(page).locator(`.act[data-cmd="${id}"]`)
+/** The ticket on the cabinet, and the one on a card that cannot be closed. */
+const ticket = (page: Page) => page.locator('#vault > .pass')
+const pinned = (page: Page) => page.locator('dialog[open] > .pass')
+const glass = (page: Page) => page.locator('#board canvas')
+const on = (page: Page) => dialog(page).locator('.feel button[aria-pressed="true"]')
+const kept = (page: Page) => page.evaluate(() => Object.keys(localStorage).sort())
+
+async function open(page: Page, address = '/#preview') {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(address)
+  await expect(command(page, 'drop')).toBeAttached({ timeout: 30000 })
+  return errors
+}
+/** A card that has just come up is deaf for a moment, and so is the table under it. */
+const settled = (page: Page) =>
+  expect(page.locator('dialog[open] > [inert], #controls[inert]')).toHaveCount(0)
+/** Back to the card by the ticket on the cabinet. */
+async function back(page: Page) {
+  await settled(page)
+  await ticket(page).click()
+  await expect(card(page)).toBeVisible()
+}
+async function job(page: Page) {
+  await act(page, 'job').click()
+  await expect(heading(page)).toHaveText('The Job')
+  await settled(page)
+}
+
+test('the address opens a card with a big button for each prototype, and what to watch for', async ({
+  page,
+}) => {
+  const errors = await open(page)
+  await expect(heading(page)).toHaveText('Pin Bandits 3.0')
+  const acts = card(page).locator('.act')
+  await expect(acts.locator('b')).toHaveText(['Today’s Vault', 'The Job', 'The readable drop', 'The Lab'])
+  for (const button of await acts.all()) {
+    await expect(button.locator('small')).toHaveText(/\w{3}.*\.$/)
+    // A thumb finds it, and the whole card is there without a scroll.
+    await expect(button).toBeInViewport({ ratio: 1 })
+    expect((await button.boundingBox())!.height).toBeGreaterThan(60)
+  }
+  await expect(acts.locator('em').filter({ hasText: /^Watch / })).toHaveCount(3)
+  const over = await dialog(page).evaluate((d) => [
+    d.scrollWidth - d.clientWidth,
+    d.scrollHeight - d.clientHeight,
+  ])
+  expect(
+    over.every((n) => n <= 1),
+    'nothing to scroll: ' + over,
+  ).toBe(true)
+  // The address has done its work, so a reload is a reload and not another card.
+  expect(new URL(page.url()).hash).toBe('')
+  expect(errors).toEqual([])
+})
+
+test('Today’s Vault has its place on the card, and says in one line why it is shut', async ({ page }) => {
+  // Its own address leads here too until it is built.
+  const errors = await open(page, '/#today')
+  const today = act(page, 'today:open')
+  await expect(today).toBeDisabled()
+  await expect(today.locator('em')).toHaveText(
+    'Not in this build yet. No league is running here: npm run pb3 starts one.',
+  )
+  // With a league to play in, one of the two reasons is gone.
+  await page.route('**/api/league', (route) => route.fulfill({ json: { version: 'any', day: 20812 } }))
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await back(page)
+  await expect(today.locator('em')).toHaveText('Not in this build yet.')
+  await expect(today).toBeDisabled()
+  expect(errors).toEqual([])
+})
+
+test('each button reaches its prototype, and the ticket leads back from there', async ({ page }) => {
+  test.setTimeout(90000)
+  const errors = await open(page)
+
+  // The Job, for somebody who can play already. Its cards have no way to close
+  // them, so the ticket is on the card.
+  await job(page)
+  await expect(command(page, 'job:tier:1')).toHaveAttribute('aria-pressed', 'true')
+  await expect(command(page, 'job:tier:1')).toContainText('Journeyman')
+  await pinned(page).click()
+  await expect(card(page)).toBeVisible()
+  await job(page)
+  await command(page, 'job:start').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(dialog(page)).toHaveCount(0)
+  await back(page)
+
+  // The readable drop.
+  await act(page, 'lab:readable').click()
+  await expect(page.locator('#best')).toHaveText('Lab · the save')
+  await expect(glass(page)).toHaveAttribute('data-aim', /^3/)
+  await back(page)
+
+  // The Lab, and one twist from it.
+  await act(page, 'lab').click()
+  await expect(heading(page)).toHaveText('The Lab')
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await back(page)
+  await act(page, 'lab').click()
+  await command(page, 'lab:moonshine-run').click()
+  await expect(page.locator('#tracker .twist b')).toHaveText('Moonshine Run')
+  await back(page)
+
+  // Closing the card gives back the heist behind it, and the Job is where it was left.
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await expect(page.locator('#tracker .twist b')).toHaveText('Moonshine Run')
+  await back(page)
+  await act(page, 'job').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('one visit leaves a ticket on the cabinet, until it is put away', async ({ page }) => {
+  const errors = await open(page)
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await expect(ticket(page)).toBeInViewport({ ratio: 0.95 })
+  // It hangs beside the glass and covers nothing that is pressed.
+  const at = (await ticket(page).boundingBox())!,
+    pane = (await glass(page).boundingBox())!
+  expect(at.x).toBeGreaterThan(pane.x + pane.width - 2)
+  for (const el of await page.locator('nav button, .launch, .tilt button, .scorebox').all()) {
+    const b = (await el.boundingBox())!
+    expect(
+      b.x >= at.x + at.width || b.x + b.width <= at.x || b.y >= at.y + at.height || b.y + b.height <= at.y,
+    ).toBe(true)
+  }
+
+  await page.reload()
+  await expect(ticket(page)).toBeVisible({ timeout: 30000 })
+  // Only the game's own first card, which this player had not seen yet.
+  await expect(card(page)).toHaveCount(0)
+  await dialog(page).locator('[data-cmd="close"].red').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await ticket(page).click()
+  await command(page, 'preview:away').click()
+  await expect(card(page)).toContainText('An address ending in #preview brings it back.')
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await expect(ticket(page)).toHaveCount(0)
+  await page.reload()
+  await expect(command(page, 'drop')).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.pass')).toHaveCount(0)
+
+  // The address typed over a running game does what it does in a new tab.
+  await page.evaluate(() => (location.hash = '#preview'))
+  await expect(card(page)).toBeVisible()
+  await expect(ticket(page)).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('without that address there is no ticket, no card and nothing written down', async ({ page }) => {
+  const errors = await open(page, '/')
+  // The game's own first card, as it always was.
+  await expect(dialog(page).locator('.intro')).toBeVisible()
+  await expect(command(page, 'preview')).toHaveCount(0)
+  await dialog(page).locator('[data-cmd="close"].red').click()
+  await command(page, 'options').click()
+  await command(page, 'lab').click()
+  await expect(on(page)).toHaveText('Today’s')
+  // A card without a way to close it is where a ticket would be pinned.
+  await command(page, 'job').click()
+  await expect(heading(page)).toHaveText('The Job')
+  await expect(command(page, 'job:tier:0')).toHaveAttribute('aria-pressed', 'true')
+  await expect(command(page, 'preview')).toHaveCount(0)
+  expect((await kept(page)).filter((key) => ['pb-preview', 'pb-feel'].includes(key))).toEqual([])
+  await page.reload()
+  await expect(page.locator('dialog[open] h2, .launch').first()).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.pass')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('the drop feel is one setting for the Job and the Lab, and it is remembered', async ({ page }) => {
+  test.setTimeout(90000)
+  const errors = await open(page)
+  await expect(on(page)).toHaveText('Aim line')
+  await expect(card(page).locator('.feel + .fine')).toContainText('Today’s Vault always has today’s drop')
+  await job(page)
+  await command(page, 'job:start').click()
+  await expect(glass(page)).toHaveAttribute('data-aim', /^3/)
+
+  // The switch takes the line off the vault on the table, and off the next one.
+  await back(page)
+  await command(page, 'preview:feel-today').click()
+  await expect(on(page)).toHaveText('Today’s drop')
+  await dialog(page).locator('[data-cmd="close"]').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(glass(page)).not.toHaveAttribute('data-aim')
+  await page.reload()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5', { timeout: 30000 })
+  await expect(glass(page)).not.toHaveAttribute('data-aim')
+
+  // The Lab has the same switch, and goes by it.
+  await back(page)
+  await expect(on(page)).toHaveText('Today’s drop')
+  await act(page, 'lab').click()
+  await expect(on(page)).toHaveText('Today’s')
+  await command(page, 'lab:plain').click()
+  await expect(page.locator('#best')).toHaveText('Lab heist')
+  await back(page)
+  await command(page, 'preview:feel-save').click()
+  await act(page, 'lab').click()
+  await expect(on(page)).toHaveText('Line + save')
+  await command(page, 'lab:feel-line').click()
+  await command(page, 'lab:plain').click()
+  await expect(page.locator('#best')).toHaveText('Lab · aim line')
+
+  // The readable drop is there to show the save, and leaves the switch where it is.
+  await back(page)
+  await act(page, 'lab:readable').click()
+  await expect(page.locator('#best')).toHaveText('Lab · the save')
+  await back(page)
+  await expect(on(page)).toHaveText('Aim line')
+  expect(errors).toEqual([])
+})
