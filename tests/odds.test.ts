@@ -5,7 +5,7 @@ import { advance, atTunnels, start, titles, type Action, type Game, type Mode } 
 import { twistById, type Twist } from '../src/games/twist'
 import { venues } from '../src/tricks'
 import { contracts, getaway } from '../src/job'
-import { chance, half, levels, often, plays, reaches } from '../src/odds'
+import { chance, half, levels, often, plays, reaches } from '../src/games/odds'
 
 before(initPhysics)
 

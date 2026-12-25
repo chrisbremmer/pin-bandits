@@ -37,7 +37,7 @@ import {
   type Sheet,
   type Vault,
 } from '../src/job'
-import { chance, half } from '../src/odds'
+import { chance, half } from '../src/games/odds'
 import * as tin from '../src/tin'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'

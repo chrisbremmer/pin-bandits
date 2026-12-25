@@ -85,7 +85,7 @@ npm run dev
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
 | `npm run job` | How the Job plays for a newcomer, a regular and a sharp player, and what each gadget pays them |
-| `npm run doors` | How often each bonus room pays what, for the doors of the Job. `-- --write` rebuilds `src/odds.json` |
+| `npm run doors` | How often each bonus room pays what, for the doors of the Job. `-- --write` rebuilds `src/games/odds.json` |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
@@ -95,7 +95,7 @@ A twist is one heist’s house rules: what the cups, tags, machines and doors pa
 
 The Job is a run of five vaults, one at each location, on a card in the Lab or at `#job`. Each vault holds what one person of the old night shift is owed, and that is its target. Two marks on each drop pay extra, vaults three and five carry a contract from the twist catalogue, and each cracked vault adds a gadget to the kit. From the moment the target falls the player may take it and go. A lost vault can be called off for the alarm it would have cost, and the third alarm ends the job. What is over the target goes in the tin, and every full tin pays one more person. `src/job.ts` holds the rules and nothing else: a job follows from its seed, its scale and the player’s inputs, so it replays. Raise its `edition` with any change that would deal a saved job differently, and an older save is put away instead of played on. `src/tin.ts` has the people and the tin. Marks and gadgets are two optional fields of a twist (`src/games/kit.ts`), paid inside the rules on ledger lines of their own. `src/jobdesk.ts` has the screens and the save, and keeps every chip out of it. Set targets, the tin and gadget pay with `npm run job`, never by feel.
 
-The doors of a job say how often each room pays what the vault still needs. That is measured, not guessed: `src/odds.json` holds 20,000 plays of every room with random choices. Run `npm run doors -- --write` after any change to what a room pays. The Getaway pays half on a job (`getaway` in the twist), because it is always open and cannot be failed.
+The doors of a job say how often each room pays what the vault still needs. That is measured, not guessed: `src/games/odds.json` holds 20,000 plays of every room with random choices. Run `npm run doors -- --write` after any change to what a room pays. The Getaway pays half on a job (`getaway` in the twist), because it is always open and cannot be failed.
 
 ## Host it
 

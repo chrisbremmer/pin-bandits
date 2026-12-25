@@ -1,9 +1,9 @@
 // How often a room pays what is still needed, measured by playing every room
 // thousands of times with no plan at all. `npm run doors` measures it again and
-// rewrites src/odds.json, which holds, for each room, what it pays at least as
-// often as each of the levels says.
-import { cupsAt, rate, type Twist } from './games/twist'
-import type { Mode } from './games/setup'
+// rewrites src/games/odds.json, which holds, for each room, what it pays at
+// least as often as each of the levels says.
+import { cupsAt, rate, type Twist } from './twist'
+import type { Mode } from './setup'
 import table from './odds.json' with { type: 'json' }
 
 export const { levels, plays } = table

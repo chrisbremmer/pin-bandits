@@ -1,5 +1,5 @@
 // npm run doors             how often each room pays what a vault still needs
-// npm run doors -- --write  replace src/odds.json with what was measured
+// npm run doors -- --write  replace src/games/odds.json with what was measured
 //
 // The doors of a job print these odds, so they are measured and never felt.
 // Every room is played by somebody with no plan: each choice a room offers is
@@ -12,7 +12,7 @@ import { venues } from '../src/tricks'
 import { motherlodeTags } from '../src/games/setup'
 import { cupsAt, twistById, type Twist } from '../src/games/twist'
 import { contracts, getaway } from '../src/job'
-import * as odds from '../src/odds'
+import * as odds from '../src/games/odds'
 const { levels, place, reaches } = odds
 await initPhysics()
 
@@ -88,8 +88,8 @@ for (const mode of modes)
     }
 
 if (process.argv.includes('--write')) {
-  writeFileSync('src/odds.json', JSON.stringify({ plays, levels, rooms }) + '\n')
-  console.log('src/odds.json rewritten. Run npm run format.')
+  writeFileSync('src/games/odds.json', JSON.stringify({ plays, levels, rooms }) + '\n')
+  console.log('src/games/odds.json rewritten. Run npm run format.')
 }
 
 // Is a door worth having opened? Against the Getaway, which nobody has to open.
