@@ -510,11 +510,10 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** A button that comes up under a finger is not what that finger went for. It may be the
    * second tap of two, or one for a ball that has landed meanwhile, and Drop would throw a
    * ball that counts. So what is new under the board takes no tap for a moment. */
-  function guard() {
-    const { classList } = document.querySelector('#controls')!
-    classList.add('fresh')
+  function guard(on = true) {
+    document.querySelector('#controls')!.classList.toggle('fresh', on)
     clearTimeout(settling)
-    settling = setTimeout(() => classList.remove('fresh'), 600)
+    if (on) settling = setTimeout(() => guard(false), 600)
   }
   function fresh(s: Seat, row: string) {
     if (s.row === row) return
@@ -731,7 +730,11 @@ export function createToday(house: House, ticket: HTMLElement) {
   function fall(s: Seat) {
     s.beat = undefined
     if (s !== seat) return
-    if (!document.hidden && !house.modal() && !house.shut()) house.drop()
+    if (!document.hidden && !house.modal() && !house.shut()) {
+      // This one is nobody's stray tap.
+      guard(false)
+      house.drop()
+    }
     // It waits for the button now, and the button should not say otherwise.
     else house.redraw()
   }

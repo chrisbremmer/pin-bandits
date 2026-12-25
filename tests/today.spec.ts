@@ -225,10 +225,13 @@ const retell = (page: Page, tell: (body: Asked, said: () => Promise<Said>) => Pr
       /* The last question of a test may never be answered. */
     }
   })
-/** Two balls that need no lock worked out. */
+/** Two balls that need no lock worked out. Answers with the first one's place in the four. */
 async function anyLook(page: Page) {
   await command(page, 'today:look').click({ timeout: 30000 })
+  await expect(page.locator('.tell')).toContainText('You have balls')
+  const from = (await next(page, 3).isVisible()) ? 2 : 0
   for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
+  return from
 }
 /** A friend without a browser: what they do is asked from this page, with their own key. */
 async function friend(page: Page) {
@@ -1015,17 +1018,17 @@ test.describe('with a league', () => {
     await command(page, 'today:finish').click()
     await expect(dialog(page).locator('h2')).toHaveText('Sign your chalk')
     await page.reload()
-    // Tonight a friend has been at balls 1 and 2, and so has the player.
+    // Tonight a friend looks first. What the player throws stays on the balls it was thrown on.
     const day = await dated(page)
     await mate.look(day)
-    await anyLook(page)
+    const from = await anyLook(page)
     await command(page, 'today:sign:crew').click()
     await expect(page.locator('.offer')).toBeVisible({ timeout: 30000 })
     const { lines } = await ask<Glass>(page, 'glass', { day })
     const mine = lines.filter((l) => l.you || l.also?.some((p) => p.you))
     expect(mine.map((l) => [l.ball, l.lane])).toEqual([
-      [0, 1],
-      [1, 3],
+      [from, 1],
+      [from + 1, 3],
     ])
   })
 
@@ -1039,9 +1042,7 @@ test.describe('with a league', () => {
       return { ...(await said()), ...(body.op === 'daily' && { from: 2 }) }
     })
     await page.goto(base + '/#today')
-    await command(page, 'today:look').click({ timeout: 30000 })
-    await expect(page.locator('.tell')).toContainText('You have balls 3 and\u00a04.')
-    for (const lane of [1, 3]) await throwing(page, { lane, rail: 1 })
+    expect(await anyLook(page)).toBe(2)
     await command(page, 'today:sign:alone').click({ timeout: 30000 })
     await expect.poll(() => [sent?.from, sent?.actions?.length], { timeout: 30000 }).toEqual([2, 2])
   })
