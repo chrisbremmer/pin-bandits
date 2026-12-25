@@ -87,7 +87,7 @@ const fields = {
   join: ['token', 'code'],
   leave: ['token', 'crew'],
   daily: ['token', 'day', 'crew'],
-  play: ['token', 'day', 'kind', 'late', 'air', 'actions'],
+  play: ['token', 'day', 'kind', 'from', 'late', 'air', 'actions'],
   glass: ['token', 'day', 'late'],
   openings: ['token', 'day'],
   ring: ['token', 'day'],
@@ -573,8 +573,8 @@ export function createLeague({
       const token = randomBytes(32).toString('hex')
       return { id: admit(data.name, token).id, token, name: data.name }
     }
-    // Today's paper is for everybody. A first look needs no name either: it is
-    // always balls 1 and 2, and it is handed in when the player signs.
+    // Today's paper is for everybody. A first look needs no name either. The paper says
+    // which half it is, and the page says so again when the player signs and hands it in.
     if (op === 'daily' && data.token === undefined) return paper(data, now)
 
     const me =
@@ -633,13 +633,14 @@ export function createLeague({
     const c = data.crew === undefined ? undefined : crewAt(data.crew)
     verify(c || data.crew === undefined, 'No crew has that code.', 'crew', 404)
     const looks = c ? runsOf(c, d, 'look') : []
+    const from = halfFor(c ? [c] : [], d)
     return {
       ...front(n, d, now),
       stage: 'look',
-      from: 0,
+      from,
       seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
       looks: [],
-      ...jobOf(d, 0, looks),
+      ...jobOf(d, from, looks),
       ...(c ? { crew: { code: c.code, name: c.name } } : {}),
     }
   }
@@ -768,7 +769,7 @@ export function createLeague({
       return {
         ...front(n, d, now),
         stage: stageOf(mine),
-        from: mine?.from ?? halfFor(me, d),
+        from: mine?.from ?? halfFor(crewsOf(me.id), d, me.id),
         seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
         looks: looks.map(({ id, face, from, at }) => ({
           ...face,
@@ -778,7 +779,7 @@ export function createLeague({
         })),
         ...(mine?.look
           ? { look: mine.look.actions ?? [], found: found.get(me.id), ...mabelOf(d, me.id) }
-          : jobOf(d, mine?.from ?? halfFor(me, d), looks)),
+          : jobOf(d, mine?.from ?? halfFor(crewsOf(me.id), d, me.id), looks)),
         ...(mine?.crack
           ? {
               crack: {
@@ -865,15 +866,16 @@ export function createLeague({
   const teaser = (d) => ({ place: d.seed % 5, blurb: d.rules.blurb })
   const stageOf = (run) => (!run?.look ? 'look' : run.crack ? 'done' : 'glass')
 
-  /** The half a player looks at: the one fewer of their friends have been given,
-   * and balls 1 and 2 when it is all one. A first look ever is always balls 1
-   * and 2, the order anybody expects. It is settled when the look begins. */
-  function halfFor(me, d) {
-    if (!me.looked) return 0
-    const mates = new Set(crewsOf(me.id).flatMap((c) => c.members))
+  /** The half a player looks at: the one that fewer have been given in these crews, and
+   * balls 1 and 2 when it is all one. A newcomer is no exception, or a new crew would
+   * have all its chalk on the same two balls. It is settled when the look begins. */
+  function halfFor(crews, d, id) {
     const given = (from) =>
       Object.entries(d.runs).filter(
-        ([id, run]) => Number(id) !== me.id && mates.has(Number(id)) && run.from === from && !run.look?.late,
+        ([who, run]) =>
+          Number(who) !== id &&
+          run.from === from &&
+          crews.some((c) => seenBy(c, Number(who), run.look ?? { crews: [] })),
       ).length
     return given(2) < given(0) ? 2 : 0
   }
@@ -959,6 +961,7 @@ export function createLeague({
     const { kind } = data
     const over = n < open(now)[0]
     verify(kinds.includes(kind) && (data.air === undefined || data.air === true))
+    verify(data.from === undefined || (kind === 'look' && (data.from === 0 || data.from === 2)))
     verify(Array.isArray(data.actions), 'That move is not valid.', 'illegal')
     verify(data.actions.length <= limits.actions, 'That run is too long.', 'illegal')
     const actions = data.actions.map(input)
@@ -990,16 +993,19 @@ export function createLeague({
     const kept = log?.actions ?? []
     const nudged = (a, b) => b.type === 'drop' && a.lane === b.lane && a.rail === b.rail && !a.nudge
     verify(
-      kept.every(
-        (a, i) =>
-          i >= actions.length ||
-          JSON.stringify(a) === JSON.stringify(actions[i]) ||
-          (log.air && i === kept.length - 1 && nudged(a, actions[i])),
-      ),
+      (!theirs || (data.from ?? theirs.from) === theirs.from) &&
+        kept.every(
+          (a, i) =>
+            i >= actions.length ||
+            JSON.stringify(a) === JSON.stringify(actions[i]) ||
+            (log.air && i === kept.length - 1 && nudged(a, actions[i])),
+        ),
       'That run has moved on. Pick it up where it was.',
       'diverged',
     )
-    const from = theirs?.from ?? halfFor(me, d)
+    // A page asks which half it is before the first ball. Only a look from before its player
+    // had a name comes in one piece, and it says which balls they threw, or it was 1 and 2.
+    const from = theirs?.from ?? data.from ?? (actions.length ? 0 : halfFor(crewsOf(me.id), d, me.id))
     // Nobody has gone in before a ball is thrown.
     if (kind === 'crack' && !log && !actions.length) return { kind, from, playing: [] }
     // The game is built here and the inputs are replayed, so a result can be
