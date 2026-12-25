@@ -47,23 +47,23 @@ Stop it with Ctrl+C. The same command picks everything up again, crews and night
 
 ## Play
 
-| Step | What happens |
-| --- | --- |
-| Buy in | Pick 50 chips or more. The first drop takes them. |
-| Aim | Tap a chute or press **1–5**. Tilt the rail with the arrows. Press **Drop** or **Space**. |
-| Nudge | Time slows once per drop. Knock the ball left or right, or let it ride. |
-| Tag | Every new symbol pays 20 and helps open a bonus. |
-| Choose | After four drops pick one open door. **Double down** first if you like the look of it. |
-| Get paid | Your score sets the payout, from nothing up to ×75. |
+| Step     | What happens                                                                              |
+| -------- | ----------------------------------------------------------------------------------------- |
+| Buy in   | Pick 50 chips or more. The first drop takes them.                                         |
+| Aim      | Tap a chute or press **1–5**. Tilt the rail with the arrows. Press **Drop** or **Space**. |
+| Nudge    | Time slows once per drop. Knock the ball left or right, or let it ride.                   |
+| Tag      | Every new symbol pays 20 and helps open a bonus.                                          |
+| Choose   | After four drops pick one open door. **Double down** first if you like the look of it.    |
+| Get paid | Your score sets the payout, from nothing up to ×75.                                       |
 
-| Bonus | Key | What you do |
-| --- | --- | --- |
-| Getaway | Always open | Launch three balls, take six careful shots in Quiet Crack, or steer the Police Pursuit. |
-| The Vault Reels | Three moons | Free spins with tumbling wins, wilds and one reel to hold. |
-| Dynamite | Three bolts | Blow the hall open, then choose a tunnel. |
-| Diamond Lock | Three stars | Lock gems and pick tools that grow the tray. |
-| The Big Score | One of each symbol | Spin inward through three rings. |
-| The Motherlode | Seven pins including every type | Wild reels, a pour of gold and five golden balls. |
+| Bonus           | Key                             | What you do                                                                             |
+| --------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
+| Getaway         | Always open                     | Launch three balls, take six careful shots in Quiet Crack, or steer the Police Pursuit. |
+| The Vault Reels | Three moons                     | Free spins with tumbling wins, wilds and one reel to hold.                              |
+| Dynamite        | Three bolts                     | Blow the hall open, then choose a tunnel.                                               |
+| Diamond Lock    | Three stars                     | Lock gems and pick tools that grow the tray.                                            |
+| The Big Score   | One of each symbol              | Spin inward through three rings.                                                        |
+| The Motherlode  | Seven pins including every type | Wild reels, a pour of gold and five golden balls.                                       |
 
 Five locations have their own machinery: Midnight Bank, Neon Vegas, Pirate’s Cove, Area 51 and The Underworld. **Practice** opens any bonus for free. The question mark holds the full rules.
 
@@ -116,24 +116,24 @@ npx playwright install chromium firefox webkit
 npm run dev
 ```
 
-| Command | Does |
-| --- | --- |
-| `npm run check` | Unit tests, type check, build and Chromium journeys |
-| `npm run test:party` | Party and league server tests |
-| `npm run smoke -- --browser=all --workers=3` | Browser journeys in Chromium, Firefox and WebKit |
-| `npm run physics` | Every possible shot, twice. See [PHYSICS.md](PHYSICS.md) |
-| `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
-| `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
-| `npm run twists` | What each rule twist does to scores, doors and aim |
-| `npm run job` | Whether the Job meets its goals: how it plays for a newcomer, a regular and a sharp player, and how much of each gadget’s pay comes by accident |
-| `npm run doors` | How often each bonus room pays what, for the doors of the Job. `-- --write` rebuilds `src/games/odds.json` |
-| `npm run nights` | How a night’s job of three vaults plays: names paid, alarms, and how often two friends come home with different results. `-- fit` finds its three sums |
-| `npm run feel` | How one drop handles: today’s nudge against the save, on all 30 boards |
-| `npm run today` | Today’s Vault with a stand-in crew, to try alone. See below |
-| `npm run locks` | Which locks are fair on which board, for `server/locks.json`. Add `-- odds 42` to see how six weeks of nights play |
-| `npm run standins` | Stand-in players for the league. See the top of `scripts/standins.ts` |
-| `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
-| `npm run portable` | One offline HTML file in `portable/` |
+| Command                                      | Does                                                                                                                                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`                              | Unit tests, type check, build and Chromium journeys                                                                                                                                          |
+| `npm run test:party`                         | Party and league server tests                                                                                                                                                                |
+| `npm run smoke -- --browser=all --workers=3` | Browser journeys in Chromium, Firefox and WebKit                                                                                                                                             |
+| `npm run physics`                            | Every possible shot, twice. See [PHYSICS.md](PHYSICS.md)                                                                                                                                     |
+| `npm run balance`                            | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md)                                                                                                                                       |
+| `npm run economy`                            | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md)                                                                                                                                            |
+| `npm run twists`                             | What each rule twist does to scores, doors and aim                                                                                                                                           |
+| `npm run job`                                | Whether the Job meets its goals: how it plays for a newcomer, a regular and a sharp player, and how much of each gadget’s pay comes by accident. `-- fit` finds the sums of its three scales |
+| `npm run doors`                              | How often each bonus room pays what, for the doors of the Job. `-- --write` rebuilds `src/games/odds.json`                                                                                   |
+| `npm run nights`                             | How a night’s job of three vaults plays: names paid, alarms, and how often two friends come home with different results. `-- fit` finds its three sums                                       |
+| `npm run feel`                               | How one drop handles: today’s nudge against the save, on all 30 boards                                                                                                                       |
+| `npm run today`                              | Today’s Vault with a stand-in crew, to try alone. See below                                                                                                                                  |
+| `npm run locks`                              | Which locks are fair on which board, for `server/locks.json`. Add `-- odds 42` to see how six weeks of nights play                                                                           |
+| `npm run standins`                           | Stand-in players for the league. See the top of `scripts/standins.ts`                                                                                                                        |
+| `npm run shots`                              | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md)                                                                                                                         |
+| `npm run portable`                           | One offline HTML file in `portable/`                                                                                                                                                         |
 
 Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
 
@@ -153,12 +153,13 @@ The front page of a night is sent as one line and a link, `#job.` and then the e
 
 A job has as many vaults as its scale has sums, so its length is a matter of `scales` in `src/job.ts`. The three to pick from have five. The fourth, `tonight`, is for a night’s job, the same for everybody on one date: three vaults at three different places, the watchman from the second one on, a contract on the last and nowhere else, a gadget after the first and after the second, and the third alarm ends it as it does any job. Its sums are one set for everybody. They are fitted so that nearly everybody pays the first name, most the second and only a good night the third, and so that two people who play alike still have something to tell each other: how many names they paid, and the alarms it cost. `npm run nights` says how the coming nights go for the players in `scripts/crew.ts`, with the aim line on, and `npm run nights -- fit` finds the three sums. Run the fit after any change to what a board, a mark, a gadget or a room pays, write its sums in `src/job.ts` and raise the `edition`.
 
-A gadget pays for what the player did and never for where the ball went: which chute, after which other, how the rail stood, whether there was a nudge. That is known before the ball is let go, so the screen can say it: a slip under each chute, one by each nudge, and a token on the plate for each gadget in hand, ringed red when the drop as it is set would end its plan. No gadget pays for standing still. Each one that pays also raises both marks for that ball (`markPay.raise`), so the kit says when to aim and leaves the aiming to the player. `src/games/kit.ts` has the twenty gadgets and the one function that pays them. `src/games/hints.ts` asks that same function what to say, `src/slips.ts` places the slips on the board and `src/tokens.ts` draws the tokens. There is one slip a chute. It has what the kit pays there, on brass, and beside it the symbols the aim line reaches from there. With only symbols it is plain paper, and with neither there is no slip. `tests/slips.test.ts` holds every slip to what a drop pays, and keeps the print off the numbers, the ball and the marks. A gadget belongs in the box only when less than half of what it is worth to somebody who plays for it comes by accident to somebody who does not. `npm run job` prints that figure for each one, plays thousands of jobs with the players in `scripts/crew.ts` and says which goals are met.
 A gadget wakes for what the player did and never for where the ball went: which chute, after which other, how the rail stood, whether there was a nudge. Awake, it makes both marks of that ball worth its number more, and it pays nothing by itself. A ball that strikes neither mark gets nothing from the kit, so the kit says when to aim and the board says where. Two gadgets, Floor Plan and Rubber Mallet, ask for one thing over the whole vault instead (`whole` on the card) and pay their sum with the last ball, because they leave every chute free. The gadgets that read others raise the marks further and never read those two. No gadget wakes for standing still.
 
 All of it is known before the ball is let go, so the screen can say it. The price beside the ring and the frame jumps and turns to brass the moment another chute, rail or nudge wakes a gadget. A slip under a chute, on the rail or on a nudge says how far the marks go up from there, with an arrow up in place of a plus. Only what is certain has a plus. A token on the plate lights up for each gadget awake, and is ringed red when the drop as it is set would end its plan. When a ball strikes a mark, what the mark pays by itself and what the gadgets made of it are counted up as one sum with their names under it. When it strikes neither, nothing is said about what it would have paid. `src/games/kit.ts` has the twenty gadgets and the one function that works them out. `src/games/hints.ts` asks that same function what to say, `src/slips.ts` places the slips on the board and `src/tokens.ts` draws the tokens. There is one slip a chute, with the symbols the aim line reaches from there beside the number. With only symbols it is plain paper, and with neither there is no slip. `tests/slips.test.ts` holds every slip to what a drop does, and keeps the print off the numbers, the ball and the marks.
 
 Where the two marks hang is in `spots` in `src/job.ts`. Of what a drop can be sure to reach, a mark takes only what few of its shots find by chance and what somebody who knows the place can aim at, and never what a chute that a gadget rewards by itself strikes nearly every time. A gadget belongs in the box only when less than half of what it is worth to somebody who plays for it comes by accident to somebody who does not. `npm run job` prints that figure for each one, plays thousands of jobs with the players in `scripts/crew.ts` and says which goals are met. One of those players does whatever the slips say and never looks at the marks: a job must not be won that way.
+
+Whether a vault of a job is cracked is decided by a hand and never by a machine. A vault that is still short when its fourth ball has settled has one way out, the Getaway, and a second one with three bolts lit: Dynamite, where the player picks the safes. Every other door the symbols have lit is on the card by name and opens once the sum is made, and from then on a room can only add. The twist of the vault carries its sum (`owed`), so a link or a saved job that spins a wheel for it is refused like any other illegal move. `openDoors` in `src/games/twist.ts` is the one place that knows this: the rules, the cards, the list of moves and the scripts all ask it. No other heist has the field, and none of them plays a point differently. `tests/owed.test.ts` holds it.
 
 The doors of a job say how often each room pays what the vault still needs. That is measured, not guessed: `src/games/odds.json` holds 20,000 plays of every room with random choices. Run `npm run doors -- --write` after any change to what a room pays. The Getaway pays half on a job (`getaway` in the twist), because it is always open and cannot be failed.
 

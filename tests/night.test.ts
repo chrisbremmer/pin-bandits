@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, atTunnels, start, type Action, type Game } from '../src/rules'
-import { allows, openDoors } from '../src/games/twist'
+import { allows, byHand, openDoors } from '../src/games/twist'
 import { alphabet } from '../src/challenge'
 import { first, second } from '../src/names'
 import { shift } from '../src/payroll'
@@ -41,8 +41,11 @@ function input(g: Game, roll: Roll, steady: number): Action {
       return all.reduce((a, b) => (pays(b) > pays(a) ? b : a))
     }
     case 'doors': {
-      const doors = openDoors(g.tags, g.twist)
-      return { type: 'choose', mode: doors[roll(doors.length)] }
+      // A machine opens only once the sum is made, so it is taken whenever it is there.
+      const doors = openDoors(g),
+        machines = doors.filter((m) => !byHand.includes(m)),
+        ways = machines.length ? machines : doors
+      return { type: 'choose', mode: ways[roll(ways.length)] }
     }
     case 'quiet':
       return { type: 'drop', lane: roll(5), rail: roll(2) ? 1 : -1 }
@@ -126,7 +129,8 @@ test('two devices on one date have the same job, whatever else is on them, and a
   assert.equal(new Set(year.map(night.seed)).size, year.length)
   // The three scales have the same vaults, boards and marks, and ask for different sums.
   const [easy, , hard] = [0, 1, 2].map((tier) => job.deal(night.seed(year[0]), tier, 3, 0, [], cased))
-  assert.deepEqual({ ...easy, target: 0 }, { ...hard, target: 0 })
+  const bare = (v: typeof easy) => ({ ...v, target: 0, twist: { ...v.twist, owed: 0 } })
+  assert.deepEqual(bare(easy), bare(hard))
   assert.ok(easy.target < hard.target)
 })
 

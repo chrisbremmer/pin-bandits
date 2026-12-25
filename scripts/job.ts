@@ -1,4 +1,5 @@
-// npm run job   how the Job plays for the people in scripts/crew.ts
+// npm run job          how the Job plays for the people in scripts/crew.ts
+// npm run job -- fit   sums for its three scales that come nearest to who should finish them
 //
 // A job's targets, the tin and the gadgets' pay are set from this report, not by
 // feel. It plays whole jobs on every tier through the game's own rules, says
@@ -31,8 +32,13 @@ import {
   type Player,
   type Pull,
 } from './crew'
+import { scales } from './fit'
 
 const { cracked, stops, tiers } = desk
+if (isMainThread && process.argv.includes('fit')) {
+  scales(Number(process.env.PB_JOBS ?? 400))
+  process.exit()
+}
 const jobs = Number(process.env.PB_JOBS ?? 2000)
 const people = [newcomer, regular, sharp, heedless, hooded, thumb, counter, metronome]
 /** The same with the aim line on, where it changes what they do. A job starts with it on. */

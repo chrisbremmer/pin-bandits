@@ -52,7 +52,7 @@ test('a picture opens the vault with the ball that lights the last of it', () =>
     }
     // That is the end of it: the balls left are not thrown, and no other game lies behind the lock.
     assert.deepEqual([g.phase, g.mode, g.landed.length], ['done', null, ball])
-    assert.deepEqual([openDoors(g.tags, stars), options(g)], [[], []])
+    assert.deepEqual([openDoors(g), options(g)], [[], []])
     illegal(g, run[0])
     for (const mode of ['getaway', 'diamond', 'reels'] as const) illegal(g, { type: 'choose', mode })
     // The balls went where they go in the printed game.

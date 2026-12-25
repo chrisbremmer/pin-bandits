@@ -8,7 +8,7 @@ import { burst } from './flair'
 import { venues } from './tricks'
 import { gadget, kitPays, markPay, type Gadget, type Thumb } from './games/kit'
 import { asks, awake, fights, food, kitPaid, lost, slipped, woken } from './games/hints'
-import { jobMet, jobProgress, nudgesLeft, openDoors, rate } from './games/twist'
+import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate } from './games/twist'
 import { advance, start, titles, type Action, type Game } from './rules'
 import { shoot } from './shot'
 import type { Cabinet, Frame } from './frame'
@@ -118,7 +118,7 @@ const bells = [
 const bellLines = [
   'Bells are only bells. Find the ring on the new board first, then pick the chute that gets there.',
   'Knock the ball. A nudge costs nothing, or Vanderhoard would have docked it.',
-  'A door you open is a fifth ball. Three alike opens a good one.',
+  'The Getaway is a fifth ball. Three bolts light a second way out.',
   'Let the slips pick two chutes and the marks pick between them.',
   'A gadget awake makes both marks pay more. That is the ball to aim with.',
 ]
@@ -128,7 +128,7 @@ const plain = ['First job', 'A proper night’s work', 'Only if you mean it']
 const steps = `<ol class="steps"><li><b>Aim.</b> Pick a chute, tilt the rail and drop. The rail is the beam in the middle of the board.</li>
 <li><b>Nudge.</b> Time slows once a drop. Knock the ball left or right, or let it ride.</li>
 <li><b>Hit the marks.</b> The ringed symbol pays ${markPay.symbol} more, lit or not, and the framed cup ${markPay.cup}. Every drop has two of its own.</li>
-<li><b>Crack it.</b> Four drops and the room behind one door have to make what the name is owed. Fall short and an alarm rings. The third ends the job.</li>
+<li><b>Crack it.</b> Four drops have to make what the name is owed. If they are short, a throw in the Getaway can make the rest, or a safe in Dynamite with three bolts lit. If not, an alarm rings. The third ends the job.</li>
 <li><b>Pick a gadget.</b> Every cracked vault adds one to your kit. Do what its card says and it wakes: both marks pay more for that ball, and only a mark pays it out.</li></ol>`
 
 export function jobDesk(host: Host) {
@@ -478,7 +478,8 @@ export function jobDesk(host: Host) {
       guide: () => guide(v),
       doors(g) {
         const to = need(g),
-          far = to > 0 && openDoors(g.tags, g.twist).every((m) => chance(m, v.venue, g.twist, to) < 0.15)
+          both = openDoors(g).length > 1,
+          far = to > 0 && openDoors(g).every((m) => chance(m, v.venue, g.twist, to) < 0.15)
         queueMicrotask(() => {
           // Nobody has to play a room that will not do.
           const ring = `Let the alarm ring<small>Alarm ${rung + 1} of ${job.alarms}. ${rung + 1 === job.alarms ? 'It ends the job.' : 'The vault is dealt again.'}</small>`
@@ -492,15 +493,17 @@ export function jobDesk(host: Host) {
         })
         const bonus = () => {
           const { left, name } = tinAfter(g)
-          return `<b>Cracked already.</b> All a room pays goes in the tin. ${n(left)} more fills it, and that pays ${name}.`
+          return `<b>Paid already.</b> The room is extra, and all of it goes in the tin. ${n(left)} more fills it, and that pays ${name}.`
         }
         return `<div class="jobdoor">${climb()}<p>${
-          to > 0 ? `<b>${n(to)} to go.</b>${far ? ' Every open door is a long shot.' : ''}` : bonus()
+          to > 0
+            ? `<b>${n(to)} to go.</b> ${far ? (both ? 'Both are long shots.' : 'It is a long shot.') : both ? 'A throw can make it, or a safe you pick.' : 'A throw can make it.'}`
+            : bonus()
         }</p>${to > 0 ? '' : button('job:go', 'Take it and go', 'red')}<p class="fine">Counted over ${n(plays)} plays of each room, picked blind.</p></div>`
       },
       odds(g, door) {
         const to = need(g),
-          ways = openDoors(g.tags, g.twist),
+          ways = openDoors(g),
           reach = (points: number, m = door) => chance(m, v.venue, g.twist, points),
           even = `${n(half(door, v.venue, g.twist))} or more: half of the time`
         // Doors that would all do are told apart by what else they bring in.
@@ -547,13 +550,14 @@ export function jobDesk(host: Host) {
         : `<em>${card.name}</em>. ${card.text}`
     }
     if (v.stop) return ''
-    const open = `${openDoors(g.tags, g.twist).length} / 6 unlocked`
     const says = [
       tip &&
         `tap chute ${tip.lane + 1}, ${tip.rail < 0 ? 'tilt the rail left' : 'leave the rail right'}, press Drop. That pays ${tip.points}.`,
       'when time slows, tap an arrow and the ball is nudged that way.',
       `the ringed symbol pays ${markPay.symbol} more, and the framed cup ${markPay.cup}.`,
-      `symbols you light open doors. Tap “${open}” to see which.`,
+      missing(g)
+        ? 'if this one falls short, you have one throw in the Getaway.'
+        : 'that is made. What a ball or a room pays now is extra.',
     ][g.step]
     return says ? `<em>Dot</em>: ${says}` : ''
   }
@@ -614,7 +618,7 @@ export function jobDesk(host: Host) {
     <h3>On this board</h3>${about(place(v.venue), venues[v.venue].blurb)}
     ${v.contract ? about(v.contract.name, job.rule(v)) : ''}
     ${about('The pins', 'The bar of pins under the chutes moves after every drop. Dotted rings show where it goes next.')}
-    <h3>What opens which door</h3>${rooms()}
+    <h3>What opens which door</h3><p>Short after four drops, only the Getaway and Dynamite can make the rest. The machines open once the sum is made, and what they pay is extra.</p>${rooms()}
     <h3>The night</h3>${about('The watchman', 'He sits at one chute from the second vault on, and that chute is shut. An alarm moves him.')}
     ${about('Contracts', line.of > 3 ? 'The third and the fifth vault each have a rule of their own.' : 'The last vault has a rule of its own.')}
     ${about('The tin', `What you take over a target goes in. ${n(tin.full)} fills it, and a full tin pays one more name.`)}

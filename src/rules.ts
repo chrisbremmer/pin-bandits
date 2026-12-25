@@ -209,7 +209,7 @@ export function advance(before: Game, a: Action): Game {
   }
   switch (a.type) {
     case 'choose':
-      legal(phase === 'doors' && openDoors(g.tags, g.twist).includes(a.mode))
+      legal(phase === 'doors' && openDoors(g).includes(a.mode))
       enter(g, a.mode)
       break
     case 'quiet':

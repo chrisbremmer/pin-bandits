@@ -508,6 +508,19 @@ dialog .ring {
 .jobdoor .fine {
   color: #d8c193;
 }
+/* Lit doors that wait for the sum: in sight, and nothing to press. */
+dialog .waits {
+  margin: 10px auto 4px;
+  color: #d8c193;
+  font-size: 16px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.waits svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2px;
+}
 
 /* Period paper: the telegram, the job sheet and the front page. */
 .paper {

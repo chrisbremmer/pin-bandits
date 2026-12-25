@@ -2,10 +2,10 @@ import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import { initPhysics, shoot } from '../src/physics'
 import { supply } from '../src/shot'
-import { advance, start, type Action, type Game } from '../src/rules'
+import { advance, start, type Action, type Game, type Mode } from '../src/rules'
 import { cups as faces } from '../src/games/setup'
 import { gadget, gadgets, kitSize, marked, markPay } from '../src/games/kit'
-import { allows, checkTwist, onBoard, twistById, twists, type Twist } from '../src/games/twist'
+import { allows, checkTwist, onBoard, openDoors, twistById, twists, type Twist } from '../src/games/twist'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
@@ -267,9 +267,9 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   assert.deepEqual(
     job.tiers.map((t) => t.targets),
     [
-      [750, 900, 1000, 1150, 1400],
-      [900, 1300, 1550, 1800, 2150],
-      [1250, 1800, 2000, 2300, 2800],
+      [600, 700, 900, 950, 1100],
+      [900, 1050, 1300, 1450, 1750],
+      [1100, 1350, 1650, 1950, 2400],
     ],
   )
   assert.deepEqual(job.pitch, [3, -9, -1, 2, 5])
@@ -344,8 +344,8 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
       assert.equal(v.twist.marks!.length, 4)
       assert.deepEqual(v.twist.kit, kit.length ? kit : undefined)
       assert.equal(v.twist.getaway, job.getaway)
-      const { watch, getaway, marks, kit: held, ...rest } = v.twist
-      assert.deepEqual([watch, getaway], [job.watched(seed, stop, attempt), job.getaway])
+      const { watch, getaway, marks, kit: held, owed, ...rest } = v.twist
+      assert.deepEqual([watch, getaway, owed], [job.watched(seed, stop, attempt), job.getaway, v.target])
       if (v.contract) assert.deepEqual(rest, v.contract)
       else assert.deepEqual(Object.keys(rest), ['id', 'name', 'blurb'])
       // The kit changes nothing about the deal but the kit.
@@ -356,7 +356,8 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   // Another seed is another job, and a tier moves the targets and nothing else.
   assert.notDeepEqual(job.deal(seed + 1, 1, 0, 0, [], cased), job.deal(seed, 1, 0, 0, [], cased))
   const [low, high] = [0, 2].map((tier) => job.deal(seed, tier, 0, 0, [], cased))
-  assert.deepEqual({ ...low, target: 0 }, { ...high, target: 0 })
+  const bare = (v: job.Vault) => ({ ...v, target: 0, twist: { ...v.twist, owed: 0 } })
+  assert.deepEqual(bare(low), bare(high))
   assert.ok(high.target > low.target)
 })
 
@@ -730,49 +731,54 @@ test('from the point the target falls the player may take it and go, and not one
   })
 })
 
-test('the target falls in the middle of a room, on what is certain: awards paid and gems in the tray', () => {
-  const at = (seed: number, lanes: [number, number][], ...rest: Action[]) => {
-    const s = job.open(seed, 2),
-      v = job.vault(s, cased)
-    const actions = [...lanes.map(([lane, rail]) => drop(lane, rail)), ...rest]
-    return { s, v, played: (n: number) => job.act(s, actions.slice(0, n), cased) }
+test('the target falls in the middle of a room, with the ball or the safe that makes it', () => {
+  /** The first job where a room makes the sum with something still to come, and how it was made. */
+  const find = (mode: Mode, ...room: Action[]) => {
+    for (let seed = 1; ; seed++) {
+      const v = job.vault(job.open(seed, 2), cased)
+      const actions = [
+        ...[2, 4, 1, 3].map((lane) => drop(lane)),
+        { type: 'choose', mode },
+        ...room,
+      ] as Action[]
+      const heists = [start(v.seed, undefined, v.twist)]
+      for (const a of actions) {
+        const g = heists.at(-1)!
+        if (a.type === 'choose' && !openDoors(g).includes(mode)) break
+        heists.push(advance(g, a))
+      }
+      const at = heists.findIndex((g) => job.sure(g) >= v.target)
+      if (at > 5 && heists[at].phase !== 'done') return { seed, v, actions, at, g: heists[at] }
+    }
   }
-  // Three spins of the Big Score: the second one crosses.
-  const wheel = at(
-    2,
-    [
-      [1, 1],
-      [3, 1],
-      [0, -1],
-      [2, 1],
-    ],
-    { type: 'choose', mode: 'wheel' },
-    { type: 'wheel' },
-    { type: 'wheel' },
-  )
-  for (const n of [4, 5, 6]) assert.throws(() => job.go(wheel.played(n), cased), /The target still stands/)
-  const spun = job.heist(wheel.played(7), cased)
-  assert.ok(spun.phase === 'wheel' && job.sure(spun) >= wheel.v.target)
-  assert.equal(job.go(wheel.played(7), cased).log[0].score, job.sure(spun))
+  const safe = (index: number): Action => ({ type: 'pick', index })
+  for (const { seed, v, actions, at, g } of [
+    find('getaway', { type: 'quiet' }, drop(0), drop(4), drop(2)),
+    find('dynamite', safe(0), safe(4), safe(8), { type: 'tunnel', room: 0 }, safe(1), safe(2), safe(3)),
+  ]) {
+    const s = (n: number) => job.act(job.open(seed, 2), actions.slice(0, n), cased)
+    for (const n of [4, 5, at - 1]) assert.throws(() => job.go(s(n), cased), /The target still stands/)
+    const taken = job.go(s(at), cased)
+    assert.deepEqual([taken.state, taken.log[0].score], ['offer', job.sure(g)])
+    assert.ok(job.sure(g) >= v.target && g.setup < v.target)
+  }
+})
 
-  // A tray opens with gems in it, and a gem never leaves: choosing the room is enough.
-  const tray = at(
-    165,
-    [
-      [2, -1],
-      [4, 1],
-      [1, -1],
-      [3, 1],
-    ],
-    { type: 'choose', mode: 'diamond' },
-  )
-  const before = job.heist(tray.played(4), cased),
-    after = job.heist(tray.played(5), cased)
-  assert.ok(before.setup < tray.v.target)
+test('gems in the tray are certain before they are banked, and go on the receipt', () => {
+  // A tray opens with gems in it, and a gem never leaves. Only a vault that is paid already has one.
+  let seed = 1
+  const at = () => {
+    const v = job.vault(job.open(seed, 0), cased)
+    return [0, 2, 4, 1].map((lane) => drop(lane)).reduce(advance, start(v.seed, undefined, v.twist))
+  }
+  while (!openDoors(at()).includes('diamond')) seed++
+  const g = at(),
+    s = job.act(job.open(seed, 0), [...g.actions, { type: 'choose', mode: 'diamond' }], cased),
+    after = job.heist(s, cased)
   assert.deepEqual([after.phase, after.bonus], ['diamond', 0])
-  assert.ok(job.sure(after) >= tray.v.target)
-  const taken = job.go(tray.played(5), cased)
-  // The gems are on the receipt, so its lines still add up to its score.
+  assert.ok(g.setup >= job.vault(s, cased).target && job.sure(after) > after.setup)
+  const taken = job.go(s, cased)
+  // So its lines still add up to its score.
   assert.equal(Object.fromEntries(taken.log[0].lines)['Diamond tray'], job.sure(after) - after.setup)
   assert.equal(
     taken.log[0].lines.reduce((n, [, points]) => n + points, 0),
@@ -1123,7 +1129,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
     ['a score that is not a number', (x) => (x.log[0].score = '9999')],
     ['a target that is missing', (x) => delete x.log[0].target],
     ['a log longer than any job', (x) => (x.log = Array(9).fill(x.log[0]))],
-    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job8', 'job7'))],
+    ['rules that have changed since', (x) => (x.edition = job.edition.replace(/job\d+/, 'job6'))],
     ['no word of which rules it was opened under', (x) => delete x.edition],
     ['a log that says the first vault held', (x) => (x.log[0].score = 0)],
     ['a target that is not the vault’s', (x) => (x.log[0].target += 50)],

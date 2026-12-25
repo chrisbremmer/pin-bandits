@@ -136,16 +136,20 @@ const walks = memo((venue: number) => {
   })
 })
 /** What the best door pays on average once the drops are done, and with it what a
- * contract about tags pays, from any tags and with so many drops to go. */
+ * contract about tags pays, from any tags and with so many drops to go. The door is one that
+ * can still make a sum, so of all the tags only the bolts light anything. Whoever counted on
+ * the machines cracked 7 vaults in 100 fewer. */
 const prospects = memo(
   ([venue, id]: [number, string]) => {
-    const twist = contract(id)
+    const twist = { ...contract(id), owed: 1 }
     const average = memo((mode: Mode) =>
       range(700).reduce((sum, i) => sum + 10 * chance(mode, venue, twist, 10 * i + 10), 0),
     )
     const bank = ids.map((tags) => {
       const met = twist.job && jobMet(twist.job, { tags, setup: 0, landed: [] })
-      return Math.max(...openDoors(tags, twist).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
+      return (
+        Math.max(...openDoors({ tags, twist, setup: 0 }).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
+      )
     })
     return range(steps).map((left) => {
       if (!left) return bank
@@ -560,8 +564,8 @@ export const trial = memo(
 /** At the doors people read what is printed there: the one likeliest to pay what
  * the vault still needs, and once it is cracked the one that pays the most half
  * of the time. A newcomer takes any open door half of the time. */
-function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
-  const doors = openDoors(g.tags, g.twist),
+export function door(p: Player, g: Game, v: job.Vault, roll: Dice): Mode {
+  const doors = openDoors(g),
     need = v.target - g.setup
   if (p.green && roll(2)) return doors[roll(doors.length)]
   const promise = (m: Mode) => (need > 0 ? chance(m, v.venue, g.twist, need) : half(m, v.venue, g.twist))
@@ -592,8 +596,9 @@ function inside(g: Game, roll: Dice): Action {
       throw Error(g.phase)
   }
 }
-/** One heist through the game's own rules, and what pulled at each of its drops. */
-export function heist(p: Player, v: job.Vault, roll: Dice) {
+/** The four balls of a heist through the game's own rules, and what pulled at each of
+ * them. Nobody plays a ball otherwise for what the vault is owed. */
+export function balls(p: Player, v: job.Vault, roll: Dice) {
   let g = start(v.seed, undefined, v.twist),
     hand = opening
   const at = spot(v),
@@ -624,10 +629,19 @@ export function heist(p: Player, v: job.Vault, roll: Dice) {
     hand = follow(hand, drop, got.tags)
     g = next
   }
-  g = advance(g, { type: 'choose', mode: door(p, g, v, roll) })
+  return { g, pulls, known }
+}
+/** The door they take after that, and the room behind it. */
+export function room(p: Player, v: job.Vault, settled: Game, roll: Dice) {
+  let g = advance(settled, { type: 'choose', mode: door(p, settled, v, roll) })
   if (g.mode === 'getaway' && roll(2)) g = advance(g, { type: 'chase' })
   while (g.phase !== 'done') g = advance(g, inside(g, roll))
-  return { g, pulls, known }
+  return g
+}
+/** One whole heist. */
+export function heist(p: Player, v: job.Vault, roll: Dice) {
+  const { g, ...drops } = balls(p, v, roll)
+  return { g: room(p, v, g, roll), ...drops }
 }
 /** The gadget that adds the most to the kit in hand at the locations still ahead,
  * by the player's own reckoning: what it would pay, less what would be given up on

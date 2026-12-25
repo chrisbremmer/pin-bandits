@@ -10,14 +10,12 @@
 // mark or a gadget pays, run the fit and write its sums in src/job.ts.
 import { draw } from '../src/games/setup'
 import * as job from '../src/job'
-import type { Mode } from '../src/rules'
-import { supply } from '../src/shot'
+import { titles } from '../src/rules'
 import * as crew from './crew'
 import type { Player } from './crew'
+import { rings } from './fit'
 
 const { cased, dice, heist, take } = crew
-// Nothing below draws a ball, so the rules look every shot up.
-supply(cased)
 
 const nights = Number(process.env.PB_NIGHTS ?? 1000)
 const { tonight } = job
@@ -65,8 +63,12 @@ interface Score {
   clean: number
   apart: number
 }
+/** Whose goals are kept when not all can be met, and how much more a night outside them counts. */
+const newcomers: (keyof Score)[] = ['first', 'second', 'newcomers']
+const firm = 10
 const goals: [of: keyof Score, words: string, from: number, to: number][] = [
-  ['first', 'A newcomer pays at least one name on 90 nights in 100', 0.9, 1],
+  // More than that, and the first vault is a gift that nobody else has to play for.
+  ['first', 'A newcomer pays at least one name on 90 to 97 nights in 100', 0.9, 0.97],
   ['second', 'A newcomer pays two or more on at least half of them', 0.5, 1],
   ['newcomers', 'A newcomer pays all three on 10 to 20', 0.1, 0.2],
   ['regulars', 'A regular pays all three on 50 to 65', 0.5, 0.65],
@@ -95,27 +97,37 @@ interface Night {
   vaults: number
   balls: number
   rooms: number
+  /** What made each cracked vault, and what each alarm rang behind: the balls, or a door. */
+  made: string[]
+  behind: string[]
 }
 function play(p: Player, who: number, night: number): Night {
   let s = job.open(seeds[night], tonight),
     balls = 0,
     rooms = 0
-  const rang = upTo(stops).map(() => 0)
+  const rang = upTo(stops).map(() => 0),
+    made: string[] = [],
+    behind: string[] = []
   while (s.state === 'vault' || s.state === 'offer') {
     if (s.state === 'offer') {
       s = job.pick(s, pick(p, who, night, s))
       continue
     }
-    const { g } = heist(p, job.vault(s, cased), luck(who, night, s.stop, s.attempt)),
+    const v = job.vault(s, cased),
+      { g } = heist(p, v, luck(who, night, s.stop, s.attempt)),
       { stop } = s
     s = job.settle(s, g, cased)
     if (job.cracked(s.log.at(-1)!)) {
       balls += g.setup
       rooms += g.bonus
-    } else rang[stop]++
+      made.push(g.setup < v.target ? titles[g.mode!] : 'balls')
+    } else {
+      rang[stop]++
+      behind.push(titles[g.mode!])
+    }
   }
   const vaults = s.log.length
-  return { paid: vaults - s.alarms, rang, alarms: s.alarms, vaults, balls, rooms }
+  return { paid: vaults - s.alarms, rang, alarms: s.alarms, vaults, balls, rooms, made, behind }
 }
 const differ = (a: Night[], b: Night[]) =>
   share(a, (one, i) => one.paid !== b[i].paid || one.alarms !== b[i].alarms)
@@ -205,6 +217,32 @@ function report() {
     ]),
   )
 
+  say(
+    'What decides a vault. Of the vaults that were cracked, how many the four balls made alone and how many hung on the last room, and then which door the alarms rang behind.',
+  )
+  const [hand, blast] = [titles.getaway, titles.dynamite]
+  table(
+    [
+      'Player',
+      'Made by the balls',
+      'Saved in the ' + hand,
+      'Saved in ' + blast,
+      'Alarms behind the ' + hand,
+      'Behind ' + blast,
+      'Behind any other door',
+    ],
+    [newcomer, regular, sharp].map((p) => {
+      const made = run(p).flatMap((r) => r.made),
+        behind = run(p).flatMap((r) => r.behind)
+      return [
+        p.name,
+        ...['balls', hand, blast].map((by) => pct(share(made, (x) => x === by))),
+        ...[hand, blast].map((by) => pct(share(behind, (x) => x === by))),
+        pct(share(behind, (x) => x !== hand && x !== blast)),
+      ]
+    }),
+  )
+
   say('Two friends on the same nights, and how often they have something to tell each other.')
   table(
     ['Friends', 'Not as many names', 'Different in names or in alarms', 'The first did better'],
@@ -235,43 +273,6 @@ const grid = [
   [1000, 3600],
 ].map(([from, to]) => upTo((to - from) / 50 + 1).map((i) => from + 50 * i))
 
-/** How often a vault rings before it is cracked, for each of these targets, the least
- * first. The four balls never mind the target. The door does, and nothing else, so
- * between two targets that send somebody through one door all the others go there too. */
-function rings(p: Player, who: number, night: number, stop: number, kit: string[], targets: number[]) {
-  const rang = targets.map(() => 0)
-  let left = upTo(targets.length)
-  for (let attempt = 0; attempt < job.alarms && left.length; attempt++) {
-    const v = job.deal(seeds[night], tonight, stop, attempt, kit, cased)
-    const seen = new Map<number, { mode: Mode | null; setup: number; score: number }>()
-    const at = (target: number) => {
-      if (!seen.has(target)) {
-        const { g } = heist(p, { ...v, target }, luck(who, night, stop, attempt))
-        seen.set(target, { mode: g.mode, setup: g.setup, score: g.setup + g.bonus })
-      }
-      return seen.get(target)!
-    }
-    // What the balls pay for by themselves is cracked, whatever the room.
-    const { setup } = at(targets[left[0]])
-    const short = left.filter((i) => targets[i] > setup)
-    const missed: number[] = []
-    const judge = (from: number, to: number) => {
-      const a = at(targets[short[from]]),
-        b = at(targets[short[to]])
-      if (a.mode !== b.mode && to - from > 1) {
-        const half = (from + to) >> 1
-        judge(from, half)
-        return judge(half + 1, to)
-      }
-      for (let i = from; i <= to; i++) if ((i === to ? b : a).score < targets[short[i]]) missed.push(short[i])
-    }
-    if (short.length) judge(0, short.length - 1)
-    for (const i of missed) rang[i]++
-    left = missed
-  }
-  return rang
-}
-
 function fit() {
   const { targets } = scale
   /** What each vault of each night is owed under every sum. */
@@ -294,9 +295,13 @@ function fit() {
     for (let night = 0; night < nights; night++) {
       let s = { ...job.open(seeds[night], tonight), state: 'offer' as job.Sheet['state'] }
       for (let stop = 0; stop < stops; stop++) {
-        rings(p, who, night, stop, s.kit, owed[stop][night]).forEach(
-          (rang, i) => (book[stop][i][night] = rang),
-        )
+        const { kit } = s
+        rings(
+          p,
+          owed[stop][night],
+          (attempt) => job.deal(seeds[night], tonight, stop, attempt, kit, cased),
+          (attempt) => luck(who, night, stop, attempt),
+        ).forEach((rang, i) => (book[stop][i][night] = rang))
         if (stop < stops - 1) s = { ...job.pick(s, pick(p, who, night, s)), state: 'offer' }
       }
     }
@@ -347,9 +352,10 @@ function fit() {
           // Working a set out takes the longest, so one that is too steep already is passed over.
           if (top && steepest >= top.weight) continue
           const score = weigh([a, b, c], alarms),
-            misses = sum(goals.map(([of, , from, to]) => outside(score[of], from, to)))
-          if (!top || misses + steepest < top.weight)
-            top = { sums: [grid[0][a], grid[1][b], grid[2][c]], score, misses, weight: misses + steepest }
+            misses = goals.map(([of, , from, to]) => outside(score[of], from, to)),
+            weight = sum(misses.map((x, i) => (newcomers.includes(goals[i][0]) ? firm : 1) * x)) + steepest
+          if (!top || weight < top.weight)
+            top = { sums: [grid[0][a], grid[1][b], grid[2][c]], score, misses: sum(misses), weight }
         }
     return top!
   }
