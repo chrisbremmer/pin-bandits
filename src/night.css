@@ -270,6 +270,8 @@ dialog .press .also {
     0 0 0 1px #5a3a1c66,
     0 2px 5px #0005;
   font-family: 'Barlow Condensed', sans-serif;
+  /* The strip with the next step lies over the foot of the page. */
+  scroll-margin-bottom: 120px;
 }
 .reply > b,
 .since > b {
@@ -422,6 +424,15 @@ dialog .press .beside p {
 .beside tbody tr:first-child > * {
   border-top: 1px dotted #2a1a1088;
 }
+/* What settles it, under the figures that it goes by. */
+.beside caption {
+  caption-side: bottom;
+  padding: 5px 0 2px;
+  border-top: 1px dotted #2a1a1088;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+}
 .beside td small {
   display: block;
   color: #9c1f14;
@@ -470,7 +481,7 @@ dialog .since p {
     gap: 16px;
   }
   .press.nightly:has(.also) {
-    grid-template: 'head head' auto 'title title' auto 'lede lede' auto 'haul reply' auto 'haul morrow' 1fr 'also also' auto 'rest rest' auto / 1.15fr 1fr;
+    grid-template: 'head head' auto 'title title' auto 'lede lede' auto 'haul reply' auto 'haul morrow' 1fr 'also morrow' auto 'rest rest' auto / 1.15fr 1fr;
   }
   .nightly .also {
     grid-area: also;
@@ -552,12 +563,54 @@ dialog:has(.press) > .actions {
 .actions + .ways {
   margin-top: 24px;
 }
+/* The strip brings its own room over the buttons, so other nights still fit under them. */
+.press.nightly {
+  margin-bottom: 0;
+}
+dialog:has(.nightly) > .actions {
+  margin-top: 2px;
+}
+dialog:has(.nightly) > .past {
+  margin-bottom: 0;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .press.nightly {
+    padding-block: 7px 4px;
+  }
+  .nightly .names li {
+    padding-block: 4px 5px;
+  }
+  dialog:has(.nightly) > .ways {
+    margin-block: 19px 6px;
+  }
+}
 @media (min-width: 761px) {
   dialog:has(.press) > .actions {
     --edge: 24px;
   }
   .actions + .ways {
     margin-top: 32px;
+  }
+}
+/* The window of a laptop is wide and not high. Every way on is whole in its first screen. */
+@media (min-width: 900px) and (min-height: 560px) and (max-height: 820px) {
+  dialog:has(.nightly) {
+    padding-block: 14px;
+  }
+  dialog:has(.nightly) > .actions {
+    --edge: 14px;
+  }
+  dialog:has(.nightly) .actions + .ways {
+    margin-top: 22px;
+  }
+  .press.nightly .lede {
+    grid-template-columns: 76px auto;
+  }
+  dialog .press .reply p {
+    font-size: 18px;
+  }
+  dialog .press .morrow {
+    font-size: 16px;
   }
 }
 /* A phone held sideways has the width and not the height. The paper gives up its picture there, so

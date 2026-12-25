@@ -219,8 +219,9 @@ export function nightDesk(bench: Bench) {
     )
       turn(on)
     bench.resume()
-    // Both have been there, so what the letter brought is what they came to see.
-    if (letter?.says) document.querySelector('.reply')?.scrollIntoView({ block: 'center' })
+    // Both have been there, so what the letter brought is what they came to see. Where it is in
+    // view already, the page stays at its top.
+    if (letter?.says) document.querySelector('.reply')?.scrollIntoView({ block: 'nearest' })
     // On a vault there is no card to say it.
     const news = refused || letter?.says
     letter = undefined
@@ -431,8 +432,8 @@ export function nightDesk(bench: Bench) {
             `<td>${took ? n(took) : rang ? 'shut' : '–'}${rang ? `<small>${plural(rang, 'alarm')}</small>` : ''}</td>`,
         )
         .join('')}</tr>
-      <tr><td colspan="${job.stopsOn(s.tier) + 1}">${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
-    return `<div class="beside"><table><thead><tr><td></td>${night
+      <tr><td colspan="${job.stopsOn(s.tier) + 1}">${n(tabled((shots) => night.aimed(s, shots)))} with the balls. ${s.kit.length ? 'Picked ' + s.kit.map((id) => gadget(id)!.name).join(', ') : 'No gadgets'}.</td></tr></tbody>`
+    return `<div class="beside"><table><caption>Vaults count first, then fewer alarms, then the points made with the balls.</caption><thead><tr><td></td>${night
       .vaults(sheet!)
       .map((_, i) => `<th scope="col">Vault ${i + 1}</th>`)
       .join('')}</tr></thead>${order(sheet!, all).map(row).join('')}</table>${

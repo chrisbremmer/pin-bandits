@@ -252,6 +252,79 @@ test('tonight’s job lies over no invitation, no heist with chips on it and no 
   expect(errors).toEqual([])
 })
 
+/** A night cracked to its end by the best balls there are, with another gadget where they fall short. */
+function won(day: string, picks: (all: string[]) => string[]) {
+  const from = (s: job.Sheet): job.Sheet | undefined => {
+    if (s.state === 'done') return s
+    if (s.state === 'off') return
+    if (s.state === 'offer') {
+      for (const id of picks(job.offer(s))) {
+        const end = from(job.pick(s, id))
+        if (end) return end
+      }
+      return
+    }
+    const v = job.vault(s, cased)
+    let g = start(v.seed, undefined, v.twist)
+    while (g.phase === 'setup' && job.sure(g) < v.target)
+      g = [0, 1, 2, 3, 4]
+        .flatMap((lane) => [-1, 1].flatMap((rail) => [0, -1, 1].map((nudge) => ({ lane, rail, nudge }))))
+        .filter(({ lane, nudge }) => allows(g, lane, nudge))
+        .map((ball) => advance(g, { type: 'drop', ...ball }))
+        .reduce((a, b) => (job.sure(b) > job.sure(a) ? b : a))
+    return from(job[job.sure(g) >= v.target ? 'go' : 'quit'](job.settle(s, g, cased), cased))
+  }
+  const end = from(job.open(night.seed(day), job.tonight))
+  if (!end) throw Error('This night needs a better player: ' + day)
+  return end
+}
+test('the page of a second night opens at its top, with every way on in view, and says what settles it', async ({
+  page,
+}) => {
+  const here = won(today, (all) => all),
+    there = won(today, (all) => all.reverse()),
+    { nights } = finished()
+  const seen = await open(page, '/' + night.pack({ day: today, name: theirs.name, sheet: there }), today, {
+    'pb-intro': '1',
+    ...desk({
+      jobs: 2,
+      night: today,
+      sheet: here,
+      told: true,
+      crew: night.crew(today),
+      also: here.log.map((_, i) => (i ? [] : ['Tobias Damper'])),
+      nights: { ...nights, gone: { ...nights.gone, [today]: gone(today, here) }, offered: today },
+    }),
+  })
+  const card = dialog(page)
+  for (const [width, height] of [
+    [390, 844],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    // Another address each time, so that it is a page opened afresh.
+    await visit(page, `/?${width}` + night.pack({ day: today, name: theirs.name, sheet: there }))
+    await expect(card.locator('.reply')).toContainText(theirs.name)
+    await settled(page)
+    for (const part of ['.press > header', '.reply', '.actions .red', '.way >> nth=0', '.past button'])
+      await expect(card.locator(part), `${part} at ${width} by ${height}`).toBeInViewport({ ratio: 1 })
+  }
+  // The table has the figures that decide, and the order they are gone by.
+  await card.locator('.rest summary').click()
+  const table = card.locator('.beside table')
+  await expect(table.locator('caption')).toHaveText(
+    'Vaults count first, then fewer alarms, then the points made with the balls.',
+  )
+  for (const [name, sheet] of [
+    ['You', here],
+    [theirs.name, there],
+  ] as const)
+    await expect(table.locator('tbody', { hasText: name })).toContainText(
+      `${night.aimed(sheet, cased).toLocaleString('en-US')} with the balls.`,
+    )
+  expect(seen.errors).toEqual([])
+})
+
 // The built page, from the server that `npm run pb3` runs. Run `npm run build` first.
 test('where a demo has moved its clock on, a fresh page goes by it from its first card', async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), 'pb-wayback-')),
