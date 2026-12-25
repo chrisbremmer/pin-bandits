@@ -1059,7 +1059,7 @@ export function jobDesk(host: Host) {
     if (why)
       return host.show(`<h2>The Job</h2><p>${closed[why]}</p>${button('close', 'Back to the heist', 'red')}`)
     // A card drawn before another tab moved the job on has no say in it any more.
-    if (old && !['', 'resume', 'home'].includes(verb)) {
+    if (old && !['', 'resume', 'home', 'tonight', 'own'].includes(verb)) {
       leave()
       host.toast('The job went on in another tab')
       return resume()
@@ -1129,6 +1129,11 @@ export function jobDesk(host: Host) {
         nights.rest()
         address(false)
         return mine() ? host.home() : host.close()
+      // The two doors of the front page, whatever is in hand.
+      case 'tonight':
+        return nights.go('turn', host.day())
+      case 'own':
+        return nights.go('turn', 'own')
       case 'turn':
       case 'again':
       case 'send':
@@ -1148,5 +1153,10 @@ export function jobDesk(host: Host) {
     desk ??= load()
     return nights.back()
   }
-  return { go, parked, address, mail, back }
+  /** How far tonight's job and one of the player's own have come, for the front page. */
+  function jobs() {
+    desk ??= load()
+    return nights.stands()
+  }
+  return { go, parked, address, mail, back, jobs }
 }

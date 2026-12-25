@@ -610,7 +610,7 @@ const desk = jobDesk({
 const preview = previewDesk({
   read,
   save,
-  parked: () => desk.parked(),
+  jobs: () => desk.jobs(),
   show: (html) => pop(html, 'preview'),
   redraw: () => game && !busy && physical(game) && display(game),
 })

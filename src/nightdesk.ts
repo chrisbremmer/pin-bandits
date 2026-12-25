@@ -617,6 +617,19 @@ export function nightDesk(bench: Bench) {
         ? `<div class="paper wire"><header><h2>${title(to)} waits</h2></header><p class="figures">${stood(down[to])}. It is just as you left it.</p></div>${button('job:turn:' + to, 'Go on with it', 'red')}${button('close', 'Main game', 'minor')}`
         : ''
     },
+    /** How far tonight's job and one's own have come, in a few words, or nothing. */
+    stands: () => {
+      const { night: day, practice, sheet, nights } = desk()
+      const far = (to: string) => {
+        const hand = (day ?? own) === to && !practice && busy(sheet) ? sheet : nights.down[to]?.sheet
+        return hand
+          ? `It waits at vault ${at(hand) + 1} of ${job.stopsOn(hand.tier)}.`
+          : nights.gone[to]
+            ? 'Done. Read its front page.'
+            : ''
+      }
+      return { tonight: far(bench.day()), own: far(own) }
+    },
     /** A practice that is left is over. */
     rest: () => desk().practice && turn(desk().night!),
     /** What the small line over a card says of the night, or nothing. */

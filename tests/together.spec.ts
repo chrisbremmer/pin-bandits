@@ -201,19 +201,17 @@ test('somebody who has been to none of its addresses meets the game as it is', a
   expect(errors).toEqual([])
 })
 
-test('the front page opens Today’s Vault first, and is one or two taps away from everywhere in it', async ({
+test('the front page opens Today’s Vault, and is one or two taps away from everywhere in it', async ({
   page,
 }) => {
   const { errors } = await open(page, '/#preview')
-  // Where to start, and who the others in that crew are.
-  await expect(card(page).locator('p').first()).toContainText('Start with today’s vault.')
-  const first = card(page).locator('.act').first()
-  await expect(first).toHaveAttribute('data-cmd', 'today:open')
-  await expect(first).toBeEnabled()
-  await expect(first).toContainText('The computer plays the crew.')
-  await expect(first.locator('em')).toHaveText(/^Watch /)
+  // Who the others in that crew are.
+  const today = act(page, 'today:open')
+  await expect(today).toBeEnabled()
+  await expect(today).toContainText('The computer plays the crew.')
+  await expect(today.locator('em')).toHaveCount(0)
   await settled(page)
-  await first.click()
+  await today.click()
   await expect(command(page, 'today:look')).toBeVisible({ timeout: 30000 })
 
   // Two taps from the paper, one from the glass and one from the card a look ends on.
@@ -264,7 +262,7 @@ test('a vault of the Job and a run of Today’s Vault each come back as they wer
     await settled(page)
     await act(page, id).click()
   }
-  await to('job')
+  await to('job:own')
   await settled(page)
   await command(page, 'job:start').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
@@ -286,7 +284,7 @@ test('a vault of the Job and a run of Today’s Vault each come back as they wer
   expect(await table(page)).toEqual(run)
 
   // The Job has kept its table through all of that, and keeps it through a refresh of its own.
-  await to('job')
+  await to('job:own')
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
   await expect.poll(() => table(page)).toEqual(vault)
   await page.reload()
@@ -377,22 +375,24 @@ test('a heist with a buy-in keeps its table through a refresh, a visit and anoth
   expect([...errors, ...second.errors]).toEqual([])
 })
 
-test('the front page says where somebody stands in each, in the words of their tickets', async ({ page }) => {
+test('the front page says where somebody stands in each', async ({ page }) => {
   test.setTimeout(120000)
   const { errors } = await open(page, '/#preview')
   const last = (id: string) => act(page, id).locator('em')
-  await expect(last('today:open')).toHaveText(/^Watch /)
-  await expect(last('job')).toHaveText(/^Watch /)
+  await expect(card(page).locator('p').first()).toHaveText(
+    'None of this is for chips. Start with tonight’s job.',
+  )
+  await expect(card(page).locator('.act em')).toHaveCount(0)
   await act(page, 'today:open').click()
   await lookRound(page)
   await ball(page, { lane: 0, rail: 1 })
   await leave(page)
   await pass(page).click()
   await expect(last('today:open')).toHaveText('Back to your look.')
-  await expect(card(page).locator('p').first()).toHaveText('Three new ways to play, none of them for chips.')
+  await expect(card(page).locator('p').first()).toHaveText('None of this is for chips.')
   await settled(page)
 
-  await act(page, 'job').click()
+  await act(page, 'job:own').click()
   await settled(page)
   await command(page, 'job:start').click()
   await ball(page, { lane: 1, rail: 1 })
@@ -404,9 +404,9 @@ test('the front page says where somebody stands in each, in the words of their t
   await expect(page.locator('.lockplate')).toBeVisible()
   await settled(page)
   await pass(page).click()
-  await expect(last('job')).toHaveText(/^Your job waits: Vault 1 of 5, for .+\.$/)
+  await expect(last('job:own')).toHaveText('It waits at vault 1 of 5.')
   await settled(page)
-  await act(page, 'job').click()
+  await act(page, 'job:own').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
   expect(errors).toEqual([])
 })
@@ -416,7 +416,7 @@ test('a new location parks what waited, and is what Today’s Vault gives the ta
 }) => {
   test.setTimeout(120000)
   const { errors } = await open(page, '/#preview')
-  await act(page, 'job').click()
+  await act(page, 'job:own').click()
   await settled(page)
   await command(page, 'job:start').click()
   await ball(page, { lane: 1, rail: 1 })
@@ -441,7 +441,7 @@ test('a new location parks what waited, and is what Today’s Vault gives the ta
   // The job asks for the chips to be played first, like any other.
   await pass(page).click()
   await settled(page)
-  await act(page, 'job').click()
+  await act(page, 'job:own').click()
   await expect(dialog(page)).toContainText('Your buy-in is on the table.')
   expect(errors).toEqual([])
 })

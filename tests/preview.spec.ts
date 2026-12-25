@@ -34,28 +34,34 @@ async function back(page: Page) {
   await ticket(page).click()
   await expect(card(page)).toBeVisible()
 }
-async function job(page: Page) {
-  await act(page, 'job').click()
+async function job(page: Page, whose = 'tonight') {
+  await act(page, 'job:' + whose).click()
   await expect(heading(page)).toHaveText('The Job')
   await settled(page)
 }
 
-test('the address opens a card with a big button for each prototype, and what to watch for', async ({
+test('the address opens a card with tonight’s job in red on top, and the rest in the order to try them', async ({
   page,
 }) => {
   const errors = await open(page)
   await expect(heading(page)).toHaveText('Pin Bandits 3.0')
   const acts = card(page).locator('.act')
-  await expect(acts.locator('b')).toHaveText(['Today’s Vault', 'The Job', 'The Lab'])
+  await expect(acts.locator('b')).toHaveText([
+    'Tonight’s job',
+    'A job of your own',
+    'Today’s Vault',
+    'Readable drop',
+    'The Lab',
+  ])
   for (const button of await acts.all()) {
     await expect(button.locator('small')).toHaveText(/\w{3}.*\.$/)
     // A thumb finds it, and the whole card is there without a scroll.
     await expect(button).toBeInViewport({ ratio: 1 })
     expect((await button.boundingBox())!.height).toBeGreaterThan(60)
   }
-  await expect(acts.locator('em').filter({ hasText: /^Watch / })).toHaveCount(2)
+  await expect(card(page).locator('.act.red b')).toHaveText('Tonight’s job')
   await expect(card(page).locator('p').first()).toHaveText(
-    'Three new ways to play, none of them for chips. Start with today’s vault.',
+    'None of this is for chips. Start with tonight’s job.',
   )
   // Whole on a phone, between the bars of its browser, on its side and on a laptop.
   for (const [width, height] of [
@@ -80,7 +86,7 @@ test('the address opens a card with a big button for each prototype, and what to
   expect(errors).toEqual([])
 })
 
-test('Today’s Vault comes first on the card, and says in one line why it is shut', async ({ page }) => {
+test('Today’s Vault says in one line on the card why it is shut', async ({ page }) => {
   // What it is like with a league to play in is in together.spec.ts.
   const errors = await open(page)
   const today = act(page, 'today:open')
@@ -90,7 +96,7 @@ test('Today’s Vault comes first on the card, and says in one line why it is sh
   await dialog(page).locator('[data-cmd="close"]').click()
   await back(page)
   await expect(today).toBeEnabled()
-  await expect(today.locator('em')).toHaveText(/^Watch /)
+  await expect(today.locator('em')).toHaveCount(0)
   // In the league of a real crew nobody is played by the computer.
   await expect(today.locator('small')).not.toContainText('computer')
   expect(errors).toEqual([])
@@ -100,31 +106,28 @@ test('each button reaches its prototype, and the ticket leads back from there', 
   test.setTimeout(90000)
   const errors = await open(page)
 
-  // The Job, for somebody who can play already. Its cards have no way to close
-  // them, so the ticket is on the card.
-  await job(page)
-  await expect(command(page, 'job:start')).toHaveText('Tonight’s job')
-  // Tonight's is the same for everybody. A job of one's own has scales, and opens on the middle one.
-  await command(page, 'job:turn:own').click()
-  await settled(page)
+  // A job of one's own, for somebody who can play already: it opens on the middle scale. The
+  // Job's cards have no way to close them, so the ticket is on the card.
+  await job(page, 'own')
   await expect(command(page, 'job:tier:1')).toHaveAttribute('aria-pressed', 'true')
   await expect(command(page, 'job:tier:1')).toContainText('Journeyman')
   await pinned(page).click()
   await expect(card(page)).toBeVisible()
+  // Tonight's is the same for everybody.
   await job(page)
+  await expect(command(page, 'job:start')).toHaveText('Tonight’s job')
   await command(page, 'job:start').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
   await expect(dialog(page)).toHaveCount(0)
   await back(page)
 
-  // The Lab, with the readable drop first. The Job has its own door, and is not in here again.
+  // The Lab. The Job has its own door, and is not in here again.
   await act(page, 'lab').click()
   await expect(heading(page)).toHaveText('The Lab')
   await expect(dialog(page).locator('.jobcard')).toHaveCount(0)
   await dialog(page).locator('[data-cmd="close"]').click()
   await back(page)
-  await act(page, 'lab').click()
-  await command(page, 'lab:readable').click()
+  await act(page, 'lab:readable').click()
   await expect(page.locator('#best')).toHaveText('Lab · the save')
   await expect(glass(page)).toHaveAttribute('data-aim', /^3/)
   await back(page)
@@ -137,7 +140,41 @@ test('each button reaches its prototype, and the ticket leads back from there', 
   await dialog(page).locator('[data-cmd="close"]').click()
   await expect(page.locator('#tracker .twist b')).toHaveText('Moonshine Run')
   await back(page)
-  await act(page, 'job').click()
+  await expect(act(page, 'job:tonight').locator('em')).toHaveText('It waits at vault 1 of 3.')
+  await act(page, 'job:tonight').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('tonight’s job and one of your own each keep their place behind their own button', async ({ page }) => {
+  test.setTimeout(90000)
+  const errors = await open(page)
+  const at = (id: string) => act(page, 'job:' + id).locator('em')
+  await expect(card(page).locator('em').filter({ hasText: 'Vault' })).toHaveCount(0)
+  await job(page, 'own')
+  await command(page, 'job:start').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await back(page)
+  await expect(at('own')).toHaveText('It waits at vault 1 of 5.')
+  await expect(at('tonight')).toHaveCount(0)
+  // Somebody who has begun knows where to start.
+  await expect(card(page).locator('p').first()).toHaveText('None of this is for chips.')
+
+  // The one puts the other down and never ends it, and a refresh knows both.
+  await job(page)
+  await command(page, 'job:start').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
+  await page.reload()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3', { timeout: 30000 })
+  await back(page)
+  await expect(at('own')).toHaveText('It waits at vault 1 of 5.')
+  await expect(at('tonight')).toHaveText('It waits at vault 1 of 3.')
+  await act(page, 'job:own').click()
+  await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(dialog(page)).toHaveCount(0)
+  await back(page)
+  await act(page, 'job:tonight').click()
   await expect(page.locator('#tracker .jobplate b')).toHaveText('Vault 1 of 3')
   await expect(dialog(page)).toHaveCount(0)
   expect(errors).toEqual([])

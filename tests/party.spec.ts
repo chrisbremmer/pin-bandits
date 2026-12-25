@@ -414,7 +414,7 @@ test('a vault of the job waits while a party round has its table, and gets it ba
   await ada.locator('nav [data-cmd=party]').click()
   await room(ada, 'leave').click()
   await room(ada, 'leave').click()
-  await expect(ada.locator('.jobplate b')).toHaveText('Vault 1 of 5')
+  await expect(ada.locator('.jobplate b')).toHaveText('Vault 1 of 3')
   await expect(ada.locator('#score')).toHaveText(score)
   await expect(ada.locator('.balls .full')).toHaveCount(3)
 })

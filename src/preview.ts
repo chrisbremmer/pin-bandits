@@ -14,38 +14,53 @@ interface Act {
   icon: Parameters<typeof icon>[0]
   /** Its paper, in preview.css. */
   look: string
-  /** What it is and what there is to play for, in a sentence each at the most. */
+  /** What it is, in one short line. */
   what: string
-  /** What to look out for, until there is something of the player's own to say. */
-  watch: string
+  /** Which job of the desk it is, where there is something of the player's own to say. */
+  job?: keyof Jobs
   /** It is played with the league, so it needs a server that keeps one. */
   league?: boolean
 }
+/** How far somebody has come in tonight's job and in one of their own, or nothing. */
+export type Jobs = Record<'tonight' | 'own', string>
 const acts: Act[] = [
+  {
+    cmd: 'job:tonight',
+    name: 'Tonight’s job',
+    icon: 'Bomb',
+    look: 'red',
+    what: 'Three vaults, the same for everybody. About five minutes.',
+    job: 'tonight',
+  },
+  {
+    cmd: 'job:own',
+    name: 'A job of your own',
+    icon: 'RotateCcw',
+    look: 'amber',
+    what: 'Five vaults in a row, as often as you like.',
+    job: 'own',
+  },
   {
     cmd: 'today:open',
     name: 'Today’s Vault',
     icon: 'Vault',
     look: 'newsprint',
-    what: 'One vault a night, the same for your whole crew. Crack it in the fewest balls.',
-    watch: 'Watch if you look forward to the next one.',
+    what: 'One vault a night for your crew, in the fewest balls.',
     league: true,
   },
   {
-    cmd: 'job',
-    name: 'The Job',
-    icon: 'Bomb',
-    look: 'amber',
-    what: 'Three vaults a night, the same for everybody. Every one you crack pays somebody back.',
-    watch: 'Watch if gadgets change your aim.',
+    cmd: 'lab:readable',
+    name: 'Readable drop',
+    icon: 'Target',
+    look: 'bottle small',
+    what: 'Push a ball one cup over.',
   },
   {
     cmd: 'lab',
     name: 'The Lab',
     icon: 'FlaskConical',
-    look: 'bottle',
-    what: 'Twelve quick heists with one rule bent, and the readable drop: push a ball one cup over.',
-    watch: 'Watch for one you would play twice.',
+    look: 'bottle small',
+    what: 'Twelve quick heists, one rule bent in each.',
   },
 ]
 const store = 'pb-preview'
@@ -80,7 +95,7 @@ function tonight() {
   return !next || next === 'Look round' ? '' : `${next}${news && ', ' + news}.`
 }
 
-export function previewDesk(host: Memory & { show(html: string): void; parked(): string }) {
+export function previewDesk(host: Memory & { show(html: string): void; jobs(): Jobs }) {
   /** Has this browser ever been to #preview? */
   const visited = () => !!host.read(store)
   const out = () => host.read(store) === 'out'
@@ -98,19 +113,16 @@ export function previewDesk(host: Memory & { show(html: string): void; parked():
   }
   /** What the league last answered, so a card opened again starts from it. */
   let word: Word = { why: '', played: true }
-  /** How far somebody has come in it, once they have begun, in the words of its ticket. */
-  const stands = (a: Act) => {
-    if (a.league) return tonight()
-    const waits = a.cmd === 'job' && /<b>(.+)<\/b><small>(.+)<\/small>/.exec(host.parked())
-    return waits ? `${waits[1]}: ${waits[2]}.` : ''
-  }
+  /** How far somebody has come in it, once they have begun. */
+  const stands = (a: Act) => (a.league ? tonight() : a.job ? host.jobs()[a.job] : '')
   const act = (a: Act, i: number) => {
     const no = a.league ? word.why : ''
     // Nobody should take the names in it for people.
-    const what = a.what + (a.league && word.played ? ' The computer plays the crew.' : '')
+    const what = a.what + (a.league && word.played ? ' The computer plays the crew.' : ''),
+      now = no || stands(a)
     return button(
       a.cmd,
-      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small><em>${no || stands(a) || a.watch}</em></span>`,
+      `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${what}</small>${now && `<em>${now}</em>`}</span>`,
       'act ' + a.look,
       `data-act="${i}"${no ? ' disabled' : ''}`,
     )
@@ -118,11 +130,11 @@ export function previewDesk(host: Memory & { show(html: string): void; parked():
   const card =
     () => `<div class="bill"><header><img src="/lookout.webp" alt=""><small>Coming attractions</small>
     <h2 tabindex="-1">Pin Bandits 3.0</h2></header>
-    <p>Three new ways to play, none of them for chips.${acts.some(stands) ? '' : ' Start with today’s vault.'}</p>
+    <p>None of this is for chips.${acts.some(stands) ? '' : ' Start with tonight’s job.'}</p>
     <div class="acts">${acts.map(act).join('')}</div>
     <p class="fine">${
       out()
-        ? `The 3.0 ticket on the cabinet leads back here. ${button('preview:away', 'Take the ticket down', 'putaway')}`
+        ? `The 3.0 ticket leads back here. ${button('preview:away', 'Take it down', 'putaway')}`
         : 'The ticket is down. An address ending in #preview brings it back.'
     }</p></div>`
   /** The league is asked while the card is read. Without one its acts say so and stay shut. */

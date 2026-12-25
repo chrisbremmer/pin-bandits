@@ -1,4 +1,4 @@
-/* The 3.0 preview: a playbill with three acts on it, and the ticket it leaves. */
+/* The 3.0 preview: a playbill with one big act on it and what else there is, and the ticket it leaves. */
 .bill header {
   display: grid;
   grid-template: 'kid small' 1fr 'kid title' auto / 102px 1fr;
@@ -31,12 +31,14 @@ dialog .bill p {
 }
 .acts {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 11px;
 }
 dialog .act {
+  grid-column: 1 / -1;
   gap: 13px;
   width: 100%;
-  padding: 13px 12px;
+  padding: 12px;
   color: #2a1a10;
   text-align: left;
 }
@@ -79,7 +81,26 @@ dialog .act {
   font-style: normal;
   font-weight: 700;
 }
-/* Each act has its own paper: newsprint, amber telegram paper and bottle glass. */
+/* The one to start with is the red button of every other card, as big as a poster. */
+dialog .act.red {
+  margin: 5px 6px 9px;
+  width: auto;
+  padding: 16px 16px 18px;
+  color: #fff4ce;
+  border: 0;
+  border-radius: 30px;
+}
+.act.red b {
+  font-size: 32px;
+}
+.act.red small,
+.act.red em {
+  text-shadow: 0 1px 1px #7d1707;
+}
+.act.red em {
+  color: #ffe58f;
+}
+/* Each of the others has its own paper: amber telegram paper, newsprint and bottle glass. */
 dialog .act.newsprint {
   background: var(--grain), linear-gradient(#fffaf0, #eadfc0);
 }
@@ -90,8 +111,20 @@ dialog .act.bottle {
   color: #fff0cf;
   background: linear-gradient(135deg, #1f7473, #0b3a46 75%);
 }
-.act.bottle em {
-  color: #8ff6e3;
+/* Two that are there to look something up, side by side at the foot. */
+dialog .act.small {
+  grid-column: auto;
+  align-items: flex-start;
+  padding: 9px 12px 10px;
+}
+.act.small i {
+  display: none;
+}
+.act.small b {
+  font-size: 17px;
+}
+.act.small small {
+  font-size: 15px;
 }
 .act:disabled {
   filter: saturate(0.5) brightness(0.82);
@@ -112,7 +145,7 @@ dialog .putaway {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-/* The bars of a browser take a fifth of a phone. Nobody should have to scroll for the third. */
+/* The bars of a browser take a fifth of a phone. Nobody should have to scroll for the last. */
 @media (max-width: 639px) and (max-height: 760px) {
   dialog .bill h2 {
     font-size: 23px;
@@ -148,34 +181,49 @@ dialog .putaway {
   .act em {
     margin-top: 2px;
   }
+  dialog .act.red {
+    padding: 11px 14px 13px;
+  }
+  .act.red b {
+    font-size: 27px;
+  }
+  dialog .act.small {
+    padding: 7px 10px 8px;
+  }
+  .act.small small {
+    font-size: 14px;
+  }
   dialog .bill .fine {
     margin-top: 8px;
     font-size: 14px;
   }
 }
-/* Three posters abreast where there is room for them. */
+/* Two abreast under the big one where there is room for them. */
 @media (min-width: 640px) {
   dialog:has(.bill) {
     width: min(760px, 94vw);
   }
   .acts {
-    grid-template-columns: repeat(3, 1fr);
     gap: 12px;
   }
   dialog .act {
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 9px;
-    text-align: center;
+    grid-column: auto;
   }
-  .act span {
-    display: flex;
-    flex-direction: column;
+  dialog .act.red {
+    grid-column: 1 / -1;
+    justify-content: center;
   }
-  /* The last line of each stands on the same foot. */
-  .act em {
-    margin-top: auto;
-    padding-top: 6px;
+  .act.red span {
+    flex: none;
+  }
+  .act.small i {
+    display: grid;
+    width: 34px;
+    height: 34px;
+  }
+  .act.small i svg {
+    width: 19px;
+    height: 19px;
   }
   .bill header {
     width: fit-content;
@@ -187,9 +235,12 @@ dialog .putaway {
 }
 /* A phone held sideways has the width, and no height to spare. */
 @media (min-width: 640px) and (max-height: 500px) {
+  dialog:has(.bill) {
+    padding-block: 18px 12px;
+  }
   .bill header {
     grid-template-columns: 62px 1fr;
-    margin-top: -14px;
+    margin-top: -10px;
     margin-bottom: 0;
   }
   .bill img {
@@ -199,37 +250,64 @@ dialog .putaway {
     font-size: 25px;
   }
   dialog .bill p {
-    margin-bottom: 7px;
+    margin-bottom: 3px;
     font-size: 15px;
   }
+  .acts {
+    gap: 7px 10px;
+  }
   dialog .act {
-    gap: 5px;
-    padding: 7px 9px;
+    gap: 9px;
+    padding: 5px 9px;
   }
   .act i {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
   }
   .act i svg {
-    width: 19px;
-    height: 19px;
+    width: 18px;
+    height: 18px;
   }
   .act b {
-    font-size: 20px;
+    margin-bottom: 1px;
+    font-size: 19px;
   }
   .act small,
   .act em {
     font-size: 14px;
+    line-height: 1.1;
+  }
+  .act em {
+    margin-top: 1px;
+  }
+  dialog .act.red {
+    margin-block: 4px 6px;
+    padding: 6px 14px 9px;
+  }
+  .act.red b {
+    font-size: 24px;
+  }
+  dialog .act.small {
+    padding: 4px 9px 5px;
+  }
+  .act.small i {
+    display: none;
+  }
+  .act.small b {
+    font-size: 16px;
+  }
+  .act.small small {
+    font-size: 14px;
   }
   dialog .bill .fine {
-    margin-top: 6px;
+    margin-top: 5px;
     font-size: 14px;
   }
 }
 /* A laptop has room to read it from an armchair. */
 @media (min-width: 960px) and (min-height: 720px) {
   dialog:has(.bill) {
-    width: 940px;
+    width: 900px;
   }
   .bill header {
     grid-template-columns: 140px 1fr;
@@ -244,29 +322,63 @@ dialog .putaway {
     font-size: 20px;
   }
   .acts {
-    gap: 18px;
+    gap: 16px;
   }
   dialog .act {
-    gap: 14px;
-    padding: 22px 18px 18px;
+    gap: 16px;
+    padding: 16px 18px;
   }
   .act i {
-    width: 84px;
-    height: 84px;
+    width: 66px;
+    height: 66px;
   }
   .act i svg {
-    width: 46px;
-    height: 46px;
+    width: 37px;
+    height: 37px;
   }
   .act b {
-    font-size: 32px;
+    font-size: 29px;
   }
   .act small,
   .act em {
     font-size: 19px;
   }
-  .act em {
-    padding-top: 14px;
+  dialog .act.red {
+    gap: 22px;
+    padding: 20px 26px 24px;
+  }
+  .act.red i {
+    width: 84px;
+    height: 84px;
+  }
+  .act.red i svg {
+    width: 47px;
+    height: 47px;
+  }
+  .act.red b {
+    font-size: 46px;
+  }
+  .act.red small,
+  .act.red em {
+    font-size: 22px;
+  }
+  dialog .act.small {
+    align-items: center;
+    padding: 10px 18px 11px;
+  }
+  .act.small i {
+    width: 40px;
+    height: 40px;
+  }
+  .act.small i svg {
+    width: 22px;
+    height: 22px;
+  }
+  .act.small b {
+    font-size: 21px;
+  }
+  .act.small small {
+    font-size: 17px;
   }
   dialog .bill .fine {
     margin-top: 16px;

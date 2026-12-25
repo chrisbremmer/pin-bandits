@@ -287,7 +287,7 @@ test('“Not now” on the Job’s card leads to a table, and not back to a resu
   for (let i = 0; i < 3; i++) await perform(page, command(page, 'drop'))
   await getaway(page)
   await dialog(page).locator(':scope > .pass').click()
-  await page.locator('.bill .act[data-cmd="job"]').click()
+  await page.locator('.bill .act[data-cmd="job:tonight"]').click()
   await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
   await command(page, 'job:home').click()
   await expect(dialog(page)).toHaveCount(0)
