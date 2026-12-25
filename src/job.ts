@@ -32,7 +32,7 @@ export const tiers: Tier[] = [
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [1000, 1150, 1250, 1400, 1500],
+    targets: [1000, 1100, 1250, 1400, 1500],
   },
   {
     id: 'journeyman',
@@ -46,7 +46,7 @@ export const tiers: Tier[] = [
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1500, 1650, 1800, 1950, 2100],
+    targets: [1500, 1650, 1750, 1950, 2100],
   },
 ]
 

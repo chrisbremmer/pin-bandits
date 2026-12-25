@@ -77,8 +77,8 @@ test('marks and a kit are checked like every other house rule, and no catalogue 
     [4, 3],
     [2, 5],
   ]
-  const clean = checkTwist(twist({ marks, kit: ['chalk', 'pail'] }))
-  assert.deepEqual(clean, twist({ marks, kit: ['chalk', 'pail'] }))
+  const clean = checkTwist(twist({ marks, kit: ['chalk', 'swag'] }))
+  assert.deepEqual(clean, twist({ marks, kit: ['chalk', 'swag'] }))
   assert.notEqual(clean.marks, marks)
   // Fields keep their fixed order after the catalogue's own.
   assert.deepEqual(
@@ -107,9 +107,9 @@ test('marks and a kit are checked like every other house rule, and no catalogue 
     ['an empty kit', { kit: [] }],
     ['a kit of five', { kit: gadgets.slice(0, kitSize + 1).map((g) => g.id) }],
     ['a gadget nobody made', { kit: ['skeleton-key'] }],
-    ['the same gadget twice', { kit: ['pail', 'pail'] }],
+    ['the same gadget twice', { kit: ['swag', 'swag'] }],
     ['a gadget by number', { kit: [0] }],
-    ['a kit that is not a list', { kit: 'pail' }],
+    ['a kit that is not a list', { kit: 'swag' }],
     ['an inherited name', { kit: ['constructor'] }],
   ]
   for (const [what, fields] of bad) assert.throws(() => checkTwist(twist(fields as Partial<Twist>)), what)
@@ -209,7 +209,8 @@ const cases: Record<string, { marks?: number[][]; shots?: Fake[]; drops?: Action
   plan: { drops: [drop(2), drop(2), drop(3), drop(2, -1)], times: 2 },
   // A machine, nothing, the neon marker, a split ball: three of them pay trick points.
   oil: { shots: [{ machines: [30] }, {}, { cup: 0, double: true }, { branches: [2] }], times: 3 },
-  pail: { times: 4 },
+  // Each symbol once, however often it is struck.
+  swag: { shots: [{ hits: [0, 4] }, { hits: [0, 5] }, {}, { hits: [5, 8] }], times: 4 },
 }
 
 test('each gadget pays exactly what its card says', () => {
@@ -230,7 +231,7 @@ test('each gadget pays exactly what its card says', () => {
       ['Kid Gloves', 35],
       ['Floor Plan', 35],
       ['Oil Can', 45],
-      ['Lunch Pail', 30],
+      ['Swag Bag', 25],
     ],
   )
   assert.deepEqual(
@@ -315,7 +316,7 @@ test('a full kit pays each card side by side, a bricked-up door is no open door,
     },
   )
   // A banner for a drop paid on several lines names the drop, not its last line.
-  const g = start(3, undefined, twist({ kit: ['pail'] }))
+  const g = start(3, undefined, twist({ kit: ['swag'] }))
   assert.equal(dropName(g), 'Drop 1')
   assert.equal(dropName({ ...g, step: 3 }), 'Drop 4')
   assert.equal(dropName({ ...g, phase: 'doors' }), undefined)
@@ -372,10 +373,10 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   const seed = 20261224
   for (const [stop, kit] of [
     [],
-    ['pail'],
-    ['pail', 'owl'],
-    ['pail', 'owl', 'set'],
-    ['pail', 'owl', 'set', 'keys'],
+    ['swag'],
+    ['swag', 'owl'],
+    ['swag', 'owl', 'set'],
+    ['swag', 'owl', 'set', 'keys'],
   ].entries()) {
     const boards = new Set<number>()
     for (let attempt = 0; attempt < job.alarms; attempt++) {
@@ -489,11 +490,11 @@ test('the three cards on offer are drawn evenly from the gadgets not held', () =
   assert.equal(shown.size, 12)
   for (const [id, count] of shown) assert.ok(Math.abs(count / jobs - 0.25) < 0.02, id + ' ' + count)
   // Later offers leave out what is held, and are the same every time they are asked for.
-  const held = { ...job.open(42, 1), stop: 3, kit: ['pail', 'owl', 'set'] }
+  const held = { ...job.open(42, 1), stop: 3, kit: ['swag', 'owl', 'set'] }
   const later = new Set<string>()
   for (let seed = 0; seed < 300; seed++) for (const id of job.offer({ ...held, seed })) later.add(id)
   assert.equal(later.size, 9)
-  assert.ok(!['pail', 'owl', 'set'].some((id) => later.has(id)))
+  assert.ok(!['swag', 'owl', 'set'].some((id) => later.has(id)))
   assert.deepEqual(job.offer(held), job.offer(held))
 })
 
@@ -696,7 +697,7 @@ test('a whole job replayed from its seed, its tier and its inputs gives the same
     const moved = heist.map((a, i) => (i === 0 && a.type === 'drop' ? { ...a, lane: (a.lane + 2) % 5 } : a))
     assert.notDeepEqual(job.replay(seed, tier, moved, cased).log, [s.log[0]])
     assert.throws(() => job.replay(seed, tier, [{ type: 'drop', lane: 9, rail: 1 }], cased))
-    assert.throws(() => job.replay(seed, tier, [{ type: 'gadget', id: 'pail' }], cased), /Not on offer/)
+    assert.throws(() => job.replay(seed, tier, [{ type: 'gadget', id: 'swag' }], cased), /Not on offer/)
     if (tier === 2) assert.equal(s.state, 'off')
   }
 })
@@ -709,7 +710,7 @@ test('contracts and the kit together: the contract prices the board, and the mar
   )
     seed++
   for (const [stop, kit] of [
-    [2, ['plumb', 'pail']],
+    [2, ['plumb', 'swag']],
     [4, ['gloves', 'chalk', 'plan', 'loupe']],
   ] as const) {
     const v = job.deal(seed, 0, stop, 0, [...kit], cased)
@@ -740,7 +741,7 @@ test('contracts and the kit together: the contract prices the board, and the mar
         150 * marks.filter(([symbol], step) => g.actions[step] && hit(v, g, step).includes(symbol)).length,
       'Marked cup': 200 * marks.filter(([, cup], step) => g.landed[step] === cup).length,
       'Plumb Bob': 225 * g.landed.filter((cup) => cup === 3).length,
-      'Lunch Pail': 30 * 4,
+      'Swag Bag': 25 * g.tags.length,
       'Kid Gloves': 35 * 3,
       'Chalk Line': 125 * marks.filter(([, cup], step) => g.landed[step] === cup).length,
       'Floor Plan': 35 * 4,
@@ -850,7 +851,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
     ['a fourth alarm', (x) => (x.alarms = 4)],
     ['more deals than alarms', (x) => (x.attempt = 1)],
     ['a gadget nobody made', (x) => (x.kit = ['skeleton-key'])],
-    ['a gadget more than the vaults behind', (x) => (x.kit = ['pail', 'owl'])],
+    ['a gadget more than the vaults behind', (x) => (x.kit = ['swag', 'owl'])],
     ['no kit at all', (x) => delete x.kit],
     ['a drop down a sixth chute', (x) => (x.actions[1].lane = 5)],
     ['an input the rules refuse', (x) => x.actions.push({ type: 'spin' })],
@@ -867,7 +868,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
     ['inputs behind an offer', (x) => (x.state = 'offer')],
     [
       'an offer after the last vault',
-      (x) => Object.assign(x, { state: 'offer', stop: 4, kit: ['pail', 'owl', 'set', 'keys'], actions: [] }),
+      (x) => Object.assign(x, { state: 'offer', stop: 4, kit: ['swag', 'owl', 'set', 'keys'], actions: [] }),
     ],
     ['a job off without its third alarm', (x) => Object.assign(x, { state: 'off', actions: [] })],
     ['a ledger line that is markup', (x) => (x.log[0].lines[0][0] = '<img src=x onerror=alert(1)>')],

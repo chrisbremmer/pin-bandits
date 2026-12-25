@@ -79,7 +79,7 @@ export const gadgets: Gadget[] = [
     (d) => !d.used.includes(d.lane),
   ),
   make('oil', 'Oil Can', 45, 'A drop that scores a trick shot pays #.', (d) => d.tricks > 0),
-  make('pail', 'Lunch Pail', 30, 'Every drop pays #.', () => 1),
+  make('swag', 'Swag Bag', 25, 'Each new symbol you tag pays # more.', (d) => d.fresh.length),
 ]
 export const gadget = (id: string) => gadgets.find((g) => g.id === id)
 
