@@ -494,6 +494,9 @@ export function createLeague({
     const [first, last] = open(now)
     verify(n !== undefined, 'That is not a day.', 'day')
     verify(n <= last, 'That day has not begun.', 'day')
+    /** A day is sealed to whoever has yet to play it. Once it is over there is
+     * nothing left to spoil, and the whole crew reads the same scores. */
+    const sealedOn = (at, d) => !d || (at >= first && !own(d.runs, me.id)?.blind)
     const find = (runs, id, kind) => runs.find((run) => run.id === id && run.kind === kind)
     /** What a player's day looks like to someone who has, or has not, been in. */
     const shown = (runs, id, sealed) => {
@@ -509,7 +512,7 @@ export function createLeague({
         const d = dayAt(n - 6 + i)
         return {
           day: dayName(n - 6 + i),
-          sealed: !own(d?.runs, me.id)?.blind,
+          sealed: sealedOn(n - 6 + i, d),
           par: d ? { par: d.par } : {},
           runs: runsOf(c, d),
           scouts: d ? marks(c, d) : new Map(),
@@ -533,7 +536,7 @@ export function createLeague({
             ...row(id),
             played: blinds.length,
             scout: days.reduce((sum, { scouts }) => sum + (scouts.get(id) ?? 0), 0),
-            // The best four of seven, from the days the asker has played too.
+            // The best four of seven, from every day that is not sealed to the asker.
             take: blinds
               .filter(({ sealed }) => !sealed)
               .map(({ runs }) => find(runs, id, 'blind').score)
@@ -551,19 +554,21 @@ export function createLeague({
       if (op === 'table') {
         const runs = runsOf(c, d)
         const scouts = marks(c, d)
+        const sealed = sealedOn(n, d)
         return {
           day: data.day,
           crew: { code: c.code, name: c.name },
-          sealed: !run?.blind,
+          sealed,
           par: d.par,
           rows: roster(c, runs).map((id) => ({
             ...row(id),
-            ...shown(runs, id, !run?.blind),
+            ...shown(runs, id, sealed),
             scout: scouts.get(id) ?? 0,
           })),
         }
       }
-      verify(run?.blind, 'Play your blind run first.', 'sealed', 403)
+      const advice = n < first ? 'You did not play that day.' : 'Play your blind run first.'
+      verify(run?.blind, advice, 'sealed', 403)
       const routes = routesOf(c, d)
       const at = run.blind.at + lookoutWait
       return {

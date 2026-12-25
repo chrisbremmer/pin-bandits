@@ -960,7 +960,7 @@ test('a mark once earned stays where it is, whoever comes or goes', () => {
   assert.deepEqual(marks(), { Mabel: 4, Otis: 0 })
   mole.ask('join', { code: crew })
   assert.deepEqual(marks(), { Mabel: 4, Otis: 0, Mole: 0 }, 'nobody had seen the newcomer\u2019s route')
-  // Zoe repeated Mabel's drops too, and not because this crew had shown them to her.
+  // Zoe made Mabel's drops in an inside job too, and had them from somewhere else.
   zoe.play(plan([1, 1, 1, 1], -1))
   zoe.play(plan())
   zoe.ask('join', { code: crew })
@@ -985,7 +985,7 @@ test('a mark once earned stays where it is, whoever comes or goes', () => {
   assert.deepEqual(marks(), before, 'it was never the crew\u2019s, so it goes when they do')
 })
 
-test('the week shows seven days, seals the ones the asker missed and counts the best four', () => {
+test('the week shows seven days, seals only what can still be played and counts the best four', () => {
   const l = league({ at: noon(today - 5) })
   const [ada, bo] = ['Ada', 'Bo'].map(l.enroll)
   const crew = l.crew('Owls', ada, bo)
@@ -1019,7 +1019,7 @@ test('the week shows seven days, seals the ones the asker missed and counts the 
     week.days.map((d) => d.day),
     days,
   )
-  // Nobody was dealt the first day. Ada missed the second, so all she learns is that Bo went in.
+  // Nobody was dealt the first day. Ada missed the second. It is over, so there is nothing left to spoil.
   assert.deepEqual(week.days[0], {
     day: days[0],
     sealed: true,
@@ -1030,11 +1030,11 @@ test('the week shows seven days, seals the ones the asker missed and counts the 
   })
   assert.deepEqual(week.days[1], {
     day: days[1],
-    sealed: true,
+    sealed: false,
     par: pars[days[1]],
     rows: [
-      { id: ada.id, blind: false, inside: false },
-      { id: bo.id, blind: true, inside: false },
+      { id: ada.id, blind: null, inside: null },
+      { id: bo.id, blind: scores[bo.id][days[1]], inside: null },
     ],
   })
   for (const [i, on] of days.entries())
@@ -1049,21 +1049,36 @@ test('the week shows seven days, seals the ones the asker missed and counts the 
         ],
       })
   const played = days.slice(2)
+  const takes = [sum(top(ada, played)), sum(top(bo, days.slice(1)))]
   assert.deepEqual(week.members, [
-    { id: ada.id, name: 'Ada', you: true, standin: false, played: 5, scout: 4, take: sum(top(ada, played)) },
-    { id: bo.id, name: 'Bo', you: false, standin: false, played: 6, scout: 0, take: sum(top(bo, played)) },
+    { id: ada.id, name: 'Ada', you: true, standin: false, played: 5, scout: 4, take: takes[0] },
+    { id: bo.id, name: 'Bo', you: false, standin: false, played: 6, scout: 0, take: takes[1] },
   ])
   // Five days counted and the best four kept: a missed day, or three, costs nothing.
   assert.equal(top(ada, played).length, 4)
   assert.ok(sum(top(ada, played)) < sum(played.map((d) => scores[ada.id][d])))
-  // Bo sees his whole week, the best day included.
-  const theirs = bo.ask('week', { day, crew })
-  assert.ok(theirs.days.slice(1).every((d) => !d.sealed))
-  assert.equal(theirs.days[1].rows[1].blind, scores[bo.id][days[1]])
-  assert.equal(theirs.members[1].take, sum(top(bo, days.slice(1))))
-  assert.ok(theirs.members[1].take > week.members[1].take, 'Ada is not told about the day she missed')
-  assert.equal(theirs.members[0].take, week.members[0].take)
-  assert.ok(!JSON.stringify(week).includes(String(scores[bo.id][days[1]])))
+  // Bo's best score is from the day Ada missed, and they still agree on who leads.
+  assert.ok(scores[bo.id][days[1]] >= Math.max(...played.map((d) => scores[bo.id][d])))
+  const sums = (who, on = day) => who.ask('week', { day: on, crew }).members.map((m) => m.take)
+  assert.deepEqual(sums(bo), takes)
+  // A newcomer reads the same sums, less the one day that is still sealed to them.
+  const cy = l.enroll('Cy')
+  cy.ask('join', { code: crew })
+  const fresh = cy.ask('week', { day, crew })
+  assert.deepEqual(
+    fresh.days.map((d) => d.sealed),
+    [true, false, false, false, false, false, true],
+  )
+  assert.deepEqual(fresh.days[6].rows[0], { id: ada.id, blind: true, inside: false })
+  const before = days.slice(1, -1)
+  assert.deepEqual(sums(cy), [sum(top(ada, before.slice(1))), sum(top(bo, before)), 0])
+  assert.equal(cy.ask('table', { day: days[1], crew }).rows[1].blind, scores[bo.id][days[1]])
+  assert.throws(() => cy.ask('intel', { day: days[1], crew }), { message: 'You did not play that day.' })
+  // When that day is over too, there is one week for everybody.
+  l.wind(dayLong)
+  for (const who of [ada, bo, cy]) assert.deepEqual(sums(who), [...takes, 0], who.name)
+  l.wind(-dayLong)
+  cy.ask('leave', { crew })
 
   // Any week that has begun can be read. It ends on the day asked for.
   const earlier = ada.ask('week', { day: days[3], crew })

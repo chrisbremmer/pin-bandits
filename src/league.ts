@@ -65,8 +65,9 @@ export interface Member {
    * the table, listed after the members. */
   gone?: true
 }
-/** A day is sealed until the asker has a blind run on it. Sealed, each run says
- * only whether it was played. Open, it is a score, or null before the run. */
+/** A day is sealed while it can still be played and the asker has no blind run
+ * on it. Sealed, each run says only whether it was played. Open, it is a score,
+ * or null where there is no run. */
 type Rows<Row> =
   | { sealed: true; rows: (Row & { blind: boolean; inside: boolean })[] }
   | { sealed: false; rows: (Row & { blind: number | null; inside: number | null })[] }
@@ -104,9 +105,10 @@ export interface Intel extends Board {
 }
 export interface Week {
   crew: Crew
-  /** Seven days, oldest first. A day nobody was dealt has no par. */
+  /** Seven days, oldest first. A day nobody was dealt has no par, and stays sealed. */
   days: ({ day: string; par?: number } & Rows<{ id: number }>)[]
-  /** `take` adds up the best four blind scores among the days the asker played too. */
+  /** `take` adds up the best four blind scores of the days that are not sealed.
+   * So two crewmates read the same sums, except for days still being played. */
   members: (Member & { played: number; scout: number; take: number })[]
 }
 
