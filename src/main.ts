@@ -45,7 +45,7 @@ import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
-import { chuteShut, nudgesLeft, onBoard, openDoors, setupDrops, twistById } from './games/twist'
+import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops, twistById } from './games/twist'
 import type { Cabinet, Frame } from './frame'
 import { labHeist, labPanel } from './lab'
 import { createToday } from './today'
@@ -297,9 +297,9 @@ function HUD(g: Game) {
   const goal = setup
     ? 'Tag symbols. Choose your bonus after four drops.'
     : q
-      ? 'Lock all three of one kind for +100.'
+      ? `Lock all three of one kind for +${scaled(g.twist, g.mode, 100)}.`
       : volley
-        ? 'Hit all three symbols for +100.'
+        ? `Hit all three symbols for +${scaled(g.twist, g.mode, 100)}.`
         : ''
   const track = setup || q || volley
   const balls = Array.from(
@@ -1071,7 +1071,7 @@ function go(id: string) {
       break
     case 'lab': {
       // A buy-in on the table or a party round comes first.
-      const shut = vault.ride ? 'stake' : party.active ? 'party' : ''
+      const shut = vault.ride ? 'stake' : party.active || party.waiting ? 'party' : ''
       const twist = twistById(arg)
       if (twist && !shut) cabinet.play(labHeist(twist, cabinet, () => go('lab')))
       else pop(labPanel(shut), 'lab')
@@ -1232,7 +1232,8 @@ async function boot() {
     home() {
       const old = partyBoard
       partyBoard = -1
-      if (game.practice) {
+      // A frame's heist hides the round just as practice does.
+      if (game.practice || frame) {
         if (suspended?.seed === old) suspended = undefined
         return
       }

@@ -1,7 +1,19 @@
 import { districts, drive, escapePay, forks, riskOf, traffic, type Road } from '../games/chase'
 import type { Game } from '../rules'
 import { paint, type Scene } from './road'
-import { $, $$, frame, readout, scoreFlag, spray, tally, thump, type Mount, type Reveal } from './common'
+import {
+  $,
+  $$,
+  frame,
+  readout,
+  scoreFlag,
+  spray,
+  tally,
+  thump,
+  worth,
+  type Mount,
+  type Reveal,
+} from './common'
 import './chase.css'
 
 const scenes = new WeakMap<HTMLCanvasElement, Scene>()
@@ -48,7 +60,7 @@ export const chase: Mount = (host, g, act) => {
     status(g, seen.length),
     `
     <div class="pb-drive"><canvas role="img" aria-label="${districts[district].name}. Three roads ahead. Police ${gap} car lengths behind."></canvas>
-      <div class="pb-where">${districts[district].name}<small>${kind[districts[district].likes]} +${districts[district].extra}</small></div>
+      <div class="pb-where">${districts[district].name}<small>${kind[districts[district].likes]} +${worth(g, districts[district].extra)}</small></div>
       <div class="pb-gauges">${gauges(turbo, gap)}</div>
     </div>
     <div class="pb-forks">${roads
@@ -57,8 +69,12 @@ export const chase: Mount = (host, g, act) => {
           road,
           lane,
         ) => `<button type="button" class="pb-lane pb-primary ${road.style} ${turbo ? 'boosted' : ''}" data-lane="${lane}">
-        <em>${road.name}</em><strong>+${road.points}</strong><b>${odds(road, turbo)}</b><small>${
-          road.style === 'cruise' ? (road.next < 0 ? `Turbo = +${escapePay}` : 'Fills turbo') : road.hazard
+        <em>${road.name}</em><strong>+${worth(g, road.points)}</strong><b>${odds(road, turbo)}</b><small>${
+          road.style === 'cruise'
+            ? road.next < 0
+              ? `Turbo = +${worth(g, escapePay)}`
+              : 'Fills turbo'
+            : road.hazard
         }</small><small class="to">${place(road.next)}</small></button>`,
       )
       .join('')}</div>`,
@@ -88,6 +104,7 @@ const ease = (n: number) => (n < 0.5 ? 2 * n * n : 1 - (2 - 2 * n) ** 2 / 2)
 export const speed: Reveal = async (host, before, after, fx) => {
   const lane = after.chase.route.at(-1)!
   const leg = drive(before.seed, before.chase, lane)
+  const points = worth(before, leg.points)
   const canvas = $<HTMLCanvasElement>(host, 'canvas')!
   const s = scenes.get(canvas)
   if (!s) return
@@ -151,14 +168,14 @@ export const speed: Reveal = async (host, before, after, fx) => {
       spray(host, 50, 50, 'spark', 8, 20)
     }
     fx.sound('win')
-    scoreFlag(host, 50, 34, '+' + leg.points, 'hot')
+    scoreFlag(host, 50, 34, '+' + points, 'hot')
     const run = beat(620, (n, d) => {
       s.ahead = -1
       s.dist += d * pace * 1.6
       if (stunt) s.jump = Math.sin(clamp01(0.5 + n * 0.9) * Math.PI)
       s.lean = 0
     })
-    if (!(await fx.count(count, before.bonus, before.bonus + leg.points, 460))) return
+    if (!(await fx.count(count, before.bonus, before.bonus + points, 460))) return
     if (!(await run)) return
     s.jump = 0
   }
@@ -173,7 +190,7 @@ export const speed: Reveal = async (host, before, after, fx) => {
           ? 'Turbo! You pull a length ahead'
           : turbo
             ? 'Turbo filled!'
-            : `Clear! +${leg.points}`,
+            : `Clear! +${points}`,
     )
     await beat(fx.reduced ? 0 : 500, (n, d) => {
       s.gap = gap
@@ -192,14 +209,14 @@ export const speed: Reveal = async (host, before, after, fx) => {
   // Escape beat: the patrol car shrinks away and the lead pays out.
   fx.sound('fanfare')
   s.boost = Math.max(s.boost, 0.5)
-  scoreFlag(host, 50, 34, `Escape +${leg.escape}`, 'big')
+  scoreFlag(host, 50, 34, `Escape +${worth(before, leg.escape)}`, 'big')
   spray(host, 50, 40, 'gold', 14, 44)
   const away = beat(1100, (n, d) => {
     s.gap = gap + ease(n) * 5
     s.dist += d * 14
     s.lean = Math.sin(n * 6) * 0.12
   })
-  if (!(await fx.count(count, before.bonus + leg.points, after.bonus, 700))) return
+  if (!(await fx.count(count, before.bonus + points, after.bonus, 700))) return
   readout(host, `Clean escape · ${after.bonus} pts`)
   if (!(await away)) return
   await fx.hold(900)

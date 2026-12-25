@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import * as bank from '../src/bank'
+import { cups as printed } from '../src/games/setup'
 import { twistById, twists } from '../src/games/twist'
 
 const phone = { width: 390, height: 844 }
@@ -192,4 +193,160 @@ test('the Lab waits while chips are on the table', async ({ page }) => {
   await expect(page.locator('.balls .full')).toHaveCount(3)
   expect(await saved(page)).toEqual(staked)
   expect(errors).toEqual([])
+})
+
+/** Open the Lab on Midnight Bank's first board, and note the cup values as they are painted. */
+async function rigged(page: Page, id: string) {
+  await page.addInitScript(() => {
+    const real = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = <T extends ArrayBufferView | null>(a: T) =>
+      a instanceof Uint32Array && a.length === 1 ? (a.fill(0) as unknown as T) : real(a as never)
+    const cups: string[] = Array(7).fill('')
+    Object.assign(window, { cups })
+    const paint = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (y === 691) cups[Math.floor((x * 7) / 600)] = text
+      return paint.call(this, text, x, y, ...rest)
+    }
+  })
+  const errors = await open(page)
+  expect(await painted(page)).toEqual(printed)
+  await command(page, 'options').click()
+  await command(page, 'lab').click()
+  await pick(page, id)
+  return errors
+}
+const painted = (page: Page) =>
+  page.evaluate(() => (window as unknown as { cups: string[] }).cups.map(Number))
+const points = async (page: Page) => Number(await page.locator('#score').innerText())
+/** One setup drop from this chute, with the rail tilted left or right. */
+async function shoot(page: Page, chute: number, rail: number) {
+  await page.keyboard.press(String(chute))
+  await command(page, rail < 0 ? 'left' : 'right').click()
+  await perform(page, command(page, 'drop'))
+}
+async function enter(page: Page, mode: string) {
+  await perform(page, command(page, 'choose:' + mode))
+  await expect(page.locator('#room .pb-machine')).toBeVisible()
+}
+
+test('the cups on the board, and in the Motherlode, are painted with what the twist pays', async ({
+  page,
+}) => {
+  const errors = await rigged(page, 'dead-centre')
+  const { cups } = twistById('dead-centre')!
+  expect(await painted(page)).toEqual(cups)
+  for (const [chute, rail] of [
+    [1, -1],
+    [1, -1],
+    [1, -1],
+    [4, 1],
+  ])
+    await shoot(page, chute, rail)
+  await enter(page, 'motherlode')
+  await perform(page, page.locator('.pb-spin'))
+  await expect(page.locator('.pb-mould span')).toHaveText(cups!.map(String))
+  expect(errors).toEqual([])
+})
+
+test('Steady Hands counts its nudge, and offers no arrows once it is spent', async ({ page }) => {
+  const errors = await rigged(page, 'steady-hands')
+  const plate = page.locator('#tracker .twist i')
+  await expect(plate).toHaveText('1 nudge left')
+  // The controls are drawn as the ball leaves, so read them in the same breath.
+  const arrows = (way?: number) =>
+    page.evaluate((way) => {
+      document.querySelector<HTMLElement>('[data-cmd="drop"]')!.click()
+      const seen = document.querySelectorAll('.wait [data-cmd^="nudge:"]').length
+      if (way) document.querySelector<HTMLElement>(`[data-cmd="nudge:${way}"]`)!.click()
+      return [seen, document.querySelectorAll('.wait [data-cmd="skip"]').length]
+    }, way)
+  const land = async () => {
+    await page
+      .locator('[data-cmd="skip"]:visible')
+      .evaluateAll((nodes) => (nodes[0] as HTMLButtonElement | undefined)?.click())
+    await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
+    await page.waitForTimeout(200)
+  }
+  expect(await arrows()).toEqual([2, 1])
+  await land()
+  await expect(plate).toHaveText('1 nudge left')
+  expect(await arrows(1)).toEqual([2, 1])
+  await land()
+  await expect(plate).toHaveText('No nudges left')
+  expect(await arrows()).toEqual([0, 1])
+  await land()
+  await expect(page.locator('.balls .full')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('a boosted room shows the prizes that it pays', async ({ page }) => {
+  const errors = await rigged(page, 'demolition-night')
+  for (const [chute, rail] of [
+    [1, -1],
+    [1, -1],
+    [4, -1],
+    [1, 1],
+  ])
+    await shoot(page, chute, rail)
+  const setup = await points(page)
+  await enter(page, 'dynamite')
+  await expect(page.locator('#tracker .twist i')).toHaveText('Pays 300%')
+  await perform(page, page.locator('.pb-safe').first())
+  const open = await page.locator('.pb-safe .pb-prize b').allInnerTexts()
+  expect(open.length).toBeGreaterThan(0)
+  const shown = open.reduce((n, text) => n + Number(text), 0)
+  expect(shown).toBeGreaterThan(0)
+  expect(await points(page)).toBe(setup + shown)
+  await expect(page.locator('.pb-tally')).toHaveText(String(shown))
+  const strip = await page.locator('.pb-inventory .pb-picked:not([data-v="1"])').allInnerTexts()
+  expect(strip.reduce((n, text) => n + Number(text), 0)).toBe(shown)
+  // The points that pop out under the score are in front of the plate.
+  await page.evaluate(() => {
+    const flag = document.createElement('b')
+    flag.className = 'gain'
+    flag.textContent = '+120'
+    flag.style.cssText = 'animation:none;pointer-events:auto'
+    document.querySelector('.scorebox')!.append(flag)
+  })
+  const hidden = await page.locator('.scorebox .gain').evaluateAll((flags) => {
+    const flag = flags.at(-1)!
+    const box = flag.getBoundingClientRect()
+    return document.elementFromPoint(box.x + box.width / 2, box.bottom - 2) !== flag
+  })
+  expect(hidden).toBe(false)
+  expect(errors).toEqual([])
+})
+
+test('the plate sits in the middle of the results on a phone', async ({ page }) => {
+  await rigged(page, 'short-fuse')
+  for (let i = 0; i < 3; i++) await perform(page, command(page, 'drop'))
+  await getaway(page)
+  const centre = async (el: Locator) => {
+    const box = (await el.boundingBox())!
+    return box.x + box.width / 2
+  }
+  const plate = await centre(dialog(page).locator('.twist'))
+  expect(Math.abs(plate - (await centre(command(page, 'frame:again'))))).toBeLessThan(2)
+})
+
+test('every twist leaves the controls on screen on a phone held sideways', async ({ page }) => {
+  await open(page)
+  for (const [width, height] of [
+    [667, 375],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const twist of twists) {
+      await command(page, 'options').click()
+      await command(page, 'lab').click()
+      await command(page, 'lab:' + twist.id).click()
+      await expect(page.locator('#tracker .twist b')).toHaveText(twist.name)
+      for (const el of await page.locator('nav button, .launch, .tilt button, #vault, .scorebox').all()) {
+        const box = (await el.boundingBox())!
+        expect(box.y, twist.id).toBeGreaterThanOrEqual(-1)
+        expect(box.y + box.height, twist.id).toBeLessThanOrEqual(height + 1)
+      }
+    }
+  }
 })

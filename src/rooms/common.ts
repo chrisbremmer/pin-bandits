@@ -1,5 +1,6 @@
 import { palette, ray } from './art'
 import type { Action, Game } from '../rules'
+import { scaled } from '../games/twist'
 
 /** Draws a checkpoint. Also used, without `act`, to settle a skipped reveal. */
 export type Mount = (host: HTMLElement, g: Game, act: (a: Action) => void) => void
@@ -35,6 +36,9 @@ export function frame(host: HTMLElement, style: string, title: string, sub: stri
     </div>
   </section>`
 }
+
+/** A printed prize at tonight's rate for this door, so a room shows what the score will add. */
+export const worth = (g: Game, points: number) => scaled(g.twist, g.mode, points)
 
 /** Running bonus shown in every room, so each reveal has somewhere to land. */
 export const tally = (points: number) => `<b class="pb-tally">${points}</b> pts`

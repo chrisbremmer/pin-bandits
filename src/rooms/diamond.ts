@@ -13,6 +13,7 @@ import {
   spray,
   tally,
   thump,
+  worth,
   type Fx,
   type Mount,
   type Reveal,
@@ -25,8 +26,10 @@ const collector = `<svg viewBox="0 0 110 86" aria-hidden="true">
   <path d="M55 14V73M22 28L84 58M88 28L26 58" stroke="#fff3b4" stroke-width="2"/>
   <path d="M55 14L88 28 55 43 22 28Z" fill="#fff" opacity=".45"/>
 </svg>`
-const gem = (points: number, sweeper: boolean) =>
-  `${sweeper ? collector : jewel}<b class="d${String(points).length}">${points}</b>`
+const gem = (g: Game, value: number, sweeper: boolean) => {
+  const points = worth(g, value)
+  return `${sweeper ? collector : jewel}<b class="d${String(points).length}">${points}</b>`
+}
 
 const icons: Record<string, string> = {
   wings:
@@ -52,9 +55,9 @@ const shutter = (
 
 const status = (g: Game) => {
   const left = Math.min(g.tray.left, d.maxRespins - g.tray.respins)
-  return `<span class="pb-pips">${Array.from({ length: d.lives }, (_, i) => `<i class="${i < left ? 'lit' : ''}"></i>`).join('')}</span> ${plural(left, 'respin')} · ${tally(worth(g))}`
+  return `<span class="pb-pips">${Array.from({ length: d.lives }, (_, i) => `<i class="${i < left ? 'lit' : ''}"></i>`).join('')}</span> ${plural(left, 'respin')} · ${tally(haul(g))}`
 }
-const worth = (g: Game) => (g.phase === 'done' ? g.bonus : d.worth(g.tray))
+const haul = (g: Game) => (g.phase === 'done' ? g.bonus : worth(g, d.worth(g.tray)))
 
 function hint(g: Game) {
   const t = g.tray
@@ -67,7 +70,7 @@ function hint(g: Game) {
         : at
           ? `Next upgrade at <b>${at}</b> diamonds`
           : 'A new diamond resets you to 3.'
-    } · Full <b>+${d.fullBonus[Number(d.has(t, 'wings'))]}</b></div>`
+    } · Full <b>+${worth(g, d.fullBonus[Number(d.has(t, 'wings'))])}</b></div>`
 }
 
 export const diamond: Mount = (host, g, act) => {
@@ -81,8 +84,8 @@ export const diamond: Mount = (host, g, act) => {
     `
     <div class="pb-tray ${d.has(t, 'wings') ? 'wide' : ''}">${t.diamonds
       .map((value, i) => {
-        const label = !d.usable(t, i) ? 'Bolted socket' : value ? value + ' points' : 'Empty socket'
-        return `<div class="pb-socket ${d.wing(i) ? 'wing' : ''} ${value ? 'pb-locked' : ''} ${t.sweepers.includes(i) ? 'sweeper' : ''}" role="img" aria-label="${label}">${value ? gem(value, t.sweepers.includes(i)) : jewel}</div>`
+        const label = !d.usable(t, i) ? 'Bolted socket' : value ? worth(g, value) + ' points' : 'Empty socket'
+        return `<div class="pb-socket ${d.wing(i) ? 'wing' : ''} ${value ? 'pb-locked' : ''} ${t.sweepers.includes(i) ? 'sweeper' : ''}" role="img" aria-label="${label}">${value ? gem(g, value, t.sweepers.includes(i)) : jewel}</div>`
       })
       .join('')}${shutter('left')}${shutter('right')}</div>
     ${
@@ -90,7 +93,7 @@ export const diamond: Mount = (host, g, act) => {
         ? `<div class="pb-tools">${g.offer
             .map((n) => {
               const tool = d.tools[n]
-              return `<button type="button" class="pb-tool pb-primary" data-tool="${n}">${icon(tool.id)}<span><strong>${tool.name}</strong>${tool.text}</span></button>`
+              return `<button type="button" class="pb-tool pb-primary" data-tool="${n}">${icon(tool.id)}<span><strong>${tool.name}</strong>${tool.text.replace('+' + d.cutBonus, '+' + worth(g, d.cutBonus))}</span></button>`
             })
             .join('')}</div>`
         : `<div class="pb-guide">${hint(g)}</div>${spinButton('Respin')}`
@@ -125,16 +128,16 @@ async function fit(host: HTMLElement, after: Game, fx: Fx) {
   } else if (id === 'cut') {
     for (const [i, value] of after.tray.diamonds.entries()) {
       if (!value) continue
-      sockets[i].innerHTML = gem(value, after.tray.sweepers.includes(i))
+      sockets[i].innerHTML = gem(after, value, after.tray.sweepers.includes(i))
       sockets[i].classList.add('pb-arrival')
       const [x, y] = centre(host, sockets[i])
-      scoreFlag(host, x, y, '+' + d.cutBonus)
+      scoreFlag(host, x, y, '+' + worth(after, d.cutBonus))
       spray(host, x, y, 'ice', 4, 12)
       fx.sound('lock')
       if (!(await fx.wait(120))) return
     }
-    $(host, '.pb-tally')!.textContent = String(d.worth(after.tray))
-    readout(host, `Every diamond +${d.cutBonus}`)
+    $(host, '.pb-tally')!.textContent = String(haul(after))
+    readout(host, `Every diamond +${worth(after, d.cutBonus)}`)
     await fx.hold(850)
   } else {
     sockets.forEach((el, i) => {
@@ -191,7 +194,7 @@ export const lock: Reveal = async (host, before, after, fx) => {
       hit = true
       diamonds[i] = l.value
       total += l.value
-      sockets[i].innerHTML = gem(l.value, l.sweep > 0)
+      sockets[i].innerHTML = gem(before, l.value, l.sweep > 0)
       sockets[i].classList.add('pb-locked', 'pb-arrival')
       sockets[i].classList.toggle('sweeper', l.sweep > 0)
       const [x, y] = centre(host, sockets[i])
@@ -200,7 +203,7 @@ export const lock: Reveal = async (host, before, after, fx) => {
     if (hit) {
       fx.sound('lock')
       thump(host, 0.7)
-      if (line) line.textContent = String(total)
+      if (line) line.textContent = String(worth(before, total))
     } else if (c > 0 && c < 4) fx.sound('tick')
     if (!(await fx.wait(hit ? 290 : 130))) return
   }
@@ -214,28 +217,28 @@ export const lock: Reveal = async (host, before, after, fx) => {
     if (!(await fx.wait(420 + others.length * 70))) return
     diamonds[l.index] += l.sweep
     const label = $(sockets[l.index], 'b')
-    if (label) label.className = 'd' + String(diamonds[l.index]).length
+    if (label) label.className = 'd' + String(worth(before, diamonds[l.index])).length
     fx.sound('win')
     sockets[l.index].classList.remove('pb-arrival')
     const [x, y] = centre(host, sockets[l.index])
-    scoreFlag(host, x, y - 5, '+' + l.sweep, 'hot')
+    scoreFlag(host, x, y - 5, '+' + worth(before, l.sweep), 'hot')
     spray(host, x, y, 'gold', 10, 24)
-    if (!(await fx.count(label, l.value, diamonds[l.index], 520))) return
+    if (!(await fx.count(label, worth(before, l.value), worth(before, diamonds[l.index]), 520))) return
     total += l.sweep
-    if (line) line.textContent = String(total)
+    if (line) line.textContent = String(worth(before, total))
     readout(host, '')
   }
   const done = after.phase === 'done'
   const full = d.isFull(after.tray)
   if (full) {
     fx.sound('fanfare')
-    readout(host, `Full tray! +${d.fullBonus[Number(d.has(after.tray, 'wings'))]}`)
+    readout(host, `Full tray! +${worth(after, d.fullBonus[Number(d.has(after.tray, 'wings'))])}`)
     sockets.forEach((el, i) => {
       el.style.setProperty('--i', String(i))
       el.classList.add('pb-wave')
     })
     spray(host, 50, 42, 'ice', 20, 50)
-    if (!(await fx.count(line, total, after.bonus, 900))) return
+    if (!(await fx.count(line, worth(before, total), after.bonus, 900))) return
     if (!(await fx.wait(420))) return
   }
   $(host, '.pb-sub')!.innerHTML = status(after)
