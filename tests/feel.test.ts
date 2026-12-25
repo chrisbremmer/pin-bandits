@@ -17,9 +17,10 @@ import { supply } from '../src/shot'
 import { advance, start, type Action, type Game, type Mode, type Physics } from '../src/rules'
 import { decode, encode, replay, version } from '../src/challenge'
 import { draw } from '../src/games/setup'
-import { allows, nudgesLeft, saves, twistById } from '../src/games/twist'
+import { allows, nudgesLeft, onBoard, saves, twistById, twists } from '../src/games/twist'
 import { aim, aimY, saveAimY } from '../src/aim'
-import { Flight, hover } from '../src/flight'
+import { cues, Flight, hover } from '../src/flight'
+import { dice, stroll } from '../src/moves'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
 import { fields, frames, ledger, moves, options, type Recorded } from './untwisted'
@@ -164,6 +165,47 @@ test('a heist has two saves, fewer where nudges are rationed, and none where eve
   // Unless the job is about where a ball lands.
   const job = { kind: 'cups', cups: [0, 6], count: 2, pay: 250 } as const
   assert.equal(nudgesLeft(start(5, undefined, { ...pockets, job: { ...job, cups: [0, 6] } }, 'save')), saves)
+})
+
+test('a heist with a twist and the save replays exactly, and is refused wherever either would be', () => {
+  let carried = 0
+  for (const [i, twist] of twists.entries())
+    for (let k = 0; k < 5; k++) {
+      const seed = 5 * i + k,
+        name = twist.name + ' on ' + seed
+      const g = stroll(start(seed, undefined, twist, 'save'), dice(seed))
+      const list = replay(g)
+      assert.deepEqual(bare(list.at(-1)!), bare(g), name)
+      // Its twist, its physics and its inputs say it all, in a file as much as in memory.
+      const kept: Game = JSON.parse(JSON.stringify(bare(g)))
+      const again = kept.actions.reduce(advance, start(seed, undefined, kept.twist, kept.physics))
+      assert.deepEqual(bare(again), bare(g), name)
+      // Carried or not, a ball pays on the glass what the rules pay, at the house's prices.
+      for (const [at, was] of list.entries()) {
+        if (was.phase !== 'setup') break
+        const next = list[at + 1]
+        const job = next.events.find((e) => e.action === at && e.label === 'Job done')?.points ?? 0
+        const shown = sum(cues(next.paths, { ...was, theme: 'setup', ...onBoard(was) }))
+        assert.equal(shown + job, next.setup - was.setup, name)
+        carried += next.nudged - was.nudged
+      }
+      assert.throws(() => encode(g), /has no challenge code$/, name)
+      // Every save the house deals can be spent, and not one more.
+      let spent = start(seed, undefined, twist, 'save')
+      while (nudgesLeft(spent)) spent = advance(spent, drop(spent.step, 1, 1))
+      assert.equal(spent.phase, 'setup')
+      assert.throws(() => advance(spent, drop(spent.step, 1, 1)), /^Error: Invalid heist action$/, name)
+    }
+  assert.ok(carried > 40, 'saves were used along the way: ' + carried)
+  supply(reader(table.shots))
+  try {
+    for (const twist of twists) {
+      assert.throws(() => start(3, undefined, twist, 'save'), needsPhysics)
+      assert.equal(start(3, undefined, twist).physics, undefined)
+    }
+  } finally {
+    supply(shoot)
+  }
 })
 
 test('the chalk line is the first part of the real flight, whatever the rail, the nudge or the physics', () => {

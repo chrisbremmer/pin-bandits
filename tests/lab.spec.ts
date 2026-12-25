@@ -1,7 +1,9 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import * as bank from '../src/bank'
 import { cups as printed } from '../src/games/setup'
-import { twistById, twists } from '../src/games/twist'
+import { nudgesLeft, twistById, twists } from '../src/games/twist'
+import { initPhysics } from '../src/physics'
+import { advance, start } from '../src/rules'
 
 const phone = { width: 390, height: 844 }
 const command = (page: Page, id: string) => page.locator('[data-cmd="' + id + '"]')
@@ -350,3 +352,43 @@ test('every twist leaves the controls on screen on a phone held sideways', async
     }
   }
 })
+
+const labels = { today: 'Lab heist', line: 'Lab · aim line', save: 'Lab · the save' }
+for (const feel of ['today', 'line', 'save'] as const)
+  test('every entry in the Lab starts, and drops as the rules say: ' + feel, async ({ page }) => {
+    test.setTimeout(120000)
+    await initPhysics()
+    const errors = await rigged(page, 'dead-centre')
+    const before = await books(page)
+    const list = async () => {
+      await command(page, 'options').click()
+      await command(page, 'lab').click()
+      await command(page, 'lab:feel-' + feel).click()
+    }
+    await list()
+    const entries = dialog(page).locator('[data-cmd^="lab:"]:not([data-cmd^="lab:feel-"])')
+    const ids = await entries.evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.cmd!.slice(4)))
+    expect(ids).toEqual(['readable', 'plain', ...twists.map((t) => t.id)])
+    for (const id of ids) {
+      // The first entry is the readable drop, wherever the switch stands.
+      const own = id === 'readable' ? 'save' : feel
+      const twist = twistById(id)
+      const g = start(0, undefined, twist, own === 'save' ? 'save' : undefined)
+      await command(page, 'lab:' + id).click()
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(page.locator('#best')).toHaveText(labels[own])
+      await expect(page.locator('#tracker .twist b')).toHaveText(twist ? [twist.name] : [])
+      // Chalk and saves are on the glass only where this feel has them, and as many as the house deals.
+      const glass = page.locator('#board canvas')
+      if (own === 'today') await expect(glass).not.toHaveAttribute('data-aim')
+      else await expect(glass).toHaveAttribute('data-aim', /^3/)
+      const said = (await glass.getAttribute('aria-label'))!.match(/Saves left: (\d)/)?.[1]
+      expect(said, id).toBe(own === 'save' ? String(nudgesLeft(g)) : undefined)
+      await shoot(page, 3, 1)
+      const { setup } = advance(g, { type: 'drop', lane: 2, rail: 1 })
+      await expect(page.locator('#score'), id).toHaveText(String(setup).padStart(4, '0'))
+      await list()
+    }
+    expect(await books(page)).toBe(before)
+    expect(errors).toEqual([])
+  })

@@ -454,6 +454,25 @@ test('a hosted league deals and checks every kind of day from the shot table alo
   assert.equal(ada.play(plan()).kind, 'blind', 'nor has the run been spent')
 })
 
+test('a day keeps the whole of its twist, and its runs replay under it from the record', () => {
+  for (const [k, twist] of twists.entries()) {
+    const l = league({ twist: () => twist })
+    const ada = l.enroll('Ada')
+    const crew = l.crew('Owls', ada)
+    const { seed, rules } = ada.ask('daily', { day })
+    assert.deepEqual(rules, twist, 'a page is told every one of its rules')
+    const run = wander(seed, k, rules)
+    // The league plays the printed board. A run that asks for any other is not one of its own.
+    assert.throws(() => ada.ask('submit', { day, actions: run, physics: 'save' }), code('invalid'))
+    const { score } = ada.play(run)
+    assert.equal(score, replay(seed, run, twist), twist.name)
+    l.reopen()
+    const kept = ada.ask('intel', { day, crew })
+    assert.deepEqual(kept.rules, twist)
+    assert.equal(replay(seed, kept.routes[0].actions, kept.rules), score, twist.name)
+  }
+})
+
 test('a tampered, truncated or over-long run is refused and changes nothing', () => {
   const l = league()
   const ada = l.enroll('Ada')
