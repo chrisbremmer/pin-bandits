@@ -168,7 +168,7 @@ test('the readable drop: chalk to aim by, two saves above the cups, and the book
     await expect(el).toBeInViewport({ ratio: 1 })
   // What to do here is said under the Drop button, ahead of the menu.
   const hint = page.locator('#tracker .goal')
-  await expect(hint).toHaveText('Chalk shows the first bounces. Two saves move a ball one cup over.')
+  await expect(hint).toHaveText('The line shows the first bounces. Two saves move a ball one cup over.')
   await expect(hint).toBeInViewport({ ratio: 1 })
   const [said, menu] = [(await hint.boundingBox())!, (await page.locator('nav').boundingBox())!]
   expect(said.y + said.height).toBeLessThanOrEqual(menu.y + 1)
@@ -183,7 +183,7 @@ test('the readable drop: chalk to aim by, two saves above the cups, and the book
     await expect(canvas(page)).toHaveAttribute('data-aim', lines[lane])
     await expect(canvas(page)).toHaveAttribute(
       'aria-label',
-      new RegExp(`The chalk line from this chute tags ${rings(lines[lane])} more\\. Saves left: 2\\.$`),
+      new RegExp(`The line from this chute tags ${rings(lines[lane])} more\\. Saves left: 2\\.$`),
     )
   }
   // The rail is below the line. Tilting it rubs nothing out.

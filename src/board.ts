@@ -343,7 +343,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         ', ' +
         o.tags.length +
         ' tags.' +
-        (aiming() ? ' The chalk line from this chute tags ' + fresh().length + ' more.' : '') +
+        (aiming() ? ' The line from this chute tags ' + fresh().length + ' more.' : '') +
         (o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : '') +
         (o.mark
           ? ` A ringed ${['moon', 'star', 'bolt'][Math.floor(o.mark[0] / 3)]} pays ${markPay.symbol} more, and cup ${o.mark[1] + 1} ${markPay.cup} more.`

@@ -16,7 +16,7 @@ export const feels = {
     short: 'Line + save',
     name: 'the aim line and the save',
     label: 'Lab · the save',
-    hint: 'Chalk shows the first bounces. Two saves move a ball one cup over.',
+    hint: 'The line shows the first bounces. Two saves move a ball one cup over.',
   },
 }
 export type Feel = keyof typeof feels
