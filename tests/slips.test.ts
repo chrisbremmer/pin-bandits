@@ -41,8 +41,9 @@ const framed = (cup: number, y: number) => [
   paper('the frame', { x: ((cup + 0.5) * 600) / 7, y: 689.5, w: 82, h: 55 }),
   paper('the tag over the frame', { x: ((cup + 0.5) * 600) / 7, y, w: 78, h: 32 }),
 ]
-/** As full as a board gets: every chute pays, and a nudge costs one way and pays the other. */
-const full = { chutes: [285, 1175, 75, 100, 285], nudge: [-175, 175] }
+/** As full as a board gets: every chute pays, and a nudge costs one way and pays
+ * the other. No four gadgets pay more than the highest of these on one drop. */
+const full = { chutes: [280, 1460, 70, 100, 280], nudge: [-980, 960] }
 
 test('on all five locations the slips stay off the ball, the gold pins, the marks and each other', () => {
   for (const nudge of [full.nudge, [...full.nudge].reverse()])
@@ -95,6 +96,15 @@ test('over the arrows a nudge’s slips stay off the ball and off the mark it is
         }
   // The arrow is where the player looks, so the wall is the exception.
   assert.ok(over > 9 * wall, `${over} over an arrow, ${wall} on a wall`)
+})
+
+test('the most a kit can pay fits on its slip', () => {
+  // The widest sign or figure of the type is 0.62 of its size, the edge takes 3,
+  // and a phone shows a board unit as little as 0.6 pixels wide.
+  for (const s of [...chuteSlips(full, 2), ...nudgeSlips(full)]) {
+    assert.ok(0.62 * s.size * s.text.length <= s.w - 3, `${s.text} at ${s.size} on ${s.w}`)
+    assert.ok(s.size >= 19, `${s.text} at ${s.size}`)
+  }
 })
 
 test('the highest chute stands out, a cost looks like one, and nothing is said where nothing changes', () => {

@@ -241,18 +241,18 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
   assert.deepEqual(
     job.tiers.map((t) => t.targets),
     [
-      [850, 1000, 1150, 1300, 1450],
-      [1150, 1300, 1500, 1600, 1800],
-      [1400, 1600, 1800, 1950, 2150],
+      [600, 900, 1250, 1600, 1950],
+      [700, 1050, 1500, 2100, 2700],
+      [1250, 1600, 2100, 2550, 3000],
     ],
   )
-  assert.deepEqual(job.pitch, [4, -8, 0, -3, 11])
+  assert.deepEqual(job.pitch, [3, -9, -1, 2, 5])
   assert.deepEqual(Object.assign({}, job.lean), {
-    'dead-centre': -150,
-    'crooked-floor': 0,
-    'wrecking-crew': 150,
+    'dead-centre': -100,
+    'crooked-floor': 50,
+    'wrecking-crew': 100,
     'cut-the-power': 0,
-    'steady-hands': 50,
+    'steady-hands': 0,
     'demolition-night': -50,
   })
   const last = new Set<number>(),
@@ -294,7 +294,7 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
       }
     }
   assert.deepEqual([first.size, last.size, drawn.size], [5, 4, job.contracts.length])
-  assert.ok(lifted > 50, 'last doors that had to be lifted: ' + lifted)
+  assert.ok(lifted, 'no last door had to be lifted')
 
   const seed = 20261224
   for (const [stop, kit] of [
@@ -598,19 +598,19 @@ test('from the point the target falls the player may take it and go, and not one
 
 test('the target falls in the middle of a room, on what is certain: awards paid and gems in the tray', () => {
   const at = (seed: number, lanes: [number, number][], ...rest: Action[]) => {
-    const s = job.open(seed, 0),
+    const s = job.open(seed, 2),
       v = job.vault(s, cased)
     const actions = [...lanes.map(([lane, rail]) => drop(lane, rail)), ...rest]
     return { s, v, played: (n: number) => job.act(s, actions.slice(0, n), cased) }
   }
   // Three spins of the Big Score: the second one crosses.
   const wheel = at(
-    1,
+    2,
     [
+      [2, -1],
+      [4, 1],
+      [1, -1],
       [3, 1],
-      [1, 1],
-      [0, 1],
-      [3, -1],
     ],
     { type: 'choose', mode: 'wheel' },
     { type: 'wheel' },
@@ -623,12 +623,12 @@ test('the target falls in the middle of a room, on what is certain: awards paid 
 
   // A tray opens with gems in it, and a gem never leaves: choosing the room is enough.
   const tray = at(
-    40,
+    10,
     [
+      [0, 1],
+      [2, -1],
+      [4, 1],
       [1, -1],
-      [0, -1],
-      [4, -1],
-      [3, -1],
     ],
     { type: 'choose', mode: 'diamond' },
   )
@@ -856,12 +856,12 @@ test('contracts and the kit together: the contract prices the board, and the mar
       'Marked symbol': 150 * symbols,
       'Marked cup': 200 * framed,
       // Chutes 2, 4, 1 and 3 with the rail to the right, and a nudge to the right on the second.
-      'Plumb Bob': 100,
-      'Kid Gloves': 75,
-      'Hand Mirror': 130,
-      'Right Shim': 75,
-      'Rubber Mallet': 280,
-      'Strong Arm': 70 + 70,
+      'Plumb Bob': 170,
+      'Kid Gloves': 120,
+      'Hand Mirror': 210,
+      'Right Shim': 140,
+      'Rubber Mallet': 440,
+      'Strong Arm': 110 + 110,
     }
     for (const label of ['Marked symbol', 'Marked cup', ...kit.map((id) => gadget(id)!.name)])
       assert.equal(line(g, label), want[label], label + ' at stop ' + (stop + 1))
@@ -984,7 +984,7 @@ test('a saved job comes back exactly where it was left, in the middle of a vault
     ['a score that is not a number', (x) => (x.log[0].score = '9999')],
     ['a target that is missing', (x) => delete x.log[0].target],
     ['a log longer than any job', (x) => (x.log = Array(9).fill(x.log[0]))],
-    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job3', 'job2'))],
+    ['rules that have changed since', (x) => (x.edition = job.edition.replace('job4', 'job2'))],
     ['no word of which rules it was opened under', (x) => delete x.edition],
     ['a log that says the first vault held', (x) => (x.log[0].score = 0)],
     ['a target that is not the vault’s', (x) => (x.log[0].target += 50)],

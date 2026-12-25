@@ -13,7 +13,7 @@ import { shoot, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
-export const edition = version + '-job3'
+export const edition = version + '-job4'
 export const stops = 5
 /** The alarm that ends the job. */
 export const alarms = 3
@@ -40,21 +40,21 @@ export const tiers: Tier[] = [
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [850, 1000, 1150, 1300, 1450],
+    targets: [600, 900, 1250, 1600, 1950],
   },
   {
     id: 'journeyman',
     name: 'Journeyman Scale',
     blurb: 'Honest targets for a steady hand.',
     stamp: 'Paid in full',
-    targets: [1150, 1300, 1500, 1600, 1800],
+    targets: [700, 1050, 1500, 2100, 2700],
   },
   {
     id: 'master',
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1400, 1600, 1800, 1950, 2150],
+    targets: [1250, 1600, 2100, 2550, 3000],
   },
 ]
 
@@ -71,11 +71,11 @@ export const contracts = [
 ]
 /** What a contract adds to its vault's target, so that none is the easy draw. */
 export const lean: Record<string, number> = {
-  'dead-centre': -150,
-  'crooked-floor': 0,
-  'wrecking-crew': 150,
+  'dead-centre': -100,
+  'crooked-floor': 50,
+  'wrecking-crew': 100,
   'cut-the-power': 0,
-  'steady-hands': 50,
+  'steady-hands': 0,
   'demolition-night': -50,
 }
 /** What the Getaway pays on a job, in percent. It is always open and cannot be
@@ -84,7 +84,7 @@ export const lean: Record<string, number> = {
 export const getaway = 50
 /** Percent a location moves a target, in venue order: Neon Vegas scores low and
  * the Underworld high, and a job must not be won or lost on where it ends. */
-export const pitch = [4, -8, 0, -3, 11]
+export const pitch = [3, -9, -1, 2, 5]
 const plain = { id: 'no-contract', name: 'No Contract', blurb: 'The vault as it was built.' }
 
 /** The numbers 0 to n - 1 in an order drawn from the seed, every order as likely as the next. */

@@ -55,57 +55,57 @@ const thumbed: Family[] = ['chute', 'foot', 'hand']
 // is worth to somebody who plays for it comes by accident to somebody who does
 // not. See the gate in that report.
 export const gadgets: Gadget[] = [
-  make('chute', 'Left Glove', 100, 'A drop from chute 1 pays #.', { earns: (d) => d.lane === 0 }),
-  make('chute', 'Plumb Bob', 100, 'A drop from chute 3 pays #.', { earns: (d) => d.lane === 2 }),
-  make('chute', 'Right Glove', 100, 'A drop from chute 5 pays #.', { earns: (d) => d.lane === 4 }),
-  make('foot', 'Doorstop', 100, 'The same chute as your last drop pays #.', {
+  make('chute', 'Left Glove', 210, 'A drop from chute 1 pays #.', { earns: (d) => d.lane === 0 }),
+  make('chute', 'Plumb Bob', 170, 'A drop from chute 3 pays #.', { earns: (d) => d.lane === 2 }),
+  make('chute', 'Right Glove', 210, 'A drop from chute 5 pays #.', { earns: (d) => d.lane === 4 }),
+  make('foot', 'Doorstop', 200, 'The same chute as your last drop pays #.', {
     earns: (d, past) => d.lane === was(past),
   }),
-  make('foot', 'Right Boot', 130, 'One chute right of your last drop pays #.', {
+  make('foot', 'Right Boot', 230, 'One chute right of your last drop pays #.', {
     earns: (d, past) => d.lane === was(past) + 1,
   }),
-  make('foot', 'Left Boot', 130, 'One chute left of your last drop pays #.', {
+  make('foot', 'Left Boot', 230, 'One chute left of your last drop pays #.', {
     earns: (d, past) => d.lane === was(past) - 1,
   }),
-  make('foot', 'Hand Mirror', 130, 'The chute opposite your last one pays #. Chute 3 has no opposite.', {
+  make('foot', 'Hand Mirror', 210, 'The chute opposite your last one pays #. Chute 3 has no opposite.', {
     earns: (d, past) => d.lane === 4 - was(past) && d.lane !== 2,
   }),
-  make('foot', 'Long Rope', 110, 'Moving three chutes or more pays #.', {
+  make('foot', 'Long Rope', 210, 'Moving three chutes or more pays #.', {
     earns: (d, past) => Math.abs(d.lane - was(past)) >= 3,
   }),
-  make('foot', 'Floor Plan', 320, 'A different chute on every drop pays # on the last.', {
+  make('foot', 'Floor Plan', 530, 'A different chute on every drop pays # on the last.', {
     earns: (d, past, last) => last && new Set([...past, d].map((e) => e.lane)).size > past.length,
   }),
-  make('foot', 'Return Ticket', 220, 'Ending in the chute you began in pays #.', {
+  make('foot', 'Return Ticket', 420, 'Ending in the chute you began in pays #.', {
     earns: (d, past, last) => last && d.lane === past[0]?.lane,
   }),
-  make('hand', 'Left Shim', 75, 'Rail left and nudge left pays #.', {
+  make('hand', 'Left Shim', 140, 'Rail left and nudge left pays #.', {
     earns: (d) => d.rail < 0 && d.nudge < 0,
   }),
-  make('hand', 'Right Shim', 75, 'Rail right and nudge right pays #.', {
+  make('hand', 'Right Shim', 140, 'Rail right and nudge right pays #.', {
     earns: (d) => d.rail > 0 && d.nudge > 0,
   }),
-  make('hand', 'Kid Gloves', 75, 'Every drop before your first nudge pays #.', {
+  make('hand', 'Kid Gloves', 120, 'Every drop before your first nudge pays #.', {
     earns: (d, past) => !nudges([...past, d]),
   }),
-  make('hand', 'Rubber Mallet', 280, 'Exactly one nudge in the vault pays # on the last drop.', {
+  make('hand', 'Rubber Mallet', 440, 'Exactly one nudge in the vault pays # on the last drop.', {
     earns: (d, past, last) => last && nudges([...past, d]) === 1,
   }),
-  make('hand', 'Spirit Level', 100, 'The same rail and nudge as your last drop pays #.', {
+  make('hand', 'Spirit Level', 160, 'The same rail and nudge as your last drop pays #.', {
     earns: (d, past) => d.rail === past.at(-1)?.rail && d.nudge === past.at(-1)?.nudge,
   }),
   // These five read the fifteen above and never each other, so the order of a kit changes nothing.
-  reader('Ring of Keys', 40, 'Every gadget that pays on a drop adds #, kit gadgets aside.', thumbed),
+  reader('Ring of Keys', 60, 'Every gadget that pays on a drop adds #, kit gadgets aside.', thumbed),
   reader(
     'Matched Set',
-    130,
+    160,
     'Two or more gadgets paying on one drop add #, kit gadgets aside.',
     thumbed,
     (paid) => Number(paid > 1),
   ),
-  reader('Oil Can', 70, 'Your chute gadgets pay # more.', ['chute']),
-  reader('Dance Card', 70, 'Your footwork gadgets pay # more.', ['foot']),
-  reader('Strong Arm', 70, 'Your rail and nudge gadgets pay # more.', ['hand']),
+  reader('Oil Can', 110, 'Your chute gadgets pay # more.', ['chute']),
+  reader('Dance Card', 130, 'Your footwork gadgets pay # more.', ['foot']),
+  reader('Strong Arm', 110, 'Your rail and nudge gadgets pay # more.', ['hand']),
 ]
 export const gadget = (id: string) => gadgets.find((g) => g.id === id)
 

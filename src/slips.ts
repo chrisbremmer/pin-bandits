@@ -18,10 +18,17 @@ export interface Slip extends Spot {
   text: string
   w: number
   h: number
+  /** Of the type, which shrinks to keep a four-figure sum on its paper. */
+  size: number
   /** Worth more than another chute, or a cost. The rest are plain. */
   look: '' | 'best' | 'cost'
 }
-const signed = (points: number) => (points < 0 ? '−' : '+') + Math.abs(points)
+/** A sign or a figure of the board's type is at most 0.62 of its size wide, and
+ * the edge of the paper takes 3. */
+const printed = (points: number, w: number) => {
+  const text = (points < 0 ? '−' : '+') + Math.abs(points)
+  return { text, w, size: Math.min(24, Math.floor((w - 3) / (0.62 * text.length))) }
+}
 
 /** One slip for every chute that pays. It hangs between the chute and the gold
  * pin below it, and in the mouth of the chute that holds the ball. The highest
@@ -33,10 +40,9 @@ export function chuteSlips({ chutes }: Asks, chosen: number): Slip[] {
     points
       ? [
           {
-            text: signed(points),
+            ...printed(points, 62),
             x: lanes[i],
             y: i === chosen ? 13 : 61,
-            w: 62,
             h: 28,
             look: apart && points === most ? 'best' : '',
           } as Slip,
@@ -55,5 +61,5 @@ export const nudgeSlips = ({ nudge }: Asks, arrows?: Spot[], mark?: Spot): Slip[
     const wall = { x: i ? 569 : 31, y: gateY + 35 },
       over = arrows && { x: arrows[i].x, y: arrows[i].y - 49 }
     const at = over && !(mark && hides(over, mark)) ? over : wall
-    return [{ ...at, text: signed(points), w: 56, h: 30, look: points < 0 ? 'cost' : 'best' } as Slip]
+    return [{ ...at, ...printed(points, 56), h: 30, look: points < 0 ? 'cost' : 'best' } as Slip]
   })

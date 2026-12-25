@@ -735,10 +735,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   /** The symbol with the ring, wherever this drop has it. */
   const marked = () => fit(venue, view.step).find((p) => p.id === view.mark?.[0])
   function post(slips: Slip[]) {
-    for (const { x, y, w, h, text, look } of slips) {
+    for (const { x, y, w, h, text, size, look } of slips) {
       const paper = look === 'best' ? chalk : look ? '#e9a48c' : '#d9c79a'
       box(c, x - w / 2, y - h / 2, w, h, 8, paper, '#1a0d08', 3)
-      label(c, text, x, y + 1, 24, '#1a0d08')
+      label(c, text, x, y + 1, size, '#1a0d08')
     }
   }
   /** What the kit pays on this drop: at the chutes until the ball is let go, then
