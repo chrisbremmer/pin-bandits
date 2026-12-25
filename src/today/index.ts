@@ -1289,6 +1289,8 @@ export function createToday(house: House, ticket: HTMLElement) {
   return {
     boot,
     go: (id: string) => void go(id),
+    /** The calendar day here. In a demo it may be days ahead of the device's. */
+    day: today,
     /** What the table holds now. An ordinary heist, the Lab or a party may have
      * taken it, and an interrupted run waits for its player as it was. */
     table(frame?: Frame) {
