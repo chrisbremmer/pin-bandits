@@ -552,7 +552,7 @@ export function jobDesk(host: Host) {
           to > 0
             ? `<b>${n(to)} to go.</b> ${!best ? 'The Getaway never pays that much here.' : best < 0.15 ? (ways.length > 1 ? 'Both are long shots.' : 'It is a long shot.') : ways.length > 1 ? 'A throw can make it, or a safe you pick.' : ways[0] === 'getaway' ? 'A throw can make it.' : 'A safe you pick can make it.'}`
             : bonus()
-        }</p>${to > 0 ? (best ? '' : off('red')) : button('job:go', 'Take it and go', 'red')}<p class="fine">Picked blind: ${n(plays)} plays of each room, and every way through this Getaway.</p></div>`
+        }</p>${to > 0 ? (best ? '' : off('red')) : button('job:go', 'Take it and go', 'red')}<p class="fine">These odds come from ${n(plays)} plays of each room, picked blind, and from every way through this Getaway.</p></div>`
       },
       odds(g, door) {
         const to = need(g),

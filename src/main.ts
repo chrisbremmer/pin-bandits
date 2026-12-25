@@ -1652,8 +1652,8 @@ async function boot() {
   window.onhashchange = (e) => {
     if (addressed(location.hash)) {
       go('today:open')
-      // A vault of the job on the table keeps its address until today's has one. A card of the job's is gone.
-      if (e.oldURL.endsWith('#job') && frame) clearHash(e.oldURL)
+      // The job keeps its address until today's vault has its table.
+      if (e.oldURL.endsWith('#job')) clearHash(e.oldURL)
       return
     }
     const code = party.takeInvite()
