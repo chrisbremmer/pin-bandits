@@ -337,6 +337,7 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
     )
   }
   for (const id of job.contracts) assert.ok(twistById(id) && id in job.lean, id)
+  assert.equal(job.lean['dead-centre'], Math.min(...Object.values(job.lean)))
   const last = new Set<number>(),
     first = new Set<number>(),
     drawn = new Set<string>()
@@ -355,6 +356,8 @@ test('a job is dealt from its seed and its tier, the same every time', () => {
         [false, false, true, false, true],
       )
       assert.notEqual(plan[2].contract!.id, plan[4].contract!.id)
+      // The contract that takes the most off a target is never the last door's.
+      assert.notEqual(plan[4].contract!.id, 'dead-centre')
       for (const [i, s] of plan.entries()) {
         if (s.contract) {
           assert.ok(job.contracts.includes(s.contract.id))

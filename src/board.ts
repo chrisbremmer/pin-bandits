@@ -654,7 +654,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   /** A job's marks, chalked on the glass: a ring round the symbol and a frame
    * round the cup, each tagged with what it pays. Dashes and white set them
    * apart from the neon marker by shape as well as colour. */
-  function marks() {
+  function marks(t: number) {
     if (!view.mark) return
     const [id, cup] = view.mark
     const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
@@ -701,8 +701,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     }
     const x = cup * well
     dashed(() => c.roundRect(x + 5, 665, well - 10, 49, 7))
-    // Clear of the neon marker, which may stand on the same cup.
-    tag('+' + markPay.cup, clamp(x + well / 2, 42, width - 42), venue === 1 ? 600 : 634, true)
+    // Step above the neon marker while it stands on the same cup.
+    const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === cup ? 600 : 634
+    tag('+' + markPay.cup, clamp(x + well / 2, 42, width - 42), y, true)
   }
 
   function trailOf(r: Run, t: number, tint: string[], count: number) {
@@ -989,7 +990,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       )
     }
     marker(t)
-    marks()
+    marks(t)
     if (view.gold >= 0) {
       // Step above the neon marker while it stands on the same cup.
       const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647

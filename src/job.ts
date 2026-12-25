@@ -94,7 +94,9 @@ export interface Stop {
 }
 /** The five stops of a job: where each is, what it has to score and the contract it carries. */
 export function tour(seed: number, tier: number): Stop[] {
-  const rules = shuffled(seed, 'contract', 0, contracts.length)
+  const rules = shuffled(seed, 'contract', 0, contracts.length).slice(0, 2)
+  // Dead Centre takes the most off a target. The last door should not look the smaller for it.
+  if (contracts[rules[1]] === 'dead-centre') rules.reverse()
   const order = shuffled(seed, 'tour', 0, stops)
   // The Underworld is a stop on the way, never the last door of the night.
   const deep = order.indexOf(4)

@@ -399,6 +399,7 @@ dialog .tool {
   margin: 4px 0;
   font-size: 16px;
   text-align: left;
+  text-wrap: pretty;
 }
 
 /* A finished heist of the job: plain figures. */
@@ -417,6 +418,7 @@ dialog .where + .climb {
   position: relative;
 }
 .cracked h2,
+.press h2,
 .jobplate span {
   text-wrap: balance;
 }
