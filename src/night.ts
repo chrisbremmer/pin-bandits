@@ -235,9 +235,9 @@ export const stuck = (sheet: job.Sheet) =>
   sheet.log.filter((e) => !job.cracked(e)).map(({ stop, score, target }) => ({ stop, short: target - score }))
 
 const nightOf = new Map<number, string | undefined>()
-/** The night a job was dealt for. A sheet has the seed and not the date. */
-function dayOf({ seed: dealt }: job.Sheet) {
-  if (!nightOf.has(dealt)) {
+/** The night a job was dealt for, if it was for one. A sheet has the seed and not the date. */
+function dayOf({ seed: dealt, tier }: job.Sheet) {
+  if (tier === job.tonight && !nightOf.has(dealt)) {
     let n = 20800
     while (n < 46656 && seed(dated(n)) !== dealt) n++
     nightOf.set(dealt, n < 46656 ? dated(n) : undefined)
@@ -325,8 +325,9 @@ const where = ({ seed, tier }: job.Sheet, stop: number) => venues[job.tour(seed,
  * nobody's in particular. Of one that ended early it is where, and what was missing. Nothing
  * for a go that is still on. */
 export function story(sheet: job.Sheet, shots?: Shoot): string {
-  const day = over(sheet) && dayOf(sheet)
-  return day ? told({ day, sheet }, shots) : ''
+  // A job of one's own has no date, and no names here to say where it ended.
+  const day = dayOf(sheet) ?? (sheet.state === 'done' ? dated(sheet.seed % 20000) : '')
+  return day && over(sheet) ? told({ day, sheet }, shots) : ''
 }
 
 /** What goes in a chat ahead of the link, as whoever sends it would put it: the game by its name, because
@@ -406,24 +407,93 @@ export function sum(mine: job.Sheet, friends: Pick<Go, 'name' | 'sheet'>[]) {
   return `Both paid ${all(a)}. ${more ? `${more > 0 ? 'You' : name} took ${figure(Math.abs(more))} more.` : 'You took the same, to the point.'}`
 }
 
-/** Two goes at one job in a sentence, by what decided it. */
+const times = ['not once', 'once', 'twice', 'three times']
+const rung = (n: number) => (n ? `with ${low(n)} alarm${n === 1 ? '' : 's'}` : 'without an alarm')
+/** Two goes at one job in one sentence, by what decided it: the vault that only one of them got into,
+ * the place that rang for one and not for the other, or what their balls made. */
 export function between(mine: job.Sheet, { name, sheet }: Pick<Go, 'name' | 'sheet'>, shots?: Shoot): string {
-  const [a, b] = [paid(mine), paid(sheet)],
-    first = against(mine, sheet, shots) > 0
-  if (a !== b)
-    return `${first ? 'You' : name} got further: ${low(Math.max(a, b))} vaults to ${low(Math.min(a, b))}.`
-  if (mine.alarms !== sheet.alarms) {
-    const [few, more] = [mine.alarms, sheet.alarms].sort()
-    return `The same vaults for both of you. ${first ? 'You' : name} rang ${few ? low(few) : 'no'} alarm${few === 1 ? '' : 's'}, against ${low(more)}.`
+  const day = dayOf(mine) ?? '1970-01-01',
+    ahead = against(mine, sheet, shots),
+    say = (...ways: string[]) => capital(turn(ways, day, name))
+  if (!ahead)
+    return same(mine, sheet) ? 'The very same go, ball for ball.' : 'Nothing between you, not a point.'
+  const [won, held] = ahead > 0 ? [mine, sheet] : [sheet, mine],
+    [who, whom] = ahead > 0 ? ['you', name] : [name, 'you'],
+    whose = who === 'you' ? 'your' : who + '’s',
+    [were, was] = whom === 'you' ? ['you were', 'you'] : [whom + ' was', whom]
+  const end = held.state === 'off' ? `${crew(day)[held.stop]}’s` : ''
+  if (paid(won) !== paid(held)) {
+    const into = deals(won, shots).find((d) => d.stop === held.stop && d.score >= d.target)!,
+      { ball } = fell(into),
+      { short } = stuck(held).at(-1)!
+    const how = ball
+      ? ball === 4
+        ? 'on the last ball'
+        : `with ${ball === 3 ? 'a ball' : low(4 - ball) + ' balls'} to spare`
+      : into.mode === 'dynamite'
+        ? 'with the right safe'
+        : 'by way of the Getaway'
+    return say(
+      `${end} decided it: ${who} got in ${how}, and ${were} ${figure(short)} short.`,
+      `${who} got into ${end} ${how}, where ${were} ${figure(short)} short.`,
+      `${were} ${figure(short)} short at ${end}, and ${who} got in ${how}.`,
+    )
   }
-  const ahead = Math.abs(aimed(mine, shots) - aimed(sheet, shots))
-  if (!ahead) return 'Nothing between you, not a point.'
-  return `Level on vaults and alarms. ${first ? 'Your' : name + '’s'} balls made ${figure(ahead)} more.`
+  // The vault that made the most of the difference, of those that both have cracked.
+  const most = (of: (s: job.Sheet, stop: number) => number) =>
+    Array.from({ length: paid(won) }, (_, stop) => of(won, stop) - of(held, stop)).reduce(
+      (top, n, stop, all) => (n > all[top] ? stop : top),
+      0,
+    )
+  if (won.alarms !== held.alarms) {
+    const alarms = (s: job.Sheet, stop: number) =>
+        s.log.filter((e) => e.stop === stop && !job.cracked(e)).length,
+      stop = most((s, at) => -alarms(s, at))
+    return say(
+      `you both cracked ${all(stops)}, and ${inside(where(won, stop))} made the difference: it rang ${times[alarms(held, stop)]} for ${was} and ${times[alarms(won, stop)]} for ${who}.`,
+      `${all(stops)} for both of you, ${who} ${rung(won.alarms)} and ${was} with ${low(held.alarms)}.`,
+    )
+  }
+  const more = figure(Math.abs(aimed(won, shots) - aimed(held, shots))),
+    stop = most((s, at) => made(deals(s, shots).find((d) => d.stop === at && d.score >= d.target)!))
+  return end
+    ? say(
+        `${end} stopped you both, and on the way there ${whose} balls had made ${more} more.`,
+        `you both ended at ${end}, after ${whose} balls had made ${more} more.`,
+      )
+    : say(
+        `you both cracked ${all(stops)} ${rung(won.alarms)}, and ${whose} balls made ${more} more, thanks to ${inside(where(won, stop))}.`,
+        `nothing in it but the balls, and ${who === 'you' ? 'yours' : whose} made ${more} more, most of all ${at(where(won, stop))}.`,
+      )
 }
+/** A place inside a sentence, and with the word that goes before it. */
+const inside = (place: string) => place.replace(/^The /, 'the ')
+const at = (place: string) => (/Vegas|Underworld/.test(place) ? 'in ' : 'at ') + inside(place)
 
-/** What a night has that others have not, in one sentence. */
+/** What the rule of a night's last vault comes to, for somebody who has not seen its card. */
+const rules: Record<string, string> = {
+  'dead-centre': 'the middle cup pays 150 and the corners 10',
+  'crooked-floor': 'the floor leans right and the right corner pays 200',
+  'wrecking-crew': 'every cup pays 50 and the machines five times over',
+  'cut-the-power': 'all three bolts together bring 250 more',
+  'steady-hands': 'one nudge has to do for all four balls',
+  'demolition-night': 'three bolts open Dynamite at 300%',
+}
+/** What a night has that others have not, in one sentence: its places, the name at the end of its list
+ * and the rule of the last vault. It is as true of tomorrow as of tonight. */
 export function special(day: string): string {
   const plan = job.tour(seed(day), job.tonight),
-    [from, to] = [plan[0], plan.at(-1)!].map(({ venue }) => venues[venue].name)
-  return `From ${from} to ${to}, and the last vault is ${crew(day).at(-1)}’s, under ${plan.at(-1)!.contract!.name}.`
+    [from, by, to] = plan.map(({ venue }) => venues[venue].name),
+    who = crew(day).at(-1)!,
+    rule = rules[plan.at(-1)!.contract!.id]
+  return capital(
+    turn(
+      [
+        `from ${inside(from)} by way of ${inside(by)} to ${inside(to)} for ${who}, where ${rule}.`,
+        `${who} is last on the list, ${at(to)}, where ${rule}.`,
+        `it starts ${at(from)} and ends for ${who} ${at(to)}, where ${rule}.`,
+      ],
+      day,
+    ),
+  )
 }

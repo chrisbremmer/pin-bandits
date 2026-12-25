@@ -456,23 +456,77 @@ test('a story is what decided a go: the last ball, the last chance, the alarms, 
   assert.ok(told.size > 9, [...told].join('\n'))
   // A go that is still on has none.
   assert.equal(night.story(job.open(night.seed('2026-12-25'), job.tonight)), '')
+  // One of five vaults has one once it is done. Where it ended early nobody here knows the name.
+  const five = (s: job.Sheet, roll: Roll): job.Sheet => {
+    while (s.state === 'vault' || s.state === 'offer') {
+      if (s.state === 'offer') {
+        s = job.pick(s, job.offer(s)[0])
+        continue
+      }
+      let g = start(job.vault(s, cased).seed, undefined, job.vault(s, cased).twist)
+      while (g.phase !== 'done') g = advance(g, input(g, roll, 100))
+      s = job.settle(s, g, cased)
+    }
+    return s
+  }
+  const own = Array.from({ length: 12 }, (_, i) => five(job.open(7 + i, 0), dice(i)))
+  assert.ok(own.some((s) => s.state === 'done'))
+  for (const s of own) assert.equal(!!night.story(s, cased), s.state === 'done')
 })
 
-test('two goes are set side by side in one sentence', () => {
-  for (const [i, { day, sheet }] of goes.entries()) {
-    const text = night.between(sheet, { name, sheet: played(day, dice(900 + i), 80) }, cased)
-    assert.match(text, /^[A-Z].*\.$/, text)
-  }
-  assert.equal(night.between(goes[0].sheet, { name, sheet: goes[0].sheet }, cased).includes('Nothing'), true)
+test('two goes are set side by side in one sentence, by what decided it', () => {
+  const kinds = new Set<string>()
+  for (const [i, { day, sheet }] of goes.entries())
+    for (const steady of [95, 60, 20]) {
+      const other = played(day, dice(900 + i), steady),
+        text = night.between(sheet, { name, sheet: other }, cased),
+        back = night.between(other, { name, sheet }, cased)
+      for (const said of [text, back]) {
+        assert.match(said, /^[A-Z][^.]*\.$/, said)
+        assert.doesNotMatch(said, /\b(paid|pays|only|just|lost|failed|beat|worse|easy|poor)\b|!/i, said)
+      }
+      const [first] = night.ranked([{ sheet }, { sheet: other }], cased),
+        ahead = first.sheet === sheet
+      // Both of them read the same story, each from their own side.
+      const facts = (said: string) => figures(said.replaceAll('Area 51', '')).join()
+      assert.equal(facts(text), facts(back), text + ' ' + back)
+      if (night.paid(sheet) !== night.paid(other)) {
+        const held = ahead ? other : sheet
+        assert.equal(facts(text), n(night.stuck(held).at(-1)!.short), text)
+        assert.ok(text.includes(night.crew(day)[held.stop]), text)
+        assert.match(text, ahead ? /Smoky Pigeon was/ : /you were/i, text)
+        kinds.add('vaults')
+      } else if (sheet.alarms !== other.alarms) {
+        assert.equal(facts(text), '', text)
+        kinds.add('alarms')
+      } else {
+        const more = Math.abs(night.aimed(sheet, cased) - night.aimed(other, cased))
+        assert.equal(facts(text), more ? n(more) : '', text)
+        if (more) assert.match(text, ahead ? /your balls|yours|your/i : /Smoky Pigeon’s/, text)
+        kinds.add('balls')
+      }
+    }
+  assert.equal(kinds.size, 3, [...kinds].join())
+  assert.equal(
+    night.between(goes[0].sheet, { name, sheet: goes[0].sheet }, cased),
+    'The very same go, ball for ball.',
+  )
 })
 
 test('a night says what it has: where it goes, its rule and a name', () => {
-  for (const day of nights('2026-12-25', 60)) {
-    const text = night.special(day)
-    assert.match(text, /^[A-Z].*\.$/, text)
-    assert.ok(
-      night.crew(day).some((who) => text.includes(who)),
-      text,
-    )
+  const days = nights('2026-12-25', 120),
+    said = days.map(night.special)
+  for (const [i, text] of said.entries()) {
+    const plan = job.tour(night.seed(days[i]), job.tonight),
+      last = plan.at(-1)!
+    // It is printed after "Tomorrow:" as well.
+    assert.match(text, /^[A-Z][^.!]*\.$/, text)
+    assert.doesNotMatch(text, /tonight|tomorrow|undefined/i, text)
+    assert.ok(text.includes(night.crew(days[i])[2]) && text.includes(venues[last.venue].name), text)
+    // Its figures are the ones on the card of the rule.
+    const card = figures(job.rule(last).replace('×5', ''))
+    for (const figure of figures(text.replaceAll('Area 51', ''))) assert.ok(card.includes(figure), text)
   }
+  // The names come round in ten nights, and until then no sentence does.
+  for (const i of said.keys()) assert.equal(new Set(said.slice(i, i + 10)).size, said.slice(i, i + 10).length)
 })
