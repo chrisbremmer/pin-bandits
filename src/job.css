@@ -746,3 +746,36 @@ dialog .press .facts {
     line-height: 16px;
   }
 }
+/* The shortest phones leave the kit on the sheet, so Drop stays in view. */
+@media (orientation: portrait) and (max-height: 600px) {
+  .jobplate .kitline {
+    display: none;
+  }
+  #app.twisted:has(.jobplate.tall) {
+    --plate: 62px;
+  }
+}
+/* Sideways phones: the contract and the line to reach. The kit is a tap away on
+ * the sheet and the open doors behind the key meters, so Drop stays in view. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #app:has(.jobplate) .openlist,
+  .jobplate .kitline {
+    display: none;
+  }
+  .jobplate {
+    gap: 1px 5px;
+    padding: 3px 6px 4px;
+    font-size: 12.5px;
+    line-height: 1.08;
+  }
+  .jobplate b {
+    font-size: 13px;
+  }
+  .jobplate .climb {
+    height: 14px;
+  }
+  .jobplate .climb strong {
+    font-size: 12px;
+    line-height: 14px;
+  }
+}

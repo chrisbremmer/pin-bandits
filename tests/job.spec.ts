@@ -469,6 +469,38 @@ test('a nudge in a job is on the record the moment it is made, and a refresh can
   expect(errors).toEqual([])
 })
 
+test('the fullest plate leaves the board and the Drop button in view on every screen', async ({ page }) => {
+  // The last vault, one drop in: a contract, four gadgets and what they just paid.
+  let s = job.open(seed, 0)
+  while (s.stop < job.stops - 1)
+    s = s.state === 'offer' ? job.pick(s, job.offer(s)[0]) : job.settle(s, line(job.vault(s, cased)), cased)
+  s = job.act(s, line(job.vault(s, cased)).actions.slice(0, 1), cased)
+  await page.addInitScript(
+    (raw) => localStorage.setItem('pb-job', raw),
+    JSON.stringify({ sheet: s, card: 'sheet', story: true, cleared: [0, 0, 0], would: {} }),
+  )
+  const errors = await open(page)
+  await expect(command(page, 'job:next')).toHaveText('Back to the last vault')
+  await command(page, 'job:next').click()
+  await expect(dialog(page)).toHaveCount(0)
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [390, 844],
+    [667, 375],
+    [844, 390],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const el of [plate(page), page.locator('.face'), command(page, 'drop')])
+      await expect(el, width + ' × ' + height).toBeInViewport({ ratio: 1 })
+    // The contract and the line to reach are never what gives way.
+    await expect(plate(page)).toContainText(job.tour(seed, 0)[s.stop].contract!.blurb)
+    await expect(plate(page).locator('.climb')).toBeVisible()
+  }
+  expect(errors).toEqual([])
+})
+
 test('the Job opens from the Lab, and waits while chips are on the table', async ({ page }) => {
   const errors = await open(page, '')
   await command(page, 'options').click()
