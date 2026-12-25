@@ -734,6 +734,7 @@ dialog p.story {
 }
 dialog .news p {
   margin: 3px 0 0 !important;
+  text-wrap: pretty;
 }
 dialog p.news {
   text-align: center;

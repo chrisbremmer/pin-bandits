@@ -848,13 +848,14 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** The card a run ends on. The result is the page's own until the league has it. */
   function ended(s: Seat) {
     const run = s.run!
-    // Everybody's result is in the column under it, so none of it is news.
+    // Everybody's result is in the column under it, so none of it is news. Last night was
+    // told before the run.
     if (nights.get(s.day)?.daily.crack && s.day === today()) caught()
     // A second go that held is nobody's to keep. This card is all there is of it.
     const again = run.again && !run.ball ? came(nights.get(s.day)!, run) : undefined
     const p = print(s.day)
     const unsent = p.unsent.filter((day) => day !== s.day)
-    return page.clipping({ ...p, news: [], unsent }, { state: s.state, problem, again })
+    return page.clipping({ ...p, news: [], eve: undefined, unsent }, { state: s.state, problem, again })
   }
   function leave() {
     still()
