@@ -165,9 +165,9 @@ test('a link of a whole job comes back as the same sheet, whatever was done on i
   for (const go of goes) {
     const link = night.pack(go)
     assert.deepEqual(night.unpack(link, cased), go)
-    // Short enough for a chat, and nothing in it that a chat would cut off.
-    assert.match(link, /^#job\.[a-z0-9-]+\.[a-z0-9]{3}\.[a-zA-Z0-9!_~-]+z$/)
-    assert.ok(link.length < 200, link)
+    // Short enough for a chat, and nothing in it that a chat would cut off or make bold.
+    assert.match(link, /^#job\.[a-z0-9]+-[a-z0-9]+\.[a-z0-9]{3}\.[a-zA-Z0-9]+$/)
+    assert.ok(link.length < 120, link)
     assert.ok(night.ours(link) && night.sent(link))
     for (const { type } of go.sheet.inputs) types.add(type)
   }
@@ -182,7 +182,7 @@ test('a link with one character changed is refused, wherever it was', () => {
     link = night.pack(done)
   // The first five name the kind of link. Without them it is not one of these at all.
   for (let at = 5; at < link.length; at++)
-    for (const other of [alphabet[(at * 7) % 64], '0', 'z', '!', '.']) {
+    for (const other of [alphabet[(at * 7) % 62], '0', 'Z', '!', '.']) {
       if (link[at] === other) continue
       const changed = link.slice(0, at) + other + link.slice(at + 1)
       assert.throws(() => night.unpack(changed, cased), /^Error: That link is /, changed)
@@ -195,6 +195,10 @@ test('a link from another edition says so, and an unfinished job or a name of on
   const [go] = goes,
     link = night.pack(go)
   assert.throws(() => night.unpack(link.replace(job.edition, 'pb3-job1'), cased), { message: night.foreign })
+  // The editions before this one were spelt in signs that a link no longer has.
+  assert.throws(() => night.unpack('#job.pb3-job9.gca.387!c!m!6!t~~~~!v~n!ejcWZX!pUVT7rcwz', cased), {
+    message: night.foreign,
+  })
   assert.equal(night.ours(link.replace(job.edition, 'pb3-job1')), false)
   assert.throws(() => night.pack({ ...go, sheet: job.open(night.seed(go.day), 0) }))
   assert.throws(() => night.pack({ ...go, name: 'My Own Name' }))
