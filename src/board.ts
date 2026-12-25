@@ -4,6 +4,7 @@ import { fit, multiplier, parts, sensor, site, solo, sweep, venues, type Part } 
 import { ball, type Pose } from './balls'
 import { gildPay } from './games/gild'
 import { Flight, hover, type Cue, type FX, type Run } from './flight'
+import { aim, circled, stroke, type Aim } from './aim'
 import {
   arc,
   box,
@@ -56,6 +57,8 @@ export interface BoardView {
   shut?: number[]
   /** Setup ends with this drop, so no next deflector is previewed. */
   last?: boolean
+  /** Chalk each chute's first bounces on the glass while one is being picked. */
+  aim?: boolean
   /** The heist's physics, for the shots the board works out itself. */
   physics?: Physics
 }
@@ -126,6 +129,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let jolt = { x: 0, y: 0 }
   let camera = { ...calm }
   let offer = 0
+  // Chalk: each chute's shot as far as the aim line, and how much of the
+  // chosen one has been drawn in.
+  let lines: (Aim & { rail: number })[] = []
+  let chalked = ''
+  let drawn = 1
+  let sketching = 0
 
   // Match the five physical chutes with native focusable buttons. Their
   // hit regions extend below the brass to support one-handed phone play.
@@ -216,10 +225,48 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     jolt = { x: 0, y: 0 }
   }
 
+  /** Whether chalk belongs on the glass: one chute to pick, and the option on. */
+  const aiming = () => !!view.aim && view.lanes.length === 1
+  /** Symbols the chosen chute's line will tag that are not tagged yet. */
+  const fresh = () =>
+    (lines[view.lanes[0]]?.pins ?? []).filter(
+      (p) => !(view.theme === 'setup' ? view.tags : view.hits).includes(p.id),
+    )
+  /** Work out the lines for this board. The chosen chute's comes first: it is
+   * the very shot a drop will ask for. The others follow a frame apart, so a
+   * slow phone never stalls on them. */
+  function sketch() {
+    cancelAnimationFrame(sketching)
+    const { seed, step, rail, physics } = view
+    const board = [seed, step, physics].join()
+    const line = (lane: number) => (lines[lane] = { ...aim(shoot(seed, step, lane, rail, 0, physics)), rail })
+    if (!chalked.startsWith(board + '/')) lines = []
+    if (!aiming()) {
+      chalked = ''
+      delete canvas.dataset.aim
+      return
+    }
+    const chosen = view.lanes[0]
+    if (lines[chosen]?.rail !== rail) line(chosen)
+    // A newly picked chute has its line drawn in. Tilting the rail moves nothing up here.
+    if (chalked !== board + '/' + chosen) drawn = view.reduced ? 1 : 0
+    chalked = board + '/' + chosen
+    // For tests and screen readers: the chosen chute, and the symbols ringed for it.
+    canvas.dataset.aim = [chosen + 1, ...fresh().map((p) => p.id)].join(' ')
+    const next = () => {
+      const lane = [0, 1, 2, 3, 4].find((i) => lines[i]?.rail !== rail && !view.shut?.includes(i))
+      if (lane === undefined || flight || chalked !== board + '/' + chosen) return
+      line(lane)
+      paint()
+      sketching = requestAnimationFrame(next)
+    }
+    sketching = requestAnimationFrame(next)
+  }
   function show(o: BoardView) {
     const moved = !view || view.seed !== o.seed || view.theme !== o.theme
     view = { ...o, lanes: [...o.lanes], tags: [...o.tags], hits: [...o.hits] }
     venue = site(o.seed)
+    if (!flight) sketch()
     canvas.setAttribute(
       'aria-label',
       venues[venue].name +
@@ -229,7 +276,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         (o.rail === 1 ? 'right' : 'left') +
         ', ' +
         o.tags.length +
-        ' tags.',
+        ' tags.' +
+        (aiming() ? ' The chalk line from this chute tags ' + fresh().length + ' more.' : ''),
     )
     selectors.forEach((button, i) => {
       button.disabled = o.lanes.length !== 1 || !!o.shut?.includes(i)
@@ -817,6 +865,20 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     }
     c.globalAlpha = 1
   }
+  /** Chalk on the glass: the chosen chute's line bold with its new symbols
+   * ringed, the other four faint. A ball in the air rubs its own line out. */
+  function chalk(t: number) {
+    if (!aiming()) return
+    const chosen = view.lanes[0]
+    if (flight) {
+      if (lines[chosen]) stroke(c, lines[chosen].line, true, Math.floor(t))
+      return
+    }
+    lines.forEach((l, lane) => lane !== chosen && !view.shut?.includes(lane) && stroke(c, l.line, false))
+    if (!lines[chosen]) return
+    stroke(c, lines[chosen].line, true, 0, drawn)
+    for (const pin of fresh()) circled(c, pin, drawn)
+  }
   /** Where the two nudge arrows stand for a ball here. Down by the cups they
    * are smaller, so the dividers, the prices and the last row of symbols stay
    * in view. Both are held on the glass even when the ball hugs a wall. */
@@ -943,6 +1005,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         1 + 0.18 * bounce,
       )
     }
+    chalk(t)
     marker(t)
     if (view.gold >= 0) {
       // Step above the neon marker while it stands on the same cup.
@@ -976,7 +1039,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const loop = (now: number) => {
       if (flight) return
       const dt = now - last
-      const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y)
+      const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y) || (aiming() && drawn < 1)
       const animated = !view.reduced && fit(venue, view.step).some((p) => sensor(p))
       if (!lively && !animated) return
       if (dt >= (lively ? 0 : 46)) {
@@ -984,6 +1047,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         if (!paused && !document.hidden && canvas.offsetParent) {
           clock += Math.min(0.1, dt / 1000)
           drift(Math.min(0.1, dt / 1000))
+          drawn = Math.min(1, drawn + dt / 260)
           paint()
         }
       }
@@ -1038,6 +1102,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         offer = 0
         options = {}
         delete canvas.dataset.nudge
+        // That chalk was for the ball just dropped. The next board is chalked afresh.
+        lines = []
+        chalked = ''
         rest()
         resolve(own.chosen)
       }
