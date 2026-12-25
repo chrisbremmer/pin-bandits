@@ -455,6 +455,43 @@ test('the paper tells what changed since it was read, chalk before the run and r
   assert.match(news(seen, { ...now, openings }, 1, hour)[2], /been in\. Their four balls are on the glass\.$/)
 })
 
+test('a friend who goes in first is news, and how it went is not', () => {
+  const row = (who: { id: number; name: string }, cracked: boolean) => ({
+    ...who,
+    you: who.id === 1,
+    looked: true,
+    cracked,
+  })
+  const nell = { id: 4, name: 'Nell' }
+  const shut = (...been: number[]): Table => ({
+    day,
+    crew,
+    sealed: true,
+    rows: [{ id: 1, name: 'Me' }, dot, moth, nell].map((who) => row(who, been.includes(who.id))),
+  })
+  const { looks } = daily()
+  const at = (...been: number[]) => ({ daily: daily({ looks }), table: shut(...been) })
+  const until = ' How it went stays sealed until you have had your go.'
+  assert.deepEqual(news(look(at()), at(moth.id), 1, hour), ['Velvet Moth has been in.' + until])
+  assert.deepEqual(news(look(at(moth.id)), at(moth.id), 1, hour), [], 'and is told once')
+  assert.deepEqual(news(look(at(moth.id)), at(moth.id, dot.id, nell.id), 1, hour), [
+    'Dot (stand-in) and Nell have been in.' + until,
+  ])
+  // The front page goes on saying it, but never twice on one page.
+  const says = (o: Partial<Paper>) => text(frontPage(paper({ glass: glass(), table: shut(moth.id), ...o })))
+  const been = /Velvet Moth has been in\. How it went stays sealed until you have had your go\./g
+  assert.equal(says({}).match(been)?.length, 1)
+  assert.equal(says({ step: 'look', daily: daily({ stage: 'look' }) }).match(been)?.length, 1)
+  assert.equal(says({ news: news(look(at()), at(moth.id), 1, hour) }).match(been)?.length, 1)
+  assert.doesNotMatch(says({ table: shut() }), /been in/)
+  // Not a word of what came of it.
+  assert.doesNotMatch(says({}), /held|cracked|opened/i)
+  // Whoever was read about before the run is no news after it.
+  const done = daily({ stage: 'done', crack: { ...went(3), actions: [] } })
+  const after = { daily: done, table: table([[moth, went(2)]]) }
+  assert.deepEqual(news(look(at(moth.id)), after, 1, hour), [])
+})
+
 test('Mabel is news once, before the run, and with what she really brought', () => {
   const ring = (lines: number[], more: Partial<Daily> = {}) => ({
     daily: daily({ mabel: { rung: true, at: 0, lines }, ...more }),
@@ -474,36 +511,37 @@ test('Mabel is news once, before the run, and with what she really brought', () 
 })
 
 test('before a look the paper says what is still to be found, by symbol and never by ball', () => {
-  const says = (more: Partial<Daily>) => errand(daily(more), 'the Owls')
-  assert.equal(says({ seen: [0, 0] }), 'Nobody has looked yet. You would be the first.')
+  const looks = [moth, { id: 4, name: 'Nell' }, dot, { id: 5, name: 'Lefty' }, { id: 6, name: 'Finch' }].map(
+    (who) => ({ ...who, from: 0 as const, at: 0 }),
+  )
+  const says = (n: number, job?: Daily['job']) => errand(daily({ looks: looks.slice(0, n), job }))
+  assert.equal(says(0), 'Nobody has looked yet. You would be the first.')
+  // It names them, or a crew of two would read that one of them has been.
+  assert.equal(says(1, { missing: [0] }), 'Velvet Moth has looked. Nobody has found the moon yet.')
   assert.equal(
-    says({ seen: [1, 0], job: { missing: [0] } }),
-    'One of the Owls has looked. Nobody has found the moon yet.',
+    says(3, { missing: [0, 6] }),
+    'Velvet Moth, Nell and Dot (stand-in) have looked. Nobody has found the moon or the bolt yet.',
   )
   assert.equal(
-    says({ seen: [2, 1], job: { missing: [0, 6] } }),
-    'Three of the Owls have looked. Nobody has found the moon or the bolt yet.',
+    says(5, { missing: [0, 3, 6] }),
+    'Velvet Moth, Nell, Dot (stand-in) and two more have looked. Nobody has found any of it yet.',
   )
   assert.equal(
-    says({ seen: [1, 0], job: { missing: [0, 3, 6] } }),
-    'One of the Owls has looked. Nobody has found any of it yet.',
+    says(2, { way: 'shorter' }),
+    'Velvet Moth and Nell have looked. Every symbol has been found. A shorter way has not.',
   )
   assert.equal(
-    says({ seen: [2, 2], job: { way: 'shorter' } }),
-    'Every symbol has been found. A shorter way has not.',
-  )
-  assert.equal(
-    says({ seen: [2, 2], job: { way: 'any' } }),
-    'Every symbol has been found. A way to light them all has not.',
+    says(1, { way: 'any' }),
+    'Velvet Moth has looked. Every symbol has been found. A way to light them all has not.',
   )
   // To somebody who has yet to see one, a way means nothing.
   assert.equal(
-    errand(daily({ seen: [2, 2], job: { way: 'shorter' } }), 'the Owls', true),
-    'Four of the Owls have looked.',
+    errand(daily({ looks: looks.slice(0, 2), job: { way: 'shorter' } }), true),
+    'Velvet Moth and Nell have looked.',
   )
   // Nothing left to do is no reason to say that there is.
-  assert.equal(says({ seen: [2, 2], job: {} }), 'Four of the Owls have looked.')
-  assert.equal(says({ seen: [2, 2] }), 'Four of the Owls have looked.')
+  assert.equal(says(2, {}), 'Velvet Moth and Nell have looked.')
+  assert.equal(says(2), 'Velvet Moth and Nell have looked.')
   // During the look it follows what the player has just lit.
   const job = { missing: [0, 6] }
   assert.equal(unfound({ job, rules: rules() }, []), ' Nobody has found the moon or the bolt yet.')
@@ -786,7 +824,7 @@ test('a vault that held can be gone back for from the next day on, and paid late
   assert.doesNotMatch(paid, /Go back for it|Try it again/)
 })
 
-test('whoever is done sees who else is, in order, and nobody is named who is not in yet', () => {
+test('whoever is done sees who else is, in order, and then who is still to come', () => {
   const lefty = { id: 5, name: 'Lefty', standin: true as const }
   const at = (friends: number, sure?: number, by: Result['by'] = [null]) =>
     went(3, by, { on: { friends, mabel: true }, sure })
@@ -796,19 +834,26 @@ test('whoever is done sees who else is, in order, and nobody is named who is not
     [lefty, at(3, 4)],
   ]
   const html = done(went(3), { table: table(rows, at(3, 3)) })
-  assert.ok(!html.includes('Velvet Moth'))
-  assert.equal(html.match(/<tr/g)?.length, 4, 'and there is no empty row for them either')
+  // A name, and nothing beside it: not that they are late, and not that they are missed.
+  const due = '<tr class="due"><th scope="row" colspan="3">Velvet Moth </th></tr>'
+  assert.ok(html.includes(due + '</tbody>'))
+  assert.equal(html.match(/<tr/g)?.length, 5)
+  assert.ok(!done(went(3), { table: table(rows), old: true }).includes('Velvet Moth'), 'nor afterwards')
   assert.match(html, /Dot <small class="si">stand-in<\/small>/)
   assert.match(html, /one ball on yours/)
   // Three balls each. The one whose chalk could promise less did more of it alone.
-  const names = [...html.matchAll(/<th scope="row">(\w+)/g)].map((m) => m[1])
-  assert.deepEqual(names, ['Dot', 'Lefty', 'You'])
+  const names = [...html.matchAll(/<th scope="row"[^>]*>(\w+)/g)].map((m) => m[1])
+  assert.deepEqual(names, ['Dot', 'Lefty', 'You', 'Velvet'])
   // Where nothing tells two results apart, a player's own is the one they look for.
   const level = done(went(3), { table: table([[lefty, at(1)]], at(1)) })
   assert.deepEqual(
     [...level.matchAll(/<th scope="row">(\w+)/g)].map((m) => m[1]),
     ['You', 'Lefty'],
   )
+  // Of many who are still to come three are named, and whoever has looked comes first.
+  const six = table(Array.from({ length: 6 }, (_, i) => [{ id: i + 2, name: 'Owl ' + i }, undefined]))
+  for (const r of six.rows.slice(1, 5)) r.looked = false
+  assert.match(text(done(went(3), { table: six })), /You Ball 3 .* Owl 4 Owl 5 Owl 0 and three more That’s/)
 })
 
 test('a run the league has not heard of is kept in sight, and every way back is there once', () => {
@@ -844,10 +889,10 @@ test('what the others did is news with a way to see it, for whoever may', () => 
 test('a crew of any size leaves room on the page', () => {
   const crowd = Array.from({ length: 12 }, (_, i) => ({ id: i + 2, name: 'Owl ' + i }))
   assert.equal(everybody(crowd.slice(0, 3)), 'Owl 0, Owl 1 and Owl 2')
-  assert.equal(everybody(crowd), 'Owl 0, Owl 1 and ten others')
+  assert.equal(everybody(crowd), 'Owl 0, Owl 1, Owl 2 and nine more')
   assert.equal(
     everybody(crowd.slice(0, 5).map((p) => ({ ...p, standin: true }))),
-    'Owl 0, Owl 1 and three others (stand-ins)',
+    'Owl 0, Owl 1, Owl 2 and two more (stand-ins)',
   )
   const runs = [{ id: 1, name: 'Me', you: true as const }, ...crowd].map((p) => ({ ...p, ball: 3 }))
   assert.match(text(lookBack({ runs, opened: true })), /^Opened on ball 3 by you and twelve others\. /)

@@ -603,7 +603,7 @@ export function createLeague({
   }
 
   /** The front page for somebody with no name yet. Whoever holds a crew's code
-   * could sit down in it, so they may hear how many of it have looked. */
+   * could sit down in it, so they may hear who of it has looked. */
   function paper(data, now) {
     const [n, d] = playable(data.day, now)
     const c = data.crew === undefined ? undefined : crewAt(data.crew)
@@ -614,7 +614,7 @@ export function createLeague({
       stage: 'look',
       from: 0,
       seen: [0, 2].map((from) => looks.filter((run) => run.from === from).length),
-      looks: [],
+      looks: looks.map(({ id, from, at }) => ({ ...face(id, c), from, at })),
       ...jobOf(d, 0, looks),
       ...(c ? { crew: { code: c.code, name: c.name } } : {}),
     }

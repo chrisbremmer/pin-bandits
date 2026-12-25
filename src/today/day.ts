@@ -72,19 +72,14 @@ const nobody = (ids: number[], want: number[]) =>
           'or',
         )
   } yet.`
-/** What a look could still do for a crew that has been, for the front page. It goes
+/** What a look could still do for the friends who have been, for the front page. It goes
  * by symbol, never by ball: where to look is not the paper's to say. Somebody `fresh`
  * has never seen a way to light anything, and is not asked for a shorter one. */
-export function errand(
-  { seen, job, rules }: Pick<Daily, 'seen' | 'job' | 'rules'>,
-  crew: string,
-  fresh = false,
-) {
-  const n = seen[0] + seen[1]
-  if (!n) return 'Nobody has looked yet. You would be the first.'
+export function errand({ looks, job, rules }: Pick<Daily, 'looks' | 'job' | 'rules'>, fresh = false) {
+  if (!looks.length) return 'Nobody has looked yet. You would be the first.'
+  const been = `${everybody(looks)} ${have(looks)} looked.`
   if (job?.way && !fresh)
-    return `Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
-  const been = `${count(n)} of ${crew} ${n === 1 ? 'has' : 'have'} looked.`
+    return `${been} Every symbol has been found. A ${job.way === 'any' ? 'way to light them all' : 'shorter way'} has not.`
   return job?.missing ? `${been} ${nobody(job.missing, wanted({ twist: rules }))}` : been
 }
 /** What is left of that for whoever is looking now. */
@@ -97,12 +92,20 @@ export function unfound({ job, rules }: Pick<Daily, 'job' | 'rules'>, lit: numbe
 export const named = (who: { name: string; standin?: boolean }) =>
   who.name + (who.standin ? ' (stand-in)' : '')
 /** Several at once, with one label for them all where they are all stand-ins. Of a
- * crowd only two are named. */
+ * crowd only three are named. */
 export function everybody(who: { name: string; standin?: boolean }[]) {
   const all = who.length > 1 && who.every((p) => p.standin)
   const names = who.map((p) => (all ? p.name : named(p)))
-  if (names.length > 4) names.splice(2, names.length, low(names.length - 2) + ' others')
+  if (names.length > 3) names.splice(3, names.length, low(names.length - 3) + ' more')
   return list(names) + (all ? ' (stand-ins)' : '')
+}
+const have = (who: unknown[]) => (who.length > 1 ? 'have' : 'has')
+export const sealed = 'How it went stays sealed until you have had your go.'
+/** Friends who have been in before the player has, leaving out whoever is known already.
+ * That they have been is no secret. How it went is one until the player has been too. */
+export function ahead(table?: Table, known: number[] = []) {
+  const who = table?.sealed ? table.rows.filter((r) => r.cracked && !r.you && !known.includes(r.id)) : []
+  return who.length ? `${everybody(who)} ${have(who)} been in. ${sealed}` : ''
 }
 const balls = (n: number) => low(n) + (n === 1 ? ' ball' : ' balls')
 
@@ -161,8 +164,9 @@ export interface Now {
   glass?: Glass
   openings?: Openings
 }
+/** Friends who have been in, whether or not the player may know how it went. */
 const went = (table?: Table) =>
-  table && !table.sealed ? table.rows.filter((r) => !r.you && r.ball !== null).map((r) => r.id) : []
+  (table?.rows ?? []).filter((r) => !r.you && ('cracked' in r ? r.cracked : r.ball !== null)).map((r) => r.id)
 export const look = ({ daily, table, glass }: Now): Seen => ({
   day: daily.day,
   looks: daily.looks.map((l) => l.id),
@@ -188,7 +192,7 @@ export const shotsFor = (lines: number[]) =>
 /** One line for each thing that changed since `seen`. Nothing seen of this night
  * is nothing to compare with, so nothing is news. */
 export function news(seen: Seen | undefined, now: Now, me: number, time: (at: number) => string): string[] {
-  const { daily } = now
+  const { daily, table } = now
   if (seen?.day !== daily.day) return []
   const want = wanted({ twist: daily.rules })
   const out: string[] = []
@@ -216,6 +220,8 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       out.push(
         `Mabel has rung from the telephone exchange, with ${shotsFor(daily.mabel.lines)}. She picks them at random.`,
       )
+    const been = ahead(table, seen.cracks)
+    if (been) out.push(been)
   } else
     for (const r of arrivals(seen, now))
       // That a vault held is for the table to say. It is nobody's headline.

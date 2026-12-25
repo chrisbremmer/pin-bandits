@@ -21,6 +21,7 @@ import { cupY, type Path } from '../physics'
 import { shoot } from '../shot'
 import { fit, site, venues } from '../tricks'
 import {
+  ahead,
   beat,
   brag,
   chalkOn,
@@ -39,6 +40,7 @@ import {
   owing,
   ranked,
   say,
+  sealed,
   stamps,
   tally,
   the,
@@ -497,15 +499,18 @@ const story =
   '<p class="story"><img src="/lookout.webp" alt=""><span>The Pin Vault Works never paid its night shift. You do: one vault a night, with your friends.</span></p>'
 export function frontPage(o: Paper) {
   const { daily, glass } = o
-  const crew = daily.crew?.name ?? o.crew?.name
+  const seat = daily.crew ? ` There is a seat for you in ${daily.crew.name}.` : ''
   const main = (id: string) => button(id, orders[o.step], 'red main', 'autofocus')
   const first = !o.me || (!o.week?.back.some((b) => b.stage !== 'look') && daily.stage === 'look')
+  // Whoever is new among them is in the news, and once is enough.
+  const been = o.news.some((x) => x.endsWith(sealed)) ? '' : ahead(o.table)
+  const early = been && `<p class="fine">${whole(been)}</p>`
   const body: Record<Exclude<Step, 'done'>, string> = {
-    look: `<p class="seen">${crew || daily.seen[0] + daily.seen[1] ? errand(daily, crew ? 'the ' + crew.replace(/^The /, '') : 'your crew', first) : 'Your first two balls are free.'}</p>
-    ${main('today:look')}<p class="fine">Two balls. Nothing counts yet.</p>`,
+    look: `<p class="seen">${seat || o.crew || daily.looks.length ? whole(errand(daily, first)) : 'Your first two balls are free.'}</p>
+    ${main('today:look')}<p class="fine">Two balls. Nothing counts yet.${seat}</p>${early}`,
     looking: `${main('today:resume')}<p class="fine">You have ${half(daily.from)}. Nothing counts yet.</p>`,
     sign: `${main('today:resume')}<p class="fine">Your two balls are thrown. They want a name.</p>`,
-    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">One go, four balls. The fewer it takes, the better.</p>`,
+    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">One go, four balls. The fewer it takes, the better.</p>${early}`,
     cracking: `${main('today:resume')}<p class="fine">Ball ${o.ball} of four is next.</p>`,
   }
   return `<div class="racket">${lead(o)}${first && daily.stage === 'look' ? story : ''}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${lost(o)}</div>${first ? `<h3>How it goes</h3>${how}<p class="fine">Nobody in with you yet? Mabel, at the telephone exchange, rings with a few shots picked at random.</p><p class="fine">Free to play. No chips in, none out. Miss a day and nothing happens.</p>` : ''}${rest(o)}`
@@ -547,7 +552,7 @@ const waits = (day: string, more: string) => {
 }
 /** How much a run did by itself: the less its chalk could promise, the more. */
 const alone = ({ sure }: Result) => (sure ? -sure : -9)
-function column(table: Table, me: number) {
+function column(table: Table, me: number, old: boolean) {
   if (table.sealed) return ''
   const been = table.rows
     .flatMap((r) => (r.ball === null ? [] : [r]))
@@ -565,7 +570,17 @@ function column(table: Table, me: number) {
       const more = [beat(r), mine ? `${mine === 1 ? 'one ball' : low(mine) + ' balls'} on yours` : '']
       return `<tr class="${r.you ? 'you' : ''}"><th scope="row">${r.you ? 'You' : r.name} ${label(r)}</th><td>${r.ball ? 'Ball ' + r.ball : 'Held'}</td><td>${chalkOn(r.on)}${more.map((x) => (x ? `<small>${x}</small>` : '')).join('')}</td></tr>`
     })
-    .join('')}</tbody></table>`
+    .join('')}${old ? '' : expected(table)}</tbody></table>`
+}
+/** Friends whose go is still to come tonight: a name, and nothing beside it. Whoever has
+ * looked is on their way, so they come first. */
+function expected(table: Extract<Table, { sealed: false }>) {
+  const all = table.rows
+    .filter((r) => r.ball === null && !r.you && !r.gone)
+    .sort((a, b) => Number(b.looked) - Number(a.looked))
+  const names = all.slice(0, 3).map((r) => `${r.name} ${label(r)}`)
+  if (all.length > 3) names.push(`and ${low(all.length - 3)} more`)
+  return names.map((name) => `<tr class="due"><th scope="row" colspan="3">${name}</th></tr>`).join('')
 }
 /** How the card a run ends on got to the league. */
 export interface End {
@@ -609,7 +624,7 @@ export function clipping(o: Paper, end?: End) {
   ${back ? button(glass, end ? 'Try it again' : 'Go back for it', 'red main', 'autofocus') : ''}
   ${small ? `<p class="fine">${small}</p>` : ''}
   ${!back && (o.glass || o.openings) ? button(glass, o.openings ? 'See how it was opened' : 'See the glass again', 'ink wide') : ''}
-  ${table && !crack.late ? column(table, o.me) : ''}
+  ${table && !crack.late ? column(table, o.me, o.old) : ''}
   ${
     o.old
       ? ''

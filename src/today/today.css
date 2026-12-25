@@ -1021,6 +1021,10 @@ dialog table.crew {
 .crew .you {
   background: #ffd98a88;
 }
+.crew .due th {
+  font-weight: 600;
+  color: #6f5a45;
+}
 .si {
   font-size: 13px;
   font-weight: 600;

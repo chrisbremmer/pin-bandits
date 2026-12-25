@@ -1669,7 +1669,7 @@ test('the week counts the first four nights each of them played: locks opened, t
   ])
 })
 
-test('the front page is for everybody, and an invitation says how many have looked', () => {
+test('the front page is for everybody, and an invitation says who has looked', () => {
   const l = league()
   const [ada, bo] = l.old(ADA, BO)
   const crew = l.crew(OWLS, ada, bo)
@@ -1679,8 +1679,14 @@ test('the front page is for everybody, and an invitation says how many have look
   ada.look(looking(today))
   bo.look(looking(today, 1, 2))
   assert.deepEqual(l.call('daily', { day }), front, 'nothing of anybody to somebody without a name')
-  const { job, ...invited } = l.call('daily', { day, crew })
-  assert.deepEqual(invited, { ...front, seen: [1, 1], crew: { code: crew, name: OWLS } })
+  const { job, looks, ...invited } = l.call('daily', { day, crew })
+  const { looks: _, ...rest } = front
+  assert.deepEqual(invited, { ...rest, seen: [1, 1], crew: { code: crew, name: OWLS } })
+  // Whoever holds one could sit down and read as much. What they lit stays on the glass.
+  assert.deepEqual(looks, [
+    { id: ada.id, name: ADA, from: 0, at: l.now() },
+    { id: bo.id, name: BO, from: 2, at: l.now() },
+  ])
   assert.ok(job, 'and what is still to be found, as the crew itself reads it')
   assert.throws(() => l.call('daily', { day, crew: 'AAAAAAAAAA' }), code('crew', 404))
   for (const op of onADay.slice(1))

@@ -76,7 +76,8 @@ export interface Daily extends Board {
   from: From
   /** Friends who have looked, at balls 1 and 2 and at balls 3 and 4. */
   seen: [number, number]
-  /** The same friends by name, first come first. Empty for somebody without a name.
+  /** The same friends by name, first come first. Without a name of one's own it takes an
+   * invitation to hear them.
    * `found` is what each was the first to light, once I may read the chalk. */
   looks: (Face & { from: From; at: number; found?: number[] })[]
   /** What my look could still do for them, before I have looked: light a symbol that

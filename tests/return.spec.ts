@@ -176,3 +176,39 @@ test('the news leads to the friend’s own ball, and it falls once more', async 
   await page.locator('#controls [data-cmd="frame:exit"]').click()
   await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball 3')
 })
+
+test('the paper names who has looked and who has been in, and keeps what came of it', async ({ browser }) => {
+  const ann = await wire('Copper Fox')
+  const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
+  const bob = await wire('Dapper Magpie', crew)
+  // Somebody who sits this one out.
+  await wire('Nimble Moth', crew)
+  await look(ann)
+  // To whoever holds the invitation it is a friend who has been there, and not one of a crew.
+  const invited = await visit(browser, undefined, {}, '#today/' + crew.code)
+  await expect(dialog(invited).locator('.seen')).toContainText('Copper Fox has looked.', { timeout: 30000 })
+  await expect(dialog(invited)).toContainText('There is a seat for you in Copper Boots.')
+
+  await look(bob)
+  const page = await visit(browser, bob)
+  await expect(command(page, 'today:glass')).toBeVisible({ timeout: 30000 })
+  await expect(dialog(page)).not.toContainText('has been in')
+  await crack(ann, await planned(3))
+  await again(page)
+  const been = 'Copper Fox has been in. How it went stays sealed until you have had your go.'
+  await expect(dialog(page).locator('.news p')).toHaveText([been])
+  // Read once it is no news any more, and still so.
+  await again(page)
+  await expect(dialog(page).locator('.news')).toHaveCount(0)
+  await expect(dialog(page).locator('.fine', { hasText: been })).toBeVisible()
+  await expect(dialog(page)).not.toContainText(/ball 3|cracked/i)
+
+  await crack(bob, await planned(4))
+  await again(page)
+  await expect(dialog(page).locator('.verdict')).toHaveText('Cracked on ball 4')
+  await expect(dialog(page).locator('.crew').first().locator('tbody tr')).toHaveText([
+    /^Copper Fox\s*Ball 3/,
+    /^You\s*Ball 4/,
+    /^Nimble Moth\s*$/,
+  ])
+})

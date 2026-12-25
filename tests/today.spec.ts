@@ -691,7 +691,7 @@ test.describe('with a league', () => {
 
     const friend = await visit(browser, link)
     await expect(dialog(friend).locator('.seen')).toContainText('has looked', { timeout: 30000 })
-    await expect(dialog(friend).locator('.seen')).toContainText(crew.replace(/^The /, ''))
+    await expect(dialog(friend)).toContainText('There is a seat for you in ' + crew)
     // The code is used, and a refresh still leads here.
     expect(new URL(friend.url()).hash).toBe('#today')
     await look(friend)
