@@ -1303,7 +1303,9 @@ test.describe('with a league', () => {
     await expect(command(page, 'today:look')).toBeVisible({ timeout: 30000 })
     await page.goto('about:blank')
     await page.goto(base + '/#job')
-    await command(page, 'job:tier:0').click({ timeout: 30000 })
+    // The way in is tonight's job. One of the player's own is a card further.
+    await command(page, 'job:turn:own').click({ timeout: 30000 })
+    await command(page, 'job:tier:0').click()
     await command(page, 'job:start').click()
     await throwing(page, { lane: 1, rail: 1 })
     await command(page, 'options').click()
@@ -1311,29 +1313,48 @@ test.describe('with a league', () => {
     if (await command(page, 'close').isVisible()) await command(page, 'close').click()
     const job = page.locator('#tracker .parked')
     const vault = command(page, 'today:open')
-    for (const [width, height] of [
-      [390, 844],
-      [360, 640],
-      [320, 568],
-      [768, 1024],
-      [1024, 1366],
-      [1280, 720],
-    ]) {
-      await page.setViewportSize({ width, height })
-      for (const ticket of [job, vault]) {
-        await expect(ticket).toBeInViewport({ ratio: 1 })
-        // Every corner of it answers, and not whatever lies on top.
-        const free = await ticket.evaluate((el) => {
-          const { left, top, width, height } = el.getBoundingClientRect()
-          return [0.1, 0.5, 0.9].every((x) =>
-            [0.2, 0.5, 0.8].every((y) =>
-              el.contains(document.elementFromPoint(left + x * width, top + y * height)),
-            ),
-          )
-        })
-        expect(free, `${await ticket.textContent()} at ${width} by ${height}`).toBe(true)
+    const tapped = async (says: string) => {
+      await expect(job).toContainText(says)
+      for (const [width, height] of [
+        [320, 568],
+        [360, 640],
+        [768, 1024],
+        [1024, 1366],
+        [1280, 720],
+        [844, 390],
+        [390, 844],
+      ]) {
+        await page.setViewportSize({ width, height })
+        for (const ticket of [job, vault]) {
+          await expect(ticket).toBeInViewport({ ratio: 1 })
+          // Every corner of it answers, and not whatever lies on top.
+          const over = await ticket.evaluate((el) => {
+            const { left, top, width, height } = el.getBoundingClientRect()
+            return [0.1, 0.5, 0.9]
+              .flatMap((x) =>
+                [0.2, 0.5, 0.8].map((y) => document.elementFromPoint(left + x * width, top + y * height)),
+              )
+              .filter((at) => !el.contains(at))
+              .map((at) => at?.outerHTML.slice(0, 120))
+          })
+          expect(over, `${await ticket.textContent()} at ${width} by ${height}`).toEqual([])
+        }
       }
+      await job.click()
     }
+    await tapped('Your job waits')
+    await command(page, 'job:sheet').click()
+    await dialog(page).locator('.way', { hasText: 'Tonight’s job' }).click()
+    await command(page, 'job:home').click()
+    // Whoever has seen nothing but jobs is told about the game under them, once.
+    await expect(dialog(page).locator('h2')).toHaveText('Crack the vault')
+    await command(page, 'close').click()
+    // Tonight's has the same place for as long as it is not begun.
+    await tapped('Three vaults, not begun')
+    await expect(dialog(page).locator('.wire header')).toContainText('Tonight')
+    await command(page, 'job:home').click()
+    await vault.click()
+    await expect(command(page, 'today:look')).toBeVisible()
   })
 
   test('a run is picked up in its own league, and not after its week', async ({ browser }) => {
