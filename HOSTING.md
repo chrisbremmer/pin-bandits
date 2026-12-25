@@ -66,6 +66,19 @@ Read from Cloudflare’s [Workers](https://developers.cloudflare.com/workers/pla
 | See errors as they happen | `npx wrangler tail` |
 | Take it offline for good | `npx wrangler delete` |
 
+## The league is not hosted
+
+`npm run party` runs the league (`server/league.mjs`). The hosted copy does not, and answers no request for it. The rules are ready to move: the shot table says enough about each shot to price it under any twist, and the league tests deal and check every kind of day from it alone. Still missing:
+
+| Missing | Why |
+| --- | --- |
+| A way in | `worker/index.mjs` passes on `/api/party` only, and only there does it tell a signed-out page in JSON that the password ran out. `src/league.ts` would also have to reload the page then, as the party’s client does |
+| A place to live | A Durable Object of its own, with a binding and a migration in `wrangler.jsonc` |
+| A record in parts | The league saves its whole record after every change. Cloudflare keeps up to 8 MB in one value, and about 300 people playing every day would fill that. The league takes 500 |
+| An alarm that deals ahead | A day’s par takes 10 to 35 ms of computing, even from the table. `server/party.mjs` works it out between requests |
+| Limits at the door | How often one address may ask, enrol or join is counted in `server/party.mjs`, not in the rules |
+| Stand-ins | `scripts/standins.ts` works on the local file |
+
 ## How it works
 
-`worker/index.mjs` checks the password, serves `dist` and passes each party request to a Durable Object holding that one room. The party rules are the same file the local server uses, `server/lobby.mjs`. Cloudflare allows too little computing per request to run the physics there, so `worker/shots.json` lists how all 5,100 possible shots end. After changing the physics or a venue, run `npm run shots`. The venue tests compare every entry and fail if it is out of date.
+`worker/index.mjs` checks the password, serves `dist` and passes each party request to a Durable Object holding that one room. The party rules are the same file the local server uses, `server/lobby.mjs`. Cloudflare allows too little computing per request to run the physics there, so `worker/shots.json` lists how all 5,100 possible shots end and what each ball was paid. After changing the physics or a venue, run `npm run shots`. The venue tests compare every entry and fail if it is out of date.

@@ -88,8 +88,10 @@ export interface Game {
   landed: number[]
 }
 
+/** A move the rules turn down. Any other error is a fault, and no fault of the player's. */
+export class Illegal extends Error {}
 function legal(ok: boolean, why = 'Invalid heist action'): asserts ok {
-  if (!ok) throw new Error(why)
+  if (!ok) throw new Illegal(why)
 }
 const within = (n: unknown, size: number): n is number =>
   Number.isInteger(n) && Number(n) >= 0 && Number(n) < size
@@ -330,7 +332,7 @@ export function advance(before: Game, a: Action): Game {
       g.step = 8
       break
     default:
-      throw new Error('Unknown heist action')
+      throw new Illegal('Unknown heist action')
   }
   return g
 }

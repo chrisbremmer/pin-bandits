@@ -78,18 +78,25 @@ npm run dev
 | Command | Does |
 | --- | --- |
 | `npm run check` | Unit tests, type check, build and Chromium journeys |
-| `npm run test:party` | Party server tests |
+| `npm run test:party` | Party and league server tests |
 | `npm run smoke -- --browser=all --workers=3` | Browser journeys in Chromium, Firefox and WebKit |
 | `npm run physics` | Every possible shot, twice. See [PHYSICS.md](PHYSICS.md) |
 | `npm run balance` | Every bonus on 30 boards. See [BALANCE.md](BALANCE.md) |
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
+| `npm run standins` | Stand-in players for the league. See the top of `scripts/standins.ts` |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
 Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
 
 A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A twist earns its place by spoiling the setup a regular already knows by heart; `scripts/aim.ts` measures that with perfect play. Inside a boosted door the rooms and the board show every prize at tonight’s rate, so what they show is what the score adds. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
+
+The league is a vault of the day for a crew of friends. It has no screen yet: the party server answers it at `POST /api/league` (`server/league.mjs`), and `src/league.ts` is the browser’s typed client. A day has three steps. The blind run is your first run of the day’s vault. Then comes intel: every route your crew has taken and, after a wait, three shots from lookouts that nobody has played. The inside job is your second run. Both are replayed on the server, counted once and never replaced. Scores are set against a par for the day and shown inside a crew only, and whoever made a drop first is credited as the scout each time a crewmate’s inside job repeats it. A day you have not played hides its scores from you until it is over everywhere on Earth. After that the whole crew reads the same ones. A week’s take is a player’s best four blind runs of the seven days, so three days can be missed.
+
+How blind is a blind run? The league’s `play` takes a run input by input, as a party room does. It keeps the run through a reload and refuses another start, so a screen should use it. `submit` takes a finished run and can only believe that it was the first. The day’s seed is public once the server hands it out, so a determined player can study the board at home first. A second enrolment can scout for the first, though not without a trace: whoever leaves a crew stays on its table for the days they played there, and the second player to go by a name has a number behind it. It is a crew game with nothing to win.
+
+The league’s record is one file, `data.nosync/league.json`, or the file `LEAGUE_DATA` names. It holds the secret behind every vault to come. `npm run dev` serves the files of this project and refuses that folder, so keep it there or outside the project. The record goes back 35 days that somebody played, and each day keeps its own copy of the house rules it was played under. One process has the file at a time. A server that cannot use it says why and runs its parties without a league. `LEAGUE_LOOKOUT_MINUTES` sets the lookouts’ wait (180, or 0 for none). `npm run standins` fills a crew with flagged stand-in players so one person can see a living table, and `npm run standins -- --remove` takes them away. Stop the server first.
 
 ## Host it
 

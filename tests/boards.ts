@@ -7,8 +7,9 @@ import { fit, multiplier, parts, sensor, site, solo, splits, venues, type Part }
 import { cues } from '../src/flight'
 import { settle } from '../src/games/getaway'
 import { unlocked } from '../src/games/setup'
+import { price, twists } from '../src/games/twist'
 import { version } from '../src/challenge'
-import { pack, place } from '../worker/shots'
+import { pack, place, unpack } from '../worker/shots'
 import table from '../worker/shots.json'
 
 const bits = (m: number) => m.toString(2).split('1').length - 1
@@ -83,6 +84,12 @@ export function soundShot(seed: number, step: number, p: Path, name: string) {
 }
 
 const listed = table.shots.split(' ')
+/** The hosted table has this shot, and every twist can price it from there. */
+function inTable(p: Path, name: string, ...shot: Parameters<typeof place>) {
+  const line = listed[place(...shot)]
+  assert.equal(line, pack(p), name + ' in the table')
+  for (const t of twists) assert.deepEqual(price(t, unpack(line)), price(t, p), name + ' under ' + t.name)
+}
 export function audit(venue: number) {
   test(venues[venue].name + ': solids leave room for a ball', () => {
     for (const step of [0, 4, 7, 8]) {
@@ -113,7 +120,7 @@ export function audit(venue: number) {
             const name = [seed, step, lane, side].join('/')
             const p = shoot(seed, step, lane, side)
             soundShot(seed, step, p, name)
-            assert.equal(listed[place(seed, step, lane, side)], pack(p), name + ' in the table')
+            inTable(p, name, seed, step, lane, side)
             if (step >= 4) return ''
             assert.ok(p.gate > 0, name + ' gate')
             const mask = p.hits.reduce((m, i) => m | (1 << i), 0)
@@ -123,7 +130,7 @@ export function audit(venue: number) {
             for (const way of [-1, 1]) {
               const q = shoot(seed, step, lane, side, way)
               soundShot(seed, step, q, name + '/' + way)
-              assert.equal(listed[place(seed, step, lane, side, way)], pack(q), name + ' in the table')
+              inTable(q, name, seed, step, lane, side, way)
               assert.equal(q.gate, p.gate)
               assert.deepEqual(
                 q.frames.slice(0, p.gate + 1),
