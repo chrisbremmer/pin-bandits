@@ -68,8 +68,9 @@ export const setupDrops = (twist: Twist | null) => twist?.drops ?? 4
 /** Saves in a heist. A push that always works is a choice only while there are
  * fewer of them than drops, and where one cup is worth more than the next. */
 export const saves = 2
-const level = (t: Twist | null) => !!t?.cups?.every((n) => n === t.cups![0]) && t.job?.kind !== 'cups'
-export const nudgesLeft = (g: Table) =>
+const level = (t: Twist | null) =>
+  !!t?.cups?.every((n) => n === t.cups![0]) && t.job?.kind !== 'cups' && !t.marks
+export const nudgesLeft = (g: Pick<Table, 'twist' | 'nudged' | 'physics'>) =>
   Math.min(g.twist?.nudges ?? setupDrops(g.twist), g.physics ? (level(g.twist) ? 0 : saves) : Infinity) -
   g.nudged
 export const chuteShut = (g: Table, lane: number) =>

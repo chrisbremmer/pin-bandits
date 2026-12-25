@@ -7,8 +7,8 @@ import { version } from './challenge'
 import { draw } from './games/setup'
 import { worth } from './games/diamond'
 import { gadget, gadgets, kitSize, read } from './games/kit'
-import { allows, scaled, setupDrops, twistById, type Twist } from './games/twist'
-import { shoot, type Shoot } from './shot'
+import { allows, nudgesLeft, scaled, setupDrops, twistById, type Twist } from './games/twist'
+import { shoot, type Physics, type Shoot } from './shot'
 
 /** Raise the number whenever a saved job would come back as another one: new
  * targets, contracts, gadgets or deals. An older job is then put away whole. */
@@ -128,14 +128,16 @@ export function tour(seed: number, tier: number): Stop[] {
 
 /** What some legal shot is sure to reach on a setup drop, whatever was played
  * before it, though every nudge may be spent by then. */
-export function reach(seed: number, step: number, contract?: Twist, shots: Shoot = shoot) {
-  const nudges = (contract?.nudges ?? setupDrops(contract ?? null)) > step ? [0, 1, -1] : [0]
+export function reach(seed: number, step: number, contract?: Twist, shots: Shoot = shoot, physics?: Physics) {
+  // The rules know how many nudges a vault has, and a vault always has marks.
+  const twist = { ...(contract ?? plain), marks: [] }
+  const nudges = nudgesLeft({ twist, nudged: step, physics }) > 0 ? [0, 1, -1] : [0]
   const cups = new Set<number>(),
     symbols = new Set<number>()
   for (let lane = 0; lane < 5; lane++)
     for (const rail of [-1, 1])
       for (const nudge of nudges) {
-        const ball = shots(seed, step, lane, rail, nudge)
+        const ball = shots(seed, step, lane, rail, nudge, physics)
         cups.add(ball.cup)
         for (const id of ball.hits) symbols.add(id)
       }
@@ -149,6 +151,8 @@ export interface Vault extends Stop {
   seed: number
   /** The heist's house rules: the contract if it has one, its marks and the kit. */
   twist: Twist
+  /** The physics it was dealt for, if not the printed ones. Its marks hold on no other. */
+  physics?: Physics
 }
 /** One vault as dealt. A second or third deal of the same stop is a board not
  * yet seen there: the next of the six deflector schedules, in a shuffled order.
@@ -160,13 +164,14 @@ export function deal(
   attempt: number,
   kit: string[],
   shots: Shoot = shoot,
+  physics?: Physics,
 ): Vault {
   const at = tour(seed, tier)[stop]
   const schedule = shuffled(seed, 'schedule', stop, 6)[attempt % 6]
   // The one remainder of 30 that is this location and this schedule.
   const board = draw(seed, 'vault', stop, attempt, 143165576) * 30 + ((6 * at.venue + 25 * schedule) % 30)
   const marks = Array.from({ length: setupDrops(at.contract ?? null) }, (_, step) => {
-    const { symbols, cups } = reach(board, step, at.contract, shots)
+    const { symbols, cups } = reach(board, step, at.contract, shots, physics)
     if (!symbols.length || !cups.length) throw Error('Nothing to mark on drop ' + (step + 1))
     return [
       symbols[draw(board, 'mark', step, 0, symbols.length)],
@@ -178,6 +183,7 @@ export function deal(
     stop,
     seed: board,
     twist: { ...(at.contract ?? plain), getaway, marks, ...(kit.length ? { kit } : {}) },
+    ...(physics && { physics }),
   }
 }
 
@@ -246,7 +252,7 @@ export function vault(s: Sheet, shots: Shoot = shoot): Vault {
 /** The heist on the table, rebuilt from its inputs. */
 export function heist(s: Sheet, shots: Shoot = shoot): Game {
   const v = vault(s, shots)
-  return s.actions.reduce(advance, start(v.seed, undefined, v.twist))
+  return s.actions.reduce(advance, start(v.seed, undefined, v.twist, v.physics))
 }
 /** What a diamond tray holds before it is banked. Nothing ever leaves a tray. */
 const tray = (g: Game) => (g.phase === 'diamond' ? scaled(g.twist, g.mode, worth(g.tray)) : 0)
@@ -270,7 +276,7 @@ function ledger(g: Game) {
 export function act(s: Sheet, actions: Action[], shots: Shoot = shoot): Sheet {
   if (s.state !== 'vault') throw Error('No vault is open')
   const v = vault(s, shots)
-  return settle(s, actions.reduce(advance, start(v.seed, undefined, v.twist)), shots)
+  return settle(s, actions.reduce(advance, start(v.seed, undefined, v.twist, v.physics)), shots)
 }
 /** The same, for a host that has just played the heist through the rules
  * itself: it hands over the game it holds, and no shot is worked out twice. */
@@ -367,7 +373,7 @@ export function wouldPay(v: Vault, actions: Action[], id: string) {
 /** The first drop that pays the most on a vault, for a tip that has to be true.
  * Of drops that pay the same, the first in chute order without a nudge. */
 export function tip(v: Vault) {
-  const g = start(v.seed, undefined, v.twist)
+  const g = start(v.seed, undefined, v.twist, v.physics)
   let best = { lane: 0, rail: -1, nudge: 0, points: -1 }
   for (const nudge of [0, -1, 1])
     for (let lane = 0; lane < 5; lane++)
