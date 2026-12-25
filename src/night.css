@@ -136,9 +136,21 @@ dialog .chatline {
   user-select: all;
 }
 
-/* What there is to know before the first ball, over the button that starts it. */
+/* What there is to know before the first ball, over the button that starts it. The two stay in
+ * reach together, however long the card is. */
+.begin {
+  position: sticky;
+  bottom: -14px;
+  z-index: 1;
+  padding: 14px 0 16px;
+  background: linear-gradient(#0000, #061f2d 14px);
+}
+.begin .red {
+  width: 100%;
+  padding: 12px 16px;
+}
 dialog .once {
-  margin: 4px 0 8px;
+  margin: 0 0 8px;
   color: #ffdd99;
   font-size: 17px;
   line-height: 1.2;
@@ -522,19 +534,6 @@ dialog .since p {
 }
 /* The strip the next step stands on reaches the edge of the card, so nothing shows under it. */
 @media (max-width: 760px) {
-  /* What a night asks to be known stays over the red button, however long its card is. */
-  dialog > .once {
-    position: sticky;
-    bottom: 57px;
-    z-index: 1;
-    margin: 0;
-    padding: 14px 0 9px;
-    background: linear-gradient(#0000, #061f2d 14px);
-  }
-  dialog > .once + .red {
-    outline: 12px solid #061f2d;
-    outline-offset: -4px;
-  }
   dialog:has(.press) > .actions {
     bottom: -14px;
     margin-bottom: -14px;

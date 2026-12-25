@@ -292,7 +292,7 @@ export function nightDesk(bench: Bench) {
     const { night: day, practice, sheet } = desk()
     if (!day || practice || !sheet || !over(sheet)) return
     const go = { day, name: signed(), sheet },
-      text = night.line(go, day === bench.day()),
+      text = tabled((shots) => night.line(go, day === bench.day(), shots)),
       url = location.href.split('#')[0] + night.pack(go)
     if (typeof navigator.share === 'function')
       try {
@@ -621,12 +621,12 @@ export function nightDesk(bench: Bench) {
       const { night: day } = desk()
       return day && `${day === bench.day() ? 'Tonight, ' : 'The night of '}${night.date(day)}`
     },
-    /** What there is to know before the first ball of a night. */
-    once: () => {
+    /** The button a job starts with. Over a night's stands what there is to know before its first ball. */
+    begin: (start: string) => {
       const { night: day } = desk()
       return day
-        ? `<p class="once">The same job for everybody ${day === bench.day() ? 'tonight' : 'that night'}. <b>One go counts.</b></p>`
-        : ''
+        ? `<div class="begin"><p class="once">The same job for everybody ${day === bench.day() ? 'tonight' : 'that night'}. <b>One go counts.</b></p>${start}</div>`
+        : start
     },
     /** Whoever is on a night's sheet that is still being worked. They are seen to already. */
     seen: () => {

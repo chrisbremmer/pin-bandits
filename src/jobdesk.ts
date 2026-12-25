@@ -666,7 +666,7 @@ export function jobDesk(host: Host) {
         ),
       )
       .join('')}</div>
-    ${nights.once()}${button('job:start', d.night ? nights.title(d.night) : 'To work', 'red')}
+    ${nights.begin(button('job:start', d.night ? nights.title(d.night) : 'To work', 'red'))}
     <p class="fine">No chips, no clock. It waits as long as you like.</p>${nights.ways()}${out()}`
   }
   /** Dot's tip reads thirty shots. One a frame while the wire is read, so the first vault opens at once. */
