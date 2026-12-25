@@ -225,6 +225,57 @@ test('somebody who does not want to read twelve rows has one dealt, and another 
   expect(errors).toEqual([])
 })
 
+test('a refresh leaves a Lab heist on its table, and another tab knows nothing of it', async ({
+  page,
+  context,
+}) => {
+  const errors = await open(page)
+  const before = await books(page)
+  const enter = async () => {
+    await command(page, 'options').click()
+    await command(page, 'lab').click()
+  }
+  await enter()
+  await pick(page, 'steady-hands')
+  await page.keyboard.press('4')
+  await perform(page, command(page, 'drop'))
+  const state = () =>
+    page.evaluate(() =>
+      ['#best', '#score', '#tracker', '#app'].map((at) => {
+        const el = document.querySelector<HTMLElement>(at)!
+        return at === '#app' ? el.dataset.venue : el.textContent
+      }),
+    )
+  const was = await state()
+  await page.reload()
+  await expect(page.locator('#tracker .twist b')).toHaveText('Steady Hands', { timeout: 30000 })
+  expect(await state()).toEqual(was)
+  // It is in none of the books, and a new tab starts at the chip table.
+  expect(await books(page)).toBe(before)
+  const other = await context.newPage()
+  await other.goto('/')
+  await expect(other.locator('.stake')).toBeVisible({ timeout: 30000 })
+  await expect(other.locator('#tracker .twist')).toHaveCount(0)
+  await other.close()
+
+  // Whoever has left the Lab has left it.
+  await command(page, 'options').click()
+  await dialog(page).locator('[data-cmd="leave"]').first().click()
+  await expect(page.locator('.stake')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.stake')).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('#tracker .twist')).toHaveCount(0)
+
+  // A friend's challenge that the same tab is sent to goes first.
+  await enter()
+  await pick(page, 'steady-hands')
+  await page.goto('/lookout.webp')
+  await page.goto('/#pb3.0.2363akz')
+  await expect(page.locator('#toast')).toContainText('Rival score', { timeout: 30000 })
+  await expect(page.locator('#tracker .twist')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('“Not now” on the Job’s card leads to a table, and not back to a result from before', async ({
   page,
 }) => {

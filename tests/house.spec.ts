@@ -125,7 +125,7 @@ test('a chase that gets away and still loses the buy-in says what the lead paid,
   expect(net(last)).toBeLessThan(0)
   const errors = await table(page, 0, [...actions, ...roads.slice(0, 2)], false)
   await page.locator('.pb-lane').nth(2).click()
-  await expect(page.locator('#room')).toContainText('Got away', { timeout: 30000 })
+  await expect(page.locator('#room')).toContainText('End of the road', { timeout: 30000 })
   await expect(dialog(page).locator('.paid')).toHaveClass(/loss/, { timeout: 15000 })
   const { cues, said, banners } = await cheers(page)
   expect([cues, banners]).toEqual([[], 0])

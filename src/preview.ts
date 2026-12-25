@@ -72,13 +72,15 @@ const heard = (): Promise<Word> =>
     }),
   )
 
-/** Where somebody stands in a prototype, in the words of its own ticket on the cabinet. */
-interface Tickets {
-  parked(): string
-  tonight(): string
+/** What the ticket of Today's Vault says, once a league has hung it on the cabinet. Everybody
+ * begins with a look round, so that says nothing yet. */
+function tonight() {
+  const said = (at: string) => document.querySelector(`#today:not([hidden]) ${at}`)?.textContent ?? ''
+  const [next, news] = [said('b'), said('i')]
+  return !next || next === 'Look round' ? '' : `${next}${news && ', ' + news}.`
 }
 
-export function previewDesk(host: Memory & Tickets & { show(html: string): void }) {
+export function previewDesk(host: Memory & { show(html: string): void; parked(): string }) {
   /** Has this browser ever been to #preview? */
   const visited = () => !!host.read(store)
   const out = () => host.read(store) === 'out'
@@ -96,9 +98,9 @@ export function previewDesk(host: Memory & Tickets & { show(html: string): void 
   }
   /** What the league last answered, so a card opened again starts from it. */
   let word: Word = { why: '', played: true }
-  /** How far somebody has come in it, once they have begun. */
+  /** How far somebody has come in it, once they have begun, in the words of its ticket. */
   const stands = (a: Act) => {
-    if (a.league) return host.tonight()
+    if (a.league) return tonight()
     const waits = a.cmd === 'job' && /<b>(.+)<\/b><small>(.+)<\/small>/.exec(host.parked())
     return waits ? `${waits[1]}: ${waits[2]}.` : ''
   }

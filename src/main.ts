@@ -49,7 +49,7 @@ import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, openDoors, scaled, setupDrops } from './games/twist'
 import { dropName, marked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
-import { labPanel, labPick } from './lab'
+import { labBack, labPanel, labPick, labTable } from './lab'
 import { jobDesk } from './jobdesk'
 import { calls, previewDesk } from './preview'
 import { choice } from './choice'
@@ -504,6 +504,7 @@ function fresh(g: Game, outside?: Frame, aim?: Aim) {
   game = g
   frame = outside
   today.table(outside)
+  labTable(outside, g.actions)
   receipt = undefined
   earned = []
   party.screen(g.practice || frame ? -1 : g.seed)
@@ -595,12 +596,6 @@ const preview = previewDesk({
   read,
   save,
   parked: () => desk.parked(),
-  tonight() {
-    // Its ticket is on the cabinet once the league has answered. "Look round" is where everybody starts.
-    const said = (at: string) => document.querySelector(`#today:not([hidden]) ${at}`)?.textContent
-    const [next, news] = [said('b') ?? '', said('i')]
-    return !next || next === 'Look round' ? '' : `${next}${news ? `, ${news}` : ''}.`
-  },
   show: (html) => pop(html, 'preview'),
   redraw: () => game && !busy && physical(game) && display(game),
 })
@@ -1529,7 +1524,11 @@ async function boot() {
   // This address is a door and not a place, so it is gone before the first board reads it.
   const called = calls(location.hash)
   if (called) clearHash()
+  // Read before another table is laid, which would end the visit. An address goes first,
+  // and so does a heist with chips on it.
+  const visit = labBack(cabinet, () => go('lab'))
   begin()
+  if (!location.hash && !riding() && game.phase !== 'done') visit?.()
   if (called) enter()
   if (location.hash === '#job') go('job:resume')
   party.init({
