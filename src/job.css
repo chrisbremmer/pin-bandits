@@ -58,6 +58,18 @@ dialog .jobcard {
   font-size: 15px;
   line-height: 1.15;
 }
+/* A short screen leaves out what stands in <i>. */
+.parked i {
+  font-style: normal;
+}
+/* The job is done, and the ticket only leads to its page. */
+.parked.done {
+  color: #5a3a1e;
+  background: var(--grain), linear-gradient(#d9c48c, #cbb06c);
+}
+.parked.done svg {
+  display: none;
+}
 #tracker .parked {
   margin: -4% 0 8%;
 }
@@ -1480,6 +1492,9 @@ dialog:has(.gadgets, .docket):after {
   #tracker .parked :is(b, small) {
     max-height: 1.15em;
     overflow: hidden;
+  }
+  #tracker .parked i {
+    display: none;
   }
   #tracker .parked small {
     font-size: min(14px, 3.9vw);

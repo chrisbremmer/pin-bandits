@@ -548,13 +548,17 @@ test('whoever comes back by the plain address to a night half way is led to it f
   await page.goto('/')
   await card.locator('[data-cmd="close"]').click()
   await expect(card.locator('.intro')).toBeVisible()
-  // Days later it waits on its ticket, and nobody has to say no to it once more.
+  // On the next evening tonight's is on that card as well.
+  await page.clock.setFixedTime(new Date(tomorrow + 'T20:00:00'))
+  await page.goto('/')
+  await expect(card.locator('h2')).toHaveText('The job of 25 December waits', { timeout: 30000 })
+  await card.locator('[data-cmd="job:tonight"]').click()
+  await expect(card.locator('.wire header')).toContainText('Tonight, 26 December')
+  // Days later nobody has to say no to it once more. It waits on the card of tonight's.
   await page.clock.setFixedTime(new Date('2026-12-28T20:00:00'))
   await page.goto('/')
-  await expect(page.locator('#tracker .parked')).toContainText('The job of 25 December waits', {
-    timeout: 30000,
-  })
-  await expect(card.filter({ hasText: 'waits' })).toHaveCount(0)
+  await expect(card.locator('.wire header')).toContainText('Tonight, 28 December', { timeout: 30000 })
+  await expect(card.locator('.ways')).toContainText('The job of 25 DecemberVault 1 of 3')
   expect(errors).toEqual([])
   await context.close()
 })

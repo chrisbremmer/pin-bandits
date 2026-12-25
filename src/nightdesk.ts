@@ -29,6 +29,8 @@ interface Shelf {
   gone: Record<string, { link: string; also: string[]; tin?: number }>
   /** What friends have sent, by night. */
   mail: Record<string, string[]>
+  /** The last evening whose job was offered at the plain address, or turned down on its card. */
+  offered?: string
   /** The books as they stand, while a practice writes in a copy of them. */
   books?: tin.Books
   /** The name drawn before there was one for the whole game. */
@@ -86,7 +88,7 @@ const stood = ({ sheet, crew }: Pick<Hand, 'sheet' | 'crew'>) =>
  * practice that could not be picked up again leaves the books as they were before it. */
 export function nightly(saved: unknown, kept: boolean): Nights & { books?: tin.Books } {
   const { night: day, practice, nights } = Object(saved),
-    { down, gone, mail, books, name } = Object(nights),
+    { down, gone, mail, offered, books, name } = Object(nights),
     on = night.isDay(day),
     trying = on && practice === true && !!books
   const by = <T>(all: unknown, keep: (x: any) => boolean) =>
@@ -111,6 +113,7 @@ export function nightly(saved: unknown, kept: boolean): Nights & { books?: tin.B
           (x.tin === undefined || Number.isInteger(x.tin)),
       ),
       mail: by(mail, (x) => Array.isArray(x) && x.every(night.ours)),
+      ...(night.isDay(offered) && { offered }),
       ...(trying && kept && { books: tin.read(books) }),
       ...(isAlias(name) && { name }),
     },
@@ -183,6 +186,8 @@ export function nightDesk(bench: Bench) {
       { sheet, told, crew, also, nights } = d,
       was = d.night ?? own
     if (was === to && !d.practice) return
+    // Whoever goes from tonight's start card to another job has had their say about it.
+    if (was === bench.day() && !sheet) nights.offered = was
     // A practice is nobody's, and what it did to the books goes with it.
     if (d.practice) d.books = nights.books ?? d.books
     else if (sheet && busy(sheet)) nights.down[was] = { sheet, told, crew, also }
@@ -223,6 +228,19 @@ export function nightDesk(bench: Bench) {
       bench.toast(news)
       refused = ''
     }
+  }
+  /** Tonight's is there and not begun, for whoever has ever been to a night. Nobody else hears of it. */
+  function due() {
+    const { night: day, sheet, nights } = desk(),
+      { down, gone, mail, offered } = nights,
+      on = bench.day(),
+      been = day ?? offered ?? [down, gone, mail].flatMap((all) => Object.keys(all)).find((to) => to !== own)
+    return !!been && !gone[on] && !down[on] && !(day === on && sheet)
+  }
+  /** Tonight's start card has been up. From here on it waits on its ticket. */
+  function offer() {
+    desk().nights.offered = bench.day()
+    bench.save()
   }
   /** The vault a practice starts at. */
   let from = 0
@@ -593,17 +611,29 @@ export function nightDesk(bench: Bench) {
     ways,
     next,
     watch,
-    /** One that was put down half way, for the ordinary table: tonight's, then the player's own, then the last. */
+    /** The ticket on the ordinary table: tonight's job, not begun or put down half way, then the
+     * player's own, then the last. */
     waiting: () => {
-      const { down } = desk().nights,
-        to = [bench.day(), own, ...Object.keys(down).sort().reverse()].find((to) => down[to])
-      return to
-        ? button(
-            'job:turn:' + to,
-            `<span><b>${title(to === own ? undefined : to)} waits</b><small>${stood(down[to])}</small></span>${icon('Play')}`,
-            'parked',
+      const { down, gone } = desk().nights,
+        on = bench.day(),
+        ticket = (cmd: string, name: string, says: string, look = '') =>
+          button(
+            'job:' + cmd,
+            `<span><b>${name}</b><small>${says}</small></span>${icon('Play')}`,
+            'parked' + look,
           )
-        : ''
+      if (due())
+        return ticket('tonight', title(on), `${count(job.stopsOn(job.tonight))} vaults<i>, not begun</i>`)
+      const to = [on, own, ...Object.keys(down).sort().reverse()].find((to) => down[to])
+      if (to) return ticket('turn:' + to, title(to === own ? undefined : to) + ' waits', stood(down[to]))
+      return gone[on] ? ticket('tonight', title(on), 'Done<i>. Its front page</i>', ' done') : ''
+    },
+    /** Whoever comes to the plain address and has been to a night before is met by tonight's, once an evening. */
+    meet() {
+      if (!due() || desk().nights.offered === bench.day()) return
+      turn(bench.day())
+      offer()
+      bench.resume()
     },
     /** The card for whoever comes back by the plain address to a night put down half way, tonight's or the
      * last one. An older one waits on its ticket: nobody has to say no to it on every visit. */
@@ -614,7 +644,7 @@ export function nightDesk(bench: Bench) {
       const on = bench.day(),
         to = [on, ...Object.keys(down).sort().reverse()].find((to) => down[to] && nth(on) - nth(to) < 2)
       return to
-        ? `<div class="paper wire"><header><h2>${title(to)} waits</h2></header><p class="figures">${stood(down[to])}. It is just as you left it.</p></div>${button('job:turn:' + to, 'Go on with it', 'red')}${button('close', 'Main game', 'minor')}`
+        ? `<div class="paper wire"><header><h2>${title(to)} waits</h2></header><p class="figures">${stood(down[to])}. It is just as you left it.</p></div>${button('job:turn:' + to, 'Go on with it', 'red')}${due() ? `<div class="actions">${button('job:tonight', title(on))}${button('close', 'Main game')}</div>` : button('close', 'Main game', 'minor')}`
         : ''
     },
     /** How far tonight's job and one's own have come, in a few words, or nothing. */
@@ -630,8 +660,12 @@ export function nightDesk(bench: Bench) {
       }
       return { tonight: far(bench.day()), own: far(own) }
     },
-    /** A practice that is left is over. */
-    rest: () => desk().practice && turn(desk().night!),
+    /** A practice that is left is over, and tonight's start card has been turned down. */
+    rest() {
+      const { night: day, practice, sheet } = desk()
+      if (practice) turn(day!)
+      else if (day === bench.day() && !sheet) offer()
+    },
     /** What the small line over a card says of the night, or nothing. */
     dated: () => {
       const { night: day } = desk()

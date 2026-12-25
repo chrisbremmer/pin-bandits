@@ -1153,10 +1153,15 @@ export function jobDesk(host: Host) {
     desk ??= load()
     return nights.back()
   }
+  /** Tonight's start card, for whoever comes back there for the next night. */
+  function meet() {
+    desk ??= load()
+    nights.meet()
+  }
   /** How far tonight's job and one of the player's own have come, for the front page. */
   function jobs() {
     desk ??= load()
     return nights.stands()
   }
-  return { go, parked, address, mail, back, jobs }
+  return { go, parked, address, mail, back, meet, jobs }
 }
