@@ -343,6 +343,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const d = Math.hypot(pin.x - x, pin.y - y) || 1
     return [x + ((pin.x - x) / d) * radius, y + ((pin.y - y) / d) * radius]
   }
+  /** What the kit adds to each mark: every gadget that pays on this drop, as it is
+   * set or as it was nudged, raises them both. */
+  const lift = () => view.kit?.raise[1 + (flight?.chosen ?? 0)] ?? 0
+  /** A job's marks pay, and float what they pay, the moment they are taken. */
+  function took(points: number, at: number, low: number, size: number, cue: Partial<Cue> = {}) {
+    const { x = at, y = low, ball = 0, skipped } = cue
+    if (!skipped) note('+' + points, at, low, size, chalk)
+    options.onFX?.({ kind: 'mark', x, y, points, ball, ...(skipped && { skipped: true }) })
+  }
   function perform(cue: Cue, onHit: (id: number) => void) {
     const { kind, x, y, points, impact, pin } = cue
     const busy = !view.reduced && !cue.skipped
@@ -350,19 +359,14 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
     const alone = solo(view.step)
     if (pin && pin !== railPin && !(pin as Part).bar) flash.set(pin, clock)
-    // A job's marks pay, and float what they pay, the moment they are taken.
-    const took = (points: number, at: number, low: number, size: number) => {
-      if (!cue.skipped) note('+' + points, at, low, size, chalk)
-      options.onFX?.({ kind: 'mark', x, y, points, ball: cue.ball, ...(cue.skipped && { skipped: true }) })
-    }
     if (view.mark && pin?.id === view.mark[0] && !struck) {
       struck = true
       if (busy) halo(pin.x, pin.y, 84, chalk, 0.6)
-      took(markPay.symbol, pin.x, pin.y - 80, 36)
+      took(markPay.symbol + lift(), pin.x, pin.y - 80, 36, cue)
     }
     if (view.mark && kind === 'cup' && cue.cup === view.mark[1] && !framed) {
       framed = true
-      took(markPay.cup, (cue.cup + 0.5) * well, 588, 38)
+      took(markPay.cup + lift(), (cue.cup + 0.5) * well, 588, 38, cue)
     }
     if (kind === 'tag') {
       lit.set(pin!.id, pin!)
@@ -685,8 +689,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   function marks(t: number) {
     if (!view.mark) return
     const cup = view.mark[1]
-    // Every gadget that pays on this drop, as it is set or as it was nudged, raises them both.
-    const more = view.kit?.raise[1 + (flight?.chosen ?? 0)] ?? 0
+    const more = lift()
     const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3.4)
     const dashed = (trace: () => void, solid = false) => {
       for (const [w, color] of [
@@ -1182,8 +1185,13 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     })
   }
   function nudge(direction: -1 | 1): boolean {
+    const before = lift(),
+      pin = marked()
     if (paused || !flight?.nudge(direction)) return false
     options.onNudge?.(direction)
+    // A gadget the nudge wakes raises the symbol this ball has struck already.
+    const more = lift() - before
+    if (struck && pin && more > 0) took(more, pin.x, pin.y - 80, 36)
     return true
   }
 
