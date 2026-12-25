@@ -206,7 +206,7 @@ const books = (page: Page) =>
   page.evaluate(() =>
     JSON.stringify(
       Object.entries(localStorage)
-        .filter(([key]) => !['pb-league', 'pb-vault'].includes(key))
+        .filter(([key]) => !['pb-league', 'pb-vault', 'pb-pen'].includes(key))
         .sort(),
     ),
   )
