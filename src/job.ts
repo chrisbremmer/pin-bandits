@@ -103,7 +103,8 @@ export function tour(seed: number, tier: number): Stop[] {
   return order.map((venue, i) => {
     const id = i === 2 ? contracts[rules[0]] : i === 4 ? contracts[rules[1]] : ''
     // To the nearest 50, like every other figure on the sheet.
-    const target = Math.round((tiers[tier].targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
+    const target =
+      Math.round((tiers[tier].targets[i] * (100 + pitch[venue])) / 5000 + (lean[id] ?? 0) / 50) * 50
     return id ? { venue, target, contract: twistById(id)! } : { venue, target }
   })
 }
@@ -163,7 +164,12 @@ export function deal(
       cups[draw(board, 'mark', step, 1, cups.length)],
     ]
   })
-  return { ...at, stop, seed: board, twist: { ...(at.contract ?? plain), marks, ...(kit.length ? { kit } : {}) } }
+  return {
+    ...at,
+    stop,
+    seed: board,
+    twist: { ...(at.contract ?? plain), marks, ...(kit.length ? { kit } : {}) },
+  }
 }
 
 export type Input = Action | { type: 'gadget'; id: string }
@@ -198,7 +204,18 @@ export const take = (s: Sheet) => s.log.filter(cracked).reduce((n, e) => n + e.s
 
 export function open(seed: number, tier: number): Sheet {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !tiers[tier]) throw Error('Invalid job')
-  return { seed, tier, inputs: [], state: 'vault', stop: 0, attempt: 0, alarms: 0, kit: [], log: [], actions: [] }
+  return {
+    seed,
+    tier,
+    inputs: [],
+    state: 'vault',
+    stop: 0,
+    attempt: 0,
+    alarms: 0,
+    kit: [],
+    log: [],
+    actions: [],
+  }
 }
 // Dealing reads 120 shots, and the same vault is asked for after every input.
 let dealt: [key: string, vault: Vault] | undefined

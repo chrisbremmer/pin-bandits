@@ -173,7 +173,8 @@ const sensible =
       ahead.reduce(
         (n, at) =>
           n +
-          (paid(name, id, 'under', at.contract?.id ?? '') * paid(name, id, 'at', at.venue)) / (paid(name, id) || 1),
+          (paid(name, id, 'under', at.contract?.id ?? '') * paid(name, id, 'at', at.venue)) /
+            (paid(name, id) || 1),
         0,
       )
     return offer(sheet).reduce((a, b) => (value(b) > value(a) ? b : a))
@@ -236,10 +237,14 @@ console.log('|---|---|' + '---:|'.repeat(names.length * 2 + 1))
 for (const g of gadgets) {
   const pay = names.map((name) => Math.round(paid(name, g.id)))
   const taken = names.map((_, i) => {
-    const shown = played.flatMap((tier) => tier[i].flatMap((r) => r.offers.filter((o) => o.shown.includes(g.id))))
+    const shown = played.flatMap((tier) =>
+      tier[i].flatMap((r) => r.offers.filter((o) => o.shown.includes(g.id))),
+    )
     return shown.filter((o) => o.took === g.id).length / (shown.length || 1)
   })
-  console.log(`| ${g.name} | ${g.text} | ${pay.join(' | ')} | ${taken.map(pct).join(' | ')} | ${pct(avg(taken))} |`)
+  console.log(
+    `| ${g.name} | ${g.text} | ${pay.join(' | ')} | ${taken.map(pct).join(' | ')} | ${pct(avg(taken))} |`,
+  )
 }
 console.log(
   '\nA card is shown with two others drawn evenly from the gadgets not yet held, so one taken a third of the time is taken as often as chance. The last column counts the three kinds of player evenly.',

@@ -23,7 +23,13 @@ const saved = (page: Page): Promise<bank.Bank> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pb-bank') ?? 'null'))
 /** Everything the game keeps but the job itself: the bank, the wardrobe, each board's ledger. */
 const books = (page: Page) =>
-  page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => key !== 'pb-job').sort()))
+  page.evaluate(() =>
+    JSON.stringify(
+      Object.entries(localStorage)
+        .filter(([key]) => key !== 'pb-job')
+        .sort(),
+    ),
+  )
 const sheet = (page: Page): Promise<job.Sheet> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pb-job') ?? '{}').sheet)
 
@@ -48,7 +54,9 @@ async function open(page: Page, hash = '#job', still = true) {
     [bank.dump(bank.opening()), seed] as const,
   )
   await page.goto('/' + hash)
-  await expect(hash === '#job' ? dialog(page).locator('h2') : command(page, 'drop')).toBeVisible({ timeout: 30000 })
+  await expect(hash === '#job' ? dialog(page).locator('h2') : command(page, 'drop')).toBeVisible({
+    timeout: 30000,
+  })
   return errors
 }
 // One settled input, as tests/journey.spec.ts makes them.
@@ -74,7 +82,12 @@ function line(v: job.Vault, best = true): Game {
       }
     g = pick!
   }
-  return ([{ type: 'choose', mode: 'getaway' }, { type: 'volley', wide: true, rail: 1 }] as Action[]).reduce(advance, g)
+  return (
+    [
+      { type: 'choose', mode: 'getaway' },
+      { type: 'volley', wide: true, rail: 1 },
+    ] as Action[]
+  ).reduce(advance, g)
 }
 /** Plays inputs `from` to `to` of a worked-out heist on the vault on the table,
  * checking the score on the board against the rules after each one. */
@@ -181,7 +194,9 @@ test('a job plays from the telegram to the front page on a phone, through a refr
   let total = g.setup + g.bonus
   await expect(dialog(page).locator('h2')).toHaveText('Vault cracked')
   await expect(dialog(page).locator('.total')).toHaveText(n(total) + ' PTS')
-  await expect(dialog(page)).toContainText(`Target ${n(first.target)}. Cleared by ${n(total - first.target)}.`)
+  await expect(dialog(page)).toContainText(
+    `Target ${n(first.target)}. Cleared by ${n(total - first.target)}.`,
+  )
   const lines = await dialog(page).locator('.line strong').allTextContents()
   expect(lines.reduce((sum, text) => sum + Number(text.replace(/\D/g, '')), 0)).toBe(total)
   await untouched()
@@ -300,7 +315,9 @@ test('a job plays from the telegram to the front page on a phone, through a refr
   }
   await expect(haul.last()).toHaveAttribute('data-sum', String(total))
   await expect(paper.locator('.facts')).toContainText('Alarms heard: 0 of 3.')
-  await expect(paper.locator('.facts')).toContainText('Carried: ' + s.kit.map((id) => gadget(id)!.name).join(', '))
+  await expect(paper.locator('.facts')).toContainText(
+    'Carried: ' + s.kit.map((id) => gadget(id)!.name).join(', '),
+  )
   await expect(paper.locator('.stamp b')).toHaveText(job.tiers[0].stamp)
   // The whole job again from its seed, its tier and its inputs: the same sheet.
   expect(job.replay(seed, 0, s.inputs, cased)).toEqual(s)

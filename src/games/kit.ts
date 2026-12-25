@@ -60,12 +60,24 @@ export const gadgets: Gadget[] = [
   make('plumb', 'Plumb Bob', 225, 'The middle cup pays # more.', (d) => d.cup === 3),
   make('crowbar', 'Crowbar', 90, 'A corner cup pays # more.', (d) => d.cup === 0 || d.cup === 6),
   make('set', 'Matched Set', 140, 'Finishing three of a kind pays #.', (d) => d.sets),
-  make('keys', 'Ring of Keys', 50, 'Each door open after the last drop pays #.', (d) =>
+  make('keys', 'Ring of Keys', 50, 'After the last drop, each open door pays #, the Getaway too.', (d) =>
     d.last ? d.doors : 0,
   ),
-  make('owl', 'Night Owl', 75, 'Each moon you tag pays # more.', (d) => d.fresh.filter((id) => id < 3).length),
+  make(
+    'owl',
+    'Night Owl',
+    75,
+    'Each new moon you tag pays # more.',
+    (d) => d.fresh.filter((id) => id < 3).length,
+  ),
   make('gloves', 'Kid Gloves', 35, 'A drop you do not nudge pays #.', (d) => !d.nudged),
-  make('plan', 'Floor Plan', 35, 'A chute not yet used on this vault pays #.', (d) => !d.used.includes(d.lane)),
+  make(
+    'plan',
+    'Floor Plan',
+    35,
+    'A chute not yet used on this vault pays #.',
+    (d) => !d.used.includes(d.lane),
+  ),
   make('oil', 'Oil Can', 45, 'A drop that scores a trick shot pays #.', (d) => d.tricks > 0),
   make('pail', 'Lunch Pail', 30, 'Every drop pays #.', () => 1),
 ]
@@ -112,7 +124,9 @@ export function extras(before: Table, after: Settled, tricks: number): [label: s
 /** A drop paid on several lines of the ledger goes on a banner under its own
  * name, so the banner's figure is never read as one mark's or one gadget's. */
 export const dropName = (before: Table & { step: number }) =>
-  before.phase === 'setup' && (before.twist?.marks || before.twist?.kit) ? 'Drop ' + (before.step + 1) : undefined
+  before.phase === 'setup' && (before.twist?.marks || before.twist?.kit)
+    ? 'Drop ' + (before.step + 1)
+    : undefined
 /** The marks standing on the pegboard for the next setup drop. */
 export const marked = (g: Table & { step: number }) => ({
   mark: g.phase === 'setup' ? g.twist?.marks?.[g.step] : undefined,
