@@ -2,10 +2,11 @@ import test, { before } from 'node:test'
 import assert from 'node:assert/strict'
 import { houses, lockRules, pictures, type House } from '../src/lock'
 import { dice } from '../src/moves'
-import { lockOf, type Glass, type Lock } from '../src/odds'
+import { lockOf, shots, type Glass, type Lock } from '../src/odds'
 import { supply } from '../src/shot'
 import { reader } from '../worker/shots'
 import table from '../worker/shots.json'
+import { ways } from '../scripts/cast'
 import { mean, pencil, planner } from '../scripts/plan'
 
 before(() => supply(reader(table.shots)))
@@ -74,4 +75,27 @@ test('a pencilled plan can be thrown as it stands, and every ball of it lights s
     }
   }
   assert.ok(ways > 20 && found > 0.8 * ways, found + ' of ' + ways)
+})
+
+test('no stand-in knows what a shot does before somebody has thrown it', () => {
+  let traded = 0
+  for (const { lock, glass, R } of evenings()) {
+    const friend = glass.map((lines) => lines.slice(0, 1))
+    let at = 0
+    for (const [ball, lights] of lock.lights.entries()) {
+      const next = () => Object.values(ways).map((way) => way({ lock, glass, friend, at, ball }))
+      const before = next()
+      // What a nudge left does and what one right does trade places, wherever nobody has seen
+      // either. That is as likely a night as this one, so everybody plays it the same way.
+      for (const [shot, { nudge }] of shots.entries())
+        if (nudge > 0 && ![shot, shot + 1].some((s) => glass[ball].includes(s))) {
+          if (lights[shot] !== lights[shot + 1]) traded++
+          ;[lights[shot], lights[shot + 1]] = [lights[shot + 1], lights[shot]]
+        }
+      assert.deepEqual(next(), before)
+      const thrown = before[R(before.length)]
+      at = lock.after(at, ball, thrown[R(thrown.length)])
+    }
+  }
+  assert.ok(traded > 100, String(traded))
 })

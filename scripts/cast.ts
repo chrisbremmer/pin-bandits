@@ -19,7 +19,7 @@ interface Run {
 // Everybody plays in a way of their own, the same one every night, so a crew gets to
 // know its people. A way gives the shots they might throw next, each as likely as the
 // others. Nobody knows what a shot does before somebody has thrown it.
-const ways = {
+export const ways = {
   /** Pencils in all the balls that are left, and then throws. */
   Planner({ lock, glass, at, ball }) {
     const { plan, end } = pencil(lock, glass, at, ball)
