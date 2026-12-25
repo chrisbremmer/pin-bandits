@@ -1088,8 +1088,8 @@ function go(id: string) {
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
       else {
-        // Whoever came for today's vault has never seen the game that is under its paper.
-        const came = ['paper', 'wire'].includes(modal) && !frame && !preview.visited()
+        // Whoever came for today's vault or a night's job has never seen the game that is under it.
+        const came = ['paper', 'wire', 'waits'].includes(modal) && !frame && !preview.visited()
         close()
         if (came) welcome()
       }
@@ -1496,6 +1496,11 @@ async function boot() {
   begin()
   if (called) enter()
   if (location.hash === '#job') go('job:resume')
+  // A night's job put down half way is what somebody at the plain address has come back for.
+  else if (!location.hash && !invite && !frame && !dialog.open && !vault.ride && !today.waiting()) {
+    const left = desk.back()
+    if (left) pop(left, 'waits', false)
+  }
   party.init({
     launch(seed, actions) {
       stepAside()
