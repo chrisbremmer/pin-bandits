@@ -1697,6 +1697,12 @@ dialog:has(.gadgets, .docket):after {
     height: 58px;
     min-height: 0;
   }
+  /* What asks for a chute under the glass ends where Drop begins. */
+  #app:has(.jobplate) .pickone {
+    padding-block: 1px;
+    font-size: 13px;
+    line-height: 1;
+  }
 }
 /* A low window on a laptop: everything over Drop gives up a little, so that Drop is
  * still on the screen with four gadgets, a contract and a way out. */

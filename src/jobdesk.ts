@@ -913,7 +913,7 @@ export function jobDesk(host: Host) {
     <ol class="stops"><li class="head"><b></b><span>For</span><em>Owed</em><strong>Taken</strong></li>${rows.join('')}</ol>
     <p class="bells" aria-label="${s.alarms} of ${job.alarms} alarms">Alarms ${lamps(s.alarms)} ${s.alarms} of ${job.alarms}. The third ends the job.</p>
     ${kitList(s.kit, g) || '<p class="none">No gadgets yet. Each cracked vault adds one.</p>'}
-    ${lined() ? '<p class="none">The slip under a chute shows the symbols its line lights and, behind a ring, how much more both marks pay from there.</p>' : ''}
+    ${lined() ? '<p class="none">The paper slip under a chute says how much more both marks pay from there, and which symbols its line lights.</p>' : ''}
     <p class="sum">${inTin()} A full one pays one more name.</p></div>
     ${button('job:next', 'Back to ' + which, 'red', 'data-cancel')}${out()}
     ${
