@@ -85,6 +85,7 @@ npm run dev
 | `npm run economy` | Simulated bankrolls. See [ECONOMY.md](ECONOMY.md) |
 | `npm run twists` | What each rule twist does to scores, doors and aim |
 | `npm run job` | How the Job plays for a newcomer, a regular and a sharp player, and what each gadget pays them |
+| `npm run doors` | How often each bonus room pays what, for the doors of the Job. `-- --write` rebuilds `src/odds.json` |
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
@@ -92,7 +93,9 @@ Rapier runs the balls at 120 fixed steps per second. A replay depends on the phy
 
 A twist is one heist’s house rules: what the cups, tags, machines and doors pay, how many drops and nudges there are, and one job on the side. The physics never changes. `start(seed, practice, twist)` takes one, a twisted heist replays from its seed, twist and inputs, and it has no challenge code. The catalogue and `checkTwist`, which every twist from outside must pass, are in `src/games/twist.ts`. A twist earns its place by spoiling the setup a regular already knows by heart; `scripts/aim.ts` measures that with perfect play. Inside a boosted door the rooms and the board show every prize at tonight’s rate, so what they show is what the score adds. A frame (`src/frame.ts`) puts a heist on the table outside the bank: no buy-in, no payout, nothing saved. The Lab at the bottom of Settings (`src/lab.ts`) is the first to use one.
 
-The Job is a run of five vaults, one at each location, on a card in the Lab or at `#job`. Every vault has a target to reach, and two marks on each drop that pay extra. Vaults three and five carry a contract from the twist catalogue. Each cracked vault adds a gadget to the kit, and the third missed target ends the job. `src/job.ts` holds all of it and nothing else: a job follows from its seed, its scale and the player’s inputs, so it replays. Marks and gadgets are two optional fields of a twist (`src/games/kit.ts`), paid inside the rules on ledger lines of their own. `src/jobdesk.ts` has the screens and the save, and keeps every chip out of it. Set targets and gadget pay with `npm run job`, never by feel.
+The Job is a run of five vaults, one at each location, on a card in the Lab or at `#job`. Each vault holds what one person of the old night shift is owed, and that is its target. Two marks on each drop pay extra, vaults three and five carry a contract from the twist catalogue, and each cracked vault adds a gadget to the kit. From the moment the target falls the player may take it and go. A lost vault can be called off for the alarm it would have cost, and the third alarm ends the job. What is over the target goes in the tin, and every full tin pays one more person. `src/job.ts` holds the rules and nothing else: a job follows from its seed, its scale and the player’s inputs, so it replays. Raise its `edition` with any change that would deal a saved job differently, and an older save is put away instead of played on. `src/tin.ts` has the people and the tin. Marks and gadgets are two optional fields of a twist (`src/games/kit.ts`), paid inside the rules on ledger lines of their own. `src/jobdesk.ts` has the screens and the save, and keeps every chip out of it. Set targets, the tin and gadget pay with `npm run job`, never by feel.
+
+The doors of a job say how often each room pays what the vault still needs. That is measured, not guessed: `src/odds.json` holds 20,000 plays of every room with random choices. Run `npm run doors -- --write` after any change to what a room pays. The Getaway pays half on a job (`getaway` in the twist), because it is always open and cannot be failed.
 
 ## Host it
 
