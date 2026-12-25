@@ -34,7 +34,8 @@ export interface Frame {
   /** A line for an open door, in place of its pitch. */
   odds?(g: Game, door: Mode): string
   /** The heist is still short of what its frame asks. The cabinet then keeps its
-   * awards plain: no win sound, no banner and no cheer. */
+   * awards plain: no win sound, no banner and no cheer. A frame that prints a goal
+   * has to say this, or a big ball is cheered on the way to a miss. */
   short?(g: Game): boolean
   /** Points on the pegboard, told as a ball takes them. */
   taken?(points: number): void
