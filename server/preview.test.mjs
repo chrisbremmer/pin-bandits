@@ -38,7 +38,7 @@ const hello = async (open) =>
     })
   ).json()
 
-test('it says which address to open, has a league, and starts again where it was stopped', async (t) => {
+test('it says which address to open, has a crew for one, and starts again where it was stopped', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'pb3-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   writeFileSync(join(dir, 'index.html'), '<title>Pin Bandits</title>')
@@ -50,17 +50,20 @@ test('it says which address to open, has a league, and starts again where it was
   // Always this name. Under another one the browser would start with empty pockets.
   assert.match(open ?? first.said.text, /^http:\/\/localhost:\d+\/#preview$/)
   assert.match(await (await fetch(open)).text(), /Pin Bandits/)
-  assert.match((await hello(open)).day, /^\d{4}-\d\d-\d\d$/)
+  const { day, demo } = await hello(open)
+  assert.match(day, /^\d{4}-\d\d-\d\d$/)
+  // Somebody alone at one computer needs a crew to look at.
+  assert.equal(demo.crew.name, 'Night Shift')
   // Ctrl+C is the ordinary way to stop it: no error, the league saved, the file let go.
   assert.equal(await first.stop(), 0)
-  const { secret } = JSON.parse(readFileSync(file, 'utf8'))
+  const { secret } = JSON.parse(readFileSync(file, 'utf8')).league
   assert.ok(secret)
   assert.equal(existsSync(file + '.lock'), false)
 
   const again = command(t, 0, env)
   assert.match((await hello(await again.open)).day, /^\d{4}-\d\d-\d\d$/)
   assert.equal(await again.stop(), 0)
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).secret, secret)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).league.secret, secret)
 })
 
 test('on a port that is taken it says where the earlier one is and how to ask for another', async (t) => {

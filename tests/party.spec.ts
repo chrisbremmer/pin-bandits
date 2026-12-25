@@ -419,6 +419,35 @@ test('a vault of the job waits while a party round has its table, and gets it ba
   await expect(ada.locator('.balls .full')).toHaveCount(3)
 })
 
+test('today’s vault stays shut as well while the table waits', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', phone)
+  await room(ada, 'next').click()
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await move(bo, 'drop')
+  const follow = () => bo.evaluate(() => void (location.hash = '#today'))
+  const refused = async () => {
+    await follow()
+    await expect(bo.locator('#toast')).toHaveText('Finish the party round first.')
+    await bo.waitForTimeout(1200)
+    await expect(bo.locator('dialog[open]')).toHaveCount(0)
+    await expect(bo).toHaveURL((url) => !url.hash)
+  }
+  await refused()
+  await bo.locator('nav [data-cmd=practice]').click()
+  await bo.locator('[data-cmd="try:getaway"]').click()
+  await expect(bo.locator('#best')).toHaveText('Practice mode')
+  await bo.evaluate(() => void (document.querySelector('#toast')!.textContent = ''))
+  await refused()
+  // Nobody waits for them any more, so the paper opens.
+  await bo.locator('nav [data-cmd=party]').click()
+  await room(bo, 'leave').click()
+  await room(bo, 'leave').click()
+  await room(bo, 'close').click()
+  await follow()
+  await expect(bo.locator('dialog[open] [data-cmd="today:look"]')).toBeVisible()
+})
+
 test('a refresh and a dropped connection both resume the same run', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   const bo = await join(browser, code, 'Bo', phone)

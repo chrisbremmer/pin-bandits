@@ -131,24 +131,31 @@ test('on all five locations the slips stay off the numbers, the ball, the gold p
 test('over the arrows a nudge’s slips stay off the ball and off the mark it is aimed at', () => {
   let over = 0,
     wall = 0
+  // Where src/board.ts holds the two arrows for a ball at x, y. The one that runs out
+  // of room by a wall goes up, and takes the cap of its key along where there are keys.
+  const held = (x: number, y: number, at: number, keys: boolean) => {
+    const up = Math.sqrt(Math.max(0, 78 ** 2 - (at - x) ** 2))
+    return { x: at, y: y - up - (keys && up > 40 ? 36 : 0) }
+  }
   for (let venue = 0; venue < 5; venue++)
     for (const pin of fit(venue, 0).filter((p) => p.id >= 0))
       for (let y = 60; y <= gateY; y += 5)
-        for (let x = radius; x <= 600 - radius; x += 11) {
-          // Where src/board.ts holds the two arrows for a ball at x, y.
-          const spots = [
-            { x: Math.min(460, Math.max(44, x - 78)), y },
-            { x: Math.min(556, Math.max(140, x + 78)), y },
-          ]
-          const slips = nudgeSlips(full, spots, pin)
-          assert.equal(slips.length, 2)
-          for (const s of slips) {
-            clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
-            for (const mark of ringed(pin)) clear(slip(s), mark, `location ${venue + 1}`)
-            if (s.y === gateY + 35) wall++
-            else over++
+        for (let x = radius; x <= 600 - radius; x += 11)
+          for (const keys of [false, true]) {
+            const spots = [Math.min(460, Math.max(44, x - 78)), Math.min(556, Math.max(140, x + 78))]
+            const slips = nudgeSlips(
+              full,
+              spots.map((at) => held(x, y, at, keys)),
+              pin,
+            )
+            assert.equal(slips.length, 2)
+            for (const s of slips) {
+              clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
+              for (const mark of ringed(pin)) clear(slip(s), mark, `location ${venue + 1}`)
+              if (s.y === gateY + 35) wall++
+              else over++
+            }
           }
-        }
   // The arrow is where the player looks, so the wall is the exception.
   assert.ok(over > 9 * wall, `${over} over an arrow, ${wall} on a wall`)
 })

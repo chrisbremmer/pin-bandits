@@ -9,7 +9,17 @@ import * as chase from './games/chase'
 import { rings, wheel } from './games/wheel'
 import { goldPaid } from './games/gild'
 import { helpText, type Help } from './games/help'
-import { allows, checkTwist, jobMet, openDoors, reprice, scaled, setupDrops, type Twist } from './games/twist'
+import {
+  allows,
+  checkTwist,
+  jobMet,
+  openDoors,
+  reprice,
+  scaled,
+  setupDrops,
+  unpaid,
+  type Twist,
+} from './games/twist'
 import { extras } from './games/kit'
 
 export { unlocked, titles, motherlodeTags, helpText, type Mode, type Help, type Twist, type Physics }
@@ -168,11 +178,14 @@ export function start(seed: number, practice?: Mode, twist?: Twist | null, physi
   }
   // The printed game carries no such field, so its checkpoints are what they always were.
   if (physics) {
+    // A picture is dealt and its odds are worked out on the printed drop, for a whole crew at once.
+    legal(!unpaid(g.twist))
     g.physics = physics
     // Nothing can stand in for other physics. Ask for a shot now, so a server
     // that only looks shots up turns the heist away at the door.
     shoot(seed, 0, 0, 1, 0, physics)
   }
+  g.step = g.twist?.look ?? 0
   if (practice) {
     legal(Object.hasOwn(titles, practice) && !g.twist?.shut?.includes(practice))
     g.tags = [0, 1, 3, 5, 7]
@@ -225,7 +238,7 @@ export function advance(before: Game, a: Action): Game {
         const nudge = a.nudge ?? 0
         legal(nudge === 0 || (phase === 'setup' && (nudge === -1 || nudge === 1)))
         if (phase === 'setup') {
-          legal(allows(g, a.lane, nudge))
+          legal(allows(g, a.lane, nudge, a.rail))
           g.nudged += nudge ? 1 : 0
           g.chutes = [...g.chutes, a.lane]
         }
@@ -257,9 +270,15 @@ export function advance(before: Game, a: Action): Game {
         // Marks and gadgets, each on its own line of the ledger.
         for (const [label, points] of extras(before, g)) award(label, points)
         const job = g.twist?.job
-        if (job && jobMet(job, g) && !jobMet(job, before)) award('Job done', job.pay)
+        const done = !!job && jobMet(job, g)
+        if (done && !jobMet(job, before)) award('Job done', job.pay ?? 0)
         g.step++
-        if (g.step === setupDrops(g.twist)) g.phase = 'doors'
+        const look = g.twist?.look !== undefined
+        const picture = job?.kind === 'picture'
+        // Nothing comes after a look round or a picture, and a picture that is whole ends
+        // the heist with drops to spare. A look always has both of its drops.
+        if (g.step === setupDrops(g.twist) || (picture && done && !look))
+          g.phase = picture || look ? 'done' : 'doors'
       } else {
         g.hits = s.hits
         if (phase !== 'quiet' || ++g.step === 7) g.phase = 'done'

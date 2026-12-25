@@ -197,7 +197,9 @@ export function jobDesk(host: Host) {
       kept: string = history.state?.challenge ?? ''
     try {
       const path = location.pathname + location.search
-      if (on && !there) history.replaceState({ challenge: location.hash }, '', path + '#job')
+      // Today's vault may stand there too. That finds its own way back.
+      const challenge = location.hash.startsWith('#pb') ? location.hash : ''
+      if (on && !there) history.replaceState({ challenge }, '', path + '#job')
       if (!on && there) history.replaceState(null, '', path + kept)
     } catch {
       /* local documents may restrict URL updates */
@@ -317,7 +319,8 @@ export function jobDesk(host: Host) {
         return lined()
       },
       label: 'Target ' + n(v.target),
-      exit: 'Park the job',
+      park: 'Park the job',
+      returns: true,
       log(actions) {
         // The last input closes its vault as it is made, and is told once more when it has landed.
         if (over) return
@@ -846,5 +849,5 @@ export function jobDesk(host: Host) {
         return resume()
     }
   }
-  return { go, parked }
+  return { go, parked, address }
 }

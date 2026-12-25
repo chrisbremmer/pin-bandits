@@ -1,0 +1,1304 @@
+// Today's Vault: one vault a night for a crew. Look round with two free balls,
+// read what everybody chalked on the glass, then crack it in one go. This keeps
+// what the league last said, decides which page to print, and plays the runs
+// through a frame, so no chip, item or record of the ordinary game is ever
+// touched. Whatever it shows of other people comes from the league, and only once
+// it is this player's to see.
+//
+// A board can be worked out from its seed, and the seed is in this page's memory.
+// Somebody determined can know every shot before the first ball. Nothing here
+// stops them: it is a crew game with nothing to win.
+import './today.css'
+import type { Mood } from '../bandit'
+import type { Cabinet, Frame } from '../frame'
+import { chuteShut, jobMet } from '../games/twist'
+import {
+  ask,
+  enroll,
+  Fault,
+  identity,
+  mine,
+  today as dayOf,
+  type Chalk,
+  type Crew,
+  type Daily,
+  type Demo,
+  type From,
+  type Glass,
+  type Kind,
+  type Openings,
+  type Result,
+  type Table,
+  type Week,
+} from '../league'
+import { alias, gang } from '../names'
+import { icon } from '../panels'
+import { advance, start, type Action, type Game, type Twist } from '../rules'
+import { shoot } from '../shot'
+import {
+  clock,
+  dateline,
+  half,
+  line,
+  look,
+  midnight,
+  news,
+  nth,
+  orders,
+  outcome,
+  step,
+  unfound,
+  type Seen,
+  type Step,
+} from './day'
+import { ends, live, open as mayFollow, pencil, plate, wanted, word, type Plan } from './glass'
+import { opened, sound } from './opening'
+import * as page from './panels'
+import { courier, elsewhere, find, further, hopeless, over, put, without, type Run } from './runs'
+
+/** What the cabinet lends this module besides the table. */
+export interface House extends Cabinet {
+  /** Explains the ordinary game, once, to somebody who came for this one. */
+  welcome(): void
+  pop(html: string, kind: string): void
+  /** The kind of dialog on screen, or nothing. */
+  modal(): string
+  close(): void
+  toast(text: string): void
+  /** Why no heist can start just now, or nothing. */
+  shut(): string
+  /** Point the next drop. */
+  point(lane: number, rail: number): void
+  /** Let go of the next ball, as the button does. */
+  drop(): void
+  /** Print whatever shows of the heist on the table again. */
+  redraw(): void
+  /** Stop the ball in the air, and have done with it. */
+  freeze(): void
+  thaw(): void
+  react(mood: Mood): void
+  reduced(): boolean
+}
+/** What this browser remembers of the nights besides who the player is. */
+interface Kept {
+  crew?: string
+  /** A crew's code from a link, until it is used. */
+  invite?: string
+  /** Reloading never buys a second try at a ball. */
+  runs?: Run[]
+  /** Lines pencilled in, by name. */
+  plan?: { day: string; words: string[] }
+  /** What the paper had said when it was last read, and how the lock stood. */
+  seen?: Seen
+}
+/** One night as the league last told it. */
+interface Night {
+  daily: Daily
+  glass?: Glass
+  openings?: Openings
+  table?: Table
+}
+/** What this module has on the table: a run, or a glass that is only there to look at. */
+interface Seat {
+  day: string
+  frame: Frame
+  run?: Run
+  game?: Game
+  /** The run is on. Looking round needs no asking. One that counts is begun on purpose. */
+  going: boolean
+  /** The ball whose chalk is in view. */
+  at: number
+  /** A shot held up to the light, where nothing is going to be thrown. */
+  pick?: string
+  /** The chalk that is on the glass as it was last drawn. */
+  drawn?: string
+  /** The last ball of the run is in the air in another tab. */
+  away?: true
+  /** The league has said what glass this run is judged by. */
+  settled?: true
+  /** The door is opening. */
+  opening?: Promise<void>
+  /** The next ball of the plan, about to go by itself. */
+  beat?: ReturnType<typeof setTimeout>
+  state: page.End['state']
+}
+const store = 'pb-vault'
+const link = /^#today(?:\/([A-Za-z2-9]{10}))?$/
+/** Whether an address is for this page at all. */
+export const addressed = (hash: string) => link.test(hash)
+const R = (size: number) => Math.floor(Math.random() * size)
+const beat = (ms: number) => new Promise<void>((next) => setTimeout(next, ms))
+
+export function createToday(house: House, ticket: HTMLElement) {
+  let kept: Kept = {}
+  let refused = false
+  function saved(): Kept {
+    if (refused) return kept
+    try {
+      const x = JSON.parse(localStorage.getItem(store) ?? '{}')
+      return x && typeof x === 'object' ? x : {}
+    } catch {
+      return kept
+    }
+  }
+  kept = saved()
+  function keep(change: Partial<Kept>) {
+    // Another tab may have written since. Only what changed goes in.
+    kept = { ...saved(), ...change }
+    try {
+      localStorage.setItem(store, JSON.stringify(kept))
+    } catch {
+      refused = true
+    }
+  }
+
+  /** Set once the league has answered. Until then nothing of this is on screen. */
+  let open = false
+  let demo: Demo | undefined
+  let ahead = 0
+  const now = () => Date.now() + ahead
+  const today = () => dayOf(new Date(now()))
+  const hour = (at: number) =>
+    new Date(at)
+      .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+      .toLowerCase()
+      .replace(/\s/, '\u00a0')
+
+  /** The league turned this browser's key down. The key stays where it is: it
+   * may be the league that is wrong, and nobody could ever get it back. */
+  let stranger = false
+  const signed = () => !stranger && !!identity()
+  const me = () => (signed() ? identity()!.id : 0)
+  /** Whose runs these are. Another league may give another player the same number. */
+  const key = () => (signed() ? identity()!.token.slice(0, 12) : '')
+  let draft = alias(R)
+  let crew: Crew | undefined
+  /** Nights by day, so a card or a run keeps its own when midnight comes. */
+  const nights = new Map<string, Night>()
+  let week: Week | undefined
+  /** A back issue, while one is open. */
+  let issue = ''
+  const day = () => issue || today()
+  let seat: Seat | undefined
+  /** A ball that another tab let go of while this page was open. */
+  let aloft = ''
+  let asked = 0
+  let tried = 0
+  let down = false
+  let problem = ''
+  /** Something the paper has to say of itself, and what it has said of it. */
+  let notice = ''
+  let told = ''
+  /** The crew behind an invitation, for somebody who has signed already. */
+  let host: Crew | undefined
+  let founded = false
+  /** News the player has not read, and what this visit to the paper has printed of it. */
+  let unread: string[] = []
+  let printed: string[] = []
+  let was: Seen['odds']
+  let copied = false
+  let dated = today()
+
+  // ---- Asking the league ----------------------------------------------------
+  const invitation = () => kept.invite ?? demo?.crew.code
+  const lateOn = (on: string) => (on === today() ? {} : { late: true as const })
+  /** The paper as a stranger reads it, with the crew behind an invitation on it.
+   * The invitation can be old or mistyped, and the paper is for everybody. */
+  async function front(on: string): Promise<Daily> {
+    const code = invitation()
+    try {
+      return await ask('daily', { day: on, ...(code ? { crew: code } : {}) })
+    } catch (error) {
+      if (!kept.invite || !(error instanceof Fault) || error.code !== 'crew') throw error
+      keep({ invite: undefined })
+      notice = 'No crew has that invitation any more.'
+      return front(on)
+    }
+  }
+  /** Everything the pages print of one night. */
+  async function load(on: string): Promise<void> {
+    asked = now()
+    if (!signed()) nights.set(on, { daily: await front(on) })
+    else {
+      if (!crew) {
+        const { crews } = await mine('me', {})
+        crew = crews.find((c) => c.code === kept.crew) ?? crews[0]
+      }
+      if (kept.invite && kept.invite === crew?.code) keep({ invite: undefined })
+      host = kept.invite ? (await front(on)).crew : undefined
+      const daily = await mine('daily', { day: on })
+      const at = { day: on, ...lateOn(on) }
+      try {
+        const [glass, openings, table, w] = await Promise.all([
+          daily.stage === 'look' ? undefined : mine('glass', at),
+          daily.crack?.ball || daily.paid ? mine('openings', { day: on }) : undefined,
+          crew ? mine('table', { day: on, crew: crew.code }) : undefined,
+          mine('week', { day: today(), ...(crew ? { crew: crew.code } : {}) }),
+        ])
+        nights.set(on, { daily, glass, openings, table })
+        week = w
+      } catch (error) {
+        if (!crew || !(error instanceof Fault) || error.code !== 'crew') throw error
+        // Out of the crew in another tab.
+        crew = undefined
+        keep({ crew: undefined })
+        return load(on)
+      }
+    }
+    down = false
+    settle(on)
+    if (on === today()) hear()
+  }
+  /** The same, for a page that can live with the last it heard. */
+  async function refresh(on = day()): Promise<void> {
+    try {
+      await load(on)
+    } catch (error) {
+      const code = error instanceof Fault ? error.code : ''
+      if (code === 'token' && !stranger) {
+        stranger = true
+        crew = undefined
+        nights.clear()
+        return refresh(on)
+      }
+      if (!code) console.error(error)
+      down = true
+    }
+    paint()
+  }
+  /** Mabel's hour can be told without asking. */
+  const rang = (n?: Night) =>
+    n?.daily.stage === 'glass' && n.glass?.mabel?.rung === false && now() >= n.glass.mabel.at
+  function hear() {
+    unread = news(kept.seen, nights.get(today())!, me(), hour)
+  }
+  /** The player has read the news up to here. */
+  function caught() {
+    const n = nights.get(today())
+    if (n && signed()) keep({ seen: look(n) })
+    unread = []
+    paint()
+  }
+
+  // ---- The runs of this browser -----------------------------------------------
+  const own = () => (kept.runs ?? []).filter((r) => r.who === key())
+  /** A run of this browser's, if it is on the board that this league has that night. */
+  function ours(on: string, kind: Kind) {
+    const run = find(own(), { who: key(), day: on, kind })
+    const n = nights.get(on)
+    return run && (!n || n.daily.seed === run.seed) ? run : undefined
+  }
+  const post = courier({
+    runs: () => (signed() ? own() : []),
+    send: ({ day, kind, late, air, actions }) =>
+      mine('play', { day, kind, actions, ...(late && { late }), ...(air && { air }) }),
+    done(run, fault) {
+      // What the league has of it is only read again in a moment.
+      const n = fault ? undefined : known(run.day)
+      if (n) nights.set(run.day, n)
+      keep({ runs: without(saved().runs ?? [], run) })
+      if (fault && !elsewhere(fault))
+        notice = `The league did not take your run of ${dateline(run.day)}. ${fault.message}`
+    },
+  })
+  /** Lets go of what this browser kept of a run that the league has the end of, or
+   * that was on another league's board. */
+  function settle(on: string) {
+    const { daily } = nights.get(on)!
+    const stale = (r: Run) =>
+      r.who === key() &&
+      r.day === on &&
+      (r.seed !== daily.seed ||
+        (r.kind === 'look' ? daily.stage !== 'look' : daily.stage === 'done' && !r.again) ||
+        (!!r.again && !!daily.paid))
+    if (kept.runs?.some(stale)) keep({ runs: (saved().runs ?? []).filter((r) => !stale(r)) })
+  }
+  /** A night with a run filled in that is over here, and that the league has yet to
+   * hear the end of. What a player did is done, whether the wire is up or not. */
+  function known(on: string): Night | undefined {
+    const n = nights.get(on)
+    const run = ours(on, 'crack')
+    if (!n || run?.ball === undefined) return n
+    const result = { ...came(n, run), actions: run.actions }
+    if (run.again) return run.ball ? { ...n, daily: { ...n.daily, paid: result } } : n
+    return {
+      ...n,
+      daily: { ...n.daily, stage: 'done', crack: { ...result, ...(run.late && { late: true }) } },
+    }
+  }
+  /** What a run came to, by the chalk it was thrown on. */
+  function came(n: Night, run: Run): Result {
+    const all = n.glass?.lines ?? []
+    return {
+      ball: run.ball ?? 0,
+      by: run.actions.flatMap((a, ball) =>
+        a.type === 'drop'
+          ? [all.find((l) => word(l) === word({ ...a, ball, nudge: a.nudge ?? 0 }))?.id ?? null]
+          : [],
+      ),
+      on: { friends: n.glass?.friends ?? 0, mabel: !!n.glass?.mabel?.rung },
+      ...(n.glass ? { sure: n.glass.odds.sure } : {}),
+    }
+  }
+  /** A run of this night that is under way, here or at the league. */
+  function running(on: string): Run | undefined {
+    const d = nights.get(on)?.daily
+    const here = [ours(on, 'crack'), ours(on, 'look')].find((r) => r && r.ball === undefined)
+    if (here && (d?.playing?.kind !== here.kind || d.playing.actions.length <= here.actions.length))
+      return here
+    return d?.playing && { who: key(), day: on, seed: d.seed, from: d.from, ...d.playing }
+  }
+  function stepOf(on: string): Step {
+    const run = running(on)
+    return step({
+      stage: known(on)?.daily.stage ?? 'look',
+      playing: run?.kind,
+      unsigned: !signed() && run?.kind === 'look' && over(run),
+    })
+  }
+
+  // ---- The run on the table --------------------------------------------------
+  /** Hands in, and tells the card on show how that went. */
+  async function hand(s: Seat) {
+    if (!signed()) return
+    const run = s.run!
+    s.state = 'sending'
+    tried = Date.now()
+    let fault: Fault | undefined
+    try {
+      fault = await post.push(run)
+      if (!fault && s.game?.phase === 'done') await refresh(s.day)
+      else if (!fault && run.kind === 'crack' && !s.settled) {
+        // A friend may have come between the last look at the glass and the first
+        // ball. What the league wrote down with that ball is what counts.
+        const glass = await mine('glass', { day: s.day })
+        nights.set(s.day, { ...nights.get(s.day)!, glass })
+        s.settled = true
+      }
+    } catch (error) {
+      if (!(error instanceof Fault)) console.error(error)
+      fault = error instanceof Fault ? error : new Fault('The league did not answer.', 'offline')
+    }
+    if (elsewhere(fault)) return moved(s)
+    if (fault?.code === 'token')
+      notice = 'The league does not know you any more. Look round again, and sign for it.'
+    if (fault?.code === 'token' || hopeless(fault)) return dismissed(s)
+    s.state = fault ? 'failed' : 'in'
+    problem = fault?.message ?? ''
+    paint()
+    if (s === seat && s.game?.phase === 'done') house.redraw()
+  }
+  /** The same run went on in another tab or another browser, and that one stands. */
+  async function moved(s: Seat) {
+    keep({ runs: without(saved().runs ?? [], s.run!) })
+    await refresh(s.day)
+    if (s !== seat) return
+    const on = running(s.day)
+    if (on) {
+      sit(on)
+      return house.toast('This run went on somewhere else. Here it is.')
+    }
+    s.state = 'other'
+    if (s.game?.phase === 'done' && s.run!.kind === 'crack') return house.redraw()
+    leave()
+    notice = `This ${s.run!.kind === 'look' ? 'look' : 'vault'} was done in another tab or browser.`
+    paper()
+  }
+  /** The league will never take this run. The paper says why. */
+  async function dismissed(s: Seat) {
+    await refresh(s.day)
+    if (s !== seat) return
+    leave()
+    paper()
+  }
+  /** What each ball so far lit for the first time. */
+  function lit(g: Game) {
+    let h = start(g.seed, undefined, g.twist)
+    const out: number[][] = []
+    for (const a of g.actions) {
+      if (h.phase !== 'setup') break
+      const next = advance(h, a)
+      out[h.step] = next.tags.slice(h.tags.length)
+      h = next
+    }
+    return out
+  }
+  const lines = (on: string) => nights.get(on)?.glass?.lines ?? []
+  const planOf = (on: string): Plan => {
+    const words = kept.plan?.day === on ? kept.plan.words : []
+    const all = lines(on)
+    return [0, 1, 2, 3].map((ball) => all.find((l) => l.ball === ball && words.includes(word(l))))
+  }
+  const draw = (on: string, plan: Plan) =>
+    keep({ plan: { day: on, words: plan.filter((l) => !!l).map(word) } })
+  /** Everybody whose chalk may hang on this glass, in the order they came. The glass may
+   * know of somebody whom the paper has not named yet. */
+  const crowd = (on: string) => {
+    const glass = lines(on).flatMap((l) => [l, ...(l.also ?? [])].filter((p) => p.id && !p.you))
+    return [...new Set([...(nights.get(on)?.daily.looks ?? []), ...glass].map((p) => p.id))]
+  }
+  const chalked = (all: Chalk[]) => JSON.stringify(all.map((l) => [word(l), l.id, l.also?.length]))
+  /** The lines of one ball as the board draws them. */
+  const hung = (on: string, seed: number, all: Chalk[], ball: number, bright?: string) =>
+    all
+      .filter((k) => k.ball === ball)
+      .map((k) => ({
+        strokes: page.strokes(shoot(seed, k.ball, k.lane, k.rail, k.nudge)),
+        color: page.colour(k, crowd(on)),
+        bright: word(k) === bright,
+      }))
+  /** What every frame of this page has in common. */
+  const bare = (on: string, rules: Twist) => ({
+    seed: nights.get(on)!.daily.seed,
+    twist: rules,
+    exit: icon('Newspaper') + '<span>Paper</span>',
+    // A point decides nothing here, so none is counted.
+    points: () => 0,
+    guide: () => page.guidePanel(on),
+  })
+  /** The plan stops playing itself. */
+  function still(s = seat) {
+    clearTimeout(s?.beat)
+    if (s) s.beat = undefined
+  }
+
+  const lastBall = (r: Run) => JSON.stringify([r.who, r.day, r.kind, r.actions.length])
+  function sit(run: Run) {
+    const why = house.shut()
+    if (why) return tell(why)
+    const { day: on, kind } = run
+    // Its last ball is in the air in another tab.
+    const away = !!run.air && lastBall(run) === aloft
+    const n = nights.get(on)!
+    const looking = kind === 'look'
+    const rules: Twist = looking ? { ...n.daily.rules, look: run.from } : n.daily.rules
+    const want = wanted({ twist: rules })
+    const won = (g: Game) => (jobMet(rules.job!, g) ? g.landed.length : 0)
+    const book = (actions: Action[], g?: Game) => {
+      const { air: _, ...rest } = s.run!
+      s.run = {
+        ...rest,
+        actions,
+        ...(!g && { air: true }),
+        ...(!looking && g?.phase === 'done' && { ball: won(g) }),
+      }
+      // Another tab may have carried on while the ball was in the air here.
+      const there = find(own(), s.run)
+      if (!there || !further(there, s.run)) keep({ runs: put(saved().runs ?? [], s.run) })
+    }
+    /** The plan as far as it can be followed, and the line for the ball about to go. */
+    const plan = (g: Game) => live(g, looking ? [] : planOf(on))
+    const next = (g: Game) => plan(g)[g.step]
+    const frame: Frame = {
+      ...bare(on, rules),
+      label: looking ? 'Looking round' : 'Today’s Vault',
+      // The league hears of a ball as it leaves its chute, or another tab could throw it too.
+      log(actions) {
+        still(s)
+        book(actions)
+        if (signed()) void post.push().catch(console.error)
+      },
+      aim(g, lane, rail) {
+        if (s.going) s.at = g.step
+        const l = next(g)
+        if (l) return { lane: l.lane, rail: l.rail, nudge: l.nudge }
+        // A ball of the player's own starts over a chute that the plan has no use for.
+        const used = plan(g).flatMap((k) => (k ? [k.lane] : []))
+        const free = [0, 1, 2, 3, 4].filter((i) => !used.includes(i) && !chuteShut(g, i))
+        const near = free.sort((a, b) => Math.abs(a - lane) - Math.abs(b - lane))[0]
+        return near === undefined ? undefined : { lane: near, rail }
+      },
+      marks(g, lane, rail) {
+        s.game = g
+        // The pins stay as they stood for the ball that ended it.
+        if (g.phase === 'done') return { want, step: g.step - 1, lanes: [] }
+        if (looking) return { want }
+        // Pointed somewhere else by hand: the line is not being followed any more.
+        const l = next(g)
+        if (s.going && l && s.at === g.step && (l.lane !== lane || l.rail !== rail)) {
+          still(s)
+          draw(on, pencil(g, planOf(on), l))
+        }
+        s.drawn = chalked(lines(on))
+        const aiming = s.going && !s.away && s.at === g.step
+        const chosen = planOf(on)[s.at]
+        return {
+          want,
+          chalk: hung(on, g.seed, lines(on), s.at, chosen && word(chosen)),
+          ...(aiming ? {} : { step: s.at, lanes: [] }),
+        }
+      },
+      plate(g) {
+        const done = g.phase === 'done'
+        const read = !looking && !done
+        const say = done
+          ? looking
+            ? 'You have looked round.'
+            : outcome(won(g)) + '.'
+          : looking
+            ? 'Looking round. Nothing counts.'
+            : s.going
+              ? `Ball ${g.step + 1} of 4.${g.step ? '' : ' After it, the chalk stays as it is.'}`
+              : 'Numbers: the balls that have lit it. ?: nobody yet.'
+        return page.lockPlate(rules, plate(g, read ? lines(on) : [], read ? planOf(on) : []), read, say)
+      },
+      brief(g) {
+        if (looking) {
+          // What nobody has found is worth reading while there is a ball to find it with.
+          const first = g.step === run.from && !n.daily.seen[run.from / 2] ? ' Nobody has seen them.' : ''
+          return (
+            page.tabs({ game: g, at: g.step, lit: lit(g), from: run.from }) +
+            page.note(`You have ${half(run.from)}.${first || unfound(n.daily, g.tags)}`)
+          )
+        }
+        const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
+        return page.tabs({ ...glass, lit: lit(g) }) + page.chips(glass)
+      },
+      panel(g, lane, rail) {
+        if (s.away) return page.away(g.step)
+        if (!s.going) return page.offer(nights.get(on)!.glass!, ends(g, planOf(on)))
+        if (s.at !== g.step) return page.back(g.step)
+        const later = plan(g).find((l) => l && l.ball > g.step && l.lane === lane)
+        return page.controls({
+          game: g,
+          rail,
+          follow: next(g),
+          beat: !!s.beat,
+          seen: !looking && lines(on).some((l) => l.ball === g.step),
+          needed: later?.ball,
+        })
+      },
+      struck(tags) {
+        for (const id of tags)
+          document.querySelector(`.lockplate .want[data-id="${id}"]`)?.classList.add('lit', 'now')
+        if (looking || s.opening || !want.every((id) => tags.includes(id))) return
+        house.freeze()
+        s.opening = opened({
+          host: document.querySelector<HTMLElement>('.face')!,
+          seed: n.daily.seed,
+          ball: s.game!.step,
+          want,
+          reduced: house.reduced(),
+          swing: () => house.react('jackpot'),
+        }).finally(house.thaw)
+      },
+      async landed(g) {
+        const { tags, step } = s.game!
+        const thrown = g.actions.at(-1)!
+        const line = plan(s.game!)[step]
+        const followed =
+          line &&
+          thrown.type === 'drop' &&
+          word({ ...thrown, ball: step, nudge: thrown.nudge ?? 0 }) === word(line)
+        s.game = g
+        book(g.actions, g)
+        const handed = hand(s)
+        house.react(g.tags.slice(tags.length).some((id) => want.includes(id)) ? 'tag' : 'idle')
+        if (g.phase !== 'done') {
+          // The end of a line is known, so watching it is all there is to do. A ball of
+          // the player's own may have changed the plan, and then the next one waits.
+          if (followed && next(g)) s.beat = setTimeout(() => fall(s), 900)
+          return
+        }
+        // The card that comes next is printed once, with the league's word on it if that is
+        // quick. A shut lock is told quietly, once the ball has come to rest.
+        await Promise.all([s.opening ?? beat(700), Promise.race([handed, beat(1500)])])
+      },
+      results(g) {
+        s.game = g
+        return looking ? leaving(s) : ended(s)
+      },
+      on: {
+        retry: () => void hand(s).then(house.redraw),
+        glass: () => void toGlass(on),
+        // The run is kept, so closing the paper goes on with it.
+        exit: () => void visit(on),
+      },
+    }
+    const s: Seat = {
+      day: on,
+      frame,
+      run,
+      going: looking || run.actions.length > 0,
+      // The player knows their own lines. It opens on the first one they have not seen.
+      at: lines(on).find((l) => !l.you)?.ball ?? 0,
+      state: 'sending',
+      ...(away && { away }),
+    }
+    still()
+    seat = s
+    // The page went while a ball was falling.
+    const late = run.air && !away
+    try {
+      const actions = away ? run.actions.slice(0, -1) : run.actions
+      const g = actions.reduce(advance, start(n.daily.seed, undefined, rules))
+      // It had left the chute, so it counts.
+      if (late) book(actions, g)
+      house.play(frame, actions)
+    } catch {
+      // Kept under rules this page no longer has. The night is still there.
+      seat = undefined
+      keep({ runs: without(saved().runs ?? [], run) })
+      return tell('That run could not be picked up. Start it again.')
+    }
+    address()
+    if (late) tell('That ball had already left. It counts as it fell.')
+    if (!away && run.actions.length) void hand(s)
+  }
+  /** The plan plays its next ball, unless somebody has touched anything since. */
+  function fall(s: Seat) {
+    s.beat = undefined
+    if (s !== seat) return
+    if (!document.hidden && !house.modal() && !house.shut()) house.drop()
+    // It waits for the button now, and the button should not say otherwise.
+    else house.redraw()
+  }
+  /** The glass of a vault that is done with, to look at. Whoever has opened it sees the
+   * shots that did, with a name on every one. Whoever has not keeps the chalk. */
+  function gaze(on: string) {
+    const why = house.shut()
+    if (why) return tell(why)
+    const { daily } = known(on)!
+    // How it was opened comes with the league's next word, and that may be now.
+    const shown = () => nights.get(on)!.openings
+    const all = () => shown()?.lines ?? lines(on)
+    const want = wanted({ twist: daily.rules })
+    const { ball } = daily.paid ?? daily.crack!
+    const frame: Frame = {
+      ...bare(on, daily.rules),
+      label: 'Today’s Vault',
+      marks(g) {
+        s.game = g
+        s.drawn = chalked(all())
+        return {
+          want,
+          tags: shown() ? want : [],
+          chalk: hung(on, g.seed, all(), s.at, s.pick),
+          step: s.at,
+          lanes: [],
+        }
+      },
+      plate: () =>
+        page.lockPlate(
+          daily.rules,
+          page.bare(daily.rules, shown() ? 'lit' : 'blank'),
+          false,
+          shown() ? 'How it was opened, ball by ball.' : outcome(ball) + '.',
+        ),
+      brief(g) {
+        const glass = { game: g, at: s.at, lines: all(), crew: crowd(on) }
+        return (
+          page.tabs({ ...glass, lit: [], back: true }) +
+          page.chips({ ...glass, plan: [], back: { pick: s.pick } })
+        )
+      },
+      panel: () =>
+        page.lookBack({
+          runs: shown()?.runs,
+          shot: all().find((l) => l.ball === s.at && word(l) === s.pick),
+          opened: !!ball,
+        }),
+      results: () => '',
+      on: { exit: () => void visit(on) },
+    }
+    const s: Seat = { day: on, frame, going: false, at: 0, state: 'in' }
+    // It opens on the last ball that did something, which is the one worth seeing.
+    s.at = Math.max(0, ball - 1)
+    still()
+    seat = s
+    house.play(frame)
+    address()
+  }
+  /** The card after a look: two lines of chalk, and whose they are. */
+  function leaving(s: Seat) {
+    const g = s.game!
+    const run = s.run!
+    const { daily } = nights.get(s.day)!
+    const code = invitation()
+    const thrown = g.actions.flatMap((a, i) => {
+      if (a.type !== 'drop') return []
+      const { lane, rail, nudge = 0 } = a
+      const ball = run.from + i
+      const { hits } = shoot(g.seed, ball, lane, rail, nudge)
+      return [{ ball, lane, rail, nudge, lit: wanted(g).filter((id) => hits.includes(id)) }]
+    })
+    // Once the league has the look it says what nobody had found. Before that a
+    // friend may have been quicker, so only somebody without a name is told now.
+    const missing = signed() ? [] : (daily.job?.missing ?? [])
+    return page.leavePanel({
+      day: s.day,
+      daily,
+      thrown,
+      found: daily.found ?? missing.filter((id) => thrown.some((l) => l.lit.includes(id))),
+      name: signed() ? identity()!.name : draft,
+      signed: signed(),
+      crew: signed() ? crew : daily.crew,
+      house: !!demo && code === demo.crew.code,
+      state: s.state === 'other' ? 'in' : s.state,
+      problem,
+    })
+  }
+  /** The card a run ends on. The result is the page's own until the league has it. */
+  function ended(s: Seat) {
+    const run = s.run!
+    // Everybody's result is in the column under it, so none of it is news.
+    if (nights.get(s.day)?.daily.crack && s.day === today()) caught()
+    // A second go that held is nobody's to keep. This card is all there is of it.
+    const again = run.again && !run.ball ? came(nights.get(s.day)!, run) : undefined
+    const p = print(s.day)
+    const unsent = p.unsent.filter((day) => day !== s.day)
+    return page.clipping({ ...p, news: [], unsent }, { state: s.state, problem, again })
+  }
+  function leave() {
+    still()
+    seat = undefined
+    house.home()
+    address()
+  }
+  /** Out to the ordinary game, which somebody who came by a link has never seen. */
+  function goHome() {
+    leave()
+    house.welcome()
+  }
+
+  // ---- The paper --------------------------------------------------------------
+  const orderOf = (on: string) => orders[nights.has(on) ? stepOf(on) : 'look']
+  function paint() {
+    ticket.hidden = !open
+    const on = today()
+    const at = nights.has(on) ? stepOf(on) : 'look'
+    const count = unread.length || Number(rang(nights.get(on)))
+    ticket.innerHTML = `<small>Today’s vault</small><b>${orderOf(on)}</b>${count ? `<i>${count} new</i>` : ''}`
+    ticket.classList.toggle('done', at === 'done' && !count)
+    ticket.setAttribute('aria-label', `Today’s vault: ${orderOf(on)}${count ? `, ${count} new` : ''}`)
+  }
+  const base = () => location.href.split('#')[0]
+  /** The address says which game this is for as long as it is this one, so a refresh
+   * comes back to it. A challenge or an invitation that waits there is left alone. */
+  function address() {
+    const here = !!seat || house.modal() === 'paper'
+    if (here === addressed(location.hash) || (here && location.hash)) return
+    history.replaceState(null, '', base() + (here ? '#today' : ''))
+  }
+  function print(on: string): page.Paper {
+    const { daily, glass, openings, table } = known(on)!
+    told = notice
+    const run = running(on)
+    const old = on !== today()
+    const mine = own()
+    const result = daily.paid ?? daily.crack
+    const invite = crew ? base() + '#today/' + crew.code : ''
+    return {
+      step: stepOf(on),
+      daily,
+      glass,
+      openings,
+      table,
+      week,
+      crew,
+      me: me(),
+      news: old ? [] : printed,
+      was: old ? undefined : was,
+      ball: Math.min(4, (run?.actions.length ?? 0) + 1),
+      old,
+      left: mine.find((r) => r.day !== on && !over(r))?.day,
+      unsent: mine.flatMap((r) => (over(r) && (r.day !== on || r.kind === 'crack') ? [r.day] : [])),
+      over: !!seat && seat.game?.phase !== 'done',
+      now: now(),
+      midnight: midnight(new Date(now())),
+      demo,
+      notice: down ? 'The wire is down. This is the last we heard.' : notice,
+      host: old ? undefined : host,
+      line: line({
+        day: on,
+        ball: result?.ball ?? 0,
+        sure: result?.sure,
+        late: !!daily.paid || !!daily.crack?.late,
+        crew: crew?.name,
+        // Whoever opens it finds a seat in the crew, and not only the game.
+        url: invite || base() + '#today',
+      }),
+      copied,
+      invite,
+      founded,
+    }
+  }
+  let drawn = ''
+  /** Swaps a page's print without losing the reader's place. */
+  function show(html: string, again: boolean) {
+    const box = document.querySelector('dialog')!
+    // Every second changes a countdown, and that alone is no reason to print.
+    const text = html.replace(/(<time[^>]*>)[^<]*/g, '$1')
+    if (again && drawn === text) return
+    const held = again ? (document.activeElement as HTMLElement | null)?.dataset.cmd : undefined
+    const place = again ? box.scrollTop : 0
+    const opened = again ? [...box.querySelectorAll('details')].map((d) => d.open) : []
+    drawn = text
+    // With a run on the table the space bar drops the ball. It would open the
+    // paper again if closing it led back to the button that did.
+    if (seat && !again) (document.activeElement as HTMLElement | null)?.blur()
+    house.pop(html, 'paper')
+    for (const [i, d] of [...box.querySelectorAll('details')].entries()) d.open = opened[i] ?? d.open
+    const to = (held && box.querySelector<HTMLElement>(`[data-cmd="${held}"]`)) || box.querySelector('.main')
+    ;(to as HTMLElement | null)?.focus({ preventScroll: true })
+    box.scrollTop = place
+    address()
+  }
+  /** The front page, or the clipping once the night is done. */
+  function paper(again = false) {
+    const on = day()
+    if (!nights.has(on)) {
+      const why = 'The league did not answer. Check that its server is running.'
+      return show(page.wirePanel(on, why, 'today:front'), again)
+    }
+    if (on === today()) {
+      printed = [...new Set([...printed, ...unread])]
+      caught()
+    }
+    const p = print(on)
+    show(p.step === 'done' ? page.clipping(p) : page.frontPage(p), again)
+    paint()
+  }
+  /** Opens the paper, with what has happened since it was last read. */
+  async function visit(on = today()) {
+    issue = on === today() ? '' : on
+    copied = false
+    if (seat?.beat) {
+      still()
+      house.redraw()
+    }
+    if (house.modal() !== 'paper') {
+      printed = []
+      was = kept.seen?.day === on ? kept.seen.odds : undefined
+      if (notice === told) notice = ''
+    }
+    // What is known is printed at once, and its button works at once. What is new
+    // goes in when it comes, unless the paper has been closed by then.
+    if (nights.has(on)) {
+      paper()
+      void refresh(on).then(() => house.modal() === 'paper' && day() === on && paper(true))
+      return
+    }
+    await refresh(on)
+    // Whatever was opened meanwhile is what the player wants to read.
+    if (!house.modal() || house.modal() === 'paper') paper()
+  }
+  /** The glass of a night: before its first ball, or once it is over. */
+  async function toGlass(on: string) {
+    if (!nights.get(on)?.glass) await refresh(on)
+    const n = known(on)
+    if (!n?.glass) return void visit(on)
+    if (on === today()) caught()
+    const { stage, seed, from, crack, paid } = n.daily
+    // A vault that held can be gone back for once its night is over.
+    const again = on !== today() && crack?.ball === 0 && !paid
+    if (stage === 'done' && !again) return gaze(on)
+    sit(
+      running(on) ?? {
+        who: key(),
+        day: on,
+        seed,
+        kind: 'crack',
+        from,
+        actions: [],
+        ...lateOn(on),
+        ...(again && { again }),
+      },
+    )
+  }
+  /** Looking round. The league settles which half it is as the look begins. */
+  async function begin(on: string) {
+    // It may have begun in another tab.
+    kept = saved()
+    const had = running(on)
+    if (had) return sit(had)
+    const n = nights.get(on)!
+    let from: From = 0
+    let actions: Action[] = []
+    if (signed()) {
+      const got = await mine('play', { day: on, kind: 'look', actions: [], ...lateOn(on) })
+      from = got.from
+      actions = got.playing ?? []
+    }
+    n.daily = { ...n.daily, from }
+    sit({ who: key(), day: on, seed: n.daily.seed, kind: 'look', from, actions, ...lateOn(on) })
+  }
+
+  // ---- Signing on ---------------------------------------------------------------
+  async function join(code: string) {
+    crew = await mine('join', { code })
+    keep({ crew: crew.code, invite: undefined })
+    host = undefined
+  }
+  async function sign(how: string) {
+    try {
+      if (!signed()) {
+        const old = identity()
+        if (old) localStorage.setItem('pb-league-' + old.id, JSON.stringify(old))
+        await enroll(draft)
+        stranger = false
+        crew = undefined
+        // What was thrown without a name is theirs from now on.
+        const runs = (saved().runs ?? []).map((r) => (r.who ? r : { ...r, who: key() }))
+        keep({ runs })
+        if (seat?.run) seat.run = { ...seat.run, who: key() }
+      }
+      const code = invitation()
+      if (how === 'crew' && code) await join(code)
+      sound('chalk')
+    } catch (error) {
+      return complain(error)
+    }
+    const s = seat
+    if (!s?.run) return
+    await hand(s)
+    if (s !== seat || s.state !== 'in') return
+    // One tap from a name to the glass: there is nothing else to decide here.
+    const { found = [], rules } = nights.get(s.day)!.daily
+    await toGlass(s.day)
+    if (found.length) house.toast(page.foundIt(found, rules))
+  }
+
+  let asking = false
+  async function go(id: string) {
+    const [cmd, arg = ''] = id.split(/:(.*)/)
+    const on = day()
+    const s = seat
+    const g = s?.game
+    // On the glass a tap answers at once.
+    switch (cmd) {
+      case 'ball':
+        if (!s || !g) return
+        still()
+        s.at = Number(arg)
+        s.pick = undefined
+        return reprint()
+      case 'chalk': {
+        if (!s || !g) return
+        still()
+        if (!s.run) {
+          s.pick = s.pick === arg ? undefined : arg
+          return reprint()
+        }
+        const l = lines(s.day).find((l) => word(l) === arg)
+        if (!l || !mayFollow(g, l)) return reprint()
+        const old = live(g, planOf(s.day))
+        const plan = pencil(g, planOf(s.day), l)
+        draw(s.day, plan)
+        sound('peg')
+        const gone = old.filter((k) => k && k.ball !== l.ball && !plan[k.ball])
+        if (gone.length) house.toast(page.rubbedOut(l, gone as Chalk[]))
+        return reprint(plan[l.ball] && l.ball === g.step ? l : undefined)
+      }
+      case 'hold':
+        still()
+        return reprint()
+      case 'reroll':
+        draft = alias(R)
+        document.querySelector('.signed b')!.textContent = draft
+        return
+    }
+    if (asking) return
+    asking = true
+    try {
+      switch (cmd) {
+        case 'open':
+          arrive()
+          if (!open) await boot(true)
+          else if (house.shut()) house.toast(house.shut())
+          else await visit()
+          break
+        case 'front':
+          await visit()
+          break
+        case 'issue':
+          await visit(arg)
+          break
+        case 'look':
+          await begin(on)
+          break
+        case 'finish':
+        case 'resume': {
+          // Another night's run may still wait in this browser.
+          const other = own().find((r) => r.day !== on && !over(r))
+          const run = cmd === 'finish' ? other : running(on)
+          if (run && s?.day === run.day && s.run?.kind === run.kind) house.close()
+          else if (run) {
+            if (!nights.has(run.day)) await refresh(run.day)
+            if (nights.has(run.day)) sit(run)
+          }
+          break
+        }
+        case 'here':
+          // The other tab may be long gone. The ball had left, so it counts.
+          aloft = ''
+          if (s?.run) sit(find(own(), s.run) ?? s.run)
+          break
+        case 'glass':
+          if (s?.day === on && s.run?.kind !== 'look' && g?.phase !== 'done') house.close()
+          else await toGlass(on)
+          break
+        case 'crack': {
+          if (!s?.run || s.going) break
+          // Whatever another tab has thrown is thrown.
+          const { run } = s
+          const { day, kind, late } = run
+          const got = await mine('play', { day, kind, actions: [], ...(late && { late }) })
+          if (s !== seat) break
+          if (got.playing?.length) return sit({ ...run, actions: got.playing })
+          s.going = true
+          s.at = 0
+          sound('lock')
+          reprint(live(s.game!, planOf(s.day))[0])
+          break
+        }
+        case 'later': {
+          const on = s?.day
+          leave()
+          await visit(on)
+          break
+        }
+        case 'home':
+          house.close()
+          goHome()
+          break
+        case 'odds':
+          house.pop(page.measuredPanel(s?.day ?? on), 'odds')
+          break
+        case 'sign':
+          await sign(arg)
+          break
+        case 'copy':
+          copied = await copy(cmd, '#line', page.copied)
+          break
+        case 'invite':
+          await copy(cmd, '#invitation', 'Copied. Send it to a friend.')
+          break
+        case 'join':
+          await join(kept.invite!)
+          await visit()
+          break
+        case 'found':
+          crew = await mine('crew', { name: gang(R) })
+          keep({ crew: crew.code })
+          founded = true
+          await visit()
+          founded = false
+          break
+        case 'quit':
+          await mine('leave', { crew: crew!.code })
+          crew = undefined
+          keep({ crew: undefined })
+          await visit()
+          break
+        case 'evening':
+        case 'tomorrow':
+          await mine(cmd, {})
+          await hello()
+          if (seat) leave()
+          await visit()
+          break
+      }
+    } catch (error) {
+      // The glass on the table is out of date: this one was done in another tab.
+      const counted = error instanceof Fault && error.code === 'counted'
+      if (counted && seat?.run && cmd === 'crack') await moved(seat)
+      else if (counted && cmd === 'look') {
+        await refresh(on)
+        notice = 'This look was done in another tab or browser.'
+        paper()
+      } else complain(error)
+    } finally {
+      asking = false
+    }
+  }
+  /** Prints the glass again, with the row of chips where the thumb left it. */
+  function reprint(to?: Chalk) {
+    const row = () => document.querySelector('.chips')
+    const place = row()?.scrollLeft ?? 0
+    const ball = seat?.at
+    if (to) house.point(to.lane, to.rail)
+    else house.redraw()
+    if (row() && ball === seat?.at) row()!.scrollLeft = place
+  }
+  function complain(error: unknown) {
+    if (!(error instanceof Fault)) console.error(error)
+    tell(error instanceof Fault ? error.message : 'Something went wrong. Try again.')
+  }
+  /** Says something where the player is looking: on the card, or over the board. */
+  function tell(text: string) {
+    const box = document.querySelector('dialog[open]')
+    if (!box) return house.toast(text)
+    box.querySelector('.problem')?.remove()
+    const p = document.createElement('p')
+    p.className = 'problem'
+    p.setAttribute('role', 'status')
+    p.textContent = text
+    const main = box.querySelector('.main')
+    if (main) main.after(p)
+    else box.append(p)
+  }
+  /** Copies a line off the card, and says so on the button itself: a toast would
+   * be under the card. */
+  async function copy(cmd: string, from: string, done: string) {
+    const line = document.querySelector(from)!
+    try {
+      await navigator.clipboard.writeText(line.textContent!)
+    } catch {
+      // Browsers hide the clipboard on plain http, which is how a LAN party runs.
+      getSelection()?.selectAllChildren(line)
+      if (!document.execCommand('copy')) {
+        tell('Copy the line that is selected now.')
+        return false
+      }
+    }
+    document.querySelector(`[data-cmd="today:${cmd}"]`)!.textContent = done
+    return true
+  }
+
+  // ---- Coming and going ------------------------------------------------------------
+  async function hello() {
+    const said = await ask('hello', {})
+    demo = said.demo
+    ahead = demo ? demo.now - Date.now() : 0
+    dated = today()
+  }
+  /** Takes the crew's code out of a link. The rest of the address stays for as long as
+   * the player does. */
+  function arrive() {
+    const code = link.exec(location.hash)?.[1]
+    if (!code) return
+    keep({ invite: code.toUpperCase() })
+    history.replaceState(null, '', base() + '#today')
+  }
+  /** Finds out whether there is a league here at all. Without one this module leaves
+   * no trace. `linked` is somebody who came for today's vault, and `came` somebody who
+   * has never been anywhere else. */
+  async function boot(linked: boolean, came = linked) {
+    arrive()
+    try {
+      await hello()
+    } catch {
+      if (linked)
+        house.pop(
+          page.wirePanel(today(), 'This copy of the game has no league behind it, or it did not answer.', ''),
+          'wire',
+        )
+      return false
+    }
+    open = true
+    document.documentElement.classList.add('has-today')
+    // Nobody hands in a run of last week, and the league would not take it.
+    const old = (r: Run) => nth(today()) - nth(r.day) > 8
+    if (kept.runs?.some(old)) keep({ runs: kept.runs.filter((r) => !old(r)) })
+    await refresh()
+    // Whatever another night still owes the league goes out now.
+    if (post.waiting()) void catchUp()
+    // A run waits as it was. One of another night is offered in the paper instead.
+    // So is a look that only wants a name, unless they were in the middle of it.
+    const run = running(today())
+    const there = !!run && (came || !!run.air || stepOf(run.day) !== 'sign')
+    if (there && nights.has(run.day) && !house.shut() && !house.modal()) sit(run)
+    else if (came && !house.shut() && !house.modal()) await visit()
+    clearInterval(ticker)
+    ticker = setInterval(tick, 1000)
+    return true
+  }
+  /** Sends what the league has not heard of yet, and reads what came of it. */
+  async function catchUp() {
+    tried = Date.now()
+    const days = [...new Set(own().map((r) => r.day))]
+    const fault = await post.push().catch(() => undefined)
+    if (fault) return
+    for (const on of days) if (nights.has(on)) await refresh(on)
+    if (house.modal() === 'paper') paper(true)
+  }
+  let ticker: ReturnType<typeof setInterval> | undefined
+  /** On a glass that can still change, with nothing over it. From its first ball on a
+   * run keeps the chalk it was begun with, and nobody is told of any other. */
+  const reading = () =>
+    seat?.day === today() &&
+    seat.run?.kind !== 'look' &&
+    !seat.going &&
+    seat.game?.phase === 'setup' &&
+    !house.modal() &&
+    !house.shut()
+  function tick() {
+    for (const el of document.querySelectorAll<HTMLElement>('time[data-until]'))
+      el.textContent = clock(Number(el.dataset.until) - now())
+    address()
+    // What another tab did while a ball was in the air here.
+    follow()
+    if (dated !== today()) {
+      // Midnight. A run or a card on the table keeps its own night. The paper turns.
+      dated = today()
+      unread = []
+      if (house.modal() === 'paper' && !issue) void visit()
+      else paint()
+      return
+    }
+    // New chalk is on the glass as soon as it is known, whoever asked for it.
+    if (seat?.drawn !== undefined && !house.shut() && seat.game?.phase === 'setup') {
+      const n = nights.get(seat.day)
+      const all = seat.run ? lines(seat.day) : (n?.openings?.lines ?? n?.glass?.lines ?? [])
+      if (seat.drawn !== chalked(all)) reprint()
+    }
+    // The league is asked for news while somebody is reading, and never otherwise:
+    // once a minute, or a little faster in a demo, where a day takes minutes.
+    if (document.hidden || asking || post.busy() || house.shut()) return
+    if (signed() && post.waiting() && Date.now() - tried > 10000)
+      return void (seat?.run && find(own(), seat.run) ? hand(seat) : catchUp())
+    if (rang(nights.get(today()))) paint()
+    const paperOpen = house.modal() === 'paper'
+    if (!paperOpen && !reading()) return
+    const on = paperOpen ? day() : seat!.day
+    const n = nights.get(on)
+    const rings = rang(n) && asked < (n!.glass!.mabel?.at ?? 0)
+    if (now() - asked > (demo ? 8 : 60) * 1000 || rings) void poll(on)
+  }
+  async function poll(on: string) {
+    const kind = house.modal()
+    await refresh(on)
+    // A card somebody opened meanwhile is never swept away for news.
+    if (asking || house.modal() !== kind) return
+    if (kind === 'paper') return day() === on ? paper(true) : undefined
+    if (!reading() || !unread.length) return
+    const latest = unread.at(-1)!
+    sound(unread.some((x) => x.startsWith('Mabel')) ? 'phone' : 'chalk')
+    house.toast(latest.split(/(?<=\.) (?=\D)/)[0])
+    caught()
+    reprint()
+  }
+  /** The run on this table may have gone on in another tab. This one catches up with it. */
+  function follow() {
+    const run = seat?.run && find(own(), seat.run)
+    if (run && further(run, seat!.run!) && !house.shut()) sit(run)
+  }
+  addEventListener('storage', (e) => {
+    if (e.key !== store || refused) return
+    kept = saved()
+    const up = own().find((r) => r.air)
+    aloft = up ? lastBall(up) : ''
+    const run = seat?.run
+    // It is over there, and handed in.
+    if (run?.actions.length && !find(own(), run) && !house.shut() && seat!.game?.phase !== 'done')
+      return void moved(seat!)
+    follow()
+    paint()
+  })
+  return {
+    boot,
+    go: (id: string) => void go(id),
+    /** What the table holds now. An ordinary heist, the Lab or a party may have
+     * taken it, and an interrupted run waits for its player as it was. */
+    table(frame?: Frame) {
+      if (frame === seat?.frame) return
+      still()
+      seat = undefined
+    },
+    /** A run is waiting to be picked up, if the league answers. */
+    waiting: () => !!kept.runs?.length,
+    /** Somebody who has signed on here before. */
+    known: () => !!identity(),
+  }
+}

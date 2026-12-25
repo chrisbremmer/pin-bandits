@@ -20,14 +20,14 @@ import { fileURLToPath } from 'node:url'
 export const leaguePath = (env = process.env) =>
   env.LEAGUE_DATA || fileURLToPath(new URL('../data.nosync/league.json', import.meta.url))
 
-/** LEAGUE_LOOKOUT_MINUTES in milliseconds. Unset leaves the league's own
- * three hours, and 0 means the lookouts report at once. */
-export function lookoutWait(env = process.env) {
-  const text = env.LEAGUE_LOOKOUT_MINUTES
+/** LEAGUE_MABEL_MINUTES in milliseconds: how long after a player's look Mabel
+ * rings. Unset leaves the league's own three hours, and 0 means at once. */
+export function mabelWait(env = process.env) {
+  const text = env.LEAGUE_MABEL_MINUTES
   if (text === undefined || text === '') return undefined
   const minutes = Number(text)
   if (!Number.isFinite(minutes) || minutes < 0 || minutes > 7 * 24 * 60)
-    throw new Error('LEAGUE_LOOKOUT_MINUTES is a number of minutes, for example 180. Use 0 for no wait.')
+    throw new Error('LEAGUE_MABEL_MINUTES is a number of minutes, for example 180. Use 0 for no wait.')
   return minutes * 60 * 1000
 }
 

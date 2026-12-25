@@ -45,7 +45,7 @@ function worth(h: Game) {
   )
   const job = t?.job
   const { have, need } = job ? jobProgress(job, h) : { have: 0, need: 1 }
-  const owed = job && !jobMet(job, h) ? (job.pay * have) / need : 0
+  const owed = job && !jobMet(job, h) ? ((job.pay ?? 0) * have) / need : 0
   return h.setup + tags + 20 * openDoors(h.tags, t).length + owed
 }
 function next(g: Game): Action {

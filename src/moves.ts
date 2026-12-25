@@ -1,6 +1,6 @@
 // Every legal input at a checkpoint, and a player who takes any of them. The
-// league's par, its stand-ins and the tests all need heists that nobody
-// steered, under whatever twist is on the table.
+// league's stand-ins and the tests need heists that nobody at a screen steered,
+// under whatever twist is on the table.
 import { advance, atTunnels, type Action, type Game } from './rules'
 import { chuteShut, nudgesLeft, openDoors } from './games/twist'
 
@@ -33,7 +33,9 @@ export function options(g: Game): Action[] {
       return n(5)
         .filter((lane) => !chuteShut(g, lane))
         .flatMap((lane) =>
-          rails.flatMap((rail) => nudges.map((nudge): Action => ({ type: 'drop', lane, rail, nudge }))),
+          rails
+            .filter((rail) => rail === (g.twist?.rail ?? rail))
+            .flatMap((rail) => nudges.map((nudge): Action => ({ type: 'drop', lane, rail, nudge }))),
         )
     }
     case 'quiet':

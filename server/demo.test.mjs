@@ -1,0 +1,232 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { demo, goodSecret } from './demo.mjs'
+import { createLeague, vault } from './league.mjs'
+import { crack, look } from '../scripts/cast.ts'
+import { version } from '../src/challenge.ts'
+import { dice } from '../src/moves.ts'
+import { alias } from '../src/names.ts'
+import { initPhysics } from '../src/physics.ts'
+
+await initPhysics()
+
+const minute = 60 * 1000
+const [day, next] = ['2026-12-24', '2026-12-25']
+/** A demo on a record in memory, with a clock the test can turn. It is nine in the
+ * morning unless the test says otherwise. */
+function living(disk = {}, { hour = 9, ...options } = {}) {
+  let now = new Date(2026, 11, 24, 0, hour * 60).getTime()
+  const file = {
+    load: () => (disk.text ? JSON.parse(disk.text) : undefined),
+    save: (state) => void (disk.text = JSON.stringify(state)),
+  }
+  const { record, wrap } = demo(file, { clock: () => now, ...options })
+  const league = wrap(createLeague(record))
+  return { disk, wait: (ms) => (now += ms), ask: (op, body = {}) => league({ version, op, ...body }) }
+}
+/** Somebody real sits down with the stand-ins. They play like a sharp one. */
+function sitDown(d) {
+  const { code } = d.ask('hello').demo.crew
+  const { id, token } = d.ask('enroll', { name: alias(dice(3)) })
+  const me = { id, token, skill: 'Sharp', seat: 9 }
+  d.ask('join', { token, code })
+  const at = (on) => ({ token, day: on, crew: code })
+  const night = (on = day) => d.ask('daily', at(on))
+  return {
+    id,
+    key: { token },
+    night,
+    from: (on) => night(on).looks.map((l) => l.from),
+    look: (on = day) => look(d.ask, me, on),
+    crack: (on = day) => crack(d.ask, me, on),
+    glass: (on = day) => d.ask('glass', { token, day: on }),
+    table: (on = day) => d.ask('table', at(on)),
+    week: (on = day) => d.ask('week', at(on)),
+  }
+}
+
+test('on the first evening one of the crew has been, and the others come once a real player has', () => {
+  const d = living()
+  assert.equal(d.ask('hello').demo.crew.name, 'Night Shift')
+  assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 24, 9).getTime(), 'the page asks what time it is')
+  const me = sitDown(d)
+
+  // Six nights behind them, all flagged, and nobody played every one of them.
+  const { members, days } = me.week()
+  const standins = members.filter((m) => m.standin)
+  assert.deepEqual([standins.length, members.length], [6, 7])
+  assert.ok(standins.every((m) => m.played >= 1 && m.played < 7))
+  assert.ok(days.every((x) => x.day >= day || x.rows.filter((r) => r.ball !== null).length >= 3))
+
+  // One has looked, at balls 3 and 4, so a new player gets the order anybody expects.
+  assert.deepEqual([me.from(), me.night().from], [[2], 0])
+  assert.ok(me.night().looks[0].standin)
+  d.wait(10 * minute)
+  assert.equal(me.from().length, 1, 'and nobody else turns up until I have been')
+  me.look()
+  const { lines, mabel, odds } = me.glass()
+  assert.equal(mabel.rung, true, 'Mabel has rung on a first evening')
+  assert.ok(
+    lines.filter((l) => l.ball < 2 && l.id === me.id).length === 2 &&
+      lines.some((l) => l.ball > 1 && l.standin),
+  )
+  assert.ok(odds.now > 0 && odds.now <= 1)
+  d.wait(0.4 * minute)
+  assert.equal(me.from().length, 1)
+  d.wait(0.2 * minute)
+  assert.equal(me.from().length, 2, 'the first of them is there within a minute')
+  d.wait(3 * minute + 1)
+  const all = me.from().length
+  assert.ok(all >= 3, 'and the last within four')
+  d.wait(60 * minute)
+  assert.equal(me.from().length, all)
+
+  // Their results are sealed until mine is in, and one of them went down my chalk.
+  assert.equal(me.table().sealed, true)
+  assert.ok(!JSON.stringify(me.table()).includes('"ball"'))
+  me.crack()
+  const { sealed, rows } = me.table()
+  assert.equal(sealed, false)
+  const theirs = rows.filter((r) => r.standin && r.ball !== null)
+  assert.equal(theirs.length, all)
+  assert.ok(theirs.some((r) => r.by.includes(me.id)))
+})
+
+test('the evening brings everybody at once, and only a player can turn the clock', () => {
+  const d = living()
+  const me = sitDown(d)
+  for (const op of ['evening', 'tomorrow']) assert.throws(() => d.ask(op), { code: 'token' })
+  me.look()
+  const before = me.glass()
+  assert.equal(d.ask('hello').demo.over, false)
+  assert.deepEqual(d.ask('evening', me.key), { day })
+  assert.equal(d.ask('hello').demo.over, true, 'the page need not offer it again')
+  const evening = new Date(2026, 11, 24, 19, 30).getTime()
+  assert.equal(d.ask('hello').demo.now, evening)
+  const { looks } = me.night()
+  assert.ok(looks.length >= 3)
+  // They came in over the day, and not all in the minute it was skipped.
+  assert.ok(looks.every((l) => l.at < evening) && new Set(looks.map((l) => l.at)).size === looks.length)
+  assert.ok(me.glass().lines.length > before.lines.length)
+  assert.equal(me.night().stage, 'glass', 'and my own run is still to come')
+  // Asked for again, an hour and a half goes by. It never reaches the next day.
+  for (let i = 0; i < 5; i++) assert.deepEqual(d.ask('evening', me.key), { day })
+  assert.equal(d.ask('hello').demo.now, new Date(2026, 11, 25).getTime() - minute)
+  me.crack()
+  assert.ok(me.table().rows.some((r) => r.standin && r.by?.includes(me.id)))
+})
+
+test('an evening that starts late leaves the player time to play it', () => {
+  for (const hour of [21.5, 22.75, 23.9]) {
+    const d = living({}, { hour })
+    const me = sitDown(d)
+    me.look()
+    const before = d.ask('hello').demo.now
+    d.ask('evening', me.key)
+    const { now, over } = d.ask('hello').demo
+    // The others are there, and the clock is not at midnight, nor any later than it was.
+    assert.equal(over, true)
+    assert.ok(me.from().length >= 3)
+    assert.equal(now, Math.max(before, new Date(2026, 11, 24, 22, 30).getTime()))
+    assert.equal(me.night().stage, 'glass')
+    d.wait(4 * minute)
+    me.crack()
+    assert.equal(me.night().stage, 'done')
+  }
+})
+
+test('tomorrow is another lock, and Mabel rings half a minute after a look', () => {
+  const d = living()
+  const me = sitDown(d)
+  me.look()
+  me.crack()
+  assert.deepEqual(d.ask('tomorrow', me.key), { day: next })
+  assert.equal(d.ask('hello').day, next)
+  assert.equal(d.ask('hello').demo.over, false)
+  const [first, second] = [me.night(day), me.night(next)]
+  assert.deepEqual([first.stage, second.stage], ['done', 'look'])
+  assert.notEqual(first.seed % 5, second.seed % 5)
+  // The night that was skipped is over for them all, and mine stands in the week.
+  assert.ok(me.table(day).rows.filter((r) => r.standin && r.ball !== null).length >= 3)
+  assert.equal(me.week(next).members.find((m) => m.you).played, 1)
+
+  // She does not wait where half of the vault is dark or the chalk is poor. On a night that
+  // is neither she takes her time, and is there before the first friend.
+  let waited = 0
+  for (let k = 0, on = next; k < 8; k++, on = d.ask('tomorrow', me.key).day) {
+    me.look(on)
+    const quiet = me.glass(on)
+    if (quiet.mabel?.rung !== false) continue
+    waited++
+    assert.equal(quiet.mabel.at - d.ask('hello').demo.now, 25 * 1000)
+    assert.ok(!quiet.lines.some((l) => l.id === 0))
+    d.wait(25 * 1000)
+    assert.equal(me.glass(on).mabel.rung, true)
+    assert.equal(me.glass(on).friends, quiet.friends)
+  }
+  assert.ok(waited)
+})
+
+test('ten nights are ten pictures on ten boards, the first of them an easy one', () => {
+  // Whatever the date is on which somebody tries it.
+  for (const first of [20811, 20950, 21150]) {
+    const secret = goodSecret(first)
+    const list = Array.from({ length: 10 }, (_, i) => vault(secret, first + i))
+    assert.equal(new Set(list.map((v) => String(v.rules.job.want))).size, 10)
+    assert.equal(new Set(list.map((v) => v.seed % 30)).size, 10)
+    const second = list.map(({ rules }) => rules.nudges ?? rules.rail)
+    assert.equal(list[0].rules.job.want.length, 3)
+    assert.equal(second[0], undefined, 'and nothing on top of the lock to begin with')
+    assert.ok(second[1], 'whoever plays two has met a second house rule')
+    assert.ok(new Set(list.map((v) => v.seed % 5)).size >= 4, 'and most of the places')
+  }
+})
+
+test('ten nights can be played in a row, sometimes first and sometimes not', () => {
+  const d = living()
+  const me = sitDown(d)
+  const halves = []
+  for (let n = 0; n < 10; n++) {
+    const on = d.ask('hello').day
+    halves.push(me.night(on).from)
+    me.look(on)
+    if (n % 2) d.ask('evening', me.key)
+    me.crack(on)
+    const { rows } = me.table(on)
+    assert.equal(rows.filter((r) => r.you && r.ball !== null).length, 1)
+    d.ask('tomorrow', me.key)
+  }
+  assert.equal(halves[0], 0)
+  assert.ok(new Set(halves).size === 2, String(halves))
+  assert.equal(d.ask('me', me.key).crews.length, 1)
+})
+
+test('a restart is the same demo on the same evening, and a fresh one starts over', () => {
+  const d = living()
+  const me = sitDown(d)
+  me.look()
+  d.ask('tomorrow', me.key)
+  const seed = me.night(next).seed
+  const again = living(d.disk)
+  assert.equal(again.ask('hello').day, next)
+  assert.equal(again.ask('me', me.key).id, me.id)
+  assert.equal(again.ask('daily', { ...me.key, day: next }).seed, seed)
+  // One from another form of the daily is of no use to this one.
+  const old = { text: JSON.stringify({ ...JSON.parse(d.disk.text), demo: true }) }
+  for (const other of [living(old), living(d.disk, { fresh: true })]) {
+    assert.equal(other.ask('hello').day, day)
+    assert.throws(() => other.ask('me', me.key), { code: 'token' })
+  }
+})
+
+test('a demo never plays over a real league, and a real league is no demo', () => {
+  let saved = 0
+  const file = { load: () => ({ serial: 1, players: {} }), save: () => saved++ }
+  for (const fresh of [false, true]) assert.throws(() => demo(file, { fresh }), /not a demo/)
+  assert.equal(saved, 0)
+  const plain = createLeague({ now: () => Date.UTC(2026, 11, 24, 12), secret: 'plain' })
+  assert.equal('demo' in plain({ version, op: 'hello' }), false)
+  const { token } = plain({ version, op: 'enroll', name: alias(dice(1)) })
+  for (const op of ['evening', 'tomorrow'])
+    assert.throws(() => plain({ version, op, token }), { code: 'invalid' })
+})

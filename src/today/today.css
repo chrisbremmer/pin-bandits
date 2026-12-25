@@ -1,0 +1,1584 @@
+/* Today's Vault: the ticket on the cabinet, the lock and the chalk round the
+   board, and the paper with its cards. No class here is used by another screen. */
+#today {
+  position: fixed;
+  z-index: 5;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  min-width: 176px;
+  padding: 9px 18px 10px;
+  text-align: left;
+  color: #2a1509;
+  background:
+    radial-gradient(#7a451526 0.7px, transparent 1.1px) 0 0/4px 4px,
+    linear-gradient(100deg, #ecd39a, #fbecc4 18% 78%, #e6c88a);
+  border-left: 7px double #a3200f;
+  filter: drop-shadow(0 5px 4px #0009);
+  rotate: -2deg;
+}
+#today[hidden],
+#app.framed #today,
+.party-on #today {
+  display: none;
+}
+#today small {
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6d1d0c;
+}
+#today b {
+  font: 400 21px/1.1 'Lilita One';
+}
+#today i {
+  position: absolute;
+  right: -7px;
+  top: -10px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  color: #fff4ce;
+  background: #be2011;
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1.1;
+}
+#today.done b {
+  font-size: 18px;
+  color: #5a3a1e;
+}
+
+/* ---- The lock ---- */
+.nine {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.nine > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: var(--cell, 34px);
+}
+.nine svg {
+  flex: none;
+  width: calc(var(--cell, 34px) * 0.42);
+  height: calc(var(--cell, 34px) * 0.42);
+  opacity: 0.3;
+}
+.nine .want svg {
+  width: calc(var(--cell, 34px) * 0.86);
+  height: calc(var(--cell, 34px) * 0.86);
+  padding: calc(var(--cell, 34px) * 0.15);
+  opacity: 1;
+  color: #ffe7ad;
+  background: #16323a;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #3a1c06,
+    0 0 0 3.5px #dd9b3b,
+    0 0 0 4.5px #3a1c06;
+}
+.nine b {
+  font: 400 calc(var(--cell, 34px) * 0.55) / 1 'Lilita One';
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.nine b:empty {
+  display: none;
+}
+/* Three balls or four stand in twos, or they would run into the next symbol. */
+.nine .many b {
+  width: 1.6em;
+  font-size: calc(var(--cell, 34px) * 0.47);
+  line-height: 0.95;
+  letter-spacing: 0;
+  word-spacing: 0.12em;
+  white-space: normal;
+  text-align: left;
+}
+.nine .blank b {
+  opacity: 0.75;
+}
+/* A ball that could, if the plan had not given it other work. */
+.nine s {
+  opacity: 0.5;
+}
+/* Pencil is grey and has not happened yet. */
+.nine .pencil svg {
+  box-shadow: 0 0 0 1px #3a1c06;
+  outline: 2.5px dashed #dfe5e8;
+  outline-offset: 1px;
+}
+.nine .pencil b {
+  color: #dfe5e8;
+}
+.nine .lit svg {
+  color: #3a1802;
+  fill: currentColor;
+  background: radial-gradient(circle at 35% 28%, #fff6c4, #ffc546 60%, #d98a1b);
+  box-shadow:
+    0 0 0 1px #3a1c06,
+    0 0 0 3.5px #fff0b0,
+    0 0 12px 5px #ff9b2f99;
+}
+.nine .lit b {
+  display: none;
+}
+.nine .now svg {
+  animation: lit 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes lit {
+  0% {
+    scale: 0.6;
+  }
+  50% {
+    scale: 1.5;
+  }
+}
+
+/* ---- Over and under the board ---- */
+#app:has(.lockplate) :is(.roundname, .meters, .openlist, .goal, .scorebox) {
+  display: none;
+}
+.lockplate {
+  --cell: clamp(26px, 13cqw, 44px);
+  display: grid;
+  gap: 9px;
+  margin: 0 0 11px;
+  padding: 11px 9px 9px;
+  color: #ffe9b8;
+  background: linear-gradient(#0c2a33, #06181f);
+  border: 1px solid #c49051;
+  border-radius: 12px;
+  text-align: center;
+}
+.lockplate p {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  font-size: clamp(14px, 6cqw, 18px);
+  line-height: 1.15;
+}
+.lockplate p b {
+  font: 400 clamp(18px, 8.4cqw, 26px) / 1.05 'Lilita One';
+  color: #ffd98a;
+}
+.lockplate em {
+  font-style: normal;
+  color: #ffb38a;
+}
+.lockplate p span {
+  color: #cfe6e3;
+}
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  width: 100%;
+  margin: 0 0 8px;
+}
+.tabs button {
+  position: relative;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 3px 1px;
+  color: #ffe9b8;
+  background: #0b2229;
+  border: 1.5px solid #86642f;
+  border-radius: 10px;
+}
+.tabs b {
+  font: 400 20px/1 'Lilita One';
+}
+.tabs span {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  height: 17px;
+  font-size: 15px;
+  line-height: 1;
+}
+.tabs svg {
+  width: 16px;
+  height: 16px;
+  color: #ffd257;
+  fill: #ffd257;
+}
+.tabs i {
+  align-self: center;
+  width: 4px;
+  height: 13px;
+  margin: 0 1px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.tabs .pencil span svg {
+  color: #dfe5e8;
+  fill: none;
+  stroke-width: 2.6;
+}
+.tabs .pencil {
+  border-style: dashed;
+  border-color: #dfe5e8;
+}
+.tabs .past {
+  opacity: 0.75;
+  background: #122f2a;
+}
+.tabs .next b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0 -1px;
+  border-radius: 50%;
+  color: #0a1c25;
+  background: radial-gradient(circle at 38% 26%, #fff 10%, #cfe3ea 45%, #7f9caa);
+  font-size: 18px;
+}
+.tabs button[aria-pressed='true'] {
+  background: #2b4a4c;
+  border-color: #ffe9b8;
+  box-shadow: 0 0 0 1.5px #ffe9b8;
+}
+.tabs .off {
+  opacity: 0.35;
+}
+/* Room for two rows from the start, so nothing moves when a friend's chalk comes in. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 94px;
+  margin: 0 0 9px;
+}
+p.chips.none,
+.tell {
+  min-height: 40px;
+  align-content: center;
+  color: #cfe6e3;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.tell {
+  width: 100%;
+  margin: 0 0 9px;
+  text-align: center;
+  text-wrap: balance;
+}
+/* A line of chalk, in the colour it has on the glass. */
+.chip {
+  gap: 7px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 3px 10px 3px 8px;
+  color: #f4efe0;
+  background: #1c2729;
+  border: 1.5px solid color-mix(in srgb, var(--c) 55%, #1c2729);
+  border-radius: 9px;
+  line-height: 1;
+}
+.chip i {
+  flex: none;
+  width: 9px;
+  height: 26px;
+  border-radius: 5px;
+  background: var(--c);
+}
+.chip > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.chip b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+}
+.chip b small {
+  font-size: 13px;
+}
+.chip .si {
+  color: #b9c6c3;
+}
+.chip em {
+  display: flex;
+  gap: 1px;
+  font-style: normal;
+}
+.chip em svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: #ffd257;
+  fill: #ffd257;
+}
+/* Three heights, as on the glass, with a dot for each of them. */
+.chip u {
+  box-sizing: border-box;
+  display: block;
+  height: 36px;
+  padding: 4.5px 0;
+  text-decoration: none;
+  background: radial-gradient(circle, #7d8b89 1.4px, #0000 1.9px) 50% 0/9px 9px repeat-y content-box;
+}
+.chip .r0 svg {
+  margin-top: -4.5px;
+}
+.chip .r1 svg {
+  margin-top: 4.5px;
+}
+.chip .r2 svg {
+  margin-top: 13.5px;
+}
+.chip s svg {
+  color: #7d8b89;
+  fill: none;
+}
+.chip[aria-pressed='true'] {
+  color: #1b1207;
+  background: var(--c);
+  border-color: #fff;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+.chip[aria-pressed='true'] i {
+  background: #1b1207;
+}
+.chip[aria-pressed='true'] :is(.si, em svg) {
+  color: #3a2408;
+}
+.chip[aria-pressed='true'] em > u svg {
+  fill: #3a2408;
+}
+.chip[aria-pressed='true'] s svg {
+  opacity: 0.45;
+}
+.chip:disabled {
+  opacity: 0.4;
+}
+.flight :is(.tabs, .chips) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.offer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+.offer button {
+  flex-direction: column;
+  gap: 3px;
+  min-height: 64px;
+  padding: 7px 6px;
+  color: #311802;
+  background: var(--grain), linear-gradient(#ffeab0, #f0b75d);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px #7a3a10,
+    0 4px 0 1px #85420c,
+    0 8px 9px #0008;
+}
+.offer b {
+  font: 400 clamp(17px, 7.4cqw, 21px) / 1 'Lilita One';
+}
+.offer small {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.05;
+}
+.how-measured {
+  min-height: 34px;
+  margin-top: 5px;
+  color: #cfe6e3;
+  font-size: 15px;
+  text-decoration: underline;
+}
+#controls .launch:has(small) {
+  flex-direction: column;
+  gap: 1px;
+}
+#controls .launch small {
+  font:
+    700 13px/1 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  text-shadow: none;
+}
+#controls .launch.turn {
+  font-size: clamp(14px, 8cqw, 22px);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+#controls .tilt button:disabled {
+  opacity: 0.25;
+}
+/* The next ball of the plan goes by itself. A fuse says when, and Hold stands where
+   the tilt was. */
+#controls .tilt .hold {
+  width: 86%;
+}
+.launch.fuse {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.launch.fuse:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #ffb52e88 94%, #fff3b8);
+  transform-origin: left;
+  animation: fuse 0.9s linear both;
+}
+@keyframes fuse {
+  to {
+    scale: 0 1;
+  }
+}
+.still .launch.fuse:after {
+  animation: none;
+}
+
+/* The picture completes. */
+.picture {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.picture svg {
+  width: 100%;
+  height: 100%;
+}
+.picture rect {
+  fill: #02081499;
+  animation: dim 0.2s both;
+}
+.picture path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.picture .under,
+.picture .over {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.62s 0.06s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+}
+.picture .under {
+  stroke: #3a1802;
+  stroke-width: 24;
+}
+.picture .over {
+  stroke: #ffdf7a;
+  stroke-width: 12;
+}
+.picture .pop {
+  animation: pop 0.5s calc(0.1s + var(--i) * 0.15s) cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+.picture circle {
+  fill: #ffc546;
+  stroke: #fff6c8;
+  stroke-width: 7;
+}
+.picture .pop svg {
+  width: 24px;
+  height: 24px;
+  color: #3a1802;
+  fill: #3a1802;
+}
+.picture .pop > path {
+  stroke: #ffd257;
+  stroke-width: 7;
+}
+.picture.still * {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pop {
+  from {
+    scale: 0;
+    opacity: 0;
+  }
+}
+
+/* ---- Paper ---- */
+dialog:has(.mast) {
+  padding: 16px 18px 20px;
+  color: #2a1509;
+  background:
+    radial-gradient(#7a45151f 0.7px, transparent 1.1px) 0 0/4px 4px,
+    linear-gradient(100deg, #ecd8a8, #fbefcd 14% 82%, #e8cf98);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px #6b3b16,
+    0 6px 0 -2px #c9a366,
+    0 7px 0 -1px #6b3b16,
+    0 18px 40px 8px #000b;
+}
+.mast {
+  display: grid;
+  gap: 1px;
+  margin: 0 0 9px;
+  padding: 0 0 6px;
+  border-bottom: 4px double #2a1509;
+}
+.mast b {
+  font: 400 27px/1.05 'Rye';
+}
+.mast small {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6d1d0c;
+}
+dialog:has(.mast) .close {
+  top: 11px;
+  right: 11px;
+  color: #2a1509;
+  background: #fff6dc;
+  border: 1.5px solid #6b3b16;
+  box-shadow: none;
+}
+.close ~ .mast,
+.close ~ .racket .mast {
+  padding-right: 48px;
+  text-align: left;
+}
+.close ~ .mast b,
+.close ~ .racket .mast b {
+  font-size: 24px;
+}
+dialog:has(.mast) h2 {
+  margin: 4px auto 9px;
+  padding: 0;
+  font-size: 31px;
+  line-height: 1;
+  color: #2a1509;
+  text-shadow: none;
+  text-wrap: balance;
+}
+dialog:has(.mast) h2 small {
+  display: block;
+  margin-bottom: 2px;
+  font: 400 16px/1.1 'Rye';
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6d1d0c;
+}
+dialog:has(.mast) h3,
+dialog:has(.mast) caption {
+  margin: 18px 0 6px;
+  font: 400 18px/1.1 'Rye';
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6d1d0c;
+}
+dialog:has(.mast) caption {
+  margin: 0;
+  padding-bottom: 4px;
+}
+dialog:has(.mast) p {
+  margin: 8px auto;
+  color: inherit;
+  line-height: 1.25;
+}
+dialog:has(.mast) p.fine {
+  font-size: 16px;
+  line-height: 1.2;
+  color: #5a3a1e;
+  text-wrap: balance;
+}
+dialog:has(.mast) summary {
+  padding: 11px 4px;
+  color: #7a1f0d;
+  font-weight: 700;
+}
+dialog:has(.mast) button.ink {
+  color: #2a1509;
+  background: #fff6dc;
+  border: 1.5px solid #6b3b16;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 #6b3b16;
+  font-size: 17px;
+  padding: 6px 14px;
+}
+dialog:has(.mast) button.strong {
+  background: #ffd98a;
+}
+dialog:has(.mast) button.wide {
+  width: 100%;
+  margin: 6px 0;
+}
+dialog:has(.mast) button.plain {
+  min-height: 44px;
+  color: #7a1f0d;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font-size: 17px;
+  text-decoration: underline;
+}
+dialog:has(.mast) button.main {
+  width: calc(100% - 14px);
+  min-height: 56px;
+  margin: 11px 7px 12px;
+  font: 400 24px/1 'Lilita One';
+}
+dialog:has(.mast) button.main:disabled {
+  opacity: 0.6;
+}
+dialog p.problem {
+  color: #a3200f !important;
+  font-weight: 700;
+}
+dialog p.problem:empty {
+  display: none;
+}
+.scene {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 124px;
+  padding: 10px 12px;
+  background: #26343b center 24% / cover no-repeat;
+  border: 1.5px solid #2a1509;
+  box-shadow: inset 0 0 0 200px #0b070566;
+}
+.scene .nine {
+  --cell: 32px;
+  padding: 9px 8px;
+  color: #ffe9b8;
+  background: #06181fd9;
+  border: 2px solid #dd9b3b;
+  border-radius: 9px;
+}
+dialog .scene p {
+  margin: 0 !important;
+  color: #fff4ce !important;
+  text-align: left;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 9px #000;
+}
+.scene p b {
+  display: block;
+  font: 400 21px/1.05 'Rye';
+}
+.scene p span {
+  display: block;
+  margin-top: 5px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+dialog p.inside {
+  font: 400 17px/1.25 'Rye';
+  text-wrap: balance;
+}
+dialog p.seen {
+  text-wrap: balance;
+}
+dialog p.seen b,
+.whole {
+  white-space: nowrap;
+}
+dialog p.story {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  text-align: left;
+}
+.story img {
+  width: 100%;
+}
+.news {
+  margin: 10px 0;
+  padding: 8px 12px;
+  text-align: left;
+  background: #fffaf0;
+  border: 2px solid #a3200f;
+  border-left-width: 8px;
+}
+.news b {
+  font: 400 18px/1.2 'Rye';
+  color: #a3200f;
+}
+dialog .news p {
+  margin: 3px 0 0 !important;
+}
+dialog p.news {
+  text-align: center;
+}
+.news button {
+  margin-top: 8px;
+}
+.how {
+  margin: 8px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+  list-style: none;
+  counter-reset: how;
+  text-align: left;
+  line-height: 1.2;
+}
+.how li {
+  position: relative;
+  padding-left: 40px;
+  counter-increment: how;
+}
+.how li:before {
+  content: counter(how);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  color: #fff4ce;
+  background: #a3200f;
+  font: 400 18px/29px 'Lilita One';
+  text-align: center;
+}
+.how b {
+  display: block;
+  font: 400 19px/1.1 'Lilita One';
+}
+.hints {
+  margin: 0 0 12px;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 7px;
+  text-align: left;
+  line-height: 1.2;
+}
+.rest {
+  margin-top: 12px;
+  border-top: 1.5px solid #6b3b1677;
+}
+.rest:empty {
+  display: none;
+}
+time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* ---- Two lines on a slate ----
+   It leaves room for both ways to sign, so nobody has to scroll to find the second. */
+.slate {
+  display: block;
+  width: clamp(120px, 78dvh - 358px, 300px);
+  margin: 2px auto 8px;
+  background:
+    radial-gradient(circle at 30% 20%, #ffffff12, transparent 45%),
+    radial-gradient(circle at 75% 70%, #ffffff0d, transparent 40%), #24302f;
+  border: 9px solid #9a5b22;
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 2px #2a1509,
+    inset 0 0 0 2px #2a1509,
+    0 4px 8px #0006;
+}
+.slate .pegs {
+  fill: #7f8d89;
+}
+.slate g circle {
+  fill: none;
+}
+.slate > g > g > svg,
+.slate svg {
+  color: #6f7c79;
+}
+.slate g > circle {
+  stroke: #5b6865;
+  stroke-width: 2;
+}
+.slate .pegs circle {
+  fill: inherit;
+  stroke: none;
+}
+.slate .want circle {
+  stroke: #dd9b3b;
+  stroke-width: 6;
+}
+.slate .want svg {
+  color: #ffe7ad;
+}
+.slate .line {
+  fill: none;
+  stroke: #fffbe8;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0.92;
+  animation: draw 0.8s calc(0.25s + var(--i) * 0.75s) linear forwards;
+}
+.slate .no circle {
+  fill: #fffbe8;
+  stroke: none;
+}
+.slate .no text {
+  fill: #24302f;
+  font: 400 32px 'Lilita One';
+  text-anchor: middle;
+}
+.still .slate .line {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+dialog p.signed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 4px auto;
+}
+.signed b {
+  font: 400 clamp(17px, 5.6vw, 22px) / 1 'Rye';
+  white-space: nowrap;
+}
+.signed button {
+  padding: 6px 11px !important;
+}
+
+/* ---- The end of a run ---- */
+dialog p.verdict {
+  width: max-content;
+  max-width: 100%;
+  margin: 12px auto 14px;
+  padding: 7px 18px 6px;
+  color: #a3200f;
+  border: 5px double;
+  border-radius: 8px;
+  font: 400 32px/1.05 'Rye';
+  text-transform: uppercase;
+  rotate: -4deg;
+  mix-blend-mode: multiply;
+}
+#app:not(.still) p.verdict:not(.held) {
+  animation: verdict 0.34s 0.12s cubic-bezier(0.3, 0, 0.6, 1.2) backwards;
+}
+@keyframes verdict {
+  from {
+    scale: 2.4;
+    rotate: 5deg;
+    opacity: 0;
+  }
+}
+dialog p.verdict.held {
+  color: #6f5a45;
+  font-size: 28px;
+  border-width: 3px;
+  border-style: solid;
+  rotate: -2deg;
+}
+/* Lighter ink for what was done after its night. */
+dialog p.verdict.late {
+  opacity: 0.6;
+}
+.telegram {
+  position: relative;
+  margin: 10px 0;
+  padding: 10px 14px 11px;
+  text-align: left;
+  background:
+    repeating-linear-gradient(#0000 0 27px, #7a451514 27px 28px),
+    linear-gradient(100deg, #fff3b9, #fffae0 30% 70%, #fbe9a4);
+  border: 1.5px solid #6b3b16;
+  box-shadow: 0 3px 5px #0003;
+}
+.telegram small {
+  font: 400 15px/1 'Rye';
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #6d1d0c;
+}
+.telegram b {
+  display: block;
+  margin-top: 4px;
+  font-size: 18px;
+}
+dialog .telegram p {
+  margin: 5px 0 6px !important;
+  font:
+    700 17px/1.3 'Courier New',
+    monospace;
+}
+.telegram em {
+  font-style: normal;
+  font-weight: 700;
+  color: #0f5a4d;
+}
+.telegram i {
+  display: block;
+  font-style: normal;
+  font-size: 16px;
+  color: #5a3a1e;
+}
+dialog p.waits {
+  text-wrap: balance;
+}
+dialog p.credit {
+  font-weight: 700;
+}
+.finis {
+  margin: 12px 0;
+  padding: 10px 112px 10px 14px;
+  color: #fbefcd;
+  background: #2a1509 url('/lookout.webp') right 4px bottom -5px / 112px auto no-repeat;
+  border-radius: 6px;
+  text-align: left;
+}
+.finis b {
+  font: 400 23px/1.1 'Lilita One';
+  color: #ffd98a;
+}
+.finis p {
+  margin: 4px 0 0 !important;
+}
+.paste {
+  margin: 12px 0;
+  padding: 10px;
+  background: #fffaf0;
+  border: 1.5px dashed #6b3b16;
+  border-radius: 6px;
+}
+dialog .paste p {
+  margin: 0 0 9px !important;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.paste small {
+  display: block;
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.15;
+  color: #5a3a1e;
+}
+dialog table.crew {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.crew :is(td, th) {
+  padding: 6px 4px;
+  border-bottom: 1px solid #2a150933;
+  text-align: right;
+}
+.crew tr > :first-child {
+  text-align: left;
+}
+.crew thead th {
+  font-size: 14px;
+  color: #6d1d0c;
+}
+.crew td:nth-child(2) {
+  font: 400 18px/1 'Lilita One';
+  white-space: nowrap;
+}
+.crew td small {
+  display: block;
+  font-size: 14px;
+  color: #0f5a4d;
+}
+.crew .you {
+  background: #ffd98a88;
+}
+.si {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+.stamps {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stamps li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0 5px;
+  border: 1px solid #6b3b1644;
+  border-radius: 5px;
+}
+.stamps small {
+  font-size: 13px;
+  line-height: 1;
+}
+.stamps .now {
+  border-color: #6b3b16;
+  background: #fff6dc;
+}
+.stamps b {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #6f5030;
+}
+.stamps :is(.open, .held) b {
+  rotate: -8deg;
+}
+.stamps .open b {
+  color: #fbefcd;
+  background: #a3200f;
+  font: 400 20px/1 'Lilita One';
+}
+.stamps .held b {
+  color: #6f5a45;
+  border: 2px solid;
+  font-size: 12px;
+}
+.stamps .late b {
+  opacity: 0.55;
+}
+.link {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.back {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.back button {
+  justify-content: space-between !important;
+  width: 100%;
+  text-align: left;
+  line-height: 1.1;
+}
+.back span {
+  display: grid;
+  gap: 2px;
+}
+.back small {
+  font-size: 15px;
+  font-weight: 600;
+  color: #5a3a1e;
+}
+.back em {
+  flex: none;
+  font-style: normal;
+  color: #7a1f0d;
+}
+.demo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 8px 10px 10px;
+  border: 1.5px dashed #6b3b16;
+  border-radius: 6px;
+}
+dialog .demo p,
+.demo button:only-of-type {
+  grid-column: 1/-1;
+}
+dialog .demo p {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* "The Underworld" is the longest name of a place, and it has to fit. */
+@media (max-width: 480px) {
+  .scene {
+    grid-template-columns: 150px 1fr;
+    gap: 10px;
+  }
+  .scene .nine {
+    --cell: 28px;
+    padding: 10px 7px;
+  }
+  .scene p b {
+    font-size: 19px;
+  }
+}
+@media (max-width: 380px) {
+  .close ~ .mast b,
+  .close ~ .racket .mast b {
+    font-size: 21px;
+  }
+  .scene {
+    grid-template-columns: 132px 1fr;
+    gap: 8px;
+    padding: 9px;
+  }
+  .scene .nine {
+    --cell: 25px;
+    padding: 9px 5px;
+  }
+  .scene p b {
+    font-size: 17px;
+  }
+  dialog:has(.mast) button.main {
+    font-size: 21px;
+  }
+}
+@media (max-width: 340px) {
+  .mast b {
+    font-size: 22px;
+  }
+  .close ~ .mast b,
+  .close ~ .racket .mast b {
+    font-size: 19px;
+  }
+  dialog:has(.mast) h2 {
+    font-size: 27px;
+  }
+}
+
+/* ---- Phones ----
+   The lock stands where the logo and the score are. Under the board there is a
+   row for the four balls, one for the chalk and one for the drop. */
+@media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
+  #app:has(.lockplate) {
+    --cab: min(92vw, calc((100dvh - 352px - var(--pad)) * 0.84));
+    grid-template-rows: auto 0 auto auto 44px;
+    gap: 4px;
+  }
+  #app:has(.lockplate) :is(.brand, .bandit) {
+    display: none;
+  }
+  #app.twisted:has(.lockplate) #vault {
+    margin-top: 8px;
+  }
+  .lockplate {
+    --cell: 27px;
+    grid-area: 1/1;
+    grid-template-columns: 178px 1fr;
+    align-items: center;
+    gap: 10px;
+    width: min(94vw, 460px);
+    margin: 0;
+    padding: 6px 8px;
+  }
+  .nine {
+    gap: 2px 4px;
+  }
+  .lockplate p {
+    font-size: 15px;
+    line-height: 1.08;
+    text-align: left;
+  }
+  .lockplate p b {
+    font-size: 19px;
+  }
+  #app:has(.lockplate) #controls {
+    align-content: start;
+    align-items: start;
+    gap: 0 10px;
+    min-height: 166px;
+  }
+  #app:has(.lockplate) #controls :is(.tilt, .launch, .wait) {
+    margin-top: 4px;
+  }
+  .tabs {
+    margin: 0 0 5px;
+  }
+  .tabs button {
+    min-height: 44px;
+  }
+  /* One row that slides. It starts at the left, so a chip stays under the thumb when
+     another one comes, and it fades out where there is more of it. */
+  .chips {
+    flex-wrap: nowrap;
+    justify-content: start;
+    min-height: 0;
+    height: 46px;
+    margin: 0 0 5px;
+    padding: 1px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  div.chips {
+    padding-right: 34px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0000);
+  }
+  p.chips.none {
+    justify-content: center;
+  }
+  #app:has(.lockplate) #controls .launch.turn {
+    width: min(64%, 270px);
+    font-size: 20px;
+  }
+  /* Under a line or two of text it comes down to the menu, and its rim needs room. */
+  #controls .tell + .launch.turn {
+    margin-bottom: 12px;
+  }
+  #controls .tilt .hold {
+    width: 118px;
+  }
+  /* The plate is where the toast would be. */
+  #app:has(.lockplate) #toast {
+    top: 46%;
+  }
+  .chip {
+    flex: none;
+    min-height: 44px;
+  }
+  .offer button {
+    min-height: 58px;
+  }
+  /* The line that explains the figures is beside the menu, which moves over. */
+  #app:has(.offer) #controls {
+    position: relative;
+  }
+  .how-measured {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    min-height: 44px;
+    margin: 0;
+  }
+  #app:has(.offer) nav {
+    justify-self: start;
+    margin-left: 3%;
+    gap: 10px;
+  }
+  /* The ticket stands in for the logo: it is always in view there, and it
+     costs the cabinet nothing. */
+  .has-today:not(.party-on) #app:not(.framed) .brand {
+    visibility: hidden;
+  }
+  #today {
+    position: relative;
+    inset: auto;
+    grid-area: 1/1;
+    justify-self: start;
+    align-self: center;
+    width: 33%;
+    min-width: 0;
+    min-height: 56px;
+    margin-left: 2%;
+    padding: 5px 6px 5px 8px;
+    rotate: -2deg;
+  }
+  #today small {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+  #today b,
+  #today.done b {
+    font-size: 17px;
+  }
+  #today i {
+    right: -4px;
+    top: -5px;
+    font-size: 13px;
+  }
+}
+/* The plate has five lines on some nights. They cost the board nothing here. */
+@media (max-aspect-ratio: 6/5) and (max-width: 385px), (max-aspect-ratio: 6/5) and (max-height: 700px) {
+  dialog:has(.mast) {
+    max-height: 94dvh;
+  }
+  .lockplate {
+    --cell: 24px;
+    grid-template-columns: 156px 1fr;
+    min-height: 84px;
+    padding: 5px 7px;
+  }
+  .lockplate p {
+    font-size: 14px;
+    line-height: 1.04;
+  }
+  .lockplate p b {
+    font-size: 17px;
+  }
+  .tell {
+    min-height: 34px;
+    margin-bottom: 5px;
+    font-size: 15px;
+  }
+  .offer button {
+    gap: 1px;
+    padding: 4px 5px;
+  }
+  .offer small {
+    font-size: 13px;
+    line-height: 1;
+  }
+}
+/* The menu has the same way back to the paper, and here is no room for two. */
+@media (max-aspect-ratio: 6/5) and (max-height: 700px) {
+  #controls [data-cmd='frame:exit'] {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 6/5) and (max-height: 620px) {
+  #app:has(.lockplate) {
+    --cab: min(92vw, calc((100dvh - 311px - var(--pad)) * 0.84));
+    grid-template-rows: auto 0 auto auto 40px;
+    gap: 2px;
+  }
+  #app.twisted:has(.lockplate) #vault {
+    width: var(--cab);
+    margin-top: 6px;
+  }
+  .lockplate {
+    --cell: 20px;
+    grid-template-columns: 138px 1fr;
+    padding: 4px 6px;
+  }
+  #app:has(.lockplate) #controls {
+    min-height: 136px;
+  }
+  .tabs button {
+    min-height: 34px;
+  }
+  .chips {
+    height: 44px;
+  }
+  .offer button {
+    min-height: 48px;
+    padding: 4px;
+  }
+  .offer b {
+    font-size: 17px;
+  }
+  .how-measured {
+    font-size: 13px;
+  }
+  #app:has(.offer) nav {
+    gap: 6px;
+  }
+}
+/* A phone on its side, or a low window: everything is beside the board, and the
+   paper is set in two columns. */
+@media (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  dialog:has(.mast) {
+    width: min(700px, 94vw);
+    max-height: 94dvh;
+    padding: 12px 18px 14px;
+  }
+  .racket {
+    columns: 2;
+    column-gap: 20px;
+  }
+  .racket > * {
+    break-inside: avoid;
+  }
+  .racket > :is(.mast, h2) {
+    column-span: all;
+  }
+  dialog:has(.mast) h2 small {
+    display: inline;
+    margin-right: 10px;
+  }
+  /* The slate stands beside its buttons, or the second of them would be out of sight. */
+  dialog[open]:has(.slate) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    column-gap: 18px;
+  }
+  dialog:has(.slate) > * {
+    grid-column: 2;
+  }
+  dialog:has(.slate) > :is(.mast, h2) {
+    grid-column: 1/-1;
+  }
+  dialog > .slate {
+    grid-area: 3/1 / span 6;
+    width: 150px;
+    margin: 0;
+  }
+  dialog:has(.slate) p {
+    margin: 3px auto;
+  }
+  dialog:has(.slate) button.main {
+    min-height: 50px;
+    margin: 7px 7px 10px;
+  }
+  .scene {
+    grid-template-columns: 150px 1fr;
+    gap: 10px;
+  }
+  .scene .nine {
+    --cell: 28px;
+  }
+  .scene p b {
+    font-size: 19px;
+  }
+  .how {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #today {
+    right: auto;
+    left: calc(14px + env(safe-area-inset-left));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    padding: 5px 12px 6px;
+    rotate: none;
+  }
+  #today b {
+    font-size: 18px;
+  }
+  .lockplate {
+    --cell: 22px;
+    gap: 4px;
+    margin: 0 0 5px;
+    padding: 6px;
+  }
+  .lockplate p b {
+    font-size: 16px;
+  }
+  .lockplate p {
+    font-size: 13px;
+  }
+  .tabs {
+    margin: 0 0 5px;
+  }
+  .tabs button {
+    min-height: 34px;
+  }
+  .chips {
+    flex-wrap: nowrap;
+    justify-content: start;
+    min-height: 0;
+    overflow-x: auto;
+    margin: 0 0 5px;
+    scrollbar-width: none;
+  }
+  div.chips {
+    padding-right: 26px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000);
+  }
+  .chip {
+    flex: none;
+    min-height: 40px;
+  }
+  .offer button {
+    min-height: 48px;
+    padding: 4px;
+  }
+  .offer small {
+    font-size: 12px;
+  }
+}
+/* Wherever there is no height to spare, a tab is a number over a row of ticks. */
+@media (max-height: 620px) {
+  .tabs button {
+    gap: 0;
+    padding: 1px;
+  }
+  .tabs b {
+    font-size: 16px;
+  }
+  .tabs .next b {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .tabs span {
+    height: 13px;
+    font-size: 12px;
+  }
+  .tabs svg {
+    width: 13px;
+    height: 13px;
+  }
+  .tabs i {
+    height: 9px;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 465px) {
+  .tell {
+    min-height: 0;
+    margin-bottom: 5px;
+    font-size: 15px;
+  }
+  .lockplate {
+    --cell: 16px;
+    gap: 3px;
+    margin: 0 0 3px;
+    padding: 4px;
+  }
+  .lockplate p {
+    font-size: 12px;
+  }
+  .nine {
+    gap: 2px;
+  }
+  .tabs {
+    margin: 0 0 3px;
+  }
+  .tabs button {
+    min-height: 32px;
+  }
+  .offer {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .offer button {
+    min-height: 37px;
+    padding: 2px;
+  }
+  .offer b {
+    font-size: 17px;
+  }
+  .how-measured {
+    min-height: 24px;
+    margin-top: 4px;
+    font-size: 13px;
+  }
+}
+@media (min-aspect-ratio: 6/5) and (max-height: 380px) {
+  .lockplate {
+    --cell: 14px;
+  }
+  .tabs button {
+    min-height: 30px;
+  }
+  .chip,
+  .offer button {
+    min-height: 34px;
+  }
+}

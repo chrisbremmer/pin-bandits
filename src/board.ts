@@ -90,6 +90,19 @@ export interface BoardView {
   mark?: number[]
   /** Cups that a twist's side job still counts, whatever they pay. */
   wanted?: number[]
+  /** The symbols of a picture to light. They wear a brass ring and the rest are dimmed.
+   * Nothing on the glass has a price then: what a ball touches is as it was, but only
+   * the picture lights up, and no number goes by. */
+  want?: number[]
+  /** Shots somebody has thrown, chalked on the glass as they went. */
+  chalk?: Chalk[]
+}
+/** One line of chalk, and another stroke for every ball that split off it. The
+ * bright one is being followed, so it stays up under its ball. */
+export interface Chalk {
+  strokes: Point[][]
+  color: string
+  bright?: boolean
 }
 /** What the launched ball will pay in the cup to its left, in its own and in the
  * one to its right. At a wall there is no cup on that side. */
@@ -127,7 +140,8 @@ const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(h
 const covers = (r: DOMRect, { clientX: x, clientY: y }: PointerEvent) =>
   x >= r.left && x < r.right && y >= r.top && y < r.bottom
 
-export async function createBoard(host: HTMLElement, select: (lane: number) => void) {
+/** `select` is told of a chute that was picked, and whether only by a tap on the glass under it. */
+export async function createBoard(host: HTMLElement, select: (lane: number, glass?: boolean) => void) {
   // Letters are printed into the enamel, so wait briefly for their face.
   const face = document.fonts?.load('bold 24px "Lilita One"').catch(() => undefined)
   await Promise.all([loadArt(), Promise.race([face, new Promise((r) => setTimeout(r, 1500))])])
@@ -248,7 +262,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       x = ((e.clientX - r.left) / r.width) * width
     const away = lanes.map((at) => Math.abs(at - x)),
       i = away.indexOf(Math.min(...away))
-    if (!selectors[i].disabled) select(i)
+    if (!selectors[i].disabled) select(i, true)
   })
 
   // ─────────────── static layer
@@ -343,16 +357,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     view = { ...o, lanes: [...o.lanes], tags: [...o.tags], hits: [...o.hits] }
     venue = site(o.seed)
     if (!flight) sketch()
+    const from = o.lanes.length
+      ? ` Chute ${o.lanes.map((i) => i + 1).join(', ')}, rail ${o.rail === 1 ? 'right' : 'left'},`
+      : ''
+    const done = o.want
+      ? o.want.filter((id) => o.tags.includes(id)).length + ' of ' + o.want.length + ' lit.'
+      : o.tags.length + ' tags.'
     canvas.setAttribute(
       'aria-label',
-      venues[venue].name +
-        ' board. Chute ' +
-        o.lanes.map((i) => i + 1).join(', ') +
-        ', rail ' +
-        (o.rail === 1 ? 'right' : 'left') +
-        ', ' +
-        o.tags.length +
-        ' tags.' +
+      `${venues[venue].name} board.${from} ${done}` +
         (aiming() ? ' The line from this chute tags ' + fresh().length + ' more.' : '') +
         (o.saves !== undefined ? ' Saves left: ' + o.saves + '.' : '') +
         (o.mark
@@ -435,6 +448,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     mote('ring', x, y, 0, 0, size, color, life)
   }
   function note(text: string, x: number, y: number, size: number, color = '#fff2bd') {
+    // A picture is lit or it is not. No points go up over one.
+    if (view.want) return
     // Stack simultaneous awards instead of printing them on each other.
     for (let tries = 0; tries < 6; tries++)
       if (notes.some((n) => n.age < 0.35 && Math.abs(n.x - x) < 46 && Math.abs(n.y - y) < size * 0.9))
@@ -461,7 +476,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     return [x + ((pin.x - x) / d) * radius, y + ((pin.y - y) / d) * radius]
   }
   function perform(cue: Cue, onHit: (id: number) => void) {
-    const { kind, x, y, points, impact, pin } = cue
+    const { x, y, impact, pin } = cue
+    // A symbol outside the picture is a pin like any other, and a cup is a cup.
+    const kind = cue.kind === 'tag' && view.want && !view.want.includes(pin!.id) ? 'peg' : cue.kind
+    const points = view.want ? 0 : cue.points
     const busy = !view.reduced && !cue.skipped
     const l = look(venue, view.theme)
     const part = impact?.part === undefined ? undefined : parts(venue)[impact.part]
@@ -532,7 +550,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         if (cue.doubled) note('×2', cx, 596, 26, l.accent)
       }
       if (busy) {
-        halo(cx, 664, points >= 100 ? 90 : 56, cue.gilded || cue.doubled ? l.accent : '#ffd264', 0.5)
+        const more = !view.want && (cue.gilded || cue.doubled)
+        halo(cx, 664, points >= 100 ? 90 : 56, more ? l.accent : '#ffd264', 0.5)
         for (let k = 0; k < 4 + points / 9; k++)
           mote(
             'spark',
@@ -722,7 +741,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         put(c, machine(p, venue), 0, 0, 1, -turn)
         c.restore()
       } else put(c, machine(p, venue), p.x, p.y, 1 + 0.16 * kick, turn)
-      if (p.lives) {
+      if (p.lives && !view.want) {
         const left = p.lives - (alone() ? (strikes.get(p.n) ?? 0) : 0)
         for (let k = 0; k < p.lives; k++)
           circle(c, p.x + (k - 1) * 11, p.y + p.r + 9, 3.4, k < left ? '#fff3a8' : '#3a1238', '#150a08', 1.4)
@@ -761,9 +780,71 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     const tick = Math.max(0, Math.ceil(t - 0.0001))
     return flight && lamp && tick >= lamp.from && tick < flight.balls[0].frames.length ? lamp.at : tick
   }
+  /** Brass round what a picture asks for, and a shade over what it does not. */
+  function picture() {
+    if (!view.want) return
+    const beat = view.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 3)
+    for (const pin of fit(venue, view.step)) {
+      if (pin.id < 0) continue
+      if (!view.want.includes(pin.id)) {
+        c.globalAlpha = 0.6
+        circle(c, pin.x, pin.y, 24, look(venue, 'setup').deep)
+        c.globalAlpha = 1
+        continue
+      }
+      const done = view.tags.includes(pin.id) || lit.has(pin.id)
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = done ? 0.8 : 0.22 + 0.2 * beat
+      put(c, light(done ? '#ffb02e' : '#ffe08a'), pin.x, pin.y, done ? 1.1 : 0.95)
+      c.globalAlpha = 1
+      c.globalCompositeOperation = 'source-over'
+      ring(c, pin.x, pin.y, 28, '#1a0d08', 9)
+      ring(c, pin.x, pin.y, 28, done ? '#fff3b0' : '#e0a040', 5)
+      ring(c, pin.x, pin.y, 29.5, done ? '#ffffff' : '#ffe9b0', 1.4)
+    }
+  }
+  /** The crew's chalk goes on over everything that stands on the board, with a dark
+   * edge under it: five places have five colours of glass. */
+  function crewChalk() {
+    const lines = (view.chalk ?? []).filter((l) => l.bright || !flight)
+    for (const { strokes, color, bright } of [...lines].sort(
+      (a, b) => Number(!!a.bright) - Number(!!b.bright),
+    )) {
+      const faint = !bright && lines.some((l) => l.bright)
+      const trace = () => {
+        c.beginPath()
+        for (const line of strokes)
+          for (const [i, p] of line.entries()) {
+            const from = line[i - 1]
+            // A portal is a jump, never a streak across the glass.
+            if (from && Math.abs(from.x - p.x) + Math.abs(from.y - p.y) <= 40) c.lineTo(p.x, p.y)
+            else c.moveTo(p.x, p.y)
+          }
+        c.stroke()
+      }
+      c.lineCap = c.lineJoin = 'round'
+      c.globalAlpha = faint ? 0.3 : 0.75
+      c.strokeStyle = '#0b0705'
+      c.lineWidth = bright ? 13 : 9
+      trace()
+      c.globalAlpha = faint ? 0.5 : 1
+      c.strokeStyle = color
+      c.lineWidth = bright ? 7 : 4.5
+      trace()
+      // The tooth of the glass shows through.
+      c.globalAlpha = faint ? 0.15 : 0.32
+      c.strokeStyle = '#0b0705'
+      c.lineWidth = bright ? 7 : 4.5
+      c.lineCap = 'butt'
+      c.setLineDash([1.5, 5, 1, 8, 2, 6])
+      trace()
+      c.setLineDash([])
+    }
+    c.globalAlpha = 1
+  }
   /** The neon marker sits on the cup the scoring clock says it does. */
   function marker(t: number) {
-    if (venue !== 1) return
+    if (venue !== 1 || view.want) return
     const x = multiplier(view.step, neon(t)) * well
     c.globalCompositeOperation = 'lighter'
     c.globalAlpha = 0.75
@@ -1133,11 +1214,15 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
           put(c, hopping(way), (mouth + (way > 0 ? 1 : 0)) * well + (way * sway) / 2, 631)
         continue
       }
-      // Hold both arrows on the glass even when the ball hugs a wall.
-      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556) + way * sway
-      put(c, arrow(way), x, ball.y)
-      if (keyboard.matches) put(c, keycap(way), x - way * sway, ball.y + 56)
-      spots.push({ x: x - way * sway, y: ball.y })
+      // Hold both arrows on the glass even when the ball hugs a wall. The one that runs
+      // out of room goes up, and never over the ball it is about.
+      const x = clamp(ball.x + way * 78, way < 0 ? 44 : 140, way < 0 ? 460 : 556)
+      const y = ball.y - Math.sqrt(Math.max(0, 78 ** 2 - (x - ball.x) ** 2))
+      const over = keyboard.matches && y < ball.y - 40
+      put(c, arrow(way), x + way * sway, y)
+      if (keyboard.matches) put(c, keycap(way), x, over ? y - 52 : y + 56)
+      // A slip goes on top of whatever stands there.
+      spots.push({ x, y: over ? y - 36 : y })
     }
     // The slips hang over the arrows at the gate. The save has none there.
     if (view.kit && !saving()) post(nudgeSlips(view.kit, spots, marked()))
@@ -1276,10 +1361,12 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         1 + 0.18 * bounce,
       )
     }
+    picture()
     chalkwork(t)
     marker(t)
     marks(t)
     slips(t)
+    crewChalk()
     if (view.gold >= 0) {
       // Step above the neon marker while it stands on the same cup.
       const y = venue === 1 && multiplier(view.step, Math.ceil(t)) === view.gold ? 607 : 647
@@ -1323,7 +1410,8 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       if (flight) return
       const dt = now - last
       const lively = motes.length + notes.length > 0 || !!(jolt.x || jolt.y) || (aiming() && drawn < 1)
-      const animated = !view.reduced && (!!view.mark || fit(venue, view.step).some((p) => sensor(p)))
+      const animated =
+        !view.reduced && (!!view.mark || !!view.want || fit(venue, view.step).some((p) => sensor(p)))
       if (!lively && !animated) return
       if (dt >= (lively ? 0 : 46)) {
         last = now

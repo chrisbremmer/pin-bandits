@@ -51,6 +51,7 @@ import { labPanel, labPick } from './lab'
 import { jobDesk } from './jobdesk'
 import { calls, previewDesk } from './preview'
 import { choice } from './choice'
+import { addressed, createToday } from './today'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -75,6 +76,7 @@ app.innerHTML = `
    <nav aria-label="Menu">${btn('party', icon('Users') + '<span>Party</span>', 'crew')}${btn('places', icon('MapPin'), 'round', 'aria-label="Choose a location" title="Locations"')}${btn('wardrobe', icon('Shirt'), 'round', 'aria-label="Wardrobe" title="Wardrobe"')}${btn('practice', icon('Target'), 'round', 'aria-label="Practice" title="Practice"')}${btn('guide', icon('CircleHelp'), 'round', 'aria-label="How to play" title="How to play"')}${btn('options', icon('Settings'), 'round', 'aria-label="Settings" title="Settings"')}</nav>
    <section id="panel" class="plate"><div id="tracker"></div><div id="controls"></div></section>
  </aside>
+ <button type="button" id="today" data-cmd="today:open" hidden></button>
  <div id="toast" role="status"></div>
  <dialog aria-labelledby="headline"></dialog>`
 
@@ -84,6 +86,8 @@ let game: Game, rival: Game | undefined, suspended: Game | undefined
 let frame: Frame | undefined
 // A frame's heist that is kept, while practice, the Lab or a party has its table.
 let aside: { game: Game; frame: Frame } | undefined
+// The frame a refresh came back to, until today's vault has been heard from. A run of that waits then.
+let arrived: Frame | undefined
 let busy = false,
   watching = false,
   lane = 2,
@@ -189,6 +193,8 @@ function pop(html: string, kind: string, closable = true) {
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
   if (!dialog.open) dialog.showModal()
+  // A card printed over another one would leave the keyboard nowhere.
+  else dialog.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
   dialog.scrollTop = 0
 }
 function close() {
@@ -200,10 +206,12 @@ function toast(text: string) {
   clearTimeout(to)
   $('#toast').textContent = text
   $('#toast').classList.add('up')
-  to = window.setTimeout(() => $('#toast').classList.remove('up'), 1700)
+  to = window.setTimeout(() => $('#toast').classList.remove('up'), Math.max(1700, 50 * text.length))
 }
 const side = (g: Game) => ['getaway', 'gold'].includes(g.phase)
 const ledger = (g: Game) => read(key(g))?.split('/')
+/** What the drums count. A frame may count less than every point. */
+const tally = (g: Game) => frame?.points?.(g) ?? total(g)
 let shown = 0,
   counter = 0
 function digits(n: number) {
@@ -269,7 +277,7 @@ function gain(n: number) {
 }
 function stats(g: Game) {
   const [first, best] = (frame ? undefined : ledger(g)) ?? ['', '—']
-  roll(total(g))
+  roll(tally(g))
   bankroll()
   const quote = riding() && vault.ride ? bank.quote(vault.ride, total(g)) : undefined
   $('#best').innerHTML = g.practice
@@ -325,6 +333,8 @@ function HUD(g: Game) {
           ? 'Golden multiball'
           : titles[g.mode!] || 'Vault open'
   const count = setup ? setupDrops(g.twist) - g.step : q ? 7 - g.step : 0
+  const brief = setup ? (frame?.brief?.(g) ?? '') : ''
+  const own = setup ? frame?.panel?.(g, lane, rail) : undefined
   const goal = setup
     ? frame?.hint || 'Tag symbols. Choose your bonus after four drops.'
     : q
@@ -346,36 +356,45 @@ function HUD(g: Game) {
   ${track ? `<button class="meters" data-cmd="keys" aria-label="Bonus keys">${meters(g.tags, g.hits, !setup)}</button>` : ''}
   ${setup ? `<button class="openlist" data-cmd="keys">${icon('LockKeyhole')} ${openDoors(g.tags, g.twist).length} / ${6 - (g.twist?.shut?.length ?? 0)} unlocked</button>` : ''}
   <p class="goal">${goal}</p>${frame?.plate?.(g) ?? twistPlate(g)}`
-  $('#controls').innerHTML = busy
-    ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${btn('skip', skipLabel, 'skip')}</div>`
-    : !moving
-      ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
-      : `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
+  $('#controls').innerHTML =
+    brief +
+    (busy
+      ? `<div class="wait">${live ? (g.physics ? saveButtons(nudgesLeft(g)) : `<div class="nudges">${btn('nudge:-1', icon('ArrowLeft'), '', 'aria-label="Nudge left"')}<span>Nudge<kbd>← →</kbd></span>${btn('nudge:1', icon('ArrowRight'), '', 'aria-label="Nudge right"')}</div>`) : ''}${btn('skip', skipLabel, 'skip')}</div>`
+      : !moving
+        ? `<p class="roommsg">${roomHint[g.phase] ?? ''}</p>${btn('leave', g.practice ? 'Exit practice' : 'Exit heist', 'minor')}`
+        : (own ??
+          `${g.phase === 'getaway' ? `<div class="variants">${btn('wide', 'Wide', wide ? 'on' : '', `aria-pressed="${wide}"`)}${btn('tight', 'Tight', wide ? '' : 'on', `aria-pressed="${!wide}"`)}${btn('quiet', 'Quiet Crack')}${btn('chase', icon('Car') + ' Pursuit')}</div>` : ''}
   <div class="tilt">${btn('left', icon('ArrowLeft'), rail === -1 ? 'on' : '', `aria-label="Tilt left" aria-pressed="${rail === -1}"`)}
     <span>Rail</span>${btn('right', icon('ArrowRight'), rail === 1 ? 'on' : '', `aria-label="Tilt right" aria-pressed="${rail === 1}"`)}</div>
   ${btn('drop', volley ? 'Launch' : frame ? `<span>Drop<small>chute ${lane + 1}</small></span>` : 'Drop', 'launch')}
-  ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`
+  ${g.practice ? btn('leave', 'Exit practice', 'mini') : ''}`))
   app.dataset.phase = g.phase
   app.dataset.venue = String(site(g.seed))
   if (buying) $('#tracker').insertAdjacentHTML('beforeend', desk.parked())
   const out = $('#controls [data-cmd="leave"]')
-  if (out && frame?.exit) out.outerHTML = wayOut()
+  if (out && frame?.park) out.outerHTML = wayOut()
   app.classList.toggle('flight', busy)
   app.classList.toggle('nonboard', !moving)
   app.classList.toggle('practice', g.practice)
   app.classList.toggle('staking', buying)
   app.classList.toggle('twisted', !!g.twist)
   app.classList.toggle('hinted', setup && !!frame?.hint)
+  app.classList.toggle('framed', !!frame)
+  app.classList.toggle('briefed', !!brief)
+  app.classList.toggle('exits', !!frame?.exit)
+  const exit = document.querySelector('nav [data-cmd="frame:exit"]')
+  if (!frame?.exit) exit?.remove()
+  else if (!exit) $('nav').insertAdjacentHTML('afterbegin', btn('frame:exit', frame.exit, 'crew'))
   $('.scorebox').classList.toggle('gift', !!vault.crates || bank.dailyReady(vault))
   app.classList.toggle('volley', g.phase === 'getaway')
-  choice(app, !!frame && moving && !volley && !busy && !picked)
+  choice(app, !!frame && !volley && !busy && !picked && aiming() && !pencilled())
   bandit.show({ phase: g.phase, venue: site(g.seed), outfit: wardrobe.outfit })
   sound.mood(g.phase, site(g.seed))
 }
 /** The way out of the heist on the table, in its own words. */
 const wayOut = () =>
-  frame?.exit
-    ? btn('frame:exit', frame.exit, 'minor')
+  frame?.park
+    ? btn('frame:exit', frame.park, 'minor')
     : btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')
 let scenery = -1
 function ambience(g: Game) {
@@ -400,8 +419,14 @@ function present(g: Game) {
       'doors',
       false,
     )
-  } else if (g.phase === 'done') result()
-  else display(g)
+  } else if (g.phase === 'done') {
+    // A heist that ends on the board shows it as it was left, under the card.
+    if (!g.mode) {
+      showBoard(g)
+      HUD(g)
+    }
+    result()
+  } else display(g)
 }
 function showBoard(g: Game) {
   $('#board').hidden = false
@@ -409,6 +434,7 @@ function showBoard(g: Game) {
   // A chute that works once is boarded up after its drop. Aim at the nearest one left.
   const near = (a: number, b: number) => Math.abs(a - lane) - Math.abs(b - lane)
   if (chuteShut(g, lane)) lane = [0, 1, 2, 3, 4].filter((n) => !chuteShut(g, n)).sort(near)[0] ?? lane
+  if (g.phase === 'setup') rail = g.twist?.rail ?? rail
   board.show({
     seed: g.seed,
     step: Math.min(g.step, 8),
@@ -417,7 +443,7 @@ function showBoard(g: Game) {
     tags: g.tags,
     hits: g.hits,
     gold: g.phase === 'gold' ? g.gold : -1,
-    theme: g.phase === 'doors' ? 'setup' : g.phase,
+    theme: ['doors', 'done'].includes(g.phase) ? 'setup' : g.phase,
     reduced,
     trail: trailColors(wardrobe),
     ball: vault.ball,
@@ -428,6 +454,7 @@ function showBoard(g: Game) {
     tap: !!frame,
     physics: g.physics,
     saves: g.physics && g.phase === 'setup' ? nudgesLeft(g) : undefined,
+    ...frame?.marks?.(g, lane, rail),
   })
 }
 function display(g: Game) {
@@ -440,6 +467,11 @@ function display(g: Game) {
   }
   HUD(g)
 }
+/** A frame may know where its next drop should go. */
+function sight(g: Game) {
+  const to = g.phase === 'setup' ? frame?.aim?.(g, lane, rail) : undefined
+  if (to) ({ lane, rail } = to)
+}
 function fresh(g: Game, outside?: Frame) {
   epoch++
   if (busy) {
@@ -451,6 +483,7 @@ function fresh(g: Game, outside?: Frame) {
   if (!document.hidden) sound.resume()
   game = g
   frame = outside
+  today.table(outside)
   receipt = undefined
   earned = []
   party.screen(g.practice || frame ? -1 : g.seed)
@@ -463,7 +496,8 @@ function fresh(g: Game, outside?: Frame) {
   watching = false
   busy = false
   live = false
-  digits(total(g))
+  sight(g)
+  digits(tally(g))
   ambience(g)
   // The page closed on the last shot. Pay it out as if it had stayed open.
   if (g.phase === 'done' && riding()) keep(g)
@@ -478,7 +512,7 @@ function begin() {
   // The job stands in the address in place of a friend's challenge, and keeps it.
   const hash: string = location.hash === '#job' ? (history.state?.challenge ?? '') : location.hash
   // A friend's challenge replaces the board. It cannot replace a live round.
-  if (hash && !party.active) {
+  if (hash && !addressed(hash) && !party.active) {
     try {
       rival = decode(hash)
     } catch {
@@ -517,7 +551,7 @@ const cabinet: Cabinet = {
   seed: randomSeed,
   play(f, actions = []) {
     const g = actions.reduce(advance, start(f.seed, undefined, f.twist, f.physics))
-    if (!stepAside() && f.log) aside = undefined
+    if (!stepAside() && f.returns) aside = undefined
     // Whatever was in progress waits, exactly as it does for practice.
     if (!frame && !game.practice && game.phase !== 'done') suspended = game
     fresh(g, f)
@@ -539,16 +573,65 @@ const preview = previewDesk({
   show: (html) => pop(html, 'preview'),
   redraw: () => frame && physical(game) && display(game),
 })
-/** A heist that its frame keeps makes way for another, and gets its table back after it. */
+/** A heist that comes back to its table makes way for another. */
 function stepAside() {
-  if (!frame?.log || game.phase === 'done') return false
+  // Its frame stops keeping it once it is settled, and then there is nothing to come back to.
+  if (!frame?.returns || !frame.log || game.phase === 'done') return false
   aside = { game, frame }
   return true
 }
+/** Why today's vault cannot have the table just now, or nothing. */
+const shut = () =>
+  party.active || party.waiting
+    ? 'Finish the party round first.'
+    : busy
+      ? 'Let the ball land first.'
+      : frame && frame === arrived
+        ? 'This heist has the table.'
+        : ''
+/** The vault of the day, where a league answers. It has no part in this page otherwise. */
+const today = createToday(
+  {
+    ...cabinet,
+    play(f, actions) {
+      // The address names whichever of the two is on the table, the job or this.
+      desk.address(false)
+      cabinet.play(f, actions)
+    },
+    // Whoever came for the preview has its ticket to go back by.
+    welcome: () => preview.visited() || welcome(),
+    pop: (html, kind) => pop(html, kind),
+    modal: () => (dialog.open ? modal : ''),
+    close,
+    toast,
+    shut,
+    point(l, r) {
+      lane = l
+      rail = r
+      if (physical(game)) display(game)
+    },
+    drop: () => go('drop'),
+    redraw() {
+      if (!frame || busy) return
+      if (modal === 'results') present(game)
+      else if (physical(game)) display(game)
+    },
+    freeze: () => board.pause(),
+    thaw() {
+      board.resume()
+      board.skip()
+    },
+    react: bandit.react,
+    reduced: () => reduced,
+  },
+  $('#today'),
+)
 function resumePractice() {
   if (aside) {
     const back = aside
     aside = undefined
+    // Today's vault may have had the address as well as the table.
+    desk.address(true)
     return fresh(back.game, back.frame)
   }
   const saved = suspended
@@ -601,6 +684,7 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
         hits.add(id)
         const target = $('.meters')
         if (target) target.innerHTML = meters([...hits], [...hits], before.phase !== 'setup')
+        if (before.phase === 'setup') frame?.struck?.([...hits])
       },
       {
         live,
@@ -648,7 +732,8 @@ async function act(a: Action) {
   frame?.log?.(after.actions)
   busy = true
   if (after.paths.length) dropped = performance.now()
-  live = before.phase === 'setup' && a.type === 'drop' && nudgesLeft(before) > 0
+  // A drop that comes with its nudge settled has none to offer.
+  live = before.phase === 'setup' && a.type === 'drop' && a.nudge === undefined && nudgesLeft(before) > 0
   const book = frame ? frame.log : staked ? (actions: Action[]) => log(before.seed, actions) : undefined
   pending = live && book && a.type === 'drop' ? { book, actions: before.actions, drop: a } : undefined
   close()
@@ -668,9 +753,10 @@ async function act(a: Action) {
   if (run !== epoch) return
   game = after
   picked = false
+  sight(after)
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
-  const added = total(after) - total(before)
+  const added = tally(after) - tally(before)
   if (after.phase === 'done' && !after.practice && !frame) keep(after)
   if (!after.practice && !frame) party.publish(after)
   stats(after)
@@ -681,7 +767,9 @@ async function act(a: Action) {
     short = !!frame?.short?.(before)
   if (moment) bandit.react('jackpot')
   else if (short) bandit.react(added && after.phase !== 'done' ? 'tag' : 'wince')
-  else bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
+  // Where something else than points counts, the frame has its own word for a ball.
+  else if (added || !frame?.points)
+    bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
   if (moment) {
     busy = true
     await moment
@@ -702,6 +790,14 @@ async function act(a: Action) {
     if (run !== epoch) return
     busy = false
   } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
+  const show = frame?.landed?.(after)
+  if (show) {
+    busy = true
+    await show
+    if (run !== epoch) return
+    busy = false
+    lastInput = performance.now()
+  }
   if (after.phase === 'doors' || after.phase === 'done') {
     present(after)
     return
@@ -720,7 +816,8 @@ async function act(a: Action) {
     lastInput = performance.now()
   }
   display(after)
-  const news = openDoors(after.tags, after.twist).filter((m) => !unlocked(before.tags).includes(m))
+  const known = openDoors(before.tags, before.twist)
+  const news = openDoors(after.tags, after.twist).filter((m) => !known.includes(m))
   if (news.length) {
     toast('Unlocked • ' + news.map((m) => titles[m]).join(' + '))
     sound.play('lock')
@@ -929,6 +1026,10 @@ function nudged(direction: -1 | 1) {
   navigator.vibrate?.(18)
   setTimeout(() => app.classList.remove('nudged'), 260)
 }
+/** Aiming is for whoever has a Drop button in front of them. */
+const aiming = () => !!document.querySelector('[data-cmd="drop"]')
+/** Whether a plan for balls still to come is pencilled in. Nothing points anywhere else then. */
+const pencilled = () => !!document.querySelector('.tabs .pencil')
 function go(id: string) {
   if (id === 'skip') {
     // While a save is on offer this button says what the ball will get if it is left.
@@ -963,11 +1064,24 @@ function go(id: string) {
       }
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
-      else close()
+      else {
+        // Whoever came for today's vault has never seen the game that is under its paper.
+        const came = ['paper', 'wire'].includes(modal) && !frame && !preview.visited()
+        close()
+        if (came) welcome()
+      }
       break
-    case 'drop':
-      void act(side(game) ? { type: 'volley', rail, wide } : { type: 'drop', lane, rail })
+    case 'drop': {
+      // The space bar does what the button does, so it needs one on the table.
+      if (!aiming()) break
+      const nudge = game.phase === 'setup' ? frame?.aim?.(game, lane, rail)?.nudge : undefined
+      void act(
+        side(game)
+          ? { type: 'volley', rail, wide }
+          : { type: 'drop', lane, rail, ...(nudge === undefined ? {} : { nudge }) },
+      )
       break
+    }
     case 'wide':
     case 'tight':
       wide = cmd === 'wide'
@@ -1053,19 +1167,19 @@ function go(id: string) {
       break
     case 'places':
       pop(
-        frame?.exit
+        frame?.park
           ? places(
               site(game.seed),
               '',
               true,
-              `This heist picks its own location. ${frame.exit} to choose yours.`,
+              `This heist picks its own location. ${frame.park} to choose yours.`,
             )
           : places(site(game.seed), read('pb-venue') ?? '', party.active),
         'places',
       )
       break
     case 'venue':
-      if (party.active || frame?.exit) break
+      if (party.active || frame?.park) break
       if (vault.ride) {
         leaving(id)
         break
@@ -1117,7 +1231,7 @@ function go(id: string) {
       fresh(start(randomSeed(), arg as Mode))
       break
     case 'guide':
-      pop(guide(), 'guide')
+      pop(frame?.guide?.() ?? guide(), 'guide')
       break
     case 'keys':
       pop(keys(game), 'keys')
@@ -1125,10 +1239,10 @@ function go(id: string) {
     case 'join': {
       const field = $('#code') as HTMLInputElement
       const hash = field.value.match(/#pb[0-9]+[.][a-z0-9]+[.][a-zA-Z0-9!_~-]+z/)?.[0]
-      if (vault.ride || frame?.exit) {
+      if (vault.ride || frame?.park) {
         $('#invalid').textContent = vault.ride
           ? 'Finish your heist first. Your buy-in is on the table.'
-          : frame!.exit + ' first.'
+          : frame!.park + ' first.'
         break
       }
       try {
@@ -1175,8 +1289,19 @@ function go(id: string) {
     case 'preview':
       preview.go(arg)
       break
+    case 'today':
+      if (arg === 'open') {
+        come()
+        arrived = undefined
+        // Its door on the front page is under the paper it opens.
+        if (modal === 'preview') close()
+        if (shut()) toast(shut())
+      }
+      today.go(id.slice(6))
+      break
     case 'leave':
-      if (game.practice || frame) resumePractice()
+      if (frame?.on.exit) frame.on.exit()
+      else if (game.practice || frame) resumePractice()
       else if (riding() && game.phase !== 'done') leaving('fresh')
       else pop('<h2>Leave heist?</h2><p>This run will end.</p>' + btn('fresh', 'New board', 'red'), 'exit')
       break
@@ -1218,11 +1343,16 @@ function go(id: string) {
 }
 app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
-  // Skip comes up under the thumb that pressed Drop. The second half of a double tap is not a skip.
-  if (el?.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
+  if (!el || !game) return
+  // The space bar is for the ball. It would press the menu again if closing a card led
+  // back to the button that a finger opened it with.
+  if (frame && e.detail) el.blur()
+  // Skip comes up under the thumb that pressed Drop. The second half of a double tap is
+  // not a skip, and where one nudge has to last the heist it would cost that one.
+  if (el.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
   // Drop and the rail come back under a finger that was only hurrying the kit's count along.
-  if (frame && e.detail && pressed <= lastInput && el?.matches('.launch, .tilt *')) return
-  if (el && game) go(el.dataset.cmd!)
+  if (frame && e.detail && pressed <= lastInput && el.matches('.launch, .tilt *')) return
+  go(el.dataset.cmd!)
 })
 // Nudges answer on press. The matching click arrives after the one nudge is spent.
 app.addEventListener('pointerdown', (e) => {
@@ -1234,7 +1364,8 @@ for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => soun
 addEventListener('pointerdown', () => (pressed = performance.now()), { capture: true })
 dialog.oncancel = (e) => {
   e.preventDefault()
-  if (dialog.querySelector('.close')) go('close')
+  const out = dialog.querySelector<HTMLElement>('.close, [data-cancel]')
+  if (out) go(out.dataset.cmd!)
 }
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement
@@ -1277,14 +1408,14 @@ document.addEventListener('keydown', (e) => {
     e.target instanceof HTMLSelectElement
   )
     return
-  if (/^[1-5]$/.test(e.key) && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
+  if (/^[1-5]$/.test(e.key) && aiming() && !side(game) && !chuteShut(game, Number(e.key) - 1)) {
     lane = Number(e.key) - 1
     picked = true
     display(game)
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault()
-    go(e.key === 'ArrowLeft' ? 'left' : 'right')
+    if (aiming()) go(e.key === 'ArrowLeft' ? 'left' : 'right')
   }
   if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault()
@@ -1304,11 +1435,21 @@ function enter() {
   preview.visit()
   go('preview')
 }
+/** Somebody came for today's vault, and from now on its ticket hangs there as well. */
+const come = () => read('pb-vault') ?? save('pb-vault', '{}')
+/** Nobody else is told of it, and no league is asked. */
+const been = () => preview.visited() || today.known() || read('pb-vault') != null
+const met = () => read('pb-intro') || vault.heists || vault.ride
+function welcome() {
+  if (!met() && !frame && !dialog.open && !party.active) pop(intro(vault), 'intro')
+}
 /** An invite that waits for the introduction to be over. */
 let invited = ''
 async function boot() {
   await initPhysics()
-  board = await createBoard($('#board'), (n) => {
+  board = await createBoard($('#board'), (n, glass) => {
+    // A tap on the glass is a loose way to point, and never rubs out a pencilled line.
+    if (glass && pencilled()) return
     if (game && !busy && physical(game) && !side(game)) {
       lane = n
       picked = true
@@ -1370,19 +1511,40 @@ async function boot() {
     reduced: () => reduced,
     venueName: (seed) => venues[site(seed)].name,
   })
-  // Somebody new sees the game explained once, even on the way to a friend's room.
-  const met = read('pb-intro') || vault.heists || vault.ride
-  if (!met && !frame && !dialog.open && !party.active) {
-    invited = invite ?? ''
-    pop(intro(vault), 'intro')
-  } else if (invite) party.open(invite)
+  // Somebody new sees the game explained once, even on the way to a friend's
+  // room. Today's vault explains itself, to those who came for it.
+  const linked = addressed(location.hash)
+  if (linked) come()
+  arrived = frame
+  // Whoever has only ever been here for today's vault is not met by another game.
+  const came = linked || (!frame && !dialog.open && !met() && today.known())
+  if (came || today.waiting()) {
+    void today.boot(linked, came).then((there) => {
+      arrived = undefined
+      if (!there && !linked) welcome()
+    })
+    if (invite) party.open(invite)
+  } else {
+    if (!met() && !frame && !dialog.open && !party.active) {
+      invited = invite ?? ''
+      welcome()
+    } else if (invite) party.open(invite)
+    if (been()) void today.boot(false)
+  }
   window.onhashchange = (e) => {
+    if (addressed(location.hash)) {
+      go('today:open')
+      // The job keeps its address until today's vault has its table.
+      if (e.oldURL.endsWith('#job')) clearHash(e.oldURL)
+      return
+    }
     const code = party.takeInvite()
     if (code) party.open(code)
     else if (calls(location.hash)) {
       // A job or a friend's challenge that stood in the address stays there.
       clearHash(e.oldURL)
       enter()
+      void today.boot(false)
     } else if (location.hash === '#job') go('job:resume')
     else if (location.hash && !party.active) begin()
   }

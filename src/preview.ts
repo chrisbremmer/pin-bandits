@@ -16,8 +16,6 @@ interface Act {
   look: string
   what: string
   watch: string
-  /** Why this build cannot open it. The branch that brings it takes the line out. */
-  missing?: string
   /** It is played with the league, so it needs a server that keeps one. */
   league?: boolean
 }
@@ -29,7 +27,6 @@ const acts: Act[] = [
     look: 'newsprint',
     what: 'Look round half of it, read what your crew saw, then crack it in one go.',
     watch: 'Watch whether you wait for their chalk.',
-    missing: 'Not in this build yet.',
     league: true,
   },
   {
@@ -58,9 +55,8 @@ const acts: Act[] = [
   },
 ]
 const store = 'pb-preview'
-/** The card's own address. Today's Vault has the other one, and until it is
- * here the card answers for it. */
-export const calls = (hash: string) => ['#preview', '#today'].includes(hash)
+/** The card's own address. Today's Vault has another one. */
+export const calls = (hash: string) => hash === '#preview'
 
 /** Why nobody can play with the league from this page, in one line. Empty when they can. */
 const shut = () =>
@@ -91,7 +87,7 @@ export function previewDesk(host: Memory & { show(html: string): void }) {
   /** What the league last answered, so a card opened again starts from it. */
   let why = ''
   const act = (a: Act, i: number) => {
-    const no = [a.missing, a.league && why].filter(Boolean).join(' ')
+    const no = a.league ? why : ''
     return button(
       a.cmd,
       `<i>${icon(a.icon)}</i><span><b>${a.name}</b><small>${a.what}</small><em>${no || a.watch}</em></span>`,

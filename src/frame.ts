@@ -2,6 +2,7 @@
 // written to the bank, the wardrobe or the board's own ledger. Whoever supplies
 // one owns its results screen. The Lab is the first; a daily heist or a job of
 // several heists can hand the cabinet a frame in the same way.
+import type { BoardView } from './board'
 import type { Action, Game, Mode, Physics } from './rules'
 import type { Twist } from './games/twist'
 import type { Asks } from './slips'
@@ -20,9 +21,34 @@ export interface Frame {
   /** Told every input as it is made, and a nudge as it lands. Whoever wants the
    * heist to survive a refresh keeps them and hands them to `play` again. */
   log?(actions: Action[]): void
+  /** The heist gets its table back after practice, the Lab, a party round or another
+   * frame's heist. Left out, its supplier has a way of its own back to it. */
+  returns?: boolean
   /** The word on the way out, wherever the cabinet shows one. It runs `on.exit`,
    * and the heist waits as its supplier kept it. */
+  park?: string
+  /** A button for the way out instead, first in the menu in place of whatever would
+   * leave the heist some other way. That runs `on.exit` as well. */
   exit?: string
+  /** What the question mark explains, where the ordinary guide would explain another game. */
+  guide?(): string
+  /** Where to point the next setup drop, if the supplier has a view. It is told where
+   * that points now. One that comes with a nudge, or with 0 for none, is played as it
+   * is: no nudge is offered. */
+  aim?(g: Game, lane: number, rail: number): { lane: number; rail: number; nudge?: number } | undefined
+  /** What the glass shows besides, or in place of, the next drop. Told where that points. */
+  marks?(g: Game, lane: number, rail: number): Partial<BoardView>
+  /** A strip over the controls all through the setup, redrawn with every aim. */
+  brief?(g: Game): string
+  /** The controls for a drop, in place of the rail and the Drop button. Without the
+   * Drop button in them no ball can be aimed or dropped, by keyboard either. */
+  panel?(g: Game, lane: number, rail: number): string
+  /** Told of every symbol as a setup ball lights it, with all that are lit by then. */
+  struck?(tags: number[]): void
+  /** An input has settled. The heist goes on when whatever this promises is over. */
+  landed?(g: Game): Promise<void> | void
+  /** What a heist is counted in, where that is not every point it pays. */
+  points?(g: Game): number
   /** A few lines to go with the doors. */
   doors?(g: Game): string
   /** The results dialog for the finished heist. Its buttons carry

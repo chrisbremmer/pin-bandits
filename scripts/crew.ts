@@ -109,7 +109,7 @@ const prospects = memo(
     )
     const bank = ids.map((tags) => {
       const met = twist.job && jobMet(twist.job, { tags, setup: 0, landed: [] })
-      return Math.max(...openDoors(tags, twist).map(average)) + (met ? twist.job!.pay : 0)
+      return Math.max(...openDoors(tags, twist).map(average)) + (met ? (twist.job!.pay ?? 0) : 0)
     })
     return range(steps).map((left) => {
       if (!left) return bank

@@ -25,7 +25,6 @@ export function stakeStrip(b: Bank, seed: number) {
 
 /** One card for somebody who has never played. Everything else is in the guide. */
 export function intro(b: Bank) {
-  const table = bank.tableFor(bank.nextStake(b) || bank.bust)
   const steps = [
     [icon('Target'), 'Drop', 'Pick a chute and let the ball go. You get four drops.'],
     [
@@ -36,6 +35,7 @@ export function intro(b: Bank) {
     [icon('Moon') + icon('Star') + icon('Zap'), 'Tag', 'Hit symbols to score and open better bonuses.'],
     [icon('Vault'), 'Cash in', 'Finish with a bonus. The ones you unlock beat Getaway.'],
   ]
+  const table = bank.tableFor(bank.nextStake(b) || bank.bust)
   return `<h2>Crack the vault</h2>
   <ol class="intro">${steps.map(([art, name, text]) => `<li><i>${art}</i><span><b>${name}</b>${text}</span></li>`).join('')}</ol>
   <p class="target">Score over <b>${n(bank.breakEven(table))}</b> to win chips. Hit <b>${n(bank.doubles(table))}</b> to double your buy-in.</p>
