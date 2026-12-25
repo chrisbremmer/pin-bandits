@@ -107,6 +107,8 @@ const pitches: Record<Mode, string> = {
 const details = Object.fromEntries(
   modes.map((m) => [m, [pictures[m], helpText[m].key, pitches[m]]]),
 ) as Record<Mode, [Icon, string, string]>
+/** What a door pays of its points, in words where a percentage would look like a bonus. */
+export const share = (pays: number) => (pays === 50 ? 'half' : pays + '%')
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
 const named = (all: Mode[]) =>
@@ -148,7 +150,8 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
     const note = bricked
       ? 'Bricked up · ' + twist!.name
       : ok
-        ? (pays === 100 ? '' : `<em>Pays ${pays}%.</em> `) + (odds?.(m) ?? tip)
+        ? (pays === 100 ? '' : `<em${pays < 100 ? ' class="less"' : ''}>Pays ${share(pays)}.</em> `) +
+          (odds?.(m) ?? tip)
         : key + ' · ' + progress[m]
     return button(
       (practice ? 'try:' : 'choose:') + m,

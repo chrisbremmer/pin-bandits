@@ -57,6 +57,10 @@ dialog .twist {
   color: #95ffe0;
   font-style: normal;
 }
+/* Less than usual is no bonus, and does not look like one. */
+.door em.less {
+  color: inherit;
+}
 /* Phones: the plate sits over the cabinet, which gives up the room for it. */
 @media (max-aspect-ratio: 6/5), (max-width: 760px) and (orientation: portrait) {
   #app.twisted {

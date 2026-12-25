@@ -722,18 +722,62 @@ test('a last ball that gets there says so before the doors open over it', async 
   expect(errors).toEqual([])
 })
 
+test('a last ball that cracks the vault high up is still counted to the end before the doors come', async ({
+  page,
+}) => {
+  // The sum is made more than two seconds before this ball is in a cup.
+  let dealt = 1
+  const find = () => {
+    for (; dealt < enough; dealt++) {
+      const v = job.deal(dealt, 0, 0, 0, [], cased)
+      for (let lane = 0; lane < 5; lane++) {
+        const before = [0, 1, 2].map(() => drop(lane, 1)).reduce(advance, start(v.seed, undefined, v.twist))
+        if (before.setup >= v.target) continue
+        const { seed, step, tags } = before
+        const paid = cues([shoot(seed, step, lane, 1, 0)], {
+          ...{ seed, step, tags, hits: [], gold: -1, theme: 'setup' },
+          ...onBoard(before),
+        }).filter((c) => c.points)
+        let sum = before.setup
+        const made = paid.find((c) => (sum += c.points) >= v.target)
+        if (made && paid.at(-1)!.time - made.time > 130) return { g: advance(before, drop(lane, 1)), before }
+      }
+    }
+    throw none()
+  }
+  const { g, before } = find()
+  const errors = await open(page, { still: false, job: desk(played(dealt, ...before.actions)) })
+  await settled(page)
+  await page.evaluate(() => {
+    const times: Record<string, number> = {}
+    Object.assign(window, { times })
+    const look = () => {
+      times[document.querySelector('#score')!.textContent!] ??= performance.now()
+      if (document.querySelector('dialog[open]')) times.card ??= performance.now()
+      else requestAnimationFrame(look)
+    }
+    look()
+  })
+  await command(page, 'drop').click()
+  await expect(heading(page)).toHaveText('Pick a door', { timeout: 30000 })
+  const times = await page.evaluate(() => (window as unknown as { times: Record<string, number> }).times)
+  // The drums have come to rest on it, and there was time to read it.
+  expect(times.card - times[pad(total(g))]).toBeGreaterThan(500)
+  expect(errors).toEqual([])
+})
+
 test('a last ball that falls short is counted to the end before the doors open over it', async ({ page }) => {
   // The plan of a whole vault is kept, and its last ball strikes a mark with it. On the Master
   // Scale that can still fall short.
-  const before = [drop(3, 1), drop(0, 1), drop(2, 1)]
-  const at = (dealt: number) => job.act(standing(1, dealt, 2, ['floor-plan']), before, cased)
+  const before = [drop(3, 1), drop(0, 1, 1), drop(2, 1)]
+  const at = (dealt: number) => job.act(standing(1, dealt, 2, ['rubber-mallet']), before, cased)
   const s = at(
     holding(
-      ['floor-plan'],
+      ['rubber-mallet'],
       (dealt, to) => {
         if (job.watched(dealt, 1) !== 4) return false
         const g = advance(job.heist(at(dealt), cased), drop(1, 1))
-        return job.sure(g) < to.target && g.events.some((e) => e.label === 'Floor Plan')
+        return job.sure(g) < to.target && g.events.some((e) => e.label === 'Rubber Mallet')
       },
       2,
     ).seed,
@@ -990,7 +1034,7 @@ test('a short vault names its ways out, how often each makes the sum, and the ma
         `${n(need)} or more: ${often(chance(mode, v.venue, v.twist, need))}`,
       )
     // The one door nobody has to open pays half on a job, and says so.
-    await expect(door('getaway')).toContainText('Pays 50%.')
+    await expect(door('getaway')).toContainText('Pays half.')
     await expect(door('dynamite')).not.toContainText('Pays')
     // The machine is in sight and says when it opens. There is nothing to press.
     const [lit] = waiting(g)
@@ -1532,6 +1576,20 @@ test('the kit stands on the plate, and the tokens, the slips and the rules say t
       }
     expect(await asleep()).toEqual(kit.map((id) => (awake(g).includes(gadget(id)!) ? 0 : 1)))
   }
+  // The chute of the first ball is still picked, and a second ball there would end the plan of
+  // four chutes. That is nobody's choice yet, so nothing is red before the ball is set.
+  expect(lost(job.heist(s, cased), { lane: 0, rail: 1, nudge: 0 }).map((g) => g.id)).toEqual(['floor-plan'])
+  expect(await risk()).toEqual([0, 0, 0, 0])
+  await page.keyboard.press('2')
+  expect(await risk()).toEqual([0, 0, 0, 0])
+  await page.keyboard.press('1')
+  expect(await risk()).toEqual([0, 1, 0, 0])
+  // It says so in words, over the title beside the tokens and clear of them.
+  const ends = plate(page).locator('.ends')
+  await expect(ends).toHaveText('Ends the plan')
+  const [words, slot] = [(await ends.boundingBox())!, (await plate(page).locator('.tokens').boundingBox())!]
+  expect(words.x).toBeGreaterThan(0)
+  expect(words.x + words.width).toBeLessThanOrEqual(slot.x)
   await holds(s)
   expect(await asleep()).toEqual([0, 0, 0, 0])
   // Four tokens and the alarms share one row with the title, inside the plate.
@@ -1564,7 +1622,7 @@ test('the kit stands on the plate, and the tokens, the slips and the rules say t
     kit.map(
       (id, i) =>
         `${gadget(id)!.name}. ${gadget(id)!.text}` +
-        (id === 'ring-of-keys' ? ' Works with your Pair of Gloves and Door Shim.' : '') +
+        (id === 'ring-of-keys' ? ' Works with your Pair of Gloves, Floor Plan and Door Shim.' : '') +
         ([1, 2].includes(i) ? ' It cannot pay again on this vault.' : ''),
     ),
   )
@@ -1707,32 +1765,36 @@ test('a plan kept over the whole vault pays through a mark its last ball strikes
   page,
 }) => {
   test.setTimeout(90000)
-  const kit = ['floor-plan', 'rubber-mallet'],
-    before = [drop(0, 1), drop(1, 1, 1), drop(2, 1)],
-    last = drop(3, 1)
-  const at = (dealt: number) => job.act(standing(2, dealt, 2, kit), before, cased)
+  // Four chutes and one nudge. On the Master Scale a mark struck with it can still fall short.
+  const before = [drop(3, 1), drop(0, 1, 1), drop(2, 1)],
+    last = drop(1, 1)
   const errors = await open(page)
-  for (const struck of [0, 1]) {
-    const by = (g: Game, ...labels: string[]) =>
-      g.events.filter((e) => e.action === 3 && labels.includes(e.label))
-    // On the Master Scale the two of them need not crack the vault with one mark.
+  for (const [id, more, struck] of [
+    ['rubber-mallet', 650, 1],
+    ['rubber-mallet', 650, 0],
+    ['floor-plan', 900, 0],
+  ] as const) {
+    const at = (dealt: number) => job.act(standing(1, dealt, 2, [id]), before, cased)
+    const by = (g: Game, label: string) => g.events.filter((e) => e.action === 3 && e.label.startsWith(label))
     const { seed: dealt } = holding(
-      kit,
+      [id],
       (dealt, to) => {
-        if (job.watched(dealt, 2) !== 4 || to.contract!.id === 'steady-hands') return false
+        if (job.watched(dealt, 1) !== 4) return false
         const g = advance(job.heist(at(dealt), cased), last)
-        return by(g, 'Marked symbol', 'Marked cup').length === struck && job.sure(g) < to.target
+        return by(g, 'Marked').length === struck && job.sure(g) < to.target
       },
       2,
     )
     const s = at(dealt),
-      to = advance(job.heist(s, cased), last)
-    expect(by(to, 'Floor Plan', 'Rubber Mallet').reduce((sum, e) => sum + e.points, 0)).toBe(1550 * struck)
+      now = job.heist(s, cased),
+      to = advance(now, last)
+    expect(kitPays(now, { lane: 1, rail: 1, nudge: 0 })).toEqual([more])
+    expect(by(to, gadget(id)!.name).map((e) => e.points)).toEqual(struck ? [more] : [])
     await put(page, desk(s))
     await settled(page)
-    await page.keyboard.press('4')
+    await page.keyboard.press('2')
     await page.keyboard.press('ArrowRight')
-    await expect(plate(page).locator('.token.lit')).toHaveCount(2)
+    await expect(plate(page).locator('.token.lit')).toHaveCount(1)
     await command(page, 'drop').click()
     await expect(heading(page)).toHaveText(titled(to), { timeout: 30000 })
     await expect(bar(page)).toHaveText(said(job.vault(s, cased), to))
@@ -1781,6 +1843,37 @@ test('a struck mark pays on the spot what its tag says, and the rest when a nudg
   await expect.poll(bars).toContain(says(struck! + woken))
   await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
   await expect(bar(page)).toHaveText(said(v, advance(now!, next)))
+  expect(errors).toEqual([])
+})
+
+test('a gadget that was awake says why it paid nothing, once the last ball is in', async ({ page }) => {
+  test.setTimeout(90000)
+  const none = page.locator('#board canvas[data-none]')
+  const errors = await open(page, { still: false })
+  // The chute right of the last one wakes the boot. The other way it sleeps.
+  for (const [lane, struck] of [
+    [3, false],
+    [3, true],
+    [1, false],
+  ] as const) {
+    const at = (dealt: number) => job.act(standing(1, dealt, 0, ['right-boot']), [drop(2, 1)], cased)
+    const { seed: dealt } = holding(['right-boot'], (dealt) => {
+      if ([1, 2, 3].includes(job.watched(dealt, 1)!)) return false
+      const now = job.heist(at(dealt), cased)
+      const paid = advance(now, drop(lane, 1)).events.slice(now.events.length)
+      return paid.some((e) => e.label.startsWith('Marked')) === struck
+    })
+    const now = job.heist(at(dealt), cased)
+    expect(kitPays(now, { lane, rail: 1, nudge: 0 })).toEqual([lane === 3 ? 450 : 0])
+    await put(page, desk(at(dealt)))
+    await settled(page)
+    await page.keyboard.press(String(lane + 1))
+    await page.keyboard.press('ArrowRight')
+    await command(page, 'drop').click()
+    await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
+    await expect(none).toHaveCount(lane === 3 && !struck ? 1 : 0)
+    if (await none.count()) await expect(none).toHaveAttribute('data-none', 'No mark struck')
+  }
   expect(errors).toEqual([])
 })
 
@@ -2086,6 +2179,33 @@ test('the front page counts the take up, and falls silent when it is turned', as
   await forget(page)
   await page.waitForTimeout(1500)
   expect((await seen(page)).cues.filter((cue) => ['cup', 'fanfare'].includes(cue))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('the last page of a job on the Master Scale fits a phone, whatever the take', async ({ page }) => {
+  let done = standing(4, seed, 2)
+  const v = job.vault(done, cased)
+  done = job.settle(
+    done,
+    { ...start(v.seed, undefined, v.twist), phase: 'done', setup: v.target + 9000 },
+    cased,
+  )
+  expect(job.take(done)).toBeGreaterThan(9999)
+  const errors = await open(page, { still: false, job: desk(done, { cleared: [1, 1, 1] }) })
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 640 })
+    await page.reload()
+    await ready(page)
+    await dialog(page).locator('.press').click()
+    await expect(dialog(page).locator('.press:not(.counting)')).toBeVisible({ timeout: 10000 })
+    await page.waitForTimeout(700)
+    const [wide, aside] = await dialog(page).evaluate((el) => [
+      el.scrollWidth - el.clientWidth,
+      el.scrollLeft,
+    ])
+    expect([width, wide, aside]).toEqual([width, 0, 0])
+    await expect(dialog(page).locator('.stamp')).toBeInViewport({ ratio: 1 })
+  }
   expect(errors).toEqual([])
 })
 

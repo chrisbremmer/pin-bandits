@@ -22,7 +22,9 @@ import {
   cupTag,
   figure,
   nudgeSlips,
+  priced,
   rim,
+  ringTag,
   type Chances,
   type Slip,
   type Spot,
@@ -81,9 +83,9 @@ const clear = (a: Box, b: Box, where: string) =>
     `${where}: ${a.what} covers ${b.what}`,
   )
 /** A mark as src/board.ts chalks it: the ring with some air round it, and the tag over it. */
-const ringed = (at: Spot) => [
+const ringed = (at: Spot, tag: Spot = ringTag(at, [])) => [
   round('the ring', at, 28),
-  paper('the tag over the ring', { x: at.x, y: at.y - 60, w: 78, h: 32 }),
+  paper('the tag over the ring', { ...tag, w: 78, h: 32 }),
 ]
 const framed = (cup: number, doubled = false) => [
   paper('the frame', { x: ((cup + 0.5) * 600) / 7, y: 689.5, w: 82, h: 55 }),
@@ -158,7 +160,7 @@ test('on all five locations the slips stay off the numbers, the ball, the gold p
       [0, 1, 2, 3].flatMap((step) =>
         fit(venue, step)
           .filter((p) => p.id >= 0)
-          .flatMap(ringed),
+          .flatMap((pin) => ringed(pin)),
       ),
     ),
   ]
@@ -207,16 +209,20 @@ test('over the arrows a nudge’s slips stay off the ball, the keys and the mark
       for (let y = 60; y <= gateY; y += 5)
         for (let x = radius; x <= 600 - radius; x += 11) {
           const spots = arrowSpots({ x, y })
-          const slips = nudgeSlips(full, spots, pin)
-          assert.equal(slips.length, 2)
-          for (const s of slips) {
-            assert.ok(slip(s).top >= 0, slip(s).what + ' is on the glass')
-            clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
-            for (const mark of ringed(pin)) clear(slip(s), mark, `location ${venue + 1}`)
-            if (s.y === gateY + 35) wall++
-            else {
-              over++
-              for (const at of spots) clear(slip(s), cap(at.cap), `ball at ${x}, ${y}`)
+          // Over the symbol, or beside that where a line would end under the tag.
+          for (const line of [[], [{ x: pin.x, y: pin.y - 60 }], [{ x: pin.x + 30, y: pin.y - 60 }]]) {
+            const tag = ringTag(pin, [line]),
+              slips = nudgeSlips(full, spots, { ...pin, tag })
+            assert.equal(slips.length, 2)
+            for (const s of slips) {
+              assert.ok(slip(s).top >= 0, slip(s).what + ' is on the glass')
+              clear(slip(s), round('the ball', { x, y }, radius), `location ${venue + 1}`)
+              for (const mark of ringed(pin, tag)) clear(slip(s), mark, `location ${venue + 1}`)
+              if (s.y === gateY + 35) wall++
+              else {
+                over++
+                for (const at of spots) clear(slip(s), cap(at.cap), `ball at ${x}, ${y}`)
+              }
             }
           }
         }
@@ -429,4 +435,43 @@ test('the tag of a framed cup hides no symbol, over the neon marker either, and 
           const tip = at.x + at.lean
           assert.ok(tip > (cup * 600) / 7 && tip < ((cup + 1) * 600) / 7, `the tip over cup ${cup + 1}`)
         }
+})
+
+test('the price of a marked symbol never covers the end of the line the ball will take, and hides no symbol', () => {
+  let aside = 0,
+    still = 0,
+    boards = 0
+  for (let venue = 0; venue < 5; venue++)
+    for (const seed of [venue, venue + 15])
+      for (let step = 0; step < 4; step++) {
+        const lines = lanes.map((_, lane) => aim(shoot(seed, step, lane, 1, 0)).line),
+          symbols = fit(venue, step).filter((p) => p.id >= 0)
+        for (const pin of symbols) {
+          const tags = lanes.map((_, own) => ringTag(pin, [lines[own], ...lines]))
+          boards++
+          // It stays where it is from chute to chute, wherever the board has room for that.
+          still += Number(new Set(tags.map((t) => t.x)).size === 1)
+          for (const [own, tag] of tags.entries()) {
+            const where = `board ${seed}, drop ${step + 1}, symbol ${pin.id}, chute ${own + 1}`,
+              box = paper('the price', { ...tag, w: 78, h: 32 }),
+              end = lines[own].at(-1)!
+            aside += Number(!!tag.lean)
+            assert.ok(box.left >= 0 && box.right <= 600, where)
+            for (const p of lines[own].filter((p) => p.y > end.y - 40))
+              clear(box, round('the end of the line', p, 2.5), where)
+            for (const other of symbols) if (other !== pin) clear(box, round('a symbol', other, 20), where)
+            // The tip points at the ring from outside it.
+            assert.ok(Math.abs(tag.x + tag.lean - pin.x) <= 20, where)
+          }
+        }
+      }
+  assert.ok(aside > 100 && still > 0.9 * boards, `${aside} aside, ${still} of ${boards} stay put`)
+})
+
+test('the larger of the two prices is never the smaller print', () => {
+  for (const more of [0, 450, 790, 800, 820, 849, 850, 2050]) {
+    const size = priced(150 + more, 200 + more)
+    // Four figures and a plus on a tag that is 78 wide.
+    assert.ok(0.62 * size * ('+' + (200 + more)).length <= 72 && size >= 22, String(more))
+  }
 })

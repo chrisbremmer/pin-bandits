@@ -58,9 +58,11 @@ export const kind = (g: Gadget) => families[g.family]
 export const token = (g: Gadget, state = '') =>
   `<i class="token ${state}" aria-hidden="true">${signs[g.id]}</i>`
 
+/** What the red ring round a token means. */
+export const ends = '<em class="slip cost ends">Ends the plan</em>'
 /** The slot on the plate: one token a gadget, lit when it is awake on the drop as it
  * is set, dark when it is not, ringed red when this very drop would be the end of
- * it, and crossed out when nothing can wake it on this vault. */
+ * it, with `ends` stuck over the title beside it, and crossed out when nothing can wake it on this vault. */
 export function slot(kit: string[], paid: number[], up: Gadget[], lost: Gadget[]) {
   const cards = kit.map((id) => gadget(id)!)
   return `<span class="tokens">${cards
@@ -88,6 +90,7 @@ export function relight(paid: number[]) {
     lamp.classList.toggle('lit', !!paid[i])
     lamp.classList.remove('risk')
   })
+  document.querySelector('.jobplate .ends')?.remove()
   unstick()
 }
 /** Nothing is left to nudge for once one is called, or once the ball is past the gate. */

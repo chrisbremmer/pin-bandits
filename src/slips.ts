@@ -139,12 +139,18 @@ export const arrowSpots = (ball: Spot): Arrow[] =>
       slip: { x, y: gone && under ? y + 49 : y - 49 },
     }
   })
-/** The ring round a marked symbol, and the tag above it. */
-const hides = (s: Spot, mark: Spot) => Math.abs(s.x - mark.x) < 72 && s.y > mark.y - 95 && s.y < mark.y + 46
+/** A marked symbol, and the middle of the tag with its price. */
+export interface Aimed extends Spot {
+  tag: Spot
+}
+/** The ring round a marked symbol, and its tag. */
+const hides = (s: Spot, { x, y, tag }: Aimed) =>
+  (Math.abs(s.x - x) < 60 && Math.abs(s.y - y) < 46) ||
+  (Math.abs(s.x - tag.x) < 72 && Math.abs(s.y - tag.y) < 35)
 /** What a nudge would change, a slip each way: on the wall, under the mark of the
  * gate that closes it, and over the arrow once that is up. It stays on the wall
  * where it would hide the marked symbol from a player who is aiming at it. */
-export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Spot): Slip[] =>
+export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Aimed): Slip[] =>
   sized(nudge.map((lift) => ({ lift, text: figure(lift), size: fits(figure(lift), 53) }))).flatMap(
     ({ lift, text, size }, i) => {
       if (!text) return []
@@ -154,6 +160,37 @@ export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Spot): Slip
       return [{ ...at, text, size, type: size * spread(text), w: 56, h: 30, look: lift < 0 ? 'cost' : 'up' }]
     },
   )
+/** A price on its tag: the middle of the paper, and how far its tip leans to its mark. */
+export interface Price extends Spot {
+  lean: number
+}
+/** How much of the end of a line is read for where the ball will go, and how wide it is drawn. */
+const tail = 40,
+  chalk = 5
+/** Where the tag of a marked symbol hangs: over it, or over it and to one side where the end
+ * of a line would be under the paper. That is where a player reads whether the ball will
+ * strike. All the lines are kept clear, so that the tag stays put from chute to chute, or
+ * at least the first, which is the one the ball will take. */
+export function ringTag(mark: Spot, lines: Spot[][]): Price {
+  const y = mark.y - 60
+  const at = (aside: number) => {
+    const x = Math.min(558, Math.max(42, mark.x + aside))
+    return { x, y, lean: aside && mark.x + 14 * Math.sign(x - mark.x) - x }
+  }
+  const clear = ({ x }: Spot, line: Spot[] = []) =>
+    line.every(
+      (p) =>
+        p.y < line.at(-1)!.y - tail ||
+        Math.abs(p.x - x) > 39 + chalk ||
+        p.y < y - 16 - chalk ||
+        p.y > y + 26 + chalk,
+    )
+  const all = [0, 66, -66, 88, -88, 110, -110].map(at)
+  return all.find((t) => lines.every((l) => clear(t, l))) ?? all.find((t) => clear(t, lines[0])) ?? all[0]
+}
+/** The type of both prices. One of four figures is smaller, so that its tag hides no symbol,
+ * and then the other is as well, or the larger sum would be the smaller print. */
+export const priced = (...points: number[]) => (Math.max(...points) > 999 ? 22 : 26)
 /** Where the tag of the framed cup hangs, and how far its tip leans to reach that cup.
  * It steps over the neon marker when that stands on the same cup, and off to one side
  * where a symbol would be under it. */
