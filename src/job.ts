@@ -25,28 +25,30 @@ export interface Tier {
    * and its contract move it. */
   targets: number[]
 }
-// Set with `npm run job`, never by feel. See the table it prints.
+// Set with `npm run job`, never by feel. See the tables it prints. The odds of a
+// miss climb from stop to stop, so the way in is the easiest vault and the last
+// door the hardest.
 export const tiers: Tier[] = [
   {
     id: 'apprentice',
     name: 'Apprentice Scale',
     blurb: 'Low targets. The place to learn the marks.',
     stamp: 'Paid',
-    targets: [1000, 1100, 1250, 1400, 1500],
+    targets: [950, 1050, 1250, 1350, 1550],
   },
   {
     id: 'journeyman',
     name: 'Journeyman Scale',
     blurb: 'Honest targets for a steady hand.',
     stamp: 'Paid in full',
-    targets: [1200, 1350, 1500, 1600, 1750],
+    targets: [1150, 1300, 1500, 1600, 1800],
   },
   {
     id: 'master',
     name: 'Master Scale',
     blurb: 'For somebody who knows every board.',
     stamp: 'Paid with interest',
-    targets: [1500, 1650, 1750, 1950, 2100],
+    targets: [1400, 1600, 1800, 1950, 2150],
   },
 ]
 

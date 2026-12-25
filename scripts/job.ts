@@ -191,7 +191,9 @@ const blind = Object.fromEntries(
 // card has paid people like them over the stops still ahead: under each stop's
 // contract, and by as much more or less as it pays at that location. The other
 // is what the offer prints on the card, what it would have paid on the vault
-// just cracked. One vault is thin evidence, so it counts for a third.
+// just cracked. One vault is thin evidence, so it counts for a third, and it is
+// none at all on a card that pays a habit the player only starts to keep now.
+const habits = ['gloves', 'plan']
 const sensible =
   (name: string): Taste =>
   (sheet, v, g) => {
@@ -206,12 +208,13 @@ const sensible =
             (paid(name, id) || 1),
         0,
       )
-    const value = (id: string) => (2 * known(id) + ahead.length * wouldPay(v, drops, id)) / 3
+    const value = (id: string) =>
+      habits.includes(id) ? known(id) : (2 * known(id) + ahead.length * wouldPay(v, drops, id)) / 3
     return offer(sheet).reduce((a, b) => (value(b) > value(a) ? b : a))
   }
 
 console.log(
-  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. Everybody takes the gadget they value most, two parts what it has paid people like them over the stops still ahead and one part what the card says it would have paid on the vault just cracked, and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
+  `${jobs} jobs a row, the same seeds and luck for each. A newcomer tells no shots apart, a regular picks the better of two and a sharp player the best of four, by score plus tag value. Everybody takes the gadget they value most, two parts what it has paid people like them over the stops still ahead and one part what the card says it would have paid on the vault just cracked (no evidence for a card that pays a habit), and keeps the habit a card pays for: no nudge with Kid Gloves, a new chute with Floor Plan.\n`,
 )
 console.log('| Tier | Targets | Player | Jobs finished | Alarms a job | Heists a job | Take when finished |')
 console.log('|---|---|---|---:|---:|---:|---:|')
@@ -227,6 +230,19 @@ const played = tiers.map((tier, t) =>
   }),
 )
 
+const heads = Array.from({ length: stops }, (_, i) => 'Stop ' + (i + 1)).join(' | ')
+console.log('\nWhere the alarms trip: the share of deals at each stop that miss the target.\n')
+console.log(`| Tier | Player | ${heads} |`)
+console.log('|---|---|' + '---:|'.repeat(stops))
+for (const [t, tier] of tiers.entries())
+  for (const [i, name] of names.entries()) {
+    const log = played[t][i].flatMap((r) => r.sheet.log)
+    const missed = Array.from({ length: stops }, (_, n) =>
+      avg(log.filter((e) => e.stop === n).map((e) => Number(!cracked(e)))),
+    )
+    console.log(`| ${tier.name} | ${name} | ${missed.map(pct).join(' | ')} |`)
+  }
+
 const kitPaid = (h: Played) => h.kit.reduce((n, id) => n + paidBy(h.g, named(id)), 0)
 const marksPaid = (h: Played) => paidBy(h.g, 'Marked symbol') + paidBy(h.g, 'Marked cup')
 const score = (h: Played) => h.g.setup + h.g.bonus
@@ -234,7 +250,7 @@ const at = (q: number, sorted: number[]) => sorted[Math.floor(q * sorted.length)
 console.log(
   `\nWhat a vault scores at each stop on ${tiers[1].name}, every deal counted: 10th / 25th / 50th percentile, then what the marks and the kit put into the average vault.\n`,
 )
-console.log('| Player | ' + Array.from({ length: stops }, (_, i) => 'Stop ' + (i + 1)).join(' | ') + ' |')
+console.log(`| Player | ${heads} |`)
 console.log('|---|' + '---:|'.repeat(stops))
 for (const [i, name] of names.entries()) {
   const all = played[1][i].flatMap((r) => r.heists)
