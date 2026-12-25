@@ -227,7 +227,7 @@ test('over the arrows a nudge’s slips stay off the ball, the keys and the mark
           }
         }
   // The arrow is where the player looks, so the wall is the exception.
-  assert.ok(over > 8 * wall, `${over} over an arrow, ${wall} on a wall`)
+  assert.ok(over > 30 * wall, `${over} over an arrow, ${wall} on a wall`)
 })
 
 test('the arrows of a nudge never cover the ball, along a wall and under the chutes as well', () => {

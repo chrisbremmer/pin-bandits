@@ -312,15 +312,15 @@ body:has(.jobplate) #toast {
 .jobplate > b {
   order: -2;
 }
-/* A tab to pull it down by. It takes no room from what is printed. */
+/* A tab to pull it down by. It takes no room from what is printed, and no chute is under
+ * it for a thumb that lands a little high. */
 .jobplate:after {
   content: '▾';
   position: absolute;
+  right: 12px;
   bottom: -8px;
-  left: 50%;
   width: 38px;
   height: 10px;
-  translate: -50%;
   color: #7a3a10;
   background: #f0b75d;
   border-radius: 0 0 9px 9px;

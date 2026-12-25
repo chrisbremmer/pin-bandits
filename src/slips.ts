@@ -148,15 +148,19 @@ const hides = (s: Spot, { x, y, tag }: Aimed) =>
   (Math.abs(s.x - x) < 60 && Math.abs(s.y - y) < 46) ||
   (Math.abs(s.x - tag.x) < 72 && Math.abs(s.y - tag.y) < 35)
 /** What a nudge would change, a slip each way: on the wall, under the mark of the
- * gate that closes it, and over the arrow once that is up. It stays on the wall
- * where it would hide the marked symbol from a player who is aiming at it. */
+ * gate that closes it, and over the arrow once that is up. Where it would hide the
+ * marked symbol from a player who is aiming at it, it goes to the far side of the arrow,
+ * so that no arrow looks as if it paid nothing, and back to the wall only from there. */
 export const nudgeSlips = ({ nudge }: Sums, arrows?: Arrow[], mark?: Aimed): Slip[] =>
   sized(nudge.map((lift) => ({ lift, text: figure(lift), size: fits(figure(lift), 53) }))).flatMap(
     ({ lift, text, size }, i) => {
       if (!text) return []
       const wall = { x: i ? 569 : 31, y: gateY + 35 },
-        over = arrows?.[i].slip
-      const at = over && over.y > 16 && !(mark && hides(over, mark)) ? over : wall
+        own = arrows?.[i]
+      const at =
+        (own ? [own.slip, { x: own.x + (i ? 72 : -72), y: own.y }] : []).find(
+          (s) => s.y > 16 && s.x > 30 && s.x < 570 && !(mark && hides(s, mark)),
+        ) ?? wall
       return [{ ...at, text, size, type: size * spread(text), w: 56, h: 30, look: lift < 0 ? 'cost' : 'up' }]
     },
   )
