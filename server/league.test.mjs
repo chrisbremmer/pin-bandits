@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -1410,6 +1410,39 @@ test('the file is written whole, a little later, and only its owner can read it'
   assert.throws(() => createLeague({ load: damaged.load, save: damaged.save }), /cannot be read/)
   damaged.close()
   assert.equal(readFileSync(path, 'utf8'), '{"v":1,')
+  // Nor is one that is there and will not open. A folder does that to every user, root too.
+  const shut = join(root, 'shut.json')
+  mkdirSync(shut)
+  const unread = fileStore(shut)
+  assert.throws(() => unread.load(), { code: 'EISDIR' })
+  unread.close()
+})
+
+test('a save that fails harms nothing, and is tried again without waiting for a change', async (t) => {
+  const path = join(await folder(t), 'league.json')
+  const said = t.mock.method(console, 'error', () => {}).mock
+  const file = fileStore(path, { delay: 5, retry: 40 })
+  const kept = () => JSON.parse(readFileSync(path, 'utf8'))
+  file.save({ v: 1, n: 1 })
+  file.flush()
+  // A folder where the draft goes stands in for a full disk, whoever runs this test.
+  mkdirSync(path + '.draft')
+  file.save({ v: 1, n: 2 })
+  await pause(160)
+  assert.deepEqual(kept(), { v: 1, n: 1 }, 'the old record is whole')
+  assert.equal(said.callCount(), 1, 'and the host is told once, not at every try')
+  assert.match(said.calls[0].arguments.join(' '), /^The league was not saved: EISDIR/)
+  rmSync(path + '.draft', { recursive: true })
+  for (let i = 0; i < 200 && kept().n === 1; i++) await pause(10)
+  assert.deepEqual(kept(), { v: 1, n: 2 }, 'nobody had to change anything')
+  assert.equal(said.callCount(), 2, 'and the host hears that it is safe again')
+  // What cannot be written at all must not cost what was.
+  file.save({ v: 1, n: 3n })
+  assert.throws(() => file.flush(), /BigInt/)
+  assert.deepEqual(kept(), { v: 1, n: 2 })
+  file.save({ v: 1, n: 4 })
+  file.close()
+  assert.deepEqual(kept(), { v: 1, n: 4 })
 })
 
 test('one process owns the league file at a time', async (t) => {
@@ -1431,6 +1464,12 @@ test('one process owns the league file at a time', async (t) => {
       error.message.endsWith('delete ' + path + '.lock.'),
   )
   assert.equal(readFileSync(path + '.lock', 'utf8'), String(process.ppid), 'and its lock is left alone')
+  // So does one that belongs to somebody else, which may be seen and not signalled.
+  writeFileSync(path + '.lock', '1')
+  assert.throws(
+    () => fileStore(path),
+    (error) => error instanceof Taken,
+  )
   // One that crashed left its lock behind, and the next server takes over.
   for (const stale of ['999999999', 'not a pid', '', '-1']) {
     writeFileSync(path + '.lock', stale)

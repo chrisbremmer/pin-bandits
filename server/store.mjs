@@ -38,7 +38,12 @@ const files = new Set()
 // Ctrl+C on a server that calls process.exit, and every ordinary exit, still
 // write what was waiting and give the file up.
 process.on('exit', () => {
-  for (const file of files) file.close()
+  for (const file of files)
+    try {
+      file.close()
+    } catch (error) {
+      console.error('The league was not saved:', error.message)
+    }
 })
 function alive(pid) {
   try {
@@ -51,8 +56,10 @@ function alive(pid) {
 
 /** `load` and `save` for createLeague, on one file. Saving waits `delay`
  * milliseconds and then writes the latest state once, however many changes
- * arrived in between. Call `close` to write at once and let go of the file. */
-export function fileStore(path, { delay = 250 } = {}) {
+ * arrived in between. A save that fails is tried again every `retry`
+ * milliseconds until it is through. Call `close` to write at once and let go
+ * of the file. */
+export function fileStore(path, { delay = 250, retry = 5000 } = {}) {
   const lock = path + '.lock'
   // The folder is not in git, so make it when the league first needs it.
   mkdirSync(dirname(path), { recursive: true })
@@ -73,6 +80,20 @@ export function fileStore(path, { delay = 250 } = {}) {
   }
   let waiting
   let timer
+  let failing = false
+  function write() {
+    try {
+      file.flush()
+      if (failing) console.error('The league is saved again.')
+      failing = false
+    } catch (error) {
+      // A full disk must not take the party down with it. The next change may
+      // be tomorrow's, and a run that was told it counts cannot wait for that.
+      if (!failing) console.error('The league was not saved:', error.message + '. Trying again until it is.')
+      failing = true
+      timer = setTimeout(write, retry)
+    }
+  }
   const file = {
     path,
     load() {
@@ -92,14 +113,7 @@ export function fileStore(path, { delay = 250 } = {}) {
     },
     save(state) {
       waiting = state
-      timer ??= setTimeout(() => {
-        try {
-          file.flush()
-        } catch (error) {
-          // A full disk must not take the party down with it. The next change tries again.
-          console.error('The league was not saved:', error.message)
-        }
-      }, delay)
+      timer ??= setTimeout(write, delay)
     },
     flush() {
       clearTimeout(timer)
