@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
-import { initPhysics } from '../src/physics'
+import { aim, aimY } from '../src/aim'
+import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import * as job from '../src/job'
 
@@ -165,4 +166,128 @@ test('a heist with nothing to reach still cheers a big ball', async ({ page }) =
   const { cues, said, banners } = await cheers(page)
   expect([cues, said.length, banners]).toEqual([['win'], 1, 1])
   expect(errors).toEqual([])
+})
+
+test.describe('the thumb', () => {
+  const chutes = (page: Page) => page.locator('#board button[aria-keyshortcuts]')
+  const canvas = (page: Page) => page.locator('#board canvas')
+  /** A tap on the glass, in parts of its width and height. */
+  async function tap(page: Page, x: number, y: number) {
+    const box = (await canvas(page).boundingBox())!
+    await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
+  }
+  /** What the aim line says for a chute: its number, then the symbols it rings. */
+  const line = (g: Game, lane: number) =>
+    [lane + 1, ...aim(shoot(g.seed, g.step, lane, 1, 0), aimY).pins.map((p) => p.id)]
+      .filter((id, i) => !i || !g.tags.includes(id))
+      .join(' ')
+  const aimed = (page: Page, lane: number) =>
+    expect(chutes(page).nth(lane)).toHaveAttribute('aria-pressed', 'true')
+
+  test('between drops a tap low on the glass picks the chute above it, and its line follows', async ({
+    page,
+  }) => {
+    const errors = await open(page, '#job', 100)
+    await firstVault(page)
+    const v = job.deal(101, 0, 0, 0, []),
+      table = start(v.seed, undefined, v.twist)
+    // Down where the thumb is, just above the cups, and off to one side of each chute.
+    for (const [lane, x] of [
+      [4, 0.88],
+      [0, 0.12],
+      [3, 0.63],
+      [1, 0.4],
+      [2, 0.5],
+    ]) {
+      await tap(page, x, 0.86)
+      await aimed(page, lane)
+      await expect(canvas(page)).toHaveAttribute('data-aim', line(table, lane))
+    }
+    // The chute that is lit is the one that drops.
+    await tap(page, 0.02, 0.6)
+    await ball(page, { lane: 0, rail: 1 }, advance(table, drop(0)))
+    expect(errors).toEqual([])
+  })
+
+  test('a tap meant for the ball never moves the aim', async ({ page }) => {
+    const errors = await open(page, '#job', 100)
+    await firstVault(page)
+    await tap(page, 0.5, 0.8)
+    // Taps made in the page, at the very frame they are about.
+    await page.evaluate(() => {
+      const glass = document.querySelector<HTMLCanvasElement>('#board canvas')!,
+        flying = () => document.querySelector('#app')!.classList.contains('flight')
+      const at = (x: number) => {
+        const r = glass.getBoundingClientRect()
+        return { clientX: r.left + r.width * x, clientY: r.top + r.height * 0.8, bubbles: true }
+      }
+      const until = (done: () => boolean) =>
+        new Promise<void>((go) => {
+          const look = () => (done() ? go() : requestAnimationFrame(look))
+          look()
+        })
+      Object.assign(window, {
+        press: (x: number) =>
+          glass.dispatchEvent(new PointerEvent('pointerdown', { ...at(x), isPrimary: true })),
+        lift: (x: number) => glass.dispatchEvent(new MouseEvent('click', { ...at(x), detail: 1 })),
+        offered: () => until(() => !!glass.dataset.nudge),
+        down: () => until(() => !flying()),
+      })
+    })
+    type Hand = Record<'press' | 'lift', (x: number) => void> &
+      Record<'offered' | 'down', () => Promise<void>>
+    const last = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('pb-job')!).sheet.actions.at(-1) as Action)
+
+    // On the way down a tap is the nudge, and only that.
+    await command(page, 'drop').click()
+    await page.evaluate(async () => {
+      const hand = window as unknown as Hand
+      await hand.offered()
+      hand.press(0.9)
+      hand.lift(0.9)
+      await hand.down()
+    })
+    expect(await last()).toMatchObject({ lane: 2, nudge: 1 })
+    await aimed(page, 2)
+
+    // Just too late for the nudge: the ball is in its cup, and the next drop is on the glass already.
+    await settled(page)
+    await command(page, 'drop').click()
+    await page.evaluate(async () => {
+      const hand = window as unknown as Hand
+      await hand.down()
+      hand.press(0.1)
+      hand.lift(0.1)
+    })
+    await aimed(page, 2)
+
+    // Pressed while the next ball was falling, well clear of the last one, and let go long after.
+    await settled(page)
+    await page.waitForTimeout(500)
+    await command(page, 'drop').click()
+    await page.evaluate(async () => {
+      const hand = window as unknown as Hand
+      hand.press(0.1)
+      await hand.down()
+      await new Promise((go) => setTimeout(go, 700))
+      hand.lift(0.1)
+    })
+    await aimed(page, 2)
+    // From then on a tap is an aim again.
+    await tap(page, 0.1, 0.8)
+    await aimed(page, 0)
+    expect(errors).toEqual([])
+  })
+
+  test('an ordinary table takes its chute from the chutes alone', async ({ page }) => {
+    const errors = await open(page, '', 12)
+    await page.keyboard.press('Escape')
+    await dialog(page).locator('[data-cmd="close"]').click()
+    await tap(page, 0.9, 0.8)
+    await aimed(page, 2)
+    await chutes(page).nth(4).click()
+    await aimed(page, 4)
+    expect(errors).toEqual([])
+  })
 })

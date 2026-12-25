@@ -420,6 +420,7 @@ function showBoard(g: Game) {
     ...onBoard(g),
     ...marked(g),
     aim: !!frame?.aimLine && (g.phase === 'setup' || g.phase === 'quiet'),
+    tap: !!frame,
     physics: g.physics,
     saves: g.physics && g.phase === 'setup' ? nudgesLeft(g) : undefined,
   })

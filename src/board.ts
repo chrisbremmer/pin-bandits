@@ -75,6 +75,8 @@ export interface BoardView {
   last?: boolean
   /** Chalk each chute's first bounces on the glass while one is being picked. */
   aim?: boolean
+  /** Between drops, a tap anywhere on the glass picks the chute above it. */
+  tap?: boolean
   /** The heist's physics, for the shots the board works out itself. */
   physics?: Physics
   /** Saves left, on a heist that has them. */
@@ -174,6 +176,11 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   let struck = false
   let framed = false
 
+  // When a ball last came down by itself, and whether the press now on the glass
+  // began before that or just after it. Such a press was a nudge, and is no aim.
+  let landed = -1e9
+  let late = false
+
   // Match the five physical chutes with native focusable buttons. Their
   // hit regions extend below the brass to support one-handed phone play.
   const selectors = lanes.map((_, i) => {
@@ -195,7 +202,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       borderRadius: '10px',
     })
     button.addEventListener('click', (e) => {
-      if (!paused && !flight && view?.lanes.length === 1) select(i)
+      if (!paused && !flight && view?.lanes.length === 1 && !(view.tap && late && e.detail)) select(i)
       if (e.detail) button.blur()
     })
     host.append(button)
@@ -206,6 +213,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
   // A save is asked for by the cup: one next door, or the ball's own. A cup out
   // of reach is no answer, and never stands for a nearer one.
   host.addEventListener('pointerdown', (e) => {
+    late = !!flight || performance.now() - landed < 500
     if (paused || !flight?.offered || !e.isPrimary || e.button > 0) return
     const r = canvas.getBoundingClientRect()
     const x = (e.clientX - r.left) / r.width
@@ -214,6 +222,16 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     if (way ? nudge(way < 0 ? -1 : 1) : keep()) e.preventDefault()
   })
   const saving = () => view.physics === 'save'
+  // The chutes are a long way up from the thumb that drops, so between drops the
+  // whole glass can stand for them, each chute for the column under it.
+  host.addEventListener('click', (e) => {
+    if (e.target !== canvas || late || paused || flight || !view?.tap || view.lanes.length !== 1) return
+    const r = canvas.getBoundingClientRect(),
+      x = ((e.clientX - r.left) / r.width) * width
+    const away = lanes.map((at) => Math.abs(at - x)),
+      i = away.indexOf(Math.min(...away))
+    if (!selectors[i].disabled) select(i)
+  })
 
   // ─────────────── static layer
 
@@ -325,6 +343,7 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
       button.style.cursor = button.disabled ? 'default' : 'pointer'
       button.setAttribute('aria-pressed', String(o.lanes.includes(i)))
     })
+    canvas.style.cursor = o.tap && o.lanes.length === 1 ? 'pointer' : ''
     if (flight) return
     if (moved) {
       motes.length = 0
@@ -1324,8 +1343,10 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
         follow(dt, lead ?? undefined)
         paint()
         opts.onFrame?.(canvas)
-        if (own.done) finish()
-        else raf = requestAnimationFrame(frame)
+        if (own.done) {
+          landed = performance.now()
+          finish()
+        } else raf = requestAnimationFrame(frame)
       }
       settle = finish
       raf = requestAnimationFrame(frame)
