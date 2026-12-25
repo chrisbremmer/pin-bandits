@@ -1648,7 +1648,7 @@ dialog .demo p {
 /* Three names in three rows are as much as a low window holds. */
 @media (min-aspect-ratio: 6/5) and (min-height: 621px) and (max-height: 880px) {
   .chips {
-    --room: max(48px, 100dvh - 618px);
+    --room: max(48px, 100dvh - 620px);
   }
   .lockplate {
     --cell: clamp(26px, 11cqw, 36px);
