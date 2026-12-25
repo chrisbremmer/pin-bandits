@@ -37,13 +37,13 @@ async function perform(page: Page, control: Locator) {
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
   await page.waitForTimeout(200)
 }
-async function pick(page: Page, id: string) {
+async function pick(page: Page, id: string, label = 'Lab heist') {
   await command(page, 'lab:' + id).click()
   await expect(dialog(page)).toHaveCount(0)
   const twist = twistById(id)!
   await expect(page.locator('#tracker .twist b')).toHaveText(twist.name)
   await expect(page.locator('#tracker .twist span')).toHaveText(twist.blurb)
-  await expect(page.locator('#best')).toHaveText('Lab heist')
+  await expect(page.locator('#best')).toHaveText(label)
   await expect(page.locator('#score')).toHaveText('0000')
   // Nothing to buy into, and nothing pushed off the screen by the plate.
   await expect(page.locator('.stake')).toHaveCount(0)
@@ -222,6 +222,25 @@ test('somebody who does not want to read twelve rows has one dealt, and another 
   expect(twists.map((t) => t.name)).toEqual(expect.arrayContaining(names))
   expect(names[1]).not.toBe(names[0])
   expect(names[2]).not.toBe(names[1])
+  expect(errors).toEqual([])
+})
+
+test('“Not now” on the Job’s card leads to a table, and not back to a result from before', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('pb-preview', 'out'))
+  const errors = await open(page)
+  await command(page, 'options').click()
+  await command(page, 'lab').click()
+  await pick(page, 'short-fuse', 'Lab · aim line')
+  for (let i = 0; i < 3; i++) await perform(page, command(page, 'drop'))
+  await getaway(page)
+  await dialog(page).locator(':scope > .pass').click()
+  await page.locator('.bill .act[data-cmd="job"]').click()
+  await expect(dialog(page).locator('h2').first()).toHaveText('The Job')
+  await command(page, 'job:home').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.locator('.stake')).toBeVisible()
   expect(errors).toEqual([])
 })
 

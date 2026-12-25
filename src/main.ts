@@ -583,7 +583,8 @@ const cabinet: Cabinet = {
 const desk = jobDesk({
   ...cabinet,
   show: (html) => pop(html, 'job', false),
-  close: () => go('close'),
+  // "Not now" leads to a table somebody can play at. The result of a visit that is over is none.
+  close: () => (frame && game.phase === 'done' ? resumePractice() : go('close')),
   toast,
   framed: () => frame,
   // The preview runs on an address of its own, where a regular has no record.
@@ -1072,11 +1073,11 @@ async function crate() {
 /** A nudge is spent, by button, key or a tap on the glass alike. */
 function nudged(direction: -1 | 1, glass: boolean) {
   if (pending) pending.book([...pending.actions, { ...pending.drop, nudge: direction }])
-  // The chip table has never jolted under a tap on its glass.
-  if (glass && !frame) return
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   const count = $('.saves span')
   if (count) count.firstChild!.textContent = saveCount(nudgesLeft(game) - 1)
+  // The chip table has never jolted under a tap on its glass.
+  if (glass && !frame) return
   app.classList.add('nudged')
   navigator.vibrate?.(18)
   setTimeout(() => app.classList.remove('nudged'), 260)

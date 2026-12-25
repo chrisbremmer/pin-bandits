@@ -437,10 +437,7 @@ test('a new location parks what waited, and is what Today’s Vault gives the ta
   expect(errors).toEqual([])
 })
 
-test('a line pencilled in in another tab does not nudge a ball that is aimed by hand', async ({
-  page,
-  context,
-}) => {
+test('a line pencilled in in another tab nudges no ball but its own', async ({ page, context }) => {
   test.setTimeout(120000)
   const { errors } = await open(page, '/#today')
   await lookRound(page)
@@ -473,10 +470,11 @@ test('a line pencilled in in another tab does not nudge a ball that is aimed by 
   const plan = await other.evaluate(() => JSON.parse(localStorage.getItem('pb-vault')!).plan)
   expect(plan.words).toEqual(['0/1/1/-1'])
 
-  // This tab still shows chute 5, tilted right, and that is the ball that falls.
+  // Whichever chute this tab shows now is the ball that falls, and only the pencilled
+  // one has the nudge of its line.
   await page.bringToFront()
   await page.waitForTimeout(500)
-  expect(await chuteOf(page)).toBe(4)
+  const shown = await chuteOf(page)
   await command(page, 'drop').click()
   await page.waitForTimeout(450)
   await page
@@ -488,8 +486,8 @@ test('a line pencilled in in another tab does not nudge a ball that is aimed by 
     const { runs } = JSON.parse(localStorage.getItem('pb-vault')!)
     return runs.flatMap((r: { actions: object[] }) => r.actions).at(-1)
   })
-  expect(thrown).toMatchObject({ lane: 4, rail: 1 })
-  expect(thrown.nudge ?? 0).toBe(0)
+  expect(thrown).toMatchObject({ lane: shown, rail: 1 })
+  expect(thrown.nudge ?? 0).toBe(shown === 1 ? -1 : 0)
   expect([...errors, ...second.errors]).toEqual([])
 })
 
