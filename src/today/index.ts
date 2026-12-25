@@ -871,6 +871,9 @@ export function createToday(house: House, ticket: HTMLElement) {
     const { daily, glass, openings, table } = known(on)!
     told = notice
     const run = running(on)
+    // Which two balls somebody has is settled when they begin. A stranger's league says every
+    // time which it would give out now.
+    const from = run?.from ?? daily.from
     const old = on !== today()
     const mine = own()
     const left = undone(on)
@@ -878,7 +881,7 @@ export function createToday(house: House, ticket: HTMLElement) {
     const invite = crew ? base() + '#today/' + crew.code : ''
     return {
       step: stepOf(on),
-      daily,
+      daily: { ...daily, from },
       glass,
       openings,
       table,
@@ -1028,7 +1031,10 @@ export function createToday(house: House, ticket: HTMLElement) {
       keep({ runs: (saved().runs ?? []).filter((r) => r.who) })
     }
     n.daily = { ...n.daily, from }
-    sit({ who: key(), day: on, seed: n.daily.seed, kind: 'look', from, actions, ...lateOn(on) })
+    // The league does not see a stranger's balls. It has to hear which they were, unless
+    // they could only be balls 1 and 2.
+    const thrown = !signed() && !!from && { thrown: true as const }
+    sit({ who: key(), day: on, seed: n.daily.seed, kind: 'look', from, ...thrown, actions, ...lateOn(on) })
   }
 
   // ---- Signing on ---------------------------------------------------------------
@@ -1050,22 +1056,15 @@ export function createToday(house: House, ticket: HTMLElement) {
         await enroll(draft)
         stranger = false
         crew = undefined
-        // What was thrown without a name is theirs from now on.
-        const runs = (saved().runs ?? []).map((r) => (r.who ? r : { ...r, who: key() }))
-        keep({ runs })
-        if (seat?.run) seat.run = { ...seat.run, who: key() }
+        // What was thrown without a name is theirs from now on, and only theirs if its night
+        // is over.
+        const named = (r: Run): Run =>
+          r.who ? r : { ...r, who: key(), ...(nights.get(r.day)?.daily.over && { late: true }) }
+        keep({ runs: (saved().runs ?? []).map(named) })
+        if (seat?.run) seat.run = named(seat.run)
       }
       const code = invitation()
       if (how === 'crew' && code) await join(code)
-      const run = seat?.run
-      if (run?.kind === 'look') {
-        const d = await mine('daily', { day: run.day })
-        // The league did not see these balls thrown. It is told which they were, unless it could
-        // only be balls 1 and 2.
-        const thrown = !!(run.from || d.from) && { thrown: true as const }
-        seat!.run = { ...run, ...thrown, ...(d.over && { late: true }) }
-        keep({ runs: put(saved().runs ?? [], seat!.run) })
-      }
       sound('chalk')
     } catch (error) {
       return complain(error)

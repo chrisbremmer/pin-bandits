@@ -218,14 +218,15 @@ async function midnight(page: Page) {
   })
   await page.clock.fastForward(left + 2000)
 }
-type Asked = { op: string; from?: number; actions?: unknown[] }
+type Asked = { op: string; token?: string; from?: number; actions?: unknown[] }
 type Said = Partial<Daily & Pick<Glass, 'odds'>>
-/** Lets a page hear something else than the league `said`. */
-const retell = (page: Page, tell: (body: Asked, said: () => Promise<Said>) => Promise<object>) =>
+/** Lets a page hear something else than the league `said`, or nothing at all. */
+const retell = (page: Page, tell: (body: Asked, said: () => Promise<Said>) => Promise<object | undefined>) =>
   page.route('**/api/league', async (route) => {
     const body = JSON.parse(route.request().postData()!)
     try {
-      await route.fulfill({ json: await tell(body, async () => (await route.fetch()).json()) })
+      const json = await tell(body, async () => (await route.fetch()).json())
+      await (json ? route.fulfill({ json }) : route.abort())
     } catch {
       /* The last question of a test may never be answered. */
     }
@@ -1039,14 +1040,26 @@ test.describe('with a league', () => {
   test('a look thrown before signing goes in at the balls the paper gave out', async ({ browser }) => {
     const { base } = await serve({ demo: false })
     const page = await visit(browser, 'about:blank')
-    // To a crew that has looked at balls 1 and 2 the league sends a newcomer with the other two.
+    // Where a crew has looked at balls 1 and 2, the league gives a newcomer the other two.
+    let from = 2
     let sent: Asked | undefined
     await retell(page, async (body, said) => {
       if (body.op === 'play') return { kind: 'look', from: (sent = body).from }
-      return { ...(await said()), ...(body.op === 'daily' && { from: 2 }) }
+      // Whatever else the page asks on signing may find nobody there.
+      if (body.token && !sent) return undefined
+      return { ...(await said()), ...(body.op === 'daily' && { from }) }
     })
     await page.goto(base + '/#today')
-    expect(await anyLook(page)).toBe(2)
+    await command(page, 'today:look').click({ timeout: 30000 })
+    await expect(page.locator('.tell')).toContainText('You have balls 3 and 4')
+    // Somebody else comes in. Whoever began now would get balls 1 and 2.
+    from = 0
+    await throwing(page, { lane: 1, rail: 1 })
+    await page.locator('nav [data-cmd="frame:exit"]').click()
+    await expect(command(page, 'today:resume')).toBeVisible()
+    await expect(dialog(page)).toContainText('You have balls 3 and 4')
+    await command(page, 'today:resume').click()
+    await throwing(page, { lane: 3, rail: 1 })
     await command(page, 'today:sign:alone').click({ timeout: 30000 })
     await expect.poll(() => [sent?.from, sent?.actions?.length], { timeout: 30000 }).toEqual([2, 2])
   })
