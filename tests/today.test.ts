@@ -287,7 +287,13 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
   assert.match(text(rung), /Mabel at random/)
   assert.match(rung, /aria-label="Mabel, at random: lights top moon"/)
   const help = text(page.guidePanel(day))
-  assert.match(help, /Mabel works at .* picked at random\. They are not advice\./)
+  assert.match(
+    help,
+    /Mabel, at the telephone exchange, .* picked at random, so they are no advice, except on/,
+  )
+  // When she rings and what she brings takes two sentences to tell, and no more.
+  const rule = /Mabel, at .*?(?= The chalk stays)/.exec(help)![0]
+  assert.equal(rule.match(/[.!?](?= |$)/g)?.length, 2)
   // On a night she has looked them up both of hers say so, and neither says which it is.
   const pair = [hers, chalk(0, 1, lights(1, []), 'Mabel')]
   const known = chips({ game: g, lines: pair, plan: [], crew: [], at: 1, works: true })
@@ -295,7 +301,7 @@ test('a chip says who threw a shot and what it lights, and says no points', () =
     [known.match(/<small class="si">1 of 2 works</g)?.length, /random/.test(known)],
     [2, false],
   )
-  assert.match(help, /three that held, she looks them up .* one of her two on each ball works/)
+  assert.match(rule, /three that held: then she looks them up .* one of her two on each ball works\.$/)
   // Whoever threw the very same shot after them is on it as well.
   const both = { ...again, also: [{ id: 1, name: 'Me', you: true as const }] }
   const two = chips({ game: g, lines: [both], plan: [], crew: [2, 3], at: 2 })
@@ -602,6 +608,34 @@ test('Mabel is news once, before the run, and with what she really brought', () 
   assert.deepEqual(news(look(ring([2, 2, 0, 0])), ring([2, 2, 0, 0]), 1, hour), [])
   const done = { stage: 'done' as const, crack: { ...went(3), actions: [] } }
   assert.deepEqual(news(seen, ring([2, 2, 0, 0], done), 1, hour), [], 'her shots are no use any more')
+})
+
+test('on a night that Mabel leaves to friends no page has a word of her', () => {
+  const quiet = (more: Partial<Daily> = {}, next?: Glass['next']) => ({
+    daily: daily({ looks: [], ...more }),
+    glass: { ...glass({ friends: [{ friends: 1, open: 0.6, shorter: 0 }] }), next },
+  })
+  const [first, later] = [quiet({}, 2), quiet({ looks: daily().looks })]
+  const asks = (at: typeof first, fresh = false) =>
+    plea(at, { me: { id: 1, name: 'Me' }, crew: crew.name, fresh, url: '#today' })
+  const card = { day, thrown: [], found: [], name: 'Me', signed: true, state: 'in' as const, problem: '' }
+  const pages = [
+    leavePanel({ ...card, crew, daily: first.daily, line: asks(first, true) }),
+    chips({ game: begin(), lines: [], plan: [], crew: [], at: 2, next: 2 }),
+    offer(first.glass, 0),
+    frontPage(paper({ ...first, line: asks(first) })),
+    frontPage(paper({ ...later, news: news(look(first), later, 1, hour), line: asks(later) })),
+  ]
+  assert.match(text(pages[4]), /Since you left Dot \(stand-in\) was the first to look/)
+  for (const html of pages) assert.doesNotMatch(html, /Mabel|telephone/)
+  // Somebody back after weeks hears how it goes again, and it promises them no call.
+  const back = frontPage(
+    paper({ step: 'look', week: week({ back: [] }), daily: daily({ stage: 'look', looks: [] }) }),
+  )
+  assert.match(
+    text(back),
+    /You would be the first\..* On your first night Mabel, at the telephone exchange, rings/,
+  )
 })
 
 test('before a look the paper says what is still to be found, by symbol and never by ball', () => {
