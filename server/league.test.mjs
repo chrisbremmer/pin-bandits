@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -1559,4 +1559,83 @@ test('npm run party keeps the league in LEAGUE_DATA across a restart', async (t)
   assert.deepEqual(intel.routes, [{ id: ada.id, name: 'Ada', kind: 'blind', score, actions: run }])
   assert.equal(intel.lookouts.ready, true, 'LEAGUE_LOOKOUT_MINUTES=0 means at once')
   await again.stop()
+})
+
+test('npm run standins seats a flagged crew, plays its days and takes it away again', async (t) => {
+  const path = join(await folder(t), 'league.json')
+  // A league that exists already, with a secret the test knows. These days are long over.
+  writeFileSync(path, JSON.stringify({ v: 1, version, secret, serial: 0, players: {}, crews: {}, days: {} }))
+  const days = ['2025-01-01', '2025-01-02']
+  const script = fileURLToPath(new URL('../scripts/standins.ts', import.meta.url))
+  const run = (...args) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, ['--import', 'tsx', script, ...args], {
+        env: { ...process.env, LEAGUE_DATA: path },
+      })
+      let out = ''
+      for (const pipe of [child.stdout, child.stderr]) pipe.on('data', (chunk) => (out += chunk))
+      child.on('exit', (status) => resolve({ status, out }))
+    })
+  const played = await run('--day', days[1], '--days', '2')
+  assert.equal(played.status, 0, played.out)
+  const crew = /^Crew Night Shift, code ([A-HJ-NP-Z2-9]{10})\./m.exec(played.out)?.[1]
+  assert.ok(crew, played.out)
+  for (const word of [...days, 'Newcomer', 'Regular', 'Sharp', 'scout', 'day off'])
+    assert.ok(played.out.includes(word), word + ' in:\n' + played.out)
+  const text = readFileSync(path, 'utf8')
+  const record = JSON.parse(text)
+  assert.deepEqual(
+    Object.values(record.players).map((p) => [p.name, p.standin]),
+    ['Mabel', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((name) => [name, true]),
+  )
+  assert.deepEqual(Object.values(record.crews), [
+    { code: crew, name: 'Night Shift', members: [1, 2, 3, 4, 5, 6] },
+  ])
+  assert.deepEqual(Object.keys(record.days), days)
+  assert.deepEqual(readdirSync(join(path, '..')), ['league.json'], 'and the file is let go')
+
+  // Read back through the league, it is a crew with routes, inside jobs and scouts.
+  const l = createLeague({ now: () => Date.parse(days[1]) + 12 * hour, load: () => record })
+  const { token } = l.standin('Pearl')
+  let marks = 0
+  for (const on of days) {
+    const table = l({ version, op: 'table', token, day: on, crew })
+    assert.ok(!table.sealed && table.rows.every((r) => r.standin), on)
+    assert.ok(table.rows.filter((r) => r.blind !== null).length >= 4, on)
+    marks += table.rows.reduce((sum, r) => sum + r.scout, 0)
+    const { routes } = l({ version, op: 'intel', token, day: on, crew })
+    assert.ok(routes.filter((r) => r.kind === 'inside').length >= 2 && routes.every((r) => r.standin), on)
+    // With no house rules in the way, an inside job is made only of drops the crew had shown.
+    if (record.days[on].twist) continue
+    for (const [i, route] of routes.entries())
+      for (const [step, drop] of route.actions.slice(0, 4).entries())
+        assert.ok(
+          route.kind === 'blind' ||
+            routes.slice(0, i).some((r) => JSON.stringify(r.actions[step]) === JSON.stringify(drop)),
+          route.name + ' on drop ' + step,
+        )
+  }
+  assert.deepEqual(
+    days.map((on) => record.days[on].twist),
+    ['burned-bridges', null],
+  )
+  assert.ok(marks > 0, 'somebody was the scout')
+
+  // Run again, it finds everybody at the table and nothing left to play.
+  assert.equal((await run('--day', days[1], '--days', '2')).status, 0)
+  assert.equal(readFileSync(path, 'utf8'), text)
+  // While a server has the league open, the script leaves it alone and says why.
+  writeFileSync(path + '.lock', String(process.pid))
+  const shut = await run('--remove')
+  assert.equal(shut.status, 1)
+  assert.match(shut.out, /is open in another server \(process \d+\)\. Stop that one first/)
+  rmSync(path + '.lock')
+  const gone = await run('--remove')
+  assert.match(gone.out, /^6 stand-ins taken off the record\.$/m)
+  const after = JSON.parse(readFileSync(path, 'utf8'))
+  assert.deepEqual([after.players, after.crews], [{}, {}])
+  assert.deepEqual(
+    Object.values(after.days).map((d) => d.runs),
+    [{}, {}],
+  )
 })
