@@ -63,6 +63,8 @@ export const list = (names: string[], and = 'and') =>
 /** The half of a vault that starts at this ball. */
 // The last number never starts a line by itself.
 export const half = (from: number) => (from ? 'balls 3 and\u00a04' : 'balls 1 and\u00a02')
+/** The same, to begin a sentence with. */
+const halves = (from: number) => half(from).replace('b', 'B')
 const nobody = (ids: number[], want: number[], yet = ' yet') =>
   `Nobody has found ${
     ids.length === want.length
@@ -338,7 +340,9 @@ export const line = (
 
 /** And after a look: it asks for what the night still wants, so that somebody comes and
  * does it. It names who has which symbol, and never the ball or the chute that lights it.
- * `fresh` is a look that is just over. What it found goes to whoever had been missing it. */
+ * While whoever looks next gets two balls that nobody has thrown, it asks for what those
+ * may light: on a dealt lock either half can light every symbol. `fresh` is a look that is
+ * just over. What it found goes to whoever had been missing it. */
 export function plea(
   { daily, glass, table }: Now,
   o: { me: { id: number; name: string }; crew: string; fresh?: boolean; url: string },
@@ -359,18 +363,24 @@ export function plea(
     left = left.filter((id) => !ids.includes(id))
     return ids.length ? [{ who: named(who), what: list(names(ids)) }] : []
   })
-  const dark = left.length ? nobody(left, want, '') : ''
+  const next = glass?.next
+  const dark = next !== undefined && ![daily, ...daily.looks].some((l) => l.from === next)
+  const wants = !left.length
+    ? ''
+    : dark
+      ? `${halves(next)} may light ${list(names(left), 'or')}. Who throws them?`
+      : nobody(left, want, '')
   const found = (o.fresh && daily.found) || []
   const say = () => {
     if (found.length) {
       const what = list(names(found).map((name) => name.replace('the ', '')))
       const who = daily.looks.length > 2 ? o.crew : everybody(daily.looks)
-      return [`Found your ${what}, ${who}.`, dark, o.me.name + '.']
+      return [`Found your ${what}, ${who}.`, wants, o.me.name + '.']
     }
-    if (dark) {
+    if (wants) {
       const says = has.map(({ who, what }, i) => `${who} ${i ? '' : 'has '}${what}`)
       const last = says.length > 1 ? ', and ' + says.pop() : ''
-      return [says.length ? says.join(', ') + last + '.' : o.me.name + ' has looked.', dark]
+      return [says.length ? says.join(', ') + last + '.' : o.me.name + ' has looked.', wants]
     }
     // Whether somebody who has been in opened it is still sealed.
     const been = went(table).length
@@ -385,7 +395,7 @@ export function plea(
 export const bid = (crew: string, { stage, from }: Pick<Daily, 'stage' | 'from'>, theirs = from) =>
   stage === 'look'
     ? `There is a seat for you in ${crew}. One vault a night, and we read each other’s chalk.`
-    : `I left chalk on tonight’s vault. ${theirs === from ? 'Two balls' : half(theirs).replace('b', 'B')} are yours.`
+    : `I left chalk on tonight’s vault. ${theirs === from ? 'Two balls' : halves(theirs)} are yours.`
 
 /** The next local midnight, when the next vault opens. The calendar works it
  * out, so a night the clocks change is as long as it is. */

@@ -391,6 +391,50 @@ test('the ticket says that there is news when there is', async ({ browser }) => 
   await expect(ticket).toHaveText(/Read the chalk2 new$/)
 })
 
+test('whoever goes first asks the crew for what the two dark balls may light', async ({ browser }) => {
+  const bob = await wire('Dapper Magpie')
+  const crew = await bob.ask<Crew>('crew', { name: 'Copper Boots' })
+  const ann = await wire('Copper Fox', crew)
+  // Both looked round the day before, so Mabel leaves two of tonight's balls to a friend.
+  await look(bob)
+  await look(ann)
+  await wait(24 * hour)
+  const { seed, rules } = await ann.ask<Daily>('daily', { day: day() })
+  const lock = lockOf(seed, rules)
+  const lit = (ball: number, s: Shot) => lock.lights[ball][shotAt(s)] & lock.whole
+  const may = (at: number) => plain.filter((s) => lock.free(at)[shotAt(s)])
+  // Two balls that light something and leave the rest to be found.
+  const one = may(0).find((s) => lit(0, s))!
+  const two = may(lock.after(0, 0, shotAt(one))).find((s) => (lit(0, one) | lit(1, s)) !== lock.whole)!
+
+  const page = await visit(browser, ann)
+  await command(page, 'today:look').click({ timeout: 30000 })
+  await toss(page, [one, two])
+  // The card has one thing to say of waiting, and that is what to send.
+  const line = dialog(page).locator('#line')
+  await expect(line).toHaveText(
+    /^Copper Fox has the .+\. Balls 3 and.4 may light the .+\. Who throws them\? \S+$/,
+    { timeout: 30000 },
+  )
+  await expect(dialog(page)).toContainText('Copper Boots can read it now.')
+  // The glass opens on the first of the two, and the paper has the same line under the figures.
+  await command(page, 'frame:glass').click()
+  await expect(page.locator('.tabs [aria-pressed="true"] b')).toHaveText('3')
+  await expect(page.locator('.chips')).toContainText('Whoever looks round next gets it.')
+  await command(page, 'today:later').click()
+  await expect(dialog(page).locator('.seen')).toContainText('with one friend in.')
+  await expect(line).toContainText('Who throws them?')
+  await expect(dialog(page)).not.toContainText('Mabel')
+
+  // The friend gets those very balls. That is the news, and nothing is dark any more.
+  expect(await look(bob)).toBe(2)
+  await again(page, hour)
+  const news = dialog(page).locator('.news')
+  await expect(news).toContainText(/Dapper Magpie was the first to look at balls 3 and.4/)
+  await expect(news).not.toContainText('Mabel')
+  await expect(line).not.toContainText('Who throws them?')
+})
+
 test('a look and a run each leave something to send', async ({ browser }) => {
   const bob = await wire('Dapper Magpie')
   const crew = await bob.ask<Crew>('crew', { name: 'Copper Boots' })

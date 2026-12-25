@@ -772,6 +772,38 @@ test('after a look the line for the chat asks for what the night still wants', (
     says(all, { looks: [moths, magpie, daily().looks[0]], found: [3] }),
     /^Found your star, Quiet Owls\./,
   )
+  // While whoever looks next gets two balls that nobody has thrown, it is about those.
+  const first = (lines: Chalk[], more: Partial<Daily> = {}, next: Glass['next'] = 2) =>
+    plea(
+      { daily: daily({ looks: [], ...more }), glass: { ...glass(), lines, next } },
+      { me, crew: 'Quiet Owls', fresh: true, url: '#today' },
+    ).replaceAll('\u00a0', ' ')
+  const may = 'Balls 3 and 4 may light the bolt. Who throws them?'
+  assert.equal(first(mine), `Copper Fox has the moon and the star. ${may} #today`)
+  assert.equal(first([...mine, hers]), first(mine))
+  assert.equal(
+    first([chalk(1, 0, lights(0, []))]),
+    'Copper Fox has looked. Balls 3 and 4 may light the moon, the star or the bolt. Who throws them? #today',
+  )
+  const early = { ...moth, from: 0 as const, at: 3 }
+  assert.equal(
+    first(mine, { looks: [early], found: [3] }),
+    `Found your star, Velvet Moth. ${may} Copper Fox. #today`,
+  )
+  // Not once somebody has thrown them, and not to a newcomer, who gets the first two.
+  assert.equal(first(mine, { looks: [moths] }), says(mine, { looks: [moths] }))
+  assert.equal(first(mine, {}, 0), says(mine))
+  // And they may: on the locks that are dealt either half can light every symbol.
+  for (let night = 0; night < 10; night++) {
+    const dealt = vault('today-test', 20800 + night)
+    const { want, lights: does, free } = lockOf(dealt.seed, dealt.rules)
+    const may = free(0)
+    for (const half of [0, 2])
+      for (const i of want.keys())
+        assert.ok(
+          [half, half + 1].some((ball) => does[ball].some((mask, shot) => may[shot] && mask & (1 << i))),
+        )
+  }
   // Later on, and with nothing left to find, it is about the lock.
   const lit = 'The whole picture is on the glass. '
   assert.equal(says(all, { looks: [moths], found: [3] }, false), lit + 'Who opens it first? #today')
@@ -781,7 +813,7 @@ test('after a look the line for the chat asks for what the night still wants', (
     says(all, { looks: [moths] }, true, { day, crew, sealed: true, rows }),
     lit + 'Who is next? #today',
   )
-  // Never a ball, and never a chute.
+  // Never a ball that lights something, and never a chute.
   assert.doesNotMatch(says(all) + says(mine), /ball|chute|\d/)
 })
 
@@ -1187,6 +1219,11 @@ test('two free balls are chalk with a name, and what they found is said once', (
   assert.match(
     more({ line: 'Who is next?' }),
     /and you can read theirs\. Who is next\? Copy that for your friends$/,
+  )
+  assert.match(
+    more({ line: 'Who is next?', daily: daily({ looks: [] }) }),
+    /Read the chalk Quiet Owls can read it now\. Who is next\? Copy that for your friends$/,
+    'and nothing of theirs is promised before it is there',
   )
   assert.match(
     more({ invite: 'Two balls are yours.' }),

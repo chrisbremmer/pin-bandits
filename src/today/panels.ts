@@ -437,7 +437,10 @@ export function leavePanel(o: {
             'red main',
             o.state === 'sending' ? 'disabled' : 'autofocus',
           ) +
-          (crew && !o.invite ? `<p class="fine">${crew} can read it now, and you can read theirs.</p>` : '') +
+          // Whoever is first has nothing of theirs to read yet. What to wait for is in the line.
+          (crew && !o.invite
+            ? `<p class="fine">${crew} can read it now${o.daily.looks.length ? ', and you can read theirs' : ''}.</p>`
+            : '') +
           paste(o) +
           (o.crew && o.invite ? invitation(o.crew, o.invite) : '') +
           (o.solo && o.host ? button('today:join', 'Join ' + o.host.name, 'ink wide') : '') +
