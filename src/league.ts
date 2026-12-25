@@ -3,14 +3,16 @@
 // reasons behind the three steps of a day, are in server/league.mjs.
 import { version } from './challenge'
 import { Fault } from './party/api'
-import type { Action } from './rules'
+import type { Action, Twist } from './rules'
 
 /** `absent` means nothing here speaks the league protocol, `offline` that it
  * did not answer this time, `aborted` that the caller gave up. Every other
  * code and message comes from the server, worded for a player: `token` (the
  * league does not know this browser), `name`, `crew`, `day`, `full`, `sealed`,
- * `illegal`, `unfinished`, `version`, `busy`, `closed` (this server keeps no
- * league) and `invalid`. */
+ * `illegal`, `unfinished`, `counted` (that run is in already), `diverged` (the
+ * league has the run going another way, so ask `daily` for it), `version`,
+ * `busy`, `closed` (this server keeps no league), `invalid` and `server` (it
+ * tripped over itself, and may not the next time). */
 export { Fault }
 
 /** A player. The token is the only key to them, so it stays in this browser. */
@@ -26,12 +28,17 @@ export interface Crew {
 export interface Joined extends Crew {
   size: number
 }
-export type Stage = 'blind' | 'intel' | 'done'
-export interface Daily {
-  day: string
+/** One day's vault. `start(seed, undefined, rules)` is the heist everybody plays. */
+export interface Board {
   seed: number
   /** An id from the twist catalogue, or null for the game as printed. */
   twist: string | null
+  /** That twist's rules as they were on the day. The catalogue may have changed since. */
+  rules?: Twist
+}
+export type Stage = 'blind' | 'intel' | 'done'
+export interface Daily extends Board {
+  day: string
   /** The median of a few hundred heists nobody steered on this vault. */
   par: number
   /** Three scores such heists reach about one time in two, in five and in twenty. The first is the par. */
@@ -44,6 +51,8 @@ export interface Daily {
   best?: number
   /** When my lookouts report, in milliseconds since 1970. Present once the blind run is in. */
   lookoutsAt?: number
+  /** The counted run I began with `play` and have not finished. Carry on from here. */
+  playing?: Action[]
 }
 /** `reached` of `of` simulated heists got to this score. */
 export interface Line {
@@ -51,36 +60,53 @@ export interface Line {
   reached: number
   of: number
 }
+/** The two runs that count. Every later one is practice. */
+export type Counted = 'blind' | 'inside'
 export interface Submitted {
-  kind: 'blind' | 'inside' | 'practice'
+  kind: Counted | 'practice'
   score: number
   par: number
 }
+/** A counted run under way, as far as the league has it. */
+export interface Playing {
+  kind: Counted
+  playing: Action[]
+}
 export interface Member {
   id: number
+  /** With a number behind it, as in Chris (2), for the second of two crewmates
+   * who go by one name. No name can hold a bracket, so nobody can fake one. */
   name: string
   you: boolean
   /** Played by this computer so one person can see a living crew. */
   standin: boolean
+  /** Left the crew. What they played or brought while they were in it stays on
+   * the table, listed after the members. */
+  gone?: true
 }
-/** A day is sealed until the asker has a blind run on it. Sealed, each run says
- * only whether it was played. Open, it is a score, or null before the run. */
+/** A day is sealed while it can still be played and the asker has no blind run
+ * on it. Sealed, each run says only whether it was played. Open, it is a score,
+ * or null where there is no run. */
 type Rows<Row> =
   | { sealed: true; rows: (Row & { blind: boolean; inside: boolean })[] }
   | { sealed: false; rows: (Row & { blind: number | null; inside: number | null })[] }
 export interface Row extends Member {
-  /** Times a crewmate's inside job repeated a drop this member made first. */
+  /** Times a crewmate's inside job repeated a drop this player made first. */
   scout: number
 }
-/** `crack` is the score one inside job has to reach for this crew to have cracked the vault. */
+/** The members in the order they joined, then whoever left. `crack` is the
+ * score one inside job has to reach for this crew to have cracked the vault. */
 export type Table = { day: string; crew: Crew; par: number; crack: number } & Rows<Row>
 export interface Route {
   id: number
   name: string
   standin?: true
-  kind: 'blind' | 'inside'
+  gone?: true
+  /** Played before they joined. An inside job like that repeats nobody's drops, so it earns no marks. */
+  brought?: true
+  kind: Counted
   score: number
-  /** Replays exactly on the day's seed and twist. */
+  /** Replays exactly on the day's board. */
   actions: Action[]
 }
 /** One setup shot. `shoot(seed, step, chute, rail, nudge)` shows what it does. */
@@ -90,17 +116,19 @@ export interface Shot {
   rail: number
   nudge: number
 }
-export interface Intel {
-  /** Every counted run in the crew, my own included, first played first. */
+/** Carries the board too, because `daily` stops answering when a day is over. */
+export interface Intel extends Board {
+  /** Every counted run in the crew, my own included, in the order the crew got to see them. */
   routes: Route[]
   /** Three shots nobody in the crew has shown, once the wait is over. */
   lookouts: { ready: false; at: number } | { ready: true; at: number; shots: Shot[] }
 }
 export interface Week {
   crew: Crew
-  /** Seven days, oldest first. A day nobody was dealt has no par. */
+  /** Seven days, oldest first. A day nobody was dealt has no par, and stays sealed. */
   days: ({ day: string; par?: number; crack?: number } & Rows<{ id: number }>)[]
-  /** `take` adds up the best four blind scores among the days the asker played too. */
+  /** `take` adds up the best four blind scores of the days that are not sealed.
+   * So two crewmates read the same sums, except for days still being played. */
   members: (Member & { played: number; scout: number; take: number })[]
 }
 
@@ -121,16 +149,36 @@ export interface Calls {
   join: [Key & { code: string }, Joined]
   leave: [Key & { crew: string }, { left: true }]
   daily: [Key & { day: string }, Daily]
-  // The league counts a player's first two finished runs. It answers the same
-  // run sent again within half a minute as the same run, so a lost answer may
-  // be retried at once. After a longer silence ask `daily` first: by then a
-  // second copy would be spent as the inside job.
-  submit: [Key & { day: string; actions: Action[] }, Submitted]
+  // One of the two counted runs as it goes: all its inputs so far, sent after
+  // each one. The league keeps the run from its first input, gives it back in
+  // `daily` and takes no other start. The last input hands it in.
+  play: [Key & { day: string; kind: Counted; actions: Action[] }, Playing | Submitted]
+  // A finished run. The league counts a player's first two. Say which one this
+  // is, and the same inputs get the same answer however late they are sent
+  // again, so a lost answer costs nothing. Without `kind` that holds for half a
+  // minute, and after it the same heist is spent as the next run.
+  submit: [Key & { day: string; kind?: Counted; actions: Action[] }, Submitted]
   table: [Key & { day: string; crew: string }, Table]
   intel: [Key & { day: string; crew: string }, Intel]
   week: [Key & { day: string; crew: string }, Week]
   /** Demo servers only: turn the league's clock on by a day. */
   tomorrow: [Key, { day: string }]
+}
+/** A field that every answer to an operation has. JSON without it is somebody else's. */
+const signs: { [K in keyof Calls]: keyof Calls[K][1] } = {
+  hello: 'day',
+  enroll: 'token',
+  me: 'crews',
+  crew: 'code',
+  join: 'size',
+  leave: 'left',
+  daily: 'stage',
+  play: 'kind',
+  submit: 'kind',
+  table: 'rows',
+  intel: 'routes',
+  week: 'members',
+  tomorrow: 'day',
 }
 
 export async function ask<K extends keyof Calls>(
@@ -174,22 +222,24 @@ export async function ask<K extends keyof Calls>(
       : new Fault('No league here.', 'absent')
   }
   if (typeof data?.code === 'string' && typeof data.error === 'string') throw new Fault(data.error, data.code)
-  if (response.ok && data && typeof data === 'object') return data
+  if (response.ok && data && Object.hasOwn(data, signs[op])) return data
   throw new Fault('No league here.', 'absent')
 }
 
 // ---- Who this browser is ------------------------------------------------------
 const store = 'pb-league'
-// Private browsing may refuse to keep anything. The identity then lasts as long as the page.
-const memory = new Map<string, string>()
+// What the browser would not keep: private browsing may refuse everything, and
+// storage can be full with an older player still in it. This page then goes by
+// this for as long as it lives. Otherwise storage is right, whichever tab wrote it.
+let unkept: string | undefined
 
 /** The player this browser enrolled as, or undefined. */
 export function identity(): Identity | undefined {
-  let text: string | null | undefined
+  let text: string | null | undefined = unkept
   try {
-    text = localStorage.getItem(store) ?? memory.get(store)
+    text ??= localStorage.getItem(store)
   } catch {
-    text = memory.get(store)
+    /* private mode */
   }
   try {
     const x = JSON.parse(text ?? 'null')
@@ -207,13 +257,13 @@ export function identity(): Identity | undefined {
 /** Keeps a player in this browser. Pass nothing to forget them, which cannot be undone:
  * the league holds no copy of a token. */
 export function remember(who?: Identity) {
+  const text = JSON.stringify(who ?? null)
   try {
-    if (who) memory.set(store, JSON.stringify(who))
-    else memory.delete(store)
-    if (who) localStorage.setItem(store, JSON.stringify(who))
+    if (who) localStorage.setItem(store, text)
     else localStorage.removeItem(store)
+    unkept = undefined
   } catch {
-    /* private mode */
+    unkept = text
   }
 }
 /** Enrols under a name and keeps the new player in this browser. */

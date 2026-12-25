@@ -60,7 +60,10 @@ const fields = {
 
 export function cleanName(name) {
   verify(typeof name === 'string' && name.length <= 64, 'Use a name with 1–16 letters or digits.', 'name')
-  const text = name.normalize('NFKC').replace(/\s+/g, ' ').trim()
+  // Some letters draw nothing. A name made of them is a blank seat, and one
+  // among the others makes two names that look alike and are not the same.
+  const unseen = /(?=[\p{L}\p{M}])\p{Default_Ignorable_Code_Point}/gu
+  const text = name.normalize('NFKC').replace(unseen, '').replace(/\s+/g, ' ').trim()
   verify(
     [...text].length <= 16 && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]*$/u.test(text),
     'Use a name with 1–16 letters or digits.',
@@ -68,7 +71,7 @@ export function cleanName(name) {
   )
   return text
 }
-const same = (a, b) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en')
+export const same = (a, b) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en')
 
 /** New bonus games add new actions, so check the shape here and leave meaning
  * to the rules. A stable field order makes logs directly comparable. */

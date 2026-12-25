@@ -16,7 +16,7 @@ import { hostname, networkInterfaces } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { initPhysics } from '../src/physics.ts'
 import { demo } from './demo.mjs'
-import { createLeague } from './league.mjs'
+import { checkRecord, createLeague } from './league.mjs'
 import { createLobby, PartyError } from './lobby.mjs'
 import { meter } from './meter.mjs'
 import { policy } from './policy.mjs'
@@ -69,9 +69,11 @@ export async function partyServer({
   clock = Date.now,
   maxRooms,
   bodyTimeout = 5000,
-  // Sixteen people behind one home router can poll without touching these.
+  // Sixteen people behind one home router can poll without touching these. The
+  // league counts newcomers by itself, and there each of them enrols and then
+  // joins a crew, all in the same minute.
   requests = { burst: 240, perSecond: 60 },
-  joins = { burst: 30, perSecond: 0.5 },
+  joins = { burst: 40, perSecond: 0.5 },
   // What createLeague is given besides the clock, or a sentence for players
   // when this server has no league. Left alone the league lives in memory:
   // it is `npm run party` that keeps it in a file.
@@ -89,6 +91,7 @@ export async function partyServer({
   const allowed = new Set([hostname().toLowerCase(), ...hosts.map((h) => h.trim().toLowerCase())])
   const mayAsk = meter(requests.burst, requests.perSecond, clock)
   const mayJoin = meter(joins.burst, joins.perSecond, clock)
+  const mayEnrol = meter(joins.burst, joins.perSecond, clock)
 
   // A rebinding attack arrives under the attacker's own domain name, so accept
   // only loopback, literal addresses, this machine's name and listed hosts.
@@ -152,7 +155,7 @@ export async function partyServer({
   }
   function crews(data, who) {
     if (!league) throw new PartyError(record, 'closed', 503)
-    if (['enroll', 'crew', 'join'].includes(data?.op) && !mayJoin(who))
+    if (['enroll', 'crew', 'join'].includes(data?.op) && !mayEnrol(who))
       throw new PartyError('Too many new names. Wait a moment.', 'busy', 429)
     return league(data)
   }
@@ -208,34 +211,41 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     process.exit(1)
   }
   const demoing = process.argv.includes('--demo')
+  const path =
+    demoing && !process.env.LEAGUE_DATA
+      ? fileURLToPath(new URL('../data.nosync/demo.json', import.meta.url))
+      : leaguePath()
+  let wait
+  try {
+    wait = lookoutWait()
+  } catch (error) {
+    console.error(error.message)
+    process.exit(1)
+  }
   let file, league, wrap
   try {
-    const path =
-      demoing && !process.env.LEAGUE_DATA
-        ? fileURLToPath(new URL('../data.nosync/demo.json', import.meta.url))
-        : leaguePath()
-    file = fileStore(path)
-    // Read now, so a damaged file stops the server here with a sentence and not a stack.
+    file = fileStore(path, { check: checkRecord })
+    // Read now, while a file nobody can use still costs only the league. It is
+    // left as it is: without a league, nothing is ever saved over it.
     if (demoing) {
-      const { record, wrap: around } = demo(file, {
-        wait: lookoutWait(),
-        fresh: process.argv.includes('--fresh'),
-      })
+      const { record, wrap: around } = demo(file, { wait, fresh: process.argv.includes('--fresh') })
       league = record
       wrap = around
       console.log('The stand-ins are playing the week so far. This takes a few seconds.')
     } else {
       const record = file.load()
-      league = { load: () => record, save: file.save, lookoutWait: lookoutWait() }
+      league = { load: () => record, save: file.save, lookoutWait: wait }
     }
   } catch (error) {
-    if (!(error instanceof Taken)) {
-      console.error(error.message)
-      process.exit(1)
-    }
     // Two servers on one file would each write over the other. Parties need no file.
-    console.error(error.message + ' This server runs without a league.')
-    league = 'The league is open on another server on this computer.'
+    file?.close()
+    file = undefined
+    const why = error.code ? `The league file ${path} cannot be opened: ${error.message}.` : error.message
+    console.error(why + ' This server runs without a league.')
+    league =
+      error instanceof Taken
+        ? 'The league is open on another server on this computer.'
+        : 'This server could not open its league file.'
   }
   const server = await partyServer({
     hosts: (process.env.PARTY_HOSTS ?? '').split(',').filter(Boolean),

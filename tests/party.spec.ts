@@ -2,7 +2,9 @@
 // its own server. Run `npm run build` first.
 import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join as within } from 'node:path'
 import { version } from '../src/challenge'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
@@ -16,9 +18,13 @@ test.setTimeout(120000)
 
 let server: ChildProcess
 let base = ''
+let folder = ''
 async function serve(port = 0) {
+  // The league of this checkout belongs to whoever plays here. A server takes
+  // its file for itself, and clears out routes from other rules.
+  folder ||= mkdtempSync(within(tmpdir(), 'pb-party-'))
   server = spawn(process.execPath, ['--import', 'tsx', 'server/party.mjs', '--port', String(port)], {
-    env: { ...process.env, HOST: '127.0.0.1' },
+    env: { ...process.env, HOST: '127.0.0.1', LEAGUE_DATA: within(folder, 'league.json') },
   })
   base = await new Promise<string>((resolve, reject) => {
     let text = ''
@@ -47,7 +53,10 @@ test.beforeAll(async ({ browser }) => {
   await page.close()
   test.skip(!wired, 'The cabinet has no party button yet')
 })
-test.afterAll(halt)
+test.afterAll(async () => {
+  await halt()
+  if (folder) rmSync(folder, { recursive: true, force: true })
+})
 
 const room = (page: Page, id: string) => page.locator(`#party [data-party="${id}"]:visible`).first()
 const plate = (page: Page) => page.locator('[data-party=pill]')

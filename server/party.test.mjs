@@ -386,6 +386,14 @@ test('names, codes and unknown fields are checked', () => {
   for (const emoji of [-1, 5, 1.5, '1']) assert.throws(() => a.ask('react', { emoji }))
 })
 
+test('letters that draw nothing are dropped from a name', () => {
+  const t = table()
+  const a = t.open('A\u3164da')
+  assert.equal(a.ask('state').members[0].name, 'Ada')
+  assert.throws(() => t.join(a.code, 'Ada\uffa0'), code('name'), 'it reads the same, so it is taken')
+  assert.throws(() => t.join(a.code, '\u3164'), code('name'), 'a blank seat')
+})
+
 test('seats, watchers and the member cap', () => {
   const t = table()
   const a = t.open('Ada')

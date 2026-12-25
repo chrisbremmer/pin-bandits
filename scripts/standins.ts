@@ -12,8 +12,7 @@
 // drops in hand, which is how you earn scout marks.
 import { version } from '../src/challenge'
 import { cast, home, onDuty, skills } from './cast'
-import { twistById } from '../src/games/twist'
-import type { Calls, Identity } from '../src/league'
+import type { Calls, Counted, Identity } from '../src/league'
 import { dice, sensible, shownBy } from '../src/moves'
 import { initPhysics } from '../src/physics'
 import { start, type Game } from '../src/rules'
@@ -24,7 +23,8 @@ type League = {
   standin(name: string): Identity
   dismiss(): number
 }
-const { createLeague, openDays } = (await import(String('../server/league.mjs'))) as {
+const { checkRecord, createLeague, openDays } = (await import(String('../server/league.mjs'))) as {
+  checkRecord: (record: unknown) => unknown
   createLeague: (options: {
     now: () => number
     load: () => unknown
@@ -33,7 +33,10 @@ const { createLeague, openDays } = (await import(String('../server/league.mjs'))
   openDays: (now?: number) => string[]
 }
 const { fileStore, leaguePath } = (await import(String('../server/store.mjs'))) as {
-  fileStore: (path: string) => { load(): unknown; save(state: unknown): void; close(): void }
+  fileStore: (
+    path: string,
+    options: { check: (record: unknown) => unknown },
+  ) => { load(): unknown; save(state: unknown): void; close(): void }
   leaguePath: () => string
 }
 
@@ -58,7 +61,7 @@ const count = Number(value('--days') ?? 1)
 // The 30th of February can be parsed, and the 1st of a thirteenth month cannot.
 if (!/^\d{4}-\d{2}-\d{2}$/.test(last) || !(numberOf(last) >= 0) || nameOf(numberOf(last)) !== last)
   fail('Write the day as YYYY-MM-DD.')
-// The league keeps five weeks. Older days would be swept as soon as they were dealt.
+// The league keeps the last 35 days that were played, so a longer stretch would lose its own beginning.
 if (!Number.isInteger(count) || count < 1 || count > 28) fail('Use --days with a number from 1 to 28.')
 const live = openDays()
 if (last > live[live.length - 1]) fail('That day has not begun anywhere yet.')
@@ -66,7 +69,7 @@ if (last > live[live.length - 1]) fail('That day has not begun anywhere yet.')
 await initPhysics()
 let file, record: unknown
 try {
-  file = fileStore(leaguePath())
+  file = fileStore(leaguePath(), { check: checkRecord })
   record = file.load()
 } catch (error) {
   // A server has the league open, or the file cannot be read. Both say so in a sentence.
@@ -95,16 +98,16 @@ function play() {
     const at = { day, crew: code }
     const here = crowd.filter((who) => onDuty(n, who.seat))
     const vault = ask('daily', { token: crowd[0].token, day })
-    const fresh = () => start(vault.seed, undefined, vault.twist ? twistById(vault.twist) : null)
+    const fresh = () => start(vault.seed, undefined, vault.rules)
     const stage = (who: Identity) => ask('daily', { token: who.token, day }).stage
-    const submit = (who: Identity, run: Game) => {
-      ask('submit', { token: who.token, day, actions: run.actions })
+    const submit = (who: Identity, kind: Counted, run: Game) => {
+      ask('submit', { token: who.token, day, kind, actions: run.actions })
       if (!open) clock += 7 * 60 * 1000
     }
 
     for (const who of here)
       if (stage(who) === 'blind')
-        submit(who, sensible(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
+        submit(who, 'blind', sensible(fresh(), skills[who.skill], dice(vault.seed + 7919 * (who.seat + 1))))
     for (const who of here) {
       if (who.inside === 'never' || stage(who) !== 'intel') continue
       const real = ask('table', { token: who.token, ...at }).rows.some(
@@ -116,17 +119,12 @@ function play() {
         continue
       }
       const { routes } = ask('intel', { token: who.token, ...at })
-      submit(
-        who,
-        sensible(fresh(), skills[who.skill], dice(vault.seed - 7919 * (who.seat + 1)), shownBy(routes)),
-      )
+      const R = dice(vault.seed - 7919 * (who.seat + 1))
+      submit(who, 'inside', sensible(fresh(), skills[who.skill], R, shownBy(routes)))
     }
 
     const table = ask('table', { token: here[0].token, ...at })
-    console.log(
-      `\n${day}  ${vault.twist ? twistById(vault.twist)!.name : 'No twist'}  par ${table.par}` +
-        (open ? '' : '  (over)'),
-    )
+    console.log(`\n${day}  ${vault.rules?.name ?? 'No twist'}  par ${table.par}` + (open ? '' : '  (over)'))
     for (const row of table.rows) {
       const who = crowd.find((p) => p.id === row.id)
       const score = (label: string, n: number | boolean | null) =>
@@ -134,7 +132,7 @@ function play() {
       const notes = [
         row.scout ? 'scout ' + row.scout : '',
         who && !here.includes(who) ? 'day off' : '',
-        held.has(row.name) && row.blind !== null && row.inside === null ? 'waiting for you' : '',
+        who && held.has(who.name) && row.blind !== null && row.inside === null ? 'waiting for you' : '',
       ]
       console.log(
         [
