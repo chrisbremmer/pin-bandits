@@ -191,7 +191,7 @@ export function chips(o: {
     const says = own
       ? o.back
         ? 'This one was your own.'
-        : 'This one is your own. Leave the other balls the chutes they need.'
+        : 'This one is your own. Leave the other balls their chutes.'
       : o.back
         ? 'Nobody needed this ball.'
         : 'Nobody has seen this ball.'

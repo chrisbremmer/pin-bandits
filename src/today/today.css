@@ -172,6 +172,7 @@
 .lockplate em {
   font-style: normal;
   color: #ffb38a;
+  text-wrap: balance;
 }
 .lockplate p span {
   color: #cfe6e3;

@@ -275,7 +275,7 @@ test('where ball 1 is your own its tab, its glass, the plate and the help say so
   // Nobody's chalk is on it, and there is one thing to know before it is thrown.
   const under = (game: Game, more: Partial<Parameters<typeof chips>[0]> = {}) =>
     text(chips({ game, lines, plan: [], crew: [2], at: 0, ...more }))
-  assert.equal(under(own), 'This one is your own. Leave the other balls the chutes they need.')
+  assert.equal(under(own), 'This one is your own. Leave the other balls their chutes.')
   assert.equal(under(begin()), 'Nobody has seen this ball.')
   assert.equal(under(own, { back: {} }), 'This one was your own.')
   // What anybody threw is shown once a run is over, and from then on it is chalk like any other.
