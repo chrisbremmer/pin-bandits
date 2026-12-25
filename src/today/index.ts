@@ -403,7 +403,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         const say = looking
           ? 'Looking round. Nothing counts.'
           : s.sure
-            ? `Ball ${Math.min(4, g.step + 1)} of 4.`
+            ? `Ball ${Math.min(4, g.step + 1)} of 4.${g.step ? '' : ' The fewer it takes, the better.'}`
             : 'Numbers: the balls that have lit it. ?: nobody yet.'
         return page.lockPlate(rules, cells, !looking, say)
       },

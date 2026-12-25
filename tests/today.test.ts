@@ -207,14 +207,14 @@ test('the paper tells what changed since it was read, chalk before the run and r
   assert.deepEqual(news(undefined, { daily: daily() }, 1, hour), [], 'a first reader has missed nothing')
   assert.deepEqual(news({ ...before, day: '2026-12-27' }, { daily: daily() }, 1, hour), [])
   assert.deepEqual(news(before, { daily: daily() }, 1, hour), [
-    'Dot (stand-in) looked at balls 3 and\u00a04, the first to. 2:10 pm.',
+    'Dot (stand-in) was the first to look at balls 3 and\u00a04. 2:10 pm.',
   ])
   // The latest is told last, and one label does for stand-ins who come together.
   const { looks } = daily()
   const both = { ...looks[0], id: 4, name: 'Nell' }
   const early = { ...moth, from: 0 as const, at: looks[0].at - 60000 }
   assert.deepEqual(news(before, { daily: daily({ looks: [...looks, both, early], from: 2 }) }, 1, hour), [
-    'Velvet Moth looked at balls 1 and\u00a02, the first to. 2:10 pm.',
+    'Velvet Moth was the first to look at balls 1 and\u00a02. 2:10 pm.',
     'Dot and Nell (stand-ins) looked at balls 3 and\u00a04. 2:10 pm.',
   ])
   assert.deepEqual(news(look({ daily: daily() }), { daily: daily(), rung: true }, 1, hour), [

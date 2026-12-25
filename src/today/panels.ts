@@ -16,6 +16,7 @@ import {
   dateline,
   half,
   inside,
+  list,
   low,
   orders,
   outcome,
@@ -115,7 +116,7 @@ export function tabs(o: {
         line ? 'pencil' : '',
       ]
       const says = does
-        ? (line ? 'pencilled in to light ' : 'lit ') + (does.map(say).join(' and ') || 'nothing new')
+        ? (line ? 'pencilled in to light ' : 'lit ') + (list(does.map(say)) || 'nothing new')
         : [ball === o.game.step ? 'next' : '', chalk.length ? 'chalk on it: ' + chalk.length : '']
             .filter(Boolean)
             .join(', ')
@@ -142,7 +143,7 @@ export function chips(o: { game: Game; lines: Chalk[]; plan: Plan; crew: number[
     .map((l) => {
       const does = l.lit.filter((id) => !o.game.tags.includes(id))
       const who = l.you ? 'You' : l.name
-      return `<button type="button" class="chip" style="--c:${colour(l, o.crew)}" data-cmd="today:chalk:${word(l)}" aria-pressed="${!!o.plan[o.at] && word(o.plan[o.at]!) === word(l)}" aria-label="${who}${l.standin ? ', stand-in' : ''}: lights ${l.lit.map(say).join(' and ') || 'nothing wanted'}" ${open(o.game, l) ? '' : 'disabled'}><i></i><span><b>${who}</b>${label(l)}</span><em>${l.lit.map((id) => (does.includes(id) ? stood(id) : `<s>${stood(id)}</s>`)).join('') || '–'}</em></button>`
+      return `<button type="button" class="chip" style="--c:${colour(l, o.crew)}" data-cmd="today:chalk:${word(l)}" aria-pressed="${!!o.plan[o.at] && word(o.plan[o.at]!) === word(l)}" aria-label="${who}${l.standin ? ', stand-in' : ''}: lights ${list(l.lit.map(say)) || 'nothing wanted'}" ${open(o.game, l) ? '' : 'disabled'}><i></i><span><b>${who}</b>${label(l)}</span><em>${l.lit.map((id) => (does.includes(id) ? stood(id) : `<s>${stood(id)}</s>`)).join('') || '–'}</em></button>`
     })
     .join('')}</div>`
 }
@@ -239,7 +240,7 @@ export function leavePanel(o: {
 }) {
   const lit = [...new Set(o.thrown.flatMap((l) => l.lit))]
   const got = lit.length
-    ? 'They light the ' + lit.map(say).join(' and the ') + '.'
+    ? `They light ${list(lit.map((id) => 'the ' + say(id)))}.`
     : 'They light nothing wanted.'
   const crew = o.crew && `<b>${o.crew.name}</b>`
   const problem = `<p class="problem" role="status">${o.problem}</p>`
@@ -329,7 +330,7 @@ export function frontPage(o: Paper) {
     ${main('today:look')}<p class="fine">Two balls. Nothing counts yet.</p>`,
     looking: `${main('today:resume')}<p class="fine">You have ${half(daily.from)}. Nothing counts yet.</p>`,
     sign: `${main('today:resume')}<p class="fine">Your two balls are thrown. They want a name.</p>`,
-    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">Four balls, one go. It is the only run that counts.</p>`,
+    glass: `${wire(o)}${glass ? odds(o, glass) : ''}${main('today:glass')}<p class="fine">One go, four balls. The fewer it takes, the better.</p>`,
     cracking: `${main('today:resume')}<p class="fine">Ball ${o.ball} of four is next.</p>`,
   }
   return `<div class="racket">${lead(o)}${body[o.step as keyof typeof body]}${o.over ? leaveIt : ''}${lost(o)}</div>${first ? how : ''}${rest(o)}`
@@ -348,7 +349,7 @@ const lost = (o: Paper) =>
     : '') + (o.notice ? `<p class="fine" role="status">${o.notice}</p>` : '')
 const how = `<h3>How it goes</h3><ol class="how"><li><b>Look round.</b> Two free balls, half of the vault. Your crew sees the other half.</li>
   <li><b>Read the chalk.</b> Every shot anybody threw is drawn on the glass. Plan your four balls.</li>
-  <li><b>Crack it.</b> One go. Light the whole picture and the vault opens.</li></ol>
+  <li><b>Crack it.</b> One go, four balls. Light the whole picture and the vault opens. The fewer balls, the better.</li></ol>
   <p class="fine">Free to play. No chips in, none out. Miss a day and nothing happens.</p>`
 
 // ---- The end of a run --------------------------------------------------------------------
@@ -359,7 +360,7 @@ function telegram(day: string) {
 }
 const waits = (day: string) => {
   const who = owing(day)
-  return `<p class="waits">${who.name}, ${who.shop}, is still owed ${low(who.weeks)} weeks. It is in the drawer with the back issues.</p>`
+  return `<p class="waits">${who.name}, ${who.shop}, is still owed ${low(who.weeks)} weeks.</p>`
 }
 /** The vault, the moment after it opened or held. The next room is the way on. */
 export const openedPanel = (day: string, ball: number, rules: Twist) => {

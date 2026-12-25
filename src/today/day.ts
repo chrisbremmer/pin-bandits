@@ -61,7 +61,7 @@ export function covered([first, last]: [number, number], crew: string) {
 /** Stand-ins are labelled wherever they are named. */
 export const named = (who: { name: string; standin?: boolean }) =>
   who.name + (who.standin ? ' (stand-in)' : '')
-const list = (names: string[]) =>
+export const list = (names: string[]) =>
   names.length < 2 ? (names[0] ?? '') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1)
 /** Several at once, with one label for them all where they are all stand-ins. */
 const everybody = (who: { name: string; standin?: boolean }[]) =>
@@ -131,7 +131,8 @@ export function news(seen: Seen | undefined, now: Now, me: number, time: (at: nu
       const { from, at } = late.at(-1)!
       const first =
         !daily.looks.some((l) => l.from === from && seen.looks.includes(l.id)) && daily.from !== from
-      out.push(`${everybody(late)} looked at ${half(from)}${first ? ', the first to' : ''}. ${time(at)}.`)
+      const looked = first ? `${late.length > 1 ? 'were' : 'was'} the first to look` : 'looked'
+      out.push(`${everybody(late)} ${looked} at ${half(from)}. ${time(at)}.`)
     }
     if (fresh.mabel && !seen.mabel)
       out.push('Mabel has rung, with two shots for each ball you have not seen.')
