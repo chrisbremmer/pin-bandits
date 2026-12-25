@@ -1429,6 +1429,14 @@ kbd {
   .nudges {
     gap: 6px;
   }
+  /* Beside the two saves a phone on its side has 20 pixels left, so Keep goes under them. */
+  .wait:has(.saves) {
+    flex-wrap: wrap;
+  }
+  .saves + .skip {
+    min-width: 126px;
+    min-height: 36px;
+  }
 }
 .scorebox .gain {
   position: absolute;

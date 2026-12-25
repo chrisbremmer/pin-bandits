@@ -427,6 +427,11 @@ for (const [width, height, id] of [
   [390, 664, 'readable'],
   [360, 640, 'steady-hands'],
   [844, 390, 'readable'],
+  // Phones held sideways, down to the smallest there are.
+  [740, 360, 'readable'],
+  [667, 375, 'crooked-floor'],
+  [640, 360, 'steady-hands'],
+  [568, 320, 'readable'],
   [1366, 768, 'crooked-floor'],
 ] as const)
   test(`the save shows its prices and its count at ${width} by ${height}, ${id}`, async ({ page }) => {
@@ -462,6 +467,7 @@ for (const [width, height, id] of [
       expect(scrolls, 'the price fits its button').toBe(false)
       await expect(button).toBeInViewport({ ratio: 1 })
       expect(box.height).toBeGreaterThanOrEqual(34)
+      expect(box.width).toBeGreaterThanOrEqual(44)
       boxes.push(box)
     }
     // Three things to press, side by side or stacked, never on top of each other.
