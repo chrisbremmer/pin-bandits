@@ -185,18 +185,22 @@ dialog .climb strong {
     opacity: 0;
   }
 }
-/* From then on the player may stop. It waits while a ball is in the air. */
+/* From then on the player may stop. It is the way on, in the red of every other one, and
+ * waits while a ball is in the air. */
 .takeit {
   width: 100%;
   margin: 0 0 6%;
   padding: 7px 12px;
-  color: #311802;
-  background: linear-gradient(#fff1b8, #ffc066 78%, #d98526);
+  color: #fff4ce;
+  background: linear-gradient(#ef3c19, #be2011 71%, #8f150a);
   border-radius: 12px;
   box-shadow:
-    0 0 0 2px #7a3a10,
-    0 3px 6px #0008;
+    inset 0 1px 1px #ffeeab,
+    0 0 0 2px #ffce76,
+    0 0 0 3px #70280e,
+    0 4px 7px #0009;
   font: 400 19px/1.05 'Lilita One';
+  text-shadow: 1px 2px #7d1707;
 }
 .flight .takeit {
   visibility: hidden;
@@ -477,6 +481,7 @@ dialog .jobdoor p {
   text-wrap: balance;
 }
 .jobdoor .red {
+  flex-direction: column;
   margin: 4px 0 8px;
 }
 /* Letting go of a lost vault costs what losing it would, so it stands with the doors. */
@@ -488,7 +493,8 @@ dialog .ring {
   background: #5c1710;
   border-color: #ffb45c;
 }
-.ring small {
+.ring small,
+.jobdoor .red small {
   display: block;
   font-size: 15px;
   font-weight: 600;
@@ -564,6 +570,16 @@ dialog .strip.dot,
 .strip b {
   text-transform: uppercase;
 }
+/* The stop of a telegram, for whoever has never had one: a full stop, and the word behind it. */
+.strip i {
+  font-size: 10px;
+  font-style: normal;
+  opacity: 0.6;
+}
+.strip i:before {
+  content: '.';
+  font-size: 14px;
+}
 .shelved {
   padding: 5px 8px;
   border: 1px dashed #2a1a10;
@@ -584,6 +600,37 @@ dialog .strip.dot,
   font-style: normal;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* The thirty of them, with a mark against whoever has their wages. */
+.wall summary {
+  padding: 8px 2px 2px;
+  color: #7c1c12;
+  font-weight: 700;
+}
+.wall ul {
+  columns: 2;
+  margin: 2px 0;
+  padding: 0;
+  font-size: 15px;
+  list-style: none;
+}
+.wall li {
+  color: #2a1a10b0;
+  line-height: 1.45;
+  break-inside: avoid;
+}
+.wall .done {
+  color: inherit;
+  font-weight: 700;
+}
+.wall small {
+  padding: 0 3px;
+  color: #a3231a;
+  border: 1px solid;
+  border-radius: 3px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 dialog .wire .figures {
   margin-bottom: 0;
@@ -621,6 +668,19 @@ dialog .scale {
 }
 .scale .best {
   color: #8ae8dc;
+}
+/* The scale after the last one that was cleared. */
+.scale em {
+  justify-self: center;
+  margin: -17px 0 3px;
+  padding: 1px 7px;
+  rotate: -3deg;
+  color: #fff4ce;
+  background: #be2011;
+  border-radius: 4px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
 }
 dialog .scale.on {
   color: #311802;
@@ -956,7 +1016,16 @@ dialog .press .deck {
   font-style: italic;
   line-height: 1.15;
 }
-/* The take, and the stamp slapped down beside it. */
+/* It comes down from above the page, and the page must not slide out from under it. */
+.press {
+  overflow-x: clip;
+}
+/* The take, and the stamp slapped down beside it. That keeps to the room which the take
+ * leaves it, on two lines if it must. */
+.swag .stamp {
+  white-space: normal;
+  text-wrap: balance;
+}
 .swag {
   display: flex;
   justify-content: space-between;
@@ -967,6 +1036,7 @@ dialog .press .deck {
   border-block: 1px solid #2a1a10;
 }
 dialog .press .swag p {
+  flex: none;
   margin: 0;
 }
 .swag p small {
@@ -1049,6 +1119,11 @@ dialog:has(.press) > .actions {
   border: 4px double;
   border-radius: 7px;
 }
+/* Three words on one line would make the oval wider than a phone. */
+.stamp.s2 b {
+  max-width: 6.4em;
+  margin: auto;
+}
 .stamp.s2 {
   padding: 7px 14px 6px;
   color: #5b2a86;
@@ -1069,10 +1144,10 @@ dialog:has(.press) > .actions {
   font-size: 20px;
 }
 .press .stamp.s2 {
-  padding: 9px 16px 8px;
+  padding: 11px min(18px, 4.6vw - 5px) 10px;
 }
 .press .stamp.s2 b {
-  font-size: 16px;
+  font-size: min(19px, 4.5vw);
 }
 .press.counting .stamp {
   opacity: 0;
@@ -1105,6 +1180,20 @@ dialog:has(.gadgets, .docket):after {
   margin-top: -8px;
   background: linear-gradient(#0000, #061f2d);
   pointer-events: none;
+}
+/* One that fits has nothing to scroll, so this never runs and the foot stays clean. */
+@supports (animation-timeline: scroll()) {
+  dialog:has(.gadgets, .docket):after {
+    opacity: 0;
+    animation: goes-on linear;
+    animation-timeline: scroll();
+  }
+}
+@keyframes goes-on {
+  0%,
+  97% {
+    opacity: 1;
+  }
 }
 /* Paper runs to the edge of its frame on a phone. */
 @media (max-width: 760px) {
@@ -1300,26 +1389,80 @@ dialog:has(.gadgets, .docket):after {
   #app.nonboard:has(.takeit) .roommsg {
     visibility: hidden;
   }
-  /* The ticket hangs where the sign is. */
+  /* Today's Vault may hang where the sign is, so a job that waits hangs beside the
+   * menu, under the thumb. */
   #tracker .parked {
-    grid-area: 1/1;
+    grid-area: 5/1;
     justify-self: start;
-    align-self: center;
-    width: 32%;
+    width: 31%;
+    min-height: 44px;
+    margin: 0 0 0 3%;
+    padding: 3px 8px;
+    line-height: 1;
+  }
+  #tracker .parked b {
+    font-size: 16px;
+  }
+  #tracker .parked small {
+    font-size: 14px;
+  }
+  #app:has(#tracker .parked) nav {
+    justify-self: end;
+    margin-right: 3%;
+  }
+}
+/* On a phone it has a row of its own below the menu. */
+@media (max-aspect-ratio: 6/5) and (max-width: 599px) {
+  #tracker .parked {
+    grid-row: 6;
+    justify-self: center;
+    width: 90%;
+    margin: 2px 0 0;
+    padding-inline: 14px;
+  }
+  #app:has(#tracker .parked) nav {
+    justify-self: center;
+    margin-right: 0;
+  }
+}
+/* A short one has no such row. The menu gives up a word, and the ticket the name. */
+@media (max-aspect-ratio: 6/5) and (max-width: 599px) and (max-height: 759px) {
+  #tracker .parked {
+    grid-row: 5;
+    justify-self: start;
+    width: min(23%, 86px);
     margin: 0 0 0 2%;
-    padding: 5px 7px;
+    padding: 3px 6px;
   }
   #tracker .parked svg {
     display: none;
   }
-  #tracker .parked b {
-    font-size: 15px;
+  /* One line each, cut between two words. */
+  #tracker .parked :is(b, small) {
+    max-height: 1.15em;
+    overflow: hidden;
   }
   #tracker .parked small {
-    font-size: 13px;
+    font-size: min(14px, 3.9vw);
   }
-  #app:has(#tracker .parked) .brand {
-    visibility: hidden;
+  #app:has(#tracker .parked) nav {
+    justify-self: end;
+    gap: 4px;
+    margin-right: 2%;
+  }
+  #app:has(#tracker .parked) nav button {
+    width: 11vw;
+    max-width: 44px;
+    min-width: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #app:has(#tracker .parked) nav .crew span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 /* Short phones print the plate a size smaller, so Drop stays in view under any
@@ -1451,9 +1594,27 @@ dialog:has(.gadgets, .docket):after {
  * Park the job, so Drop stays in view. */
 @media (orientation: landscape) and (max-height: 500px) {
   #app:has(.jobplate) .openlist,
-  #app:has(.jobplate) nav > :not([data-cmd='guide'], [data-cmd='options']),
-  #tracker .parked {
+  #app:has(.jobplate) nav > :not([data-cmd='guide'], [data-cmd='options']) {
     display: none;
+  }
+  /* The panel is full. A job that waits stands in for the sign over the raccoon. */
+  #tracker .parked {
+    position: absolute;
+    top: -68px;
+    left: calc(50% - var(--side) - var(--cab) - 5.2vw);
+    width: calc(var(--side) * 0.86);
+    margin: 0;
+    translate: -50%;
+  }
+  #tracker .parked :is(b, small) {
+    max-height: 1.15em;
+    overflow: hidden;
+  }
+  #tracker .parked small {
+    max-height: 2.3em;
+  }
+  #app:has(#tracker .parked) .brand {
+    visibility: hidden;
   }
   /* A slip over the rail hangs clear of the bar above it. */
   #app:has(.jobplate) .tilt {

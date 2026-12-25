@@ -2936,7 +2936,7 @@ test('npm run standins seats a flagged crew, plays its nights and takes it away 
   const record = JSON.parse(text)
   assert.deepEqual(
     Object.values(record.players).map((p) => [p.name, p.standin]),
-    ['Nell', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((name) => [name, true]),
+    ['Nell', 'Otis', 'Pearl', 'Gus', 'Wren', 'Lefty'].map((name) => [name, true]),
   )
   assert.deepEqual(Object.values(record.crews), [
     { code: crew, name: 'Night Shift', members: [1, 2, 3, 4, 5, 6] },
@@ -2988,7 +2988,7 @@ test('stand-ins play tonight in the crew they are given, and latecomers wait for
   assert.ok(first.out.startsWith(`Crew ${OWLS}, code ${crew}.`), first.out)
   const [late, others] = [
     ['Nell', 'Pearl'],
-    ['Otis', 'Gus', 'Dot', 'Lefty'],
+    ['Otis', 'Gus', 'Wren', 'Lefty'],
   ]
   const been = (rows, what) => rows.filter((r) => r.standin && r[what]).map((r) => r.name)
   // Everybody on duty has looked round. The late ones have not gone in.
@@ -3044,7 +3044,7 @@ test('over four weeks each stand-in keeps to their own way', async (t) => {
     const open = cracks.filter((c) => c.ball)
     return { share: open.length / cracks.length, balls: open.reduce((n, c) => n + c.ball, 0) / open.length }
   }
-  const all = Object.fromEntries(['Nell', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((n) => [n, record(n)]))
+  const all = Object.fromEntries(['Nell', 'Otis', 'Pearl', 'Gus', 'Wren', 'Lefty'].map((n) => [n, record(n)]))
   const say = JSON.stringify(all)
   // The planner opens more than the hasty one, and whoever saves it for the last ball needs the most.
   assert.ok(all.Nell.share > all.Gus.share, say)

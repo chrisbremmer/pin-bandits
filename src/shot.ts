@@ -17,6 +17,16 @@ let source: Shoot | undefined
 export function supply(next: Shoot) {
   source = next
 }
+/** One piece of work by the rules with shots from somewhere else, such as the table worked out ahead. */
+export function using<T>(shots: Shoot, work: () => T): T {
+  const was = source
+  source = shots
+  try {
+    return work()
+  } finally {
+    source = was
+  }
+}
 export const shoot: Shoot = (...shot) => {
   if (!source) throw Error('No source of shots')
   return source(...shot)

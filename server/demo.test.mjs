@@ -217,7 +217,7 @@ test('each of the crew has a way of their own, and it holds over the nights', ()
   const share = (list, what) => list.filter(what).length / list.length
   /** How often something is true of each of them, and whom it is truest of. */
   const each = (what) =>
-    ['Nell', 'Otis', 'Pearl', 'Gus', 'Dot', 'Lefty'].map((name) => {
+    ['Nell', 'Otis', 'Pearl', 'Gus', 'Wren', 'Lefty'].map((name) => {
       const runs = nights.flatMap((rows) => rows.filter((r) => r.name === name))
       return { name, share: share(runs, what) }
     })
@@ -229,7 +229,7 @@ test('each of the crew has a way of their own, and it holds over the nights', ()
     'goes where nobody has been': most((r) => r.by.includes(null)),
     'saves it for the last ball': most((r) => r.ball === 4),
   }
-  assert.deepEqual(Object.values(known), ['Nell', 'Gus', 'Pearl', 'Dot', 'Lefty'], JSON.stringify(known))
+  assert.deepEqual(Object.values(known), ['Nell', 'Gus', 'Pearl', 'Wren', 'Lefty'], JSON.stringify(known))
   // They are people: each opens it more often than not, and nobody every time.
   const opened = each((r) => r.ball)
   const say = JSON.stringify(opened)

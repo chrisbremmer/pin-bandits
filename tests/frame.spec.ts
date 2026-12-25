@@ -151,7 +151,7 @@ test.describe('a goal in print', () => {
       await settled(page)
       await ball(page, g)
     }
-    await expect(dialog(page).locator('h2').first()).toHaveText('Pick a door')
+    await expect(dialog(page).locator('h2').first()).toHaveText(/^(Pick a door|Out of reach)$/)
     await settled(page)
     await command(page, 'choose:getaway').click()
     await settled(page)

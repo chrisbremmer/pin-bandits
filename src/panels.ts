@@ -138,7 +138,8 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
     const note = bricked
       ? 'Bricked up · ' + twist!.name
       : ok
-        ? (pays === 100 ? '' : `<em>Pays ${pays}%.</em> `) + (odds?.(m) ?? tip)
+        ? (pays === 100 ? '' : `<em${pays < 100 ? ' class="less"' : ''}>Pays ${pays}%.</em> `) +
+          (odds?.(m) ?? tip)
         : key + ' · ' + progress[m]
     return button(
       (practice ? 'try:' : 'choose:') + m,
