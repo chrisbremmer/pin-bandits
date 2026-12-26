@@ -101,7 +101,6 @@ export async function reveal(host: HTMLElement, before: Game, after: Game, reduc
       scene[0](host, { ...after, phase: before.phase }, () => {})
       const settled = host.querySelector<HTMLElement>('.pb-machine')
       settled?.classList.add('pb-reduced')
-      settled?.classList.toggle('pb-plain', plain)
       $$<HTMLButtonElement>(host, 'button').forEach((button) => (button.disabled = true))
     }
   } finally {

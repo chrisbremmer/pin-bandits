@@ -125,7 +125,8 @@ async function quiet(page: Page) {
   const { heard, seen, words } = await notes(page)
   expect(heard.length).toBeGreaterThan(0)
   expect(heard.filter((x) => ['win', 'fanfare', 'gild', 'coin'].includes(x))).toEqual([])
-  expect(seen.filter((x) => /flair |fl-|payout|coins|gold/.test(x) && !x.includes('vt'))).toEqual([])
+  const shown = [...new Set(seen)]
+  expect(shown.filter((x) => /flair |fl-|payout|coins|gold/.test(x) && !x.includes('vt'))).toEqual([])
   expect(words.filter((x) => !['Rats!', 'Yikes!'].includes(x))).toEqual([])
   return { heard, seen, words }
 }
@@ -215,4 +216,31 @@ test('practice still cheers points by their size', async ({ page }) => {
   const { heard, seen } = await notes(page)
   expect(heard.some((x) => x === 'win' || x === 'fanfare')).toBe(true)
   expect(seen.some((x) => x.includes('pb-plain'))).toBe(false)
+})
+
+test('the film of a losing play drops its coins too', async ({ page }) => {
+  await page.goto('/notices.txt')
+  const alike = await page.evaluate(async () => {
+    const path = '/src/clips.ts'
+    const { playCard } = (await import(path)) as typeof import('../src/clips')
+    await document.fonts.ready
+    const cards = [true, false].map((plain) =>
+      playCard({
+        title: 'Pursuit',
+        lines: [['Clean escape', 300]],
+        score: 730,
+        venue: 0,
+        reduced: false,
+        plain,
+      }),
+    )
+    await new Promise((r) => setTimeout(r, 500))
+    const same = (ms: number) => {
+      const [a, b] = cards.map((card) => (card.draw(ms), card.canvas.toDataURL()))
+      return a === b
+    }
+    // Coins only hop while the total lands.
+    return [same(cards[0].duration - 1500), same(cards[0].duration - 700)]
+  })
+  expect(alike).toEqual([true, false])
 })
