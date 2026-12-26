@@ -114,6 +114,8 @@ let reduced = read('pb-motion')
 const wardrobe = loadWardrobe(read('pb-wardrobe'))
 let vault = bank.load(read('pb-bank'))
 let receipt: bank.Receipt | undefined
+// The buy-in this heist was played with. It outlives the settling, also by another tab.
+let rode: bank.Ride | null = null
 const bankSave = () => save('pb-bank', bank.dump(vault))
 const purseChanged = () => (busy || watching ? stats(game) : HUD(game))
 // The newest tab wins. Two tabs must not each keep their own balance or their
@@ -378,6 +380,7 @@ function fresh(g: Game) {
   if (!document.hidden) sound.resume()
   game = g
   receipt = undefined
+  rode = riding() ? vault.ride : null
   earned = []
   party.screen(g.practice ? -1 : g.seed)
   lane = 2
@@ -514,9 +517,10 @@ async function act(a: Action) {
   }
   let after = advance(before, a)
   const staked = riding()
-  // Held on to, because the last action settles it before it is cheered.
-  const ride = staked ? vault.ride : null
-  if (staked) log(after.seed, after.actions)
+  if (staked) {
+    rode = vault.ride
+    log(after.seed, after.actions)
+  }
   busy = true
   live = before.phase === 'setup' && a.type === 'drop'
   pending =
@@ -525,7 +529,7 @@ async function act(a: Action) {
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
   try {
-    const nudge = await animate(before, after, { plain: cheer(before, after, ride).plain })
+    const nudge = await animate(before, after, { plain: cheer(before, after, rode).plain })
     // The display previews the unnudged ball. Only the chosen one is scored.
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
   } finally {
@@ -542,7 +546,7 @@ async function act(a: Action) {
   if (!after.practice) party.publish(after)
   stats(after)
   if (added) gain(added)
-  const { show, label, plain, mood } = cheer(before, after, ride)
+  const { show, label, plain, mood } = cheer(before, after, rode)
   // Coins in the air mean chips won.
   const bits = plain ? 'sparks' : 'coins'
   bandit.react(mood)
@@ -552,7 +556,16 @@ async function act(a: Action) {
     await celebrate({ points: added, label, tier: show, reduced })
     if (run !== epoch) return
     busy = false
-  } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, bits)
+  } else if (added && physical(before)) {
+    burst($('.face'), 0.5, 0.92, bits)
+    // The results page would cover the last points in the same instant.
+    if (plain && after.phase === 'done') {
+      busy = true
+      await new Promise((r) => setTimeout(r, 900))
+      if (run !== epoch) return
+      busy = false
+    }
+  }
   if (after.phase === 'doors' || after.phase === 'done') {
     present(after)
     return
@@ -612,7 +625,7 @@ async function watch(g: Game, i: number, film = false) {
     run = epoch,
     points = total(after) - total(before),
     // One's own heist sounds the way it did when the chips were on it.
-    { plain } = cheer(before, after, g === game ? receipt : null)
+    { plain } = cheer(before, after, g === game ? rode : null)
   close()
   watching = true
   busy = true

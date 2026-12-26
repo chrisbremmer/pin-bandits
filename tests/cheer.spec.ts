@@ -207,6 +207,48 @@ test('a replay is as quiet as its heist was, and a rival’s plays as ever', asy
   expect(seen).toContain('gold')
 })
 
+test('the last points of a loss are seen before the page that says so', async ({ page }) => {
+  const [code, stake] = losing.getaway
+  const { run } = await resume(page, code, 5, { stake })
+  await page.evaluate(() => {
+    const at: Record<string, number> = {}
+    new MutationObserver(() => {
+      for (const what of ['.gain', 'dialog[open]'])
+        if (document.querySelector(what)) at[what] ??= performance.now()
+      document.body.dataset.pause = String(at['dialog[open]'] - at['.gain'])
+    }).observe(document.querySelector('#app')!, { subtree: true, childList: true, attributes: true })
+  })
+  await perform(page, run.actions[5])
+  await expect(page.locator('dialog[open]')).toContainText('The house wins')
+  expect(Number(await page.locator('body').getAttribute('data-pause'))).toBeGreaterThan(700)
+})
+
+test('a loss that another tab has settled is not cheered either', async ({ page, context }) => {
+  const [code, stake] = losing.chase
+  const last = decode(code).actions.length - 1
+  const { run } = await resume(page, code, last - 1, { stake })
+  const other = await context.newPage()
+  await other.emulateMedia({ reducedMotion: 'reduce' })
+  await other.goto('/')
+  const lane = (p: Page, i: number) =>
+    p.locator('#room .pb-lane').nth((run.actions[i] as { lane: number }).lane)
+  await expect(lane(other, last - 1)).toBeVisible({ timeout: 15000 })
+  await lane(page, last - 1).click()
+  // The other tab takes the log over at once and plays the end of it first.
+  await other.waitForTimeout(400)
+  await lane(other, last).click()
+  await expect(other.locator('dialog[open]')).toContainText('The house wins', { timeout: 15000 })
+  await expect(page.locator('#app')).toHaveClass(/flight/)
+  await expect(page.locator('#app:not(.flight)')).toBeVisible({ timeout: 30000 })
+  await page.waitForTimeout(500)
+  await perform(page, run.actions[last])
+  await quiet(page)
+  await forget(page)
+  await command(page, 'watch:you:' + last).click()
+  await expect(page.locator('dialog[open]')).toBeVisible({ timeout: 30000 })
+  await quiet(page)
+})
+
 test('practice still cheers points by their size', async ({ page }) => {
   // Chips on another heist do not quiet it.
   await resume(page, losing.wheel[0], 5)
