@@ -110,3 +110,28 @@ test('the button at the foot of a card stands on a strip only while the card pas
   await expect.poll(strip).toBe(0)
   expect(errors).toEqual([])
 })
+
+test('a ring stands round a button for whoever walks with Tab, and for nobody else', async ({ page }) => {
+  await page.goto('/#job')
+  const first = command(page, 'job:start'),
+    ring = (at: Locator) => at.evaluate((el) => getComputedStyle(el).outlineStyle)
+  // The keyboard starts on this button, and nobody has touched it yet.
+  await expect(first).toBeFocused({ timeout: 30000 })
+  expect(await ring(first)).toBe('none')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(first).toBeFocused()
+  expect(await ring(first)).toBe('solid')
+  // It goes along to the next card, until somebody taps.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.jobplate')).toBeVisible()
+  await command(page, 'options').focus()
+  await page.keyboard.press('Enter')
+  const close = page.locator('dialog[open] [data-cmd="close"]')
+  await expect(close).toBeFocused()
+  expect(await ring(close)).toBe('solid')
+  await close.click()
+  await command(page, 'options').click()
+  await expect(close).toBeFocused()
+  expect(await ring(close)).toBe('none')
+})

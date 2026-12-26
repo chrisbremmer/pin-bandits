@@ -87,6 +87,10 @@ select:focus-visible {
   outline: 3px solid #6efbea;
   outline-offset: 2px;
 }
+/* Only whoever walks the buttons with Tab is shown a ring. */
+html:not(.walking) :is(button, summary, select):focus-visible {
+  outline: 0;
+}
 #vault {
   position: relative;
   padding: 3.1%;
