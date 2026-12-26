@@ -1021,6 +1021,11 @@ test('a vault that is lost can be called off from the job sheet, which says what
   await tap(page, 'job:sheet')
   await expect(command(page, 'job:quit')).toHaveCount(0)
   await tap(page, 'job:next')
+  // Escape puts the sheet away like any other card.
+  await tap(page, 'job:sheet')
+  await expect(command(page, 'job:next')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
   const first = await sheet(page)
   await perform(page, command(page, 'drop'))
   await tap(page, 'job:sheet')
