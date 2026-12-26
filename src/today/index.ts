@@ -1625,10 +1625,10 @@ export function createToday(house: House, ticket: HTMLElement) {
     const { scrollTop } = row
     // The fade takes room itself, so it is off while the names are measured. Nobody sees that.
     row.classList.remove('more')
-    const more = row.classList.toggle('more', row.scrollHeight > row.clientHeight + 1)
+    row.classList.toggle('more', row.scrollHeight > row.clientHeight + 1)
     row.scrollTop = scrollTop
     // The one long row of a phone stays where the thumb has slid it.
-    if (more || !resized)
+    if (!resized || row.scrollWidth <= row.clientWidth)
       row.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   addEventListener('resize', () => room(true))
