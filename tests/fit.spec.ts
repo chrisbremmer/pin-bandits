@@ -111,6 +111,35 @@ test('the button at the foot of a card stands on a strip only while the card pas
   expect(errors).toEqual([])
 })
 
+test('Drop is whole on a phone on its side, between the bars of its browser', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 342 })
+  const errors = await open(page, 2)
+  const menu = page.locator('nav button:visible')
+  await expect(page.locator('.jobplate')).toBeVisible({ timeout: 30000 })
+  for (const [width, height] of [
+    [844, 342],
+    [896, 364],
+    [812, 325],
+    [667, 331],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const on = `${width}x${height}`
+    // With the brass round it.
+    const drop = await box(command(page, 'drop'))
+    expect(drop.y + drop.height + 5, on).toBeLessThanOrEqual(height)
+    // The menu has made room for it, and lies over nothing either.
+    await expect(menu).toHaveCount(2)
+    const sign = await box(page.locator('.brand'))
+    for (const button of await menu.all()) {
+      await expect(button, on).toBeInViewport({ ratio: 1 })
+      const { x, y, width, height: tall } = await box(button)
+      expect(y + tall, on).toBeLessThanOrEqual(sign.y + 8)
+      expect(x + width, on).toBeLessThan((await box(page.locator('#vault'))).x)
+    }
+  }
+  expect(errors).toEqual([])
+})
+
 test('a ring stands round a button for whoever walks with Tab, and for nobody else', async ({ page }) => {
   await page.goto('/#job')
   const first = command(page, 'job:start'),
