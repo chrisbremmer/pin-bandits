@@ -155,6 +155,8 @@ test('a duel stays sealed, streams to a watcher, ties honestly and offers a rema
   await expect(room(vi, 'roster')).toContainText('Drop 1 of 4')
 
   for (let i = 0; i < 4; i++) await move(bo, 'drop')
+  // No chips ride on a round, so its doors speak of points.
+  await expect(bo.locator('dialog[open] .door .odds').first()).toHaveText(/^Pays .* half of the time$/)
   await move(bo, 'choose:getaway')
   // Ada learns that Bo is on a bonus, and nothing about which or how.
   await expect(plate(ada)).toContainText('On the bonus')
@@ -319,8 +321,6 @@ test('party, solo and practice never trap or free-ride each other', async ({ bro
   await ada.locator('[data-cmd=drop]').click()
   await plate(ada).click()
   await expect(ada.locator('dialog[open] .door').first()).toBeVisible({ timeout: 30000 })
-  // No chips ride on a round, so its doors speak of points.
-  await expect(ada.locator('dialog[open] .door .odds').first()).toHaveText(/^Pays .* half of the time$/)
   await ada.waitForTimeout(250)
   await ada.locator('[data-cmd="choose:getaway"]').click()
   await expect(ada.locator('#app')).toHaveAttribute('data-phase', 'getaway')
