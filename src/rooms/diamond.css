@@ -110,6 +110,9 @@
 .pb-wave {
   animation: pb-hop 0.6s calc(var(--i) * 45ms) both;
 }
+.pb-plain .pb-wave {
+  animation: none;
+}
 .pb-shimmer::before,
 .pb-socket.glow::before,
 .pb-socket.watch::before {

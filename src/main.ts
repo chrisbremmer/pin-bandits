@@ -24,6 +24,7 @@ import { sound } from './sound'
 import { canRecord, playCard, record, saveClip, shareClip, type Clip } from './clips'
 import { party } from './party'
 import * as bank from './bank'
+import { cheer } from './cheer'
 import {
   bankPanel,
   brokePanel,
@@ -468,7 +469,7 @@ function result() {
   }
 }
 let cashed = false
-type Show = { slow?: boolean; onFrame?: (canvas: HTMLCanvasElement) => void }
+type Show = { plain?: boolean; slow?: boolean; onFrame?: (canvas: HTMLCanvasElement) => void }
 async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 | 0 | 1> {
   if (after.paths.length) {
     const hits = new Set(before.phase === 'setup' ? before.tags : before.hits)
@@ -492,11 +493,10 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
       },
     )
   }
-  if (!physical(before) && before.phase !== 'doors') await reveal($('#room'), before, after, reduced)
+  if (!physical(before) && before.phase !== 'doors')
+    await reveal($('#room'), before, after, reduced, show.plain)
   return 0
 }
-// Thresholds follow one action's real award, never how close it came.
-const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0
 // The staked ball in the air. A nudge is written down the moment it lands.
 let pending: { seed: number; actions: Action[]; drop: Extract<Action, { type: 'drop' }> } | undefined
@@ -514,6 +514,8 @@ async function act(a: Action) {
   }
   let after = advance(before, a)
   const staked = riding()
+  // Held on to, because the last action settles it before it is cheered.
+  const ride = staked ? vault.ride : null
   if (staked) log(after.seed, after.actions)
   busy = true
   live = before.phase === 'setup' && a.type === 'drop'
@@ -523,7 +525,7 @@ async function act(a: Action) {
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
   try {
-    const nudge = await animate(before, after)
+    const nudge = await animate(before, after, { plain: cheer(before, after, ride).plain })
     // The display previews the unnudged ball. Only the chosen one is scored.
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
   } finally {
@@ -540,19 +542,17 @@ async function act(a: Action) {
   if (!after.practice) party.publish(after)
   stats(after)
   if (added) gain(added)
-  bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
-  if (tier(added)) {
+  const { show, label, plain, mood } = cheer(before, after, ride)
+  // Coins in the air mean chips won.
+  const bits = plain ? 'sparks' : 'coins'
+  bandit.react(mood)
+  if (show) {
     busy = true
-    sound.play(tier(added) > 1 ? 'fanfare' : 'win')
-    await celebrate({
-      points: added,
-      label: after.phase === 'done' ? titles[after.mode!] : (after.events.at(-1)?.label ?? 'Big haul'),
-      tier: tier(added) as 1 | 2 | 3,
-      reduced,
-    })
+    sound.play(show > 1 ? 'fanfare' : 'win')
+    await celebrate({ points: added, label, tier: show, reduced })
     if (run !== epoch) return
     busy = false
-  } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, 'coins')
+  } else if (added && physical(before)) burst($('.face'), 0.5, 0.92, bits)
   if (after.phase === 'doors' || after.phase === 'done') {
     present(after)
     return
@@ -565,6 +565,7 @@ async function act(a: Action) {
       $('.face'),
       after.mode === 'motherlode' && after.phase === 'reels' ? 'motherlode' : after.phase,
       reduced,
+      bits,
     )
     if (run !== epoch) return
     busy = false
@@ -609,7 +610,9 @@ async function watch(g: Game, i: number, film = false) {
     after = frames[i + 1],
     a = g.actions[i],
     run = epoch,
-    points = total(after) - total(before)
+    points = total(after) - total(before),
+    // One's own heist sounds the way it did when the chips were on it.
+    { plain } = cheer(before, after, g === game ? receipt : null)
   close()
   watching = true
   busy = true
@@ -636,6 +639,7 @@ async function watch(g: Game, i: number, film = false) {
         let tape: ReturnType<typeof record> | undefined
         try {
           await animate(before, after, {
+            plain,
             slow: true,
             onFrame: (canvas) => {
               tape ??= record({ ...meta, canvas, audio })
@@ -648,17 +652,17 @@ async function watch(g: Game, i: number, film = false) {
           throw e
         }
       } else {
-        const card = playCard({ ...meta, lines })
+        const card = playCard({ ...meta, lines, plain })
         const tape = record({ ...meta, canvas: card.canvas, audio })
         try {
-          await Promise.all([card.play(() => tape.frame()), animate(before, after)])
+          await Promise.all([card.play(() => tape.frame()), animate(before, after, { plain })])
           clip = await tape.stop()
         } catch (e) {
           tape.cancel()
           throw e
         }
       }
-    } else await animate(before, after, { slow: true })
+    } else await animate(before, after, { plain, slow: true })
   } catch (e) {
     if (!film) throw e
     console.warn('Clip failed', e)

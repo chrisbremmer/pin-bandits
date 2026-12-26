@@ -234,7 +234,7 @@ export const lock: Reveal = async (host, before, after, fx) => {
       el.style.setProperty('--i', String(i))
       el.classList.add('pb-wave')
     })
-    spray(host, 50, 42, 'ice', 20, 50)
+    if (!fx.plain) spray(host, 50, 42, 'ice', 20, 50)
     if (!(await fx.count(line, total, after.bonus, 900))) return
     if (!(await fx.wait(420))) return
   }
@@ -244,7 +244,7 @@ export const lock: Reveal = async (host, before, after, fx) => {
   if (done) {
     if (!full && after.bonus >= 800) {
       fx.sound('fanfare')
-      spray(host, 50, 42, 'ice', 16, 46)
+      if (!fx.plain) spray(host, 50, 42, 'ice', 16, 46)
     }
     readout(host, `${full ? 'Full tray' : plural(d.count(after.tray), 'diamond')} · ${after.bonus} pts`)
     await fx.hold(1150)

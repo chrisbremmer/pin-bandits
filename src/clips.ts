@@ -34,6 +34,8 @@ export interface CardOptions {
   score: number
   venue: number | string
   reduced?: boolean
+  /** Leaves out the coins, for a heist that had not won any chips yet. */
+  plain?: boolean
 }
 export interface PlayCard {
   canvas: HTMLCanvasElement
@@ -744,7 +746,7 @@ export function playCard(o: CardOptions): PlayCard {
     rivet(c, 546, 55, 7)
     // Coins hop out as the total lands. They fall once and are gone.
     const burst = (t - counted + 250) / 1000
-    if (!still && burst > 0 && burst < 1.3)
+    if (!still && !o.plain && burst > 0 && burst < 1.3)
       for (let i = 0; i < 18; i++) {
         const a = (i * 2.399) % turn,
           speed = 210 + ((i * 97) % 170)
