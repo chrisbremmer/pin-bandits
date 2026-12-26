@@ -412,8 +412,11 @@ test('a double tap in the crew room neither drops a ball nor leaves the crew', a
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   await join(browser, code, 'Bo', phone)
   const twice = async (on: Locator) => {
-    const box = (await on.boundingBox())!
-    const tap = () => ada.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    // The crew page is drawn anew with every bit of news, so a button may be gone for a moment.
+    let box: Awaited<ReturnType<Locator['boundingBox']>> = null
+    await expect.poll(async () => (box = await on.boundingBox())).toBeTruthy()
+    const { x, y, width, height } = box!
+    const tap = () => ada.touchscreen.tap(x + width / 2, y + height / 2)
     await tap()
     await ada.waitForTimeout(150)
     await tap()

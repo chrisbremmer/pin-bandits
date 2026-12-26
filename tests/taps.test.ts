@@ -101,8 +101,8 @@ test('a tap made before the page was drawn anew counts as early', () => {
 
 test('keys wait on a button that the page put under them, and not on the one pressed last', () => {
   const next = button('fresh')
-  assert.equal(early(500, 101, next, drop), true)
-  assert.equal(early(501, 101, next, drop), false)
+  assert.equal(early(100 + settle, 101, next, drop), true)
+  assert.equal(early(101 + settle, 101, next, drop), false)
   assert.equal(early(200, 101, next, button('fresh')), false)
   // Tab brought the player here.
   assert.equal(early(200, -Infinity, next, drop), false)
