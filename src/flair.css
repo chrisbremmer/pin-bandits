@@ -624,10 +624,12 @@
     linear-gradient(90deg, #0000 30%, #040a1ae6 47% 53%, #0000 70%),
     linear-gradient(#06112222, #06112210 40%, #02091055);
 }
+/* The dark band stays: it covers the line where the two views meet. */
 [data-phase='gold'] > .lights > .lt-shade,
 [data-phase='gild'] > .lights > .lt-shade {
   background:
-    radial-gradient(ellipse at 50% 60%, #ffae2a55, #0000 70%), linear-gradient(#5a2c0055, #1a080066);
+    radial-gradient(ellipse at 50% 60%, #ffae2a55, #0000 70%),
+    linear-gradient(90deg, #0000 30%, #040a1ae6 47% 53%, #0000 70%), linear-gradient(#5a2c0055, #1a080066);
 }
 .lt-glow {
   position: absolute;
