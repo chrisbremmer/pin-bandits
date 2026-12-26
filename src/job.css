@@ -1792,6 +1792,17 @@ dialog:has(.gadgets, .docket):after {
     font-size: 14px;
   }
 }
+/* Between a browser's own bars Drop would be pushed off the foot of the screen. The two buttons
+ * of the menu hang over the sign instead, on the other side of the board. */
+@media (orientation: landscape) and (max-height: 380px) {
+  #app:has(.jobplate) nav {
+    position: absolute;
+    top: calc(50% - 50dvh + 4px);
+    left: calc(var(--side) / -2 - var(--cab) - 5.2vw);
+    margin: 0;
+    translate: -50%;
+  }
+}
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
   .jobplate {
     gap: 1px 3px;

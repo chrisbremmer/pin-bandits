@@ -222,9 +222,17 @@ function pop(html: string, kind: string, closable = true) {
   if (!closable && !busy) dialog.insertAdjacentHTML('beforeend', preview.ticket())
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
-  if (!dialog.open) dialog.showModal()
+  let first = dialog.querySelector<HTMLElement>('[autofocus]')
+  if (!dialog.open) {
+    // The browser would focus a button by itself and scroll down to it, Safari only once the card
+    // is on the screen. It finds none to focus, and the card opens at its top.
+    dialog.inert = true
+    dialog.showModal()
+    dialog.inert = false
+    first ??= dialog.querySelector('button:enabled, summary, input, video')
+  }
   // A card printed over another one would leave the keyboard nowhere.
-  else dialog.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true })
+  first?.focus({ preventScroll: true })
   dialog.scrollTop = 0
 }
 function close() {
@@ -1480,9 +1488,15 @@ app.addEventListener('change', (e) => {
 // Whoever walks the buttons with Tab presses them with Space. For everybody else Space
 // is Drop, also when a click or a closed card has left the focus on a button.
 let walking = false
-addEventListener('pointerdown', () => (walking = false), true)
+/** Nobody else needs a ring round what has the focus. Safari would draw one after a tap as well. */
+function walk(on: boolean) {
+  walking = on
+  document.documentElement.classList.toggle('walking', on)
+}
+addEventListener('pointerdown', () => walk(false), true)
+// Before the party, which keeps its keys to itself.
+addEventListener('keydown', (e) => e.key === 'Tab' && walk(true), true)
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Tab') walking = true
   if (party.isOpen()) return
   if (live && !dialog.open && ['ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
     if (e.key === 'ArrowDown' && !game.physics) return
