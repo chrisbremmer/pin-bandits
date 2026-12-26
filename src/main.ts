@@ -42,6 +42,7 @@ import './finishes.css'
 import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
+import { guard } from './taps'
 import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
@@ -171,7 +172,18 @@ function pop(html: string, kind: string, closable = true) {
   dialog.innerHTML = (closable ? btn('close', icon('X'), 'round close', 'aria-label="Close"') : '') + html
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
+  // A key meant for the last ball must not find a door or Double down in focus.
+  const lead = kind === 'doors' ? h : null
+  if (lead) {
+    lead.tabIndex = -1
+    lead.autofocus = true
+    // Nor scroll the card away under itself.
+    lead.onkeydown = (e) => {
+      if (e.key === ' ') e.preventDefault()
+    }
+  }
   if (!dialog.open) dialog.showModal()
+  lead?.focus({ preventScroll: true })
   dialog.scrollTop = 0
 }
 function close() {
@@ -1031,6 +1043,7 @@ function go(id: string) {
       break
   }
 }
+guard()
 app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
   if (el && game) go(el.dataset.cmd!)
