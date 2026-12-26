@@ -2,7 +2,7 @@
 // whatever has come up where the first half landed.
 
 /** How long a control that came up under the finger takes no press, in ms. */
-export const settle = 400
+export const settle = 300
 /** How far the second half of a double tap may stray, in px. No smaller than this, a
  * control within reach always lies under one of the points below. */
 export const reach = 40
