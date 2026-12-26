@@ -146,6 +146,130 @@ for (const size of sizes)
     })
   }
 
+for (const size of sizes)
+  test(`Double down twice at its lower edge takes no door, ${size.name}`, async ({ browser, baseURL }) => {
+    // Four balls down the middle leave the first door just below the finger.
+    const page = await open(browser, baseURL, size)
+    for (let n = 1; n <= 4; n++) {
+      await breathe(page)
+      await command(page, 'drop').dispatchEvent('click')
+      await expect(flying(page)).toHaveCount(1)
+      await page.waitForTimeout(200)
+      await command(page, 'skip').dispatchEvent('click')
+      await expect(landed(page)).toBeVisible()
+    }
+    await expect(command(page, 'raise')).toBeVisible()
+    await page.waitForTimeout(600)
+    await taps(page, command(page, 'raise'), size.touch, [120], [0.5, 0.95])
+    await page.waitForTimeout(300)
+    expect([await acts(page), (await saved(page)).ride?.raised]).toEqual([4, true])
+    await page.close()
+  })
+
+test('a third tap is held back though the second one slipped off the button', async ({
+  browser,
+  baseURL,
+}) => {
+  // The second one falls just above what has come up, the third one on it.
+  for (const [size, id, at, slips] of [
+    [
+      sizes[1],
+      'skip',
+      [0.5, 0.5],
+      [
+        [8, -8],
+        [-8, 7],
+      ],
+    ],
+    [
+      sizes[2],
+      'drop',
+      [0.15, 0.4],
+      [
+        [0, -7],
+        [0, 6],
+      ],
+    ],
+  ] as const) {
+    const page = await open(browser, baseURL, size)
+    if (id === 'skip') {
+      await command(page, 'drop').dispatchEvent('click')
+      await page.waitForTimeout(600)
+    }
+    const box = (await command(page, id).boundingBox())!
+    for (const [dx, dy] of [[0, 0], ...slips]) {
+      const x = box.x + box.width * at[0] + dx,
+        y = box.y + box.height * at[1] + dy
+      if (size.touch) await page.touchscreen.tap(x, y)
+      else await page.mouse.click(x, y)
+      await page.waitForTimeout(70)
+    }
+    await page.waitForTimeout(300)
+    const { actions } = await run(page)
+    expect([size.name, actions.length, actions[0].nudge]).toEqual([size.name, 1, undefined])
+    await page.close()
+  }
+})
+
+test('a finger that rests on Skip while the ball lands throws no other', async ({
+  browser,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be told to rest a finger')
+  const page = await open(browser, baseURL, sizes[0])
+  const cdp = await page.context().newCDPSession(page)
+  const box = (await command(page, 'drop').boundingBox())!
+  const [x, y] = [box.x + box.width * 0.7, box.y + box.height / 2]
+  await page.touchscreen.tap(x, y)
+  await page.waitForTimeout(600)
+  expect(await acts(page)).toBe(1)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  // Lands the ball without the finger, as its own fall would.
+  await command(page, 'skip').dispatchEvent('click')
+  await expect(flying(page)).toHaveCount(0)
+  // Past the short guard against a skip that lands late.
+  await page.waitForTimeout(180)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(200)
+  expect(await acts(page)).toBe(1)
+  await breathe(page)
+  await page.touchscreen.tap(x, y)
+  await expect.poll(() => acts(page)).toBe(2)
+  await page.close()
+})
+
+test('a tap beside a button counts for the button that the browser finds near it', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await open(browser, baseURL, sizes[0])
+  const box = (await command(page, 'drop').boundingBox())!
+  const [x, y] = [box.x + box.width * 0.7, box.y + box.height / 2]
+  // Safari tells the page about the button at the click only.
+  const beside = (id: string) =>
+    command(page, id).evaluate(
+      (button, [clientX, clientY]) => {
+        const at = { bubbles: true, cancelable: true, clientX, clientY, detail: 1 }
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { ...at, isPrimary: true }))
+        document.body.dispatchEvent(new PointerEvent('pointerup', { ...at, isPrimary: true }))
+        button.dispatchEvent(new MouseEvent('click', at))
+      },
+      [x, y],
+    )
+  await beside('drop')
+  await expect(flying(page)).toHaveCount(1)
+  await page.waitForTimeout(120)
+  await beside('skip')
+  await page.waitForTimeout(200)
+  await expect(flying(page)).toHaveCount(1)
+  await breathe(page)
+  await beside('skip')
+  await expect(flying(page)).toHaveCount(0)
+  expect(await acts(page)).toBe(1)
+  await page.close()
+})
+
 test('what is pressed on purpose answers at once', async ({ browser, baseURL }) => {
   for (const size of sizes) {
     const page = await open(browser, baseURL, size)

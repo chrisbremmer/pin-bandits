@@ -6,6 +6,8 @@ export const settle = 400
 /** How far the second half of a double tap may stray, in px. No smaller than this, a
  * control within reach always lies under one of the points below. */
 export const reach = 40
+/** How far it strays when the finger means to stay where it was. */
+const still = 15
 export const points = [0, -reach, reach].flatMap((y) => [0, -reach, reach].map((x) => [x, y] as const))
 
 /** The page is redrawn all the time, so a control is known by its name as well. */
@@ -32,13 +34,18 @@ export class Press {
   look(now: number, around: Seen[]) {
     this.seen = around.map((what, i) => {
       const old = this.seen[i]
-      return { what, since: same(what, old.what) ? old.since : now }
+      return { what, since: same(what, old.what) || (!what && !old.what) ? old.since : now }
     })
+  }
+  far(x: number, y: number) {
+    return Math.max(Math.abs(x - this.x), Math.abs(y - this.y))
   }
   /** Whether a tap is the second half of a double tap, on something that was not there for the first. */
   stray(x: number, y: number, now: number, hit: Seen) {
-    if (Math.max(Math.abs(x - this.x), Math.abs(y - this.y)) > reach) return false
+    if (this.far(x, y) > reach) return false
     const since = this.seen.filter((s) => same(s.what, hit)).map((s) => s.since)
+    // Where the pressed button left a gap, the browser hands the tap to a neighbour.
+    if (this.far(x, y) < still) since.push(this.seen[0].since)
     return early(now, Math.max(-Infinity, ...since), hit, this.hit)
   }
 }
@@ -57,7 +64,8 @@ const touched = (at: Element | null) => control(at, 'button,a,input,select,label
 export function guard() {
   let press: Press | undefined,
     frame = 0,
-    stray = false
+    stray = false,
+    down = { at: 0, hit: undefined as Seen }
   const around = (x: number, y: number) =>
     points.map(([dx, dy]) => touched(document.elementFromPoint(x + dx, y + dy)))
   const look = () => press?.look(performance.now(), around(press.x, press.y))
@@ -81,11 +89,16 @@ export function guard() {
       // A slow phone can deliver both taps before it draws anything in between.
       if (press && now - press.at < settle) look()
       const early = !!press?.stray(x, y, now, hit)
-      if (e.isPrimary) stray = early
+      if (e.isPrimary) {
+        stray = early
+        down = { at: now, hit }
+      }
       if (early) {
         press!.at = now
         swallow(e)
-      } else press = new Press(x, y, now, hit, around(x, y))
+      } else if (hit || !press || now - press.at >= settle || press.far(x, y) > reach)
+        // A tap that slips onto nothing leaves the press before it standing.
+        press = new Press(x, y, now, hit, around(x, y))
       watch()
     },
     true,
@@ -95,6 +108,13 @@ export function guard() {
     (e) => {
       // Keys and scripts click without a finger.
       if (!e.detail) return
+      // The finger may have come down on something else: the ball lands while it rests on
+      // Skip, or the browser looks for a button near a tap that hit none.
+      const hit = touched(e.target as Element)
+      if (!same(hit, down.hit)) {
+        look()
+        stray ||= !!press?.stray(e.clientX, e.clientY, down.at, hit)
+      }
       // The page answers the click, not the press, and a finger may rest in between.
       if (press) press.at = e.timeStamp
       watch()
@@ -111,6 +131,7 @@ export function guard() {
   })
 
   // Keys press whatever has the focus. Where the page put it there, the same wait holds.
+  // A key and then a finger on the same spot are two presses, not a double one.
   let last = { what: undefined as Seen, at: -Infinity },
     placed = -Infinity,
     own = false,

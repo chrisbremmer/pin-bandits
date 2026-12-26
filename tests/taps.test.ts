@@ -66,6 +66,26 @@ test('a door that moves up under the finger waits, though its lower half was nea
   assert.equal(p.stray(200, 610, 8 + settle, door), false)
 })
 
+test('a gap where the pressed button was makes its neighbours wait too', () => {
+  const raise = button('raise'),
+    door = button('choose:wheel')
+  const under = (centre?: Control) => points.map(([x, y]) => (y > 0 ? door : x || y ? undefined : centre))
+  const p = new Press(200, 600, 0, raise, under(raise))
+  p.look(8, under())
+  // The gap is as old as it is, however often somebody looks.
+  p.look(300, under())
+  assert.equal(p.stray(200, 604, 300, door), true)
+  assert.equal(p.stray(200, 604, 8 + settle, door), false)
+  assert.equal(p.stray(200, 630, 300, door), false)
+})
+
+test('a near miss does not hold back the button it missed', () => {
+  const beside = points.map(([x]) => (x > 0 ? drop : undefined))
+  const p = new Press(200, 600, 0, undefined, beside)
+  p.look(100, beside)
+  assert.equal(p.stray(208, 600, 120, drop), false)
+})
+
 test('a tap on nothing is never swallowed, and what it uncovers waits', () => {
   const p = new Press(200, 600, 0, undefined, all())
   assert.equal(p.stray(200, 600, 50, undefined), false)
