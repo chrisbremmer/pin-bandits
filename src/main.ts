@@ -869,14 +869,43 @@ async function crate() {
 let from = '',
   offer: Save | undefined
 /** The save that was here before the last one was brought back. */
-function before() {
+function before(): (Save & { then: string }) | undefined {
   try {
-    const old = JSON.parse(read('pb-undo') ?? '')
-    if (bank.health(old.bank) === 'ok')
-      return { bank: bank.load(old.bank), wardrobe: loadWardrobe(old.wardrobe), run: old.run }
+    const old = JSON.parse(read('pb-undo') ?? ''),
+      chips = JSON.stringify(old.bank)
+    if (bank.health(chips) === 'ok')
+      return { ...old, bank: bank.load(chips), wardrobe: loadWardrobe(JSON.stringify(old.wardrobe)) }
   } catch {
     /* nothing to undo */
   }
+}
+/** Changes with every heist that is bought or finished, and with nothing else. */
+const played = (b: bank.Bank) => b.heists + ':' + b.seen.at(-1)
+/** The way back, if nothing was played on the save brought back last. Whoever
+ * pastes the wrong save first must not lose their own with the second. */
+function wayBack() {
+  const old = before()
+  return old?.then === played(vault) ? old : undefined
+}
+/** Stores the way back, but only if what comes next fits in this browser too. */
+function secure(next: Save) {
+  const old = wayBack() ?? { day: bank.today(), bank: vault, wardrobe, run: lastRun() }
+  const text = JSON.stringify({ ...old, then: played(next.bank) })
+  const room = JSON.stringify([next, vault.antes]).length + 100
+  try {
+    localStorage.getItem('pb-undo')
+  } catch {
+    // Blocked storage: this visit lives in memory alone.
+    save('pb-undo', text)
+    return true
+  }
+  try {
+    localStorage.setItem('pb-undo', text + ' '.repeat(room))
+  } catch {
+    return false
+  }
+  save('pb-undo', text)
+  return true
 }
 function savePage(said?: string) {
   if (outdated) {
@@ -889,7 +918,7 @@ function savePage(said?: string) {
 }
 function leaveSave() {
   if (from === 'intro') pop(intro(vault), 'intro')
-  else if (from === 'unread') pop(unreadPanel(found[0] === 'broken'), 'unread')
+  else if (from === 'unread') pop(unreadPanel(found[0] === 'broken', found[1] === 'broken'), 'unread')
   else if (from === 'bank' || from === 'options') go(from)
   else {
     modal = ''
@@ -912,12 +941,12 @@ async function copyOut(text: string) {
   line.scrollIntoView({ block: 'nearest' })
 }
 /** Everything a player owns is swapped at once. Antes belong to parties joined
- * from this device, so they stay. `run` is the stored text of the heist. */
-function replace(next: Pick<Save, 'bank' | 'wardrobe'>, run: string | null | undefined) {
+ * from this device, so they stay. */
+function replace(next: Save) {
   vault = { ...next.bank, antes: vault.antes }
   Object.assign(wardrobe, next.wardrobe)
   // The heist first: another tab picks it up when it hears of the bank.
-  save('pb-run', run ?? 'null')
+  save('pb-run', JSON.stringify(next.run ?? null))
   save('pb-wardrobe', saveable(wardrobe))
   bankSave()
   // A challenge that is over must not come up again.
@@ -937,7 +966,9 @@ function replace(next: Pick<Save, 'bank' | 'wardrobe'>, run: string | null | und
 }
 function saving(what?: string) {
   if (what === 'copy') void copyOut(pack({ bank: vault, wardrobe, run: lastRun() }))
-  else if (what === 'unread') void copyOut(unread())
+  else if (what === 'unread')
+    // Antes are listed by the code of the party room, and that is nobody's business.
+    void copyOut(unread().replace(/("antes":\{)[^}]*/g, '$1'))
   else if (what === 'read') {
     const got = unpack(($('#paste') as HTMLTextAreaElement).value)
     if (typeof got === 'string') {
@@ -945,17 +976,18 @@ function saving(what?: string) {
       return
     }
     offer = got
-    pop(comparePanel(got, { bank: vault, wardrobe }), 'save')
+    const old = before()?.bank.chips
+    pop(comparePanel(got, { bank: vault, wardrobe }, wayBack() ? { kept: old } : { gone: old }), 'save')
   } else if (what && (party.active || sealed('pb-bank'))) savePage()
   else if (what === 'take' && offer) {
-    const here = { bank: bank.dump(vault), wardrobe: saveable(wardrobe), run: read('pb-run') }
-    save('pb-undo', JSON.stringify(here))
-    replace(offer, offer.run && JSON.stringify(offer.run))
-  } else if (what === 'undo') {
-    const old = before()
-    if (!old) return
+    if (secure(offer)) replace(offer)
+    else savePage('This browser has no room left, so nothing was changed.')
+  } else if (what === 'undo' && before()) {
+    offer = before()
+    pop(comparePanel(offer!, { bank: vault, wardrobe }, { undo: true }), 'save')
+  } else if (what === 'back' && offer && before()) {
     forget('pb-undo')
-    replace(old, old.run)
+    replace(offer)
   } else savePage()
 }
 function nudge(direction: -1 | 1) {
@@ -1002,6 +1034,8 @@ function go(id: string) {
       saving(arg)
       break
     case 'reload':
+      // The invite left the address at boot, and the newer page needs it.
+      if (invited) history.replaceState(null, '', '#party.' + invited)
       location.reload()
       break
     case 'drop':
@@ -1361,7 +1395,10 @@ async function boot() {
     // Saving sets the unreadable text aside, so it is told only once.
     if (lost.includes('pb-bank')) bankSave()
     if (lost.includes('pb-wardrobe')) save('pb-wardrobe', saveable(wardrobe))
-    pop(outdated ? outdatedPanel() : unreadPanel(found[0] === 'broken'), outdated ? 'outdated' : 'unread')
+    pop(
+      outdated ? outdatedPanel() : unreadPanel(found[0] === 'broken', found[1] === 'broken'),
+      outdated ? 'outdated' : 'unread',
+    )
   } else if (!met && !dialog.open && !party.active) {
     invited = invite ?? ''
     pop(intro(vault), 'intro')

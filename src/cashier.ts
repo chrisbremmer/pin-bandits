@@ -136,7 +136,7 @@ export function bankPanel(b: Bank) {
   <h3>Your record</h3><div class="line">Heists<strong>${n(b.heists)}</strong></div><div class="line">Finished ahead<strong>${n(b.won)}</strong></div>
   <div class="line">Best payout<strong>${pays(b.best)}</strong></div><div class="line">Biggest win<strong>${bank.chips(b.biggest)}</strong></div>
   <div class="line">Highest balance<strong>${bank.chips(b.peak)}</strong></div>
-  <h3>Your save</h3><p>All of this lives only in this browser. Keep a copy, and a lost phone costs you nothing.</p>${button('save', 'Your save')}
+  <h3>Your save</h3><p>All of this lives only in this browser. Keep a copy in case it gets lost.</p>${button('save', 'Your save')}
   <p class="fine">Play chips only. They cannot be bought, sold or cashed out.</p>`
 }
 
@@ -174,10 +174,10 @@ export function fencePanel(b: Bank) {
 /** Copying a save, bringing one back, and the one step back after that. */
 export function savePanel(on: { said?: string; undo?: number; party: boolean; unread: boolean }) {
   return `<h2>Your save</h2>${on.said ? `<p class="said" role="status">${on.said}</p>` : ''}
-  <p>Your chips and looks live only in this browser. Safari on an iPhone clears them after about a week without a visit. A copy brings them back, also on another phone.</p>
+  <p>Your chips and looks live only in this browser. Safari on an iPhone clears them after about a week without a visit. A copy holds what you have today and brings it back, also on another phone. Make a new one now and then.</p>
   ${button('save:copy', 'Copy my save', 'red')}
   <textarea readonly hidden id="copy" rows="4" aria-label="Your save as text"></textarea><p id="copied" role="status"></p>
-  ${on.undo === undefined || on.party ? '' : `<h3>Changed your mind?</h3>${button('save:undo', `Undo: back to ${n(on.undo)} chips from before`)}<p>This drops the save you brought back and anything played since.</p>`}
+  ${on.undo === undefined || on.party ? '' : `<h3>Changed your mind?</h3>${button('save:undo', `Undo: back to ${n(on.undo)} chips from before`)}`}
   <h3>Bring a save back</h3>
   ${
     on.party
@@ -188,30 +188,51 @@ export function savePanel(on: { said?: string; undo?: number; party: boolean; un
   ${on.unread ? `<h3>The save nobody could read</h3><p>It is still kept here as it was. Copy it if you want somebody to look at it.</p>${button('save:unread', 'Copy that text')}` : ''}`
 }
 
+type Holding = Pick<Save, 'bank' | 'wardrobe'>
 const count = (x: number, what: string) => `${n(x)} ${what}${x === 1 ? '' : 's'}`
 const riding = (b: Bank) => (b.ride ? b.ride.stake * (b.ride.raised ? 2 : 1) : 0)
-function holds({ bank: b, wardrobe: w }: Pick<Save, 'bank' | 'wardrobe'>) {
+const looks = ({ bank: b, wardrobe: w }: Holding) => [
+  b.owned.length,
+  outfits.filter((o) => owns(w, o.id)).length,
+]
+function holds(it: Holding, crates: boolean) {
+  const b = it.bank,
+    [wares, suits] = looks(it)
   return [
     count(b.chips, 'chip'),
     ...(b.ride ? [n(riding(b)) + ' more on a heist'] : []),
-    count(b.owned.length, 'look'),
-    count(outfits.filter((o) => owns(w, o.id)).length, 'outfit'),
+    count(wares, 'look'),
+    count(suits, 'outfit'),
+    ...(crates ? [count(b.crates, 'crate')] : []),
     count(b.heists, 'heist'),
   ]
 }
-/** What would replace what. Nothing has changed yet. */
-export function comparePanel(save: Save, here: Pick<Save, 'bank' | 'wardrobe'>) {
+/** What would replace what. Nothing has changed yet. `way.undo` is the step back
+ * itself, `way.kept` and `way.gone` are the chips an earlier way back leads to. */
+export function comparePanel(
+  save: Save,
+  here: Holding,
+  way: { undo?: boolean; kept?: number; gone?: number } = {},
+) {
   const more = save.bank.chips + riding(save.bank) - here.bank.chips - riding(here.bank)
+  const crates = save.bank.crates + here.bank.crates > 0
+  // The red button never leads to less.
+  const poorer = more < 0 || looks(save).some((x, i) => x < looks(here)[i])
   const card = (name: string, lines: string[]) =>
     `<div><b>${name}</b> ${lines.map((x) => `<span>${x}</span>`).join(', ')}</div>`
-  return `<h2>Bring this back?</h2><div class="versus">${card('This save', [...holds(save), 'from ' + longDay(save.day)])}${card('Here now', holds(here))}</div>
-  <p>${more ? `This save has <b>${n(Math.abs(more))} ${more < 0 ? 'fewer' : 'more'}</b> chips than you have here.` : 'Both have the same number of chips.'} It takes the place of everything here. You can undo that once.</p>
-  <div class="actions">${button('save:take', 'Bring it back', more < 0 ? '' : 'red')}${button('save', 'Keep what is here', more < 0 ? 'red' : '')}</div>`
+  const back = way.undo
+    ? 'It drops the save you brought back and anything played since. You cannot take that back.'
+    : way.kept !== undefined
+      ? `It takes the place of everything here. You can still go back to the ${n(way.kept)} chips from before.`
+      : `It takes the place of everything here. You can undo that once${way.gone === undefined ? '' : `, but no longer go back to the ${n(way.gone)} chips from before`}.`
+  return `<h2>${way.undo ? 'Go back to this?' : 'Bring this back?'}</h2><div class="versus">${card(way.undo ? 'Before' : 'This save', [...holds(save, crates), 'from ' + longDay(save.day)])}${card('Here now', holds(here, crates))}</div>
+  <p>${more ? `${way.undo ? 'That is' : 'This save has'} <b>${n(Math.abs(more))} ${more < 0 ? 'fewer' : 'more'}</b> chips than you have here.` : 'Both have the same number of chips.'} ${back}</p>
+  <div class="actions">${button(way.undo ? 'save:back' : 'save:take', way.undo ? 'Go back' : 'Bring it back', poorer ? '' : 'red')}${button('save', 'Keep what is here', poorer ? 'red' : '')}</div>`
 }
 
 /** Told once, when a stored save turns out to be damaged. */
-export const unreadPanel = (chips: boolean) =>
-  `<h2>Save not readable</h2><p>${chips ? 'The chips saved in this browser could not be read, so you start with ' + n(bank.start) + '.' : 'The outfits saved in this browser could not be read, so the wardrobe starts again. Your chips are fine.'}</p>
+export const unreadPanel = (chips: boolean, looks: boolean) =>
+  `<h2>Save not readable</h2><p>${chips ? `The chips${looks ? ' and outfits' : ''} saved in this browser could not be read, so you start again with ${n(bank.start)} chips.` : 'The outfits saved in this browser could not be read, so the wardrobe starts again. Your chips are fine.'}</p>
   <p>The old save is kept as it was, and nothing writes over it. If you ever copied your save, you can bring it back.</p>
   <div class="actions">${button('save', 'Bring a save back', 'red')}${button('close', 'Play on')}</div>`
 

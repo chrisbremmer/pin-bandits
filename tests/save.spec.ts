@@ -146,6 +146,15 @@ test('undo restores everything once, also after a refresh', async ({ browser, ba
   await openSave(page)
   await expect(card(page, 'save:undo')).toHaveText('Undo: back to 4,900 chips from before')
   await card(page, 'save:undo').click()
+  // A slip of the thumb costs nothing: it shows what would go, and red keeps it.
+  await expect(dialog(page)).toContainText('7,400 fewer chips')
+  await expect(dialog(page)).toContainText('You cannot take that back')
+  await expect(card(page, 'save')).toHaveClass(/red/)
+  await expect(card(page, 'save:back')).not.toHaveClass(/red/)
+  expect(await saved(page)).toEqual({ ...rich, antes: { here: 25 } })
+  await card(page, 'save').click()
+  await card(page, 'save:undo').click()
+  await card(page, 'save:back').click()
   await expect(dialog(page)).toContainText('Done. You have 4,900 chips.')
   await expect(card(page, 'save:undo')).toHaveCount(0)
   expect([await saved(page), await stored(page, 'pb-run')]).toEqual(before)
@@ -156,6 +165,82 @@ test('undo restores everything once, also after a refresh', async ({ browser, ba
   await expect(page.locator('#score')).toHaveText(score!, { timeout: 20000 })
   await openSave(page)
   await expect(card(page, 'save:undo')).toHaveCount(0)
+})
+
+test('pasting the wrong save first does not lose the own one', async ({ browser, baseURL }) => {
+  const mine = { ...rich, chips: 50000, peak: 50000, seen: [5, 6] }
+  const page = await phone(browser, baseURL!, { ...met, 'pb-bank': bank.dump(mine) })
+  const holding = (chips: number) => text({ bank: { ...rich, chips } })
+  await openSave(page)
+  await bring(page, holding(300))
+  await expect(dialog(page)).toContainText('You can undo that once.')
+  await card(page, 'save:take').click()
+  // The next one, also after a refresh and with today's gift taken in between.
+  await page.reload()
+  await expect(page.locator('#chips')).toHaveText('300', { timeout: 20000 })
+  await page.locator('.purse').click()
+  await card(page, 'daily').click()
+  await expect.poll(async () => (await saved(page)).daily.rung).toBe(1)
+  await page.reload()
+  await expect(command(page, 'drop')).toBeVisible({ timeout: 20000 })
+  await openSave(page)
+  for (const chips of [700, 800]) {
+    await bring(page, holding(chips))
+    await expect(dialog(page)).toContainText('still go back to the 50,000 chips from before')
+    await card(page, 'save:take').click()
+    await expect(card(page, 'save:undo')).toHaveText('Undo: back to 50,000 chips from before')
+  }
+  // Once something was played, that is what the next undo has to keep.
+  await card(page, 'close').click()
+  await card(page, 'close').click()
+  await drop(page)
+  await openSave(page)
+  await bring(page, holding(900))
+  await expect(dialog(page)).toContainText('no longer go back to the 50,000 chips from before')
+  await card(page, 'save:take').click()
+  await expect(card(page, 'save:undo')).toHaveText('Undo: back to 700 chips from before')
+})
+
+test('the red button never leads to fewer looks, and crates are named', async ({ browser, baseURL }) => {
+  const page = await phone(browser, baseURL!, {
+    ...met,
+    'pb-bank': bank.dump({ ...rich, crates: 9 }),
+    'pb-wardrobe': saveable(rack),
+  })
+  await openSave(page)
+  await bring(page, text({ bank: { ...rich, crates: 0, owned: ['ball-chrome', 'finish-brass'] } }))
+  await expect(dialog(page)).toContainText('0 crates')
+  await expect(dialog(page)).toContainText('9 crates')
+  await expect(card(page, 'save')).toHaveClass(/red/)
+  await expect(card(page, 'save:take')).not.toHaveClass(/red/)
+})
+
+test('a browser without room changes nothing and says so', async ({ browser, baseURL }) => {
+  const mine = bank.dump({ ...rich, chips: 5000 })
+  const page = await phone(browser, baseURL!, { ...met, 'pb-bank': mine })
+  await page.evaluate(() => {
+    for (let n = 1 << 20, i = 0; n > 0;)
+      try {
+        localStorage.setItem('full' + i++, 'x'.repeat(n))
+      } catch {
+        n >>= 1
+      }
+  })
+  await openSave(page)
+  await bring(page, text({ bank: { ...rich, chips: 300 } }))
+  await card(page, 'save:take').click()
+  await expect(dialog(page)).toContainText('no room left, so nothing was changed')
+  await expect(card(page, 'save:undo')).toHaveCount(0)
+  expect(await stored(page, 'pb-bank')).toBe(mine)
+  await expect(page.locator('#chips')).toHaveText('5,000')
+  // With room again it works, and the padding that tested it is gone.
+  await page.evaluate(() =>
+    Object.keys(localStorage).forEach((k) => /^full/.test(k) && localStorage.removeItem(k)),
+  )
+  await bring(page, text({ bank: { ...rich, chips: 300 } }))
+  await card(page, 'save:take').click()
+  await expect(dialog(page)).toContainText('Done. You have 300 chips.')
+  expect(await stored(page, 'pb-undo')).toMatch(/\}$/)
 })
 
 test('a heist on the table travels and stands where it stood', async ({ browser, baseURL }) => {
@@ -234,6 +319,38 @@ test('a broken wardrobe is kept and the chips stay', async ({ browser, baseURL }
   await heist(page)
   expect(await stored(page, 'pb-wardrobe-unread')).toBe(torn)
   expect((await saved(page)).heists).toBe(42)
+})
+
+test('chips and outfits broken together are both told, and room codes stay home', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await phone(browser, baseURL!, {
+    ...met,
+    'pb-bank': bank.dump({ ...rich, antes: { 'ABCDE23456.1': 50 } }).slice(0, -1),
+    'pb-wardrobe': saveable(rack).slice(0, -9),
+  })
+  await expect(dialog(page)).toContainText('The chips and outfits saved in this browser could not be read')
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  await card(page, 'save').click()
+  await card(page, 'save:unread').click()
+  await expect(page.locator('#copy')).toHaveValue(/"chips":12400.*"antes":\{\}\n.*"stats"/)
+  await expect(page.locator('#copy')).not.toHaveValue(/ABCDE23456/)
+  expect(await stored(page, 'pb-bank-unread')).toContain('ABCDE23456')
+})
+
+test('an invite survives the reload that an old page asks for', async ({ browser, baseURL }) => {
+  const page = await phone(
+    browser,
+    baseURL!,
+    { ...met, 'pb-bank': '{"v":2,"chips":77}' },
+    '#party.ABCDE23456',
+  )
+  await expect(dialog(page)).toContainText('newer version of the game')
+  // Stands in for the newer page, which can read what is stored.
+  await page.evaluate((t) => localStorage.setItem('pb-bank', t), bank.dump(rich))
+  await card(page, 'reload').click()
+  await expect(page.locator('#party')).toBeVisible({ timeout: 20000 })
 })
 
 test('a save from a later version is never written over', async ({ browser, baseURL }) => {
@@ -337,6 +454,7 @@ test('a second tab takes over the save that was brought back', async ({ browser,
   await one.bringToFront()
   await openSave(one)
   await card(one, 'save:undo').click()
+  await card(one, 'save:back').click()
   await expect(two.locator('#chips')).toHaveText('900')
   await expect(two.locator('.balls .full')).toHaveCount(3)
 })
