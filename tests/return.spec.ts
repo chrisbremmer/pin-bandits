@@ -8,6 +8,7 @@ import {
   type BrowserContextOptions,
   type Locator,
   type Page,
+  type Request,
 } from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
@@ -117,6 +118,22 @@ async function look(who: Friend, plan: Shot[] = []) {
 }
 const crack = (who: Friend, plan: Shot[]) =>
   who.ask('play', { day: day(), kind: 'crack', actions: plan.map(drop) })
+/** The page asks the league as it comes, and once more when its paper is up. A friend who plays
+ * before the second answers are in would be told of there and then, and not on the next paper. */
+async function settled(page: Page) {
+  const asked = new Set<Request>()
+  let rounds = 0
+  const sent = (r: Request) => {
+    if (!r.url().endsWith('/api/league')) return
+    asked.add(r)
+    // Each round asks for the week once.
+    if (r.postDataJSON().op === 'week') rounds++
+  }
+  const over = (r: Request) => void asked.delete(r)
+  page.on('request', sent).on('requestfinished', over).on('requestfailed', over)
+  await expect.poll(() => rounds > 1 && !asked.size, { timeout: 30000 }).toBe(true)
+  page.off('request', sent).off('requestfinished', over).off('requestfailed', over)
+}
 /** A browser on the clock of the league, as this player if there is one. */
 async function visit(browser: Browser, who?: Friend, options: BrowserContextOptions = {}, hash = '#today') {
   const context = await browser.newContext({
@@ -138,7 +155,7 @@ async function visit(browser: Browser, who?: Friend, options: BrowserContextOpti
     },
     who && JSON.stringify({ id: who.id, token: who.token, name: who.name }),
   )
-  await page.goto(base + '/' + hash)
+  await Promise.all([who && hash === '#today' && settled(page), page.goto(base + '/' + hash)])
   open.push(page)
   return page
 }
@@ -146,7 +163,7 @@ async function visit(browser: Browser, who?: Friend, options: BrowserContextOpti
 async function again(page: Page, after = 0) {
   await page.goto('about:blank')
   if (after) await wait(after)
-  await page.goto(base + '/#today')
+  await Promise.all([settled(page), page.goto(base + '/#today')])
   await expect(dialog(page)).toBeVisible({ timeout: 30000 })
 }
 const under = (page: Page) => page.locator('.tell').last()
