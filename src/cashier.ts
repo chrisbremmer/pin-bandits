@@ -5,6 +5,8 @@ import type { Bank, Receipt, Ware } from './bank'
 import { ballIcon } from './balls'
 import { chipIcon, crateIcon } from './crate'
 import { button, icon } from './panels'
+import { longDay, type Save } from './save'
+import { outfits, owns } from './wardrobe'
 
 const n = (x: number) => x.toLocaleString('en-US')
 const coins = (x: number) => `<span class="coins">${chipIcon()}${bank.chips(x)}</span>`
@@ -40,6 +42,7 @@ export function intro(b: Bank) {
   <ol class="intro">${steps.map(([art, name, text]) => `<li><i>${art}</i><span><b>${name}</b>${text}</span></li>`).join('')}</ol>
   <p class="target">Score over <b>${n(bank.breakEven(table))}</b> to win chips. Hit <b>${n(bank.doubles(table))}</b> to double your buy-in.</p>
   ${button('close', 'Let’s crack it', 'red')}
+  ${button('save', 'Played before? Bring your save back', 'quiet')}
   <p class="aside">Play chips only. The full guide is under ${icon('CircleHelp')}</p>`
 }
 
@@ -133,6 +136,7 @@ export function bankPanel(b: Bank) {
   <h3>Your record</h3><div class="line">Heists<strong>${n(b.heists)}</strong></div><div class="line">Finished ahead<strong>${n(b.won)}</strong></div>
   <div class="line">Best payout<strong>${pays(b.best)}</strong></div><div class="line">Biggest win<strong>${bank.chips(b.biggest)}</strong></div>
   <div class="line">Highest balance<strong>${bank.chips(b.peak)}</strong></div>
+  <h3>Your save</h3><p>All of this lives only in this browser. Keep a copy, and a lost phone costs you nothing.</p>${button('save', 'Your save')}
   <p class="fine">Play chips only. They cannot be bought, sold or cashed out.</p>`
 }
 
@@ -166,6 +170,56 @@ export function fencePanel(b: Bank) {
   return `<h2>The Fence</h2><div class="total balance">${coins(b.chips)}</div><p>Fixed prices, no questions. Looks only, so nothing here changes a score.</p>
   <h3>Balls</h3>${rack('ball')}<h3>Cabinets</h3>${rack('finish')}<div class="actions">${button('wardrobe', 'Wardrobe')}${button('bank', 'The bank')}</div>`
 }
+
+/** Copying a save, bringing one back, and the one step back after that. */
+export function savePanel(on: { said?: string; undo?: number; party: boolean; unread: boolean }) {
+  return `<h2>Your save</h2>${on.said ? `<p class="said" role="status">${on.said}</p>` : ''}
+  <p>Your chips and looks live only in this browser. Safari on an iPhone clears them after about a week without a visit. A copy brings them back, also on another phone.</p>
+  ${button('save:copy', 'Copy my save', 'red')}
+  <textarea readonly hidden id="copy" rows="4" aria-label="Your save as text"></textarea><p id="copied" role="status"></p>
+  ${on.undo === undefined || on.party ? '' : `<h3>Changed your mind?</h3>${button('save:undo', `Undo: back to ${n(on.undo)} chips from before`)}<p>This drops the save you brought back and anything played since.</p>`}
+  <h3>Bring a save back</h3>
+  ${
+    on.party
+      ? '<p>Finish your party round first. Then you can bring a save back.</p>'
+      : `<textarea id="paste" rows="3" placeholder="Paste your save here" aria-label="Paste your save here" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <p id="refused" role="status"></p>${button('save:read', 'Check this save')}<p>You see what is in it first. Nothing changes yet.</p>`
+  }
+  ${on.unread ? `<h3>The save nobody could read</h3><p>It is still kept here as it was. Copy it if you want somebody to look at it.</p>${button('save:unread', 'Copy that text')}` : ''}`
+}
+
+const count = (x: number, what: string) => `${n(x)} ${what}${x === 1 ? '' : 's'}`
+const riding = (b: Bank) => (b.ride ? b.ride.stake * (b.ride.raised ? 2 : 1) : 0)
+function holds({ bank: b, wardrobe: w }: Pick<Save, 'bank' | 'wardrobe'>) {
+  return [
+    count(b.chips, 'chip'),
+    ...(b.ride ? [n(riding(b)) + ' more on a heist'] : []),
+    count(b.owned.length, 'look'),
+    count(outfits.filter((o) => owns(w, o.id)).length, 'outfit'),
+    count(b.heists, 'heist'),
+  ]
+}
+/** What would replace what. Nothing has changed yet. */
+export function comparePanel(save: Save, here: Pick<Save, 'bank' | 'wardrobe'>) {
+  const more = save.bank.chips + riding(save.bank) - here.bank.chips - riding(here.bank)
+  const card = (name: string, lines: string[]) =>
+    `<div><b>${name}</b> ${lines.map((x) => `<span>${x}</span>`).join(', ')}</div>`
+  return `<h2>Bring this back?</h2><div class="versus">${card('This save', [...holds(save), 'from ' + longDay(save.day)])}${card('Here now', holds(here))}</div>
+  <p>${more ? `This save has <b>${n(Math.abs(more))} ${more < 0 ? 'fewer' : 'more'}</b> chips than you have here.` : 'Both have the same number of chips.'} It takes the place of everything here. You can undo that once.</p>
+  <div class="actions">${button('save:take', 'Bring it back', more < 0 ? '' : 'red')}${button('save', 'Keep what is here', more < 0 ? 'red' : '')}</div>`
+}
+
+/** Told once, when a stored save turns out to be damaged. */
+export const unreadPanel = (chips: boolean) =>
+  `<h2>Save not readable</h2><p>${chips ? 'The chips saved in this browser could not be read, so you start with ' + n(bank.start) + '.' : 'The outfits saved in this browser could not be read, so the wardrobe starts again. Your chips are fine.'}</p>
+  <p>The old save is kept as it was, and nothing writes over it. If you ever copied your save, you can bring it back.</p>
+  <div class="actions">${button('save', 'Bring a save back', 'red')}${button('close', 'Play on')}</div>`
+
+/** A newer page has saved here. This one must not write any more. */
+export const outdatedPanel = () =>
+  `<h2>Time to reload</h2><p>Your save is from a newer version of the game than this page. Reload to get it. Your chips are safe.</p>
+  <p>You can play on here, but nothing you win or lose on this page is kept.</p>
+  <div class="actions">${button('reload', 'Reload', 'red')}${button('close', 'Play on')}</div>`
 
 export const brokePanel = () =>
   `<h2>Cleaned out</h2><p>Happens to the best crews. The house stakes you <b>${bank.chips(bank.rescue)}</b> chips, free, as often as you need it.</p>${button('topup', chipIcon() + ' Take ' + bank.chips(bank.rescue), 'red')}`

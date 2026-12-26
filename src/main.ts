@@ -27,14 +27,18 @@ import * as bank from './bank'
 import {
   bankPanel,
   brokePanel,
+  comparePanel,
   doubler,
   fencePanel,
   headline,
   intro,
   nextHeist,
   oddsPanel,
+  outdatedPanel,
   paid,
+  savePanel,
   stakeStrip,
+  unreadPanel,
   wareArt,
 } from './cashier'
 import { chipIcon, openScene, payoutShow } from './crate'
@@ -42,7 +46,17 @@ import './finishes.css'
 import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
-import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
+import { pack, unpack, type Run, type Save } from './save'
+import {
+  earnedPanel,
+  equip,
+  loadWardrobe,
+  recordRun,
+  saveable,
+  trailColors,
+  wardrobeHealth,
+  wardrobePanel,
+} from './wardrobe'
 
 const $ = (s: string) => document.querySelector<HTMLElement>(s)!
 const app = $('#app')
@@ -99,10 +113,69 @@ function read(k: string) {
     return memory.get(k)
   }
 }
+// What a player owns. A page that cannot read it must never write over it.
+const belongings = ['pb-bank', 'pb-wardrobe', 'pb-run']
+/** A newer version of the game has saved here, so this page keeps its hands off. */
+let outdated = false
+const health = (k: string, text: string | null) =>
+  k === 'pb-bank' ? bank.health(text) : k === 'pb-wardrobe' ? wardrobeHealth(text) : 'ok'
+/** Looks at what is stored now, whatever this tab has heard, and says hands off. */
+function sealed(k: string) {
+  if (outdated || !belongings.includes(k)) return outdated && belongings.includes(k)
+  let text: string | null
+  try {
+    if (belongings.some((x) => health(x, localStorage.getItem(x)) === 'newer')) {
+      outdate()
+      return true
+    }
+    text = localStorage.getItem(k)
+  } catch {
+    return false
+  }
+  if (health(k, text) !== 'broken') return false
+  try {
+    setAside(k, text!)
+    return false
+  } catch {
+    return true
+  }
+}
+/** Every unreadable text gets a key of its own. The same text needs only one. */
+function setAside(k: string, text: string) {
+  let at = k + '-unread'
+  for (let i = 2; (localStorage.getItem(at) ?? text) !== text; i++) at = k + '-unread-' + i
+  localStorage.setItem(at, text)
+}
+function unread() {
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => /^pb-(bank|wardrobe)-unread/.test(k))
+      .sort()
+      .map((k) => localStorage.getItem(k))
+      .join('\n')
+  } catch {
+    return ''
+  }
+}
+function outdate() {
+  outdated = true
+  // Boot tells it itself. Later on a ball in the air lands first.
+  const tell = () => (busy ? setTimeout(tell, 300) : pop(outdatedPanel(), 'outdated'))
+  if (game) setTimeout(tell)
+}
 function save(k: string, v: string) {
   memory.set(k, v)
+  if (sealed(k)) return
   try {
     localStorage.setItem(k, v)
+  } catch {
+    /* private mode */
+  }
+}
+function forget(k: string) {
+  memory.delete(k)
+  try {
+    localStorage.removeItem(k)
   } catch {
     /* private mode */
   }
@@ -110,6 +183,8 @@ function save(k: string, v: string) {
 let reduced = read('pb-motion')
   ? read('pb-motion') === '1'
   : matchMedia('(prefers-reduced-motion:reduce)').matches
+const found = belongings.map((k) => health(k, read(k) ?? null))
+outdated = found.includes('newer')
 const wardrobe = loadWardrobe(read('pb-wardrobe'))
 let vault = bank.load(read('pb-bank'))
 let receipt: bank.Receipt | undefined
@@ -119,18 +194,28 @@ const purseChanged = () => (busy || watching ? stats(game) : HUD(game))
 // own version of the heist on the table.
 addEventListener('storage', (e) => {
   if (!e.key?.startsWith('pb-')) return
+  if (belongings.includes(e.key)) {
+    if (outdated) return
+    const state = health(e.key, e.newValue)
+    if (state === 'newer') outdate()
+    // What is in hand stands. The next save sets a broken text aside.
+    if (state === 'newer' || state === 'broken') return
+  }
   if (e.newValue === null) memory.delete(e.key)
   else memory.set(e.key, e.newValue)
   if (e.key === 'pb-wardrobe') Object.assign(wardrobe, loadWardrobe(e.newValue))
-  if (!game || !['pb-bank', 'pb-run'].includes(e.key)) return
-  const mine = riding() && game.phase !== 'done'
+  if (!['pb-bank', 'pb-run'].includes(e.key)) return
+  const mine = !!game && riding() && game.phase !== 'done',
+    bet = JSON.stringify(vault.ride)
   if (e.key === 'pb-bank') vault = bank.load(e.newValue)
-  if (busy) return
+  if (!game || busy) return
   skin()
   if (mine && !riding()) {
     begin()
     toast('That heist ended in another tab')
-  } else if (mine && e.key === 'pb-run') begin()
+    // A save brought back over there sends its heist first and its bank second.
+    // Until both are here, the heist on screen must not be refunded.
+  } else if (mine && (e.key === 'pb-run' ? lastRun() : bet !== JSON.stringify(vault.ride))) begin()
   else purseChanged()
 })
 /** The buy-in on the table belongs to the board on screen. */
@@ -138,14 +223,24 @@ const riding = () => !!vault.ride && !game.practice && !party.active && vault.ri
 const staking = (g: Game) => !g.practice && !party.active && g.phase === 'setup' && g.step === 0
 // A heist in progress survives a refresh. Reloading never buys a second try.
 function log(seed: number, actions: Action[]) {
-  save('pb-run', JSON.stringify({ version, seed, actions }))
+  // Another tab may have put a different heist on the table meanwhile.
+  if (vault.ride?.seed === seed) save('pb-run', JSON.stringify({ version, seed, actions }))
+}
+/** The inputs of the heist on the table, if they are stored and still valid. */
+function lastRun(): Run | undefined {
+  try {
+    const run = JSON.parse(read('pb-run') ?? '')
+    if (run.version === version && run.seed === vault.ride?.seed && Array.isArray(run.actions)) return run
+  } catch {
+    /* nothing to resume */
+  }
 }
 function restore(): Game | undefined {
   if (!vault.ride) return
   try {
-    const run = JSON.parse(read('pb-run') ?? '')
-    if (run.version !== version || run.seed !== vault.ride.seed || !Array.isArray(run.actions)) throw 0
-    return (run.actions as Action[]).reduce(advance, start(run.seed))
+    const run = lastRun()
+    if (!run) throw 0
+    return run.actions.reduce(advance, start(run.seed))
   } catch {
     bank.refund(vault)
     bankSave()
@@ -770,6 +865,99 @@ async function crate() {
     `<div class="actions">${ware ? btn('use:' + ware.id, 'Use it', 'red') : ''}${vault.crates ? btn('crate', `Open another (${vault.crates})`, ware ? '' : 'red') : ''}${btn('close', 'Done')}</div>${btn('odds', 'Crate odds', 'minor')}`,
   )
 }
+// ---- The save page --------------------------------------------------------------
+let from = '',
+  offer: Save | undefined
+/** The save that was here before the last one was brought back. */
+function before() {
+  try {
+    const old = JSON.parse(read('pb-undo') ?? '')
+    if (bank.health(old.bank) === 'ok')
+      return { bank: bank.load(old.bank), wardrobe: loadWardrobe(old.wardrobe), run: old.run }
+  } catch {
+    /* nothing to undo */
+  }
+}
+function savePage(said?: string) {
+  if (outdated) {
+    pop(outdatedPanel(), 'outdated')
+    return
+  }
+  if (modal !== 'save') from = modal
+  offer = undefined
+  pop(savePanel({ said, undo: before()?.bank.chips, party: party.active, unread: !!unread() }), 'save')
+}
+function leaveSave() {
+  if (from === 'intro') pop(intro(vault), 'intro')
+  else if (from === 'unread') pop(unreadPanel(found[0] === 'broken'), 'unread')
+  else if (from === 'bank' || from === 'options') go(from)
+  else {
+    modal = ''
+    go('close')
+  }
+}
+async function copyOut(text: string) {
+  const field = $('#copy') as HTMLTextAreaElement,
+    line = $('#copied')
+  try {
+    await navigator.clipboard.writeText(text)
+    field.hidden = true
+    line.textContent = 'Copied. Paste it into your notes or a message to yourself.'
+  } catch {
+    field.value = text
+    field.hidden = false
+    field.select()
+    line.textContent = 'Copy the text above and paste it into your notes or a message to yourself.'
+  }
+  line.scrollIntoView({ block: 'nearest' })
+}
+/** Everything a player owns is swapped at once. Antes belong to parties joined
+ * from this device, so they stay. `run` is the stored text of the heist. */
+function replace(next: Pick<Save, 'bank' | 'wardrobe'>, run: string | null | undefined) {
+  vault = { ...next.bank, antes: vault.antes }
+  Object.assign(wardrobe, next.wardrobe)
+  // The heist first: another tab picks it up when it hears of the bank.
+  save('pb-run', run ?? 'null')
+  save('pb-wardrobe', saveable(wardrobe))
+  bankSave()
+  // A challenge that is over must not come up again.
+  if (rival && game.phase === 'done') clearHash()
+  // Whoever has a save has met the game.
+  if (from === 'intro') save('pb-intro', '1')
+  if (from === 'intro' || from === 'unread') from = ''
+  suspended = undefined
+  skin()
+  begin()
+  // A heist that was closed on its last shot shows its receipt first.
+  if (game.phase === 'done') toast('Your save is back')
+  else {
+    modal = 'save'
+    savePage(`Done. You have ${vault.chips.toLocaleString('en-US')} chips.`)
+  }
+}
+function saving(what?: string) {
+  if (what === 'copy') void copyOut(pack({ bank: vault, wardrobe, run: lastRun() }))
+  else if (what === 'unread') void copyOut(unread())
+  else if (what === 'read') {
+    const got = unpack(($('#paste') as HTMLTextAreaElement).value)
+    if (typeof got === 'string') {
+      $('#refused').textContent = got
+      return
+    }
+    offer = got
+    pop(comparePanel(got, { bank: vault, wardrobe }), 'save')
+  } else if (what && (party.active || sealed('pb-bank'))) savePage()
+  else if (what === 'take' && offer) {
+    const here = { bank: bank.dump(vault), wardrobe: saveable(wardrobe), run: read('pb-run') }
+    save('pb-undo', JSON.stringify(here))
+    replace(offer, offer.run && JSON.stringify(offer.run))
+  } else if (what === 'undo') {
+    const old = before()
+    if (!old) return
+    forget('pb-undo')
+    replace(old, old.run)
+  } else savePage()
+}
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
   if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
@@ -799,16 +987,22 @@ function go(id: string) {
   const [cmd, arg, num] = id.split(':')
   switch (cmd) {
     case 'close':
-      if (modal === 'intro') {
-        close()
-        save('pb-intro', '1')
-        if (invited) party.open(invited)
-        invited = ''
+      if (modal === 'save') {
+        leaveSave()
         break
       }
+      if (modal === 'intro') save('pb-intro', '1')
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
       else close()
+      if (invited) party.open(invited)
+      invited = ''
+      break
+    case 'save':
+      saving(arg)
+      break
+    case 'reload':
+      location.reload()
       break
     case 'drop':
       void act(side(game) ? { type: 'volley', rail, wide } : { type: 'drop', lane, rail })
@@ -983,7 +1177,7 @@ function go(id: string) {
       pop(
         `<h2>Settings</h2><div class="switches"><label><input type="checkbox" id="music" ${sound.music ? 'checked' : ''}> Music</label><label><input type="checkbox" id="effects" ${sound.effects ? 'checked' : ''}> Sound effects</label><label><input type="checkbox" id="motion" ${reduced ? 'checked' : ''}> Reduce motion</label></div><label for="code">Challenge code</label>
   <input type="text" id="code" placeholder="Paste a code or link" autocomplete="off" maxlength="1024">
-  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')}`,
+  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div><div class="actions">${btn('save', 'Your save')}${btn('leave', game.practice ? 'Exit practice' : 'Exit heist', 'minor')}</div>`,
         'options',
       )
       break
@@ -1102,7 +1296,7 @@ document.addEventListener('visibilitychange', () => {
     pop('<h2>Paused</h2>' + btn('resume', 'Resume', 'red'), 'pause', false)
   }
 })
-/** An invite that waits for the introduction to be over. */
+/** An invite that waits for the introduction or a word about the save. */
 let invited = ''
 async function boot() {
   await initPhysics()
@@ -1161,7 +1355,14 @@ async function boot() {
   })
   // Somebody new sees the game explained once, even on the way to a friend's room.
   const met = read('pb-intro') || vault.heists || vault.ride
-  if (!met && !dialog.open && !party.active) {
+  const lost = ['pb-bank', 'pb-wardrobe'].filter((_, i) => found[i] === 'broken')
+  if (outdated || lost.length) {
+    invited = invite ?? ''
+    // Saving sets the unreadable text aside, so it is told only once.
+    if (lost.includes('pb-bank')) bankSave()
+    if (lost.includes('pb-wardrobe')) save('pb-wardrobe', saveable(wardrobe))
+    pop(outdated ? outdatedPanel() : unreadPanel(found[0] === 'broken'), outdated ? 'outdated' : 'unread')
+  } else if (!met && !dialog.open && !party.active) {
     invited = invite ?? ''
     pop(intro(vault), 'intro')
   } else if (invite) party.open(invite)

@@ -59,10 +59,22 @@ function code(a: Action): string {
   }
 }
 
+/** A run's inputs as text, and back. */
+export const spell = (actions: Action[]) => actions.map(code).join('')
+export function unspell(log: string): Action[] {
+  const actions: Action[] = []
+  for (let i = 0; i < log.length; i++) {
+    const a = log[i] === '!' ? extra[alphabet.indexOf(log[++i])] : table[alphabet.indexOf(log[i])]
+    if (!a) throw new Error('Invalid input')
+    actions.push(a)
+  }
+  return actions
+}
+
 export function encode(g: Game): string {
   if (g.practice || g.phase !== 'done') throw new Error('Finish a regular heist to share')
   // End on a letter so chat clients keep punctuation in the action log.
-  return '#' + version + '.' + g.seed.toString(36) + '.' + g.actions.map(code).join('') + 'z'
+  return '#' + version + '.' + g.seed.toString(36) + '.' + spell(g.actions) + 'z'
 }
 
 export const maxHash = 64
@@ -79,12 +91,7 @@ export function decode(hash: string): Game {
   const parts = /^#pb3\.([0-9a-z]{1,7})\.([0-9a-zA-Z_~!-]{6,40})z$/.exec(hash)
   if (!parts) throw new Error('Unknown challenge format')
   let g = start(parseInt(parts[1], 36))
-  const log = parts[2]
-  for (let i = 0; i < log.length; i++) {
-    const a = log[i] === '!' ? extra[alphabet.indexOf(log[++i])] : table[alphabet.indexOf(log[i])]
-    if (!a) throw new Error('Invalid input')
-    g = advance(g, a)
-  }
+  for (const a of unspell(parts[2])) g = advance(g, a)
   // Re-encoding rejects non-canonical spellings of the same run.
   if (g.phase !== 'done' || encode(g) !== hash) throw new Error('Incomplete challenge')
   return g
