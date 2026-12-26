@@ -299,7 +299,12 @@ test('what is pressed on purpose answers at once', async ({ browser, baseURL }) 
   }
 })
 
-test('the space bar again and again never doubles the stake or leaves the results', async ({ page }) => {
+test('the space bar again and again never doubles the stake or leaves the results', async ({
+  page,
+  browserName,
+}) => {
+  // Safari steps over buttons unless Option is held.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab'
   test.setTimeout(120000)
   await page.goto('/#pb3.0.2363akz')
   await expect(command(page, 'drop')).toBeVisible({ timeout: 20000 })
@@ -316,7 +321,7 @@ test('the space bar again and again never doubles the stake or leaves the result
   expect([await acts(page), (await saved(page)).ride?.raised]).toEqual([4, false])
   expect(await page.locator('dialog').evaluate((d) => d.scrollTop)).toBe(0)
   // Tab leads to it, and then it is meant. The second press finds the heading again.
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(command(page, 'raise')).toBeFocused()
   await page.keyboard.press(' ')
   await page.keyboard.press(' ')
@@ -324,7 +329,7 @@ test('the space bar again and again never doubles the stake or leaves the result
   await expect(heading).toBeFocused()
   expect([await acts(page), (await saved(page)).ride?.raised]).toEqual([4, true])
   for (let i = 0; i < 6; i++) {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     if (await command(page, 'choose:getaway').evaluate((b) => b === document.activeElement)) break
   }
   await page.keyboard.press('Enter')
@@ -348,7 +353,7 @@ test('the space bar again and again never doubles the stake or leaves the result
   await breathe(page)
   await expect(page.locator('dialog[open] .total')).toBeVisible()
   expect((await saved(page)).crates).toBe(1)
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(tab)
   await expect(command(page, 'fresh')).toBeFocused()
   // Twice on Next heist opens the next board and drops nothing on it.
   await page.keyboard.press('Enter')
