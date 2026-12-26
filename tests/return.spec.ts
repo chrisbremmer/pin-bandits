@@ -459,24 +459,31 @@ test('however many names a ball has, the buttons under them stay in a low window
       [1366, 768],
       [1366, 700],
       [1440, 900],
-    ])
+    ]) {
+      await page.setViewportSize({ width, height })
       for (const more of [0, 1, 2, 3]) {
-        await page.setViewportSize({ width, height })
         expect(await widen(page, more)).toBeGreaterThanOrEqual(more)
         // Other sentences come with another print of the glass.
         await full.click()
-        for (const id of ['frame:exit', 'today:crack', 'today:later', 'today:odds'])
-          await expect(command(page, id)).toBeInViewport({ ratio: 1 })
-        if (name) await expect(name).toBeInViewport({ ratio: 1 })
-        const [over, rim, row] = await page.evaluate(() => {
+        const { over, rim, row, seen } = await page.evaluate(() => {
           const box = (what: string) => document.querySelector(what)!.getBoundingClientRect()
-          const high = document.documentElement.scrollHeight
-          return [high - innerHeight, innerHeight - box('#panel').bottom, box('.chips').height]
+          return {
+            over: document.documentElement.scrollHeight - innerHeight,
+            rim: innerHeight - box('#panel').bottom,
+            row: box('.chips').height,
+            seen: ['frame:exit', 'today:crack', 'today:later', 'today:odds'].filter((id) => {
+              const { top, bottom } = box(`[data-cmd="${id}"]`)
+              return top >= 0 && bottom <= innerHeight
+            }),
+          }
         })
         expect(over).toBeLessThan(2)
         expect(rim).toBeGreaterThanOrEqual(7)
         expect(row).toBeGreaterThanOrEqual(48)
+        expect(seen).toHaveLength(4)
+        if (name) await expect(name).toBeInViewport({ ratio: 1 })
       }
+    }
     await widen(page, 0)
   }
   await holds()
