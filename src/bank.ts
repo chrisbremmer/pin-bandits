@@ -298,6 +298,15 @@ export function quote(ride: Ride, score: number): Receipt {
     crate: m >= crateMultiplier,
   }
 }
+/** The score already pays back more than it cost. Points only go up, so nothing after it can lose. */
+export const ahead = (ride: Pick<Ride, 'stake' | 'raised'>, score: number) =>
+  quote({ seed: 0, ...ride }, score).net > 0
+/** The lowest score that wins a chip. Payouts round down, so that is a few points past break-even. */
+export function winsAt(stake: number) {
+  let score = breakEven(tableFor(stake))
+  while (payout(stake, score) <= stake) score++
+  return score
+}
 export function settle(b: Bank, g: Game): Receipt | undefined {
   if (!b.ride || g.practice || g.phase !== 'done' || g.seed !== b.ride.seed) return
   const r = quote(b.ride, g.setup + g.bonus)

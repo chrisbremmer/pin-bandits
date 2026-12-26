@@ -57,6 +57,19 @@ test('doubling costs one more buy-in, once, and doubles the payout', () => {
   assert.equal(bank.canRaise(poor), false)
 })
 
+test('ahead means chips won, whatever the rounding and the double say', () => {
+  for (const stake of bank.stakes) {
+    const wins = bank.winsAt(stake)
+    for (const raised of [false, true]) {
+      assert.equal(bank.ahead({ stake, raised }, bank.breakEven(bank.tableFor(stake))), false)
+      assert.equal(bank.ahead({ stake, raised }, wins - 1), false)
+      for (let score = wins; score < 9000; score += 7) assert.ok(bank.ahead({ stake, raised }, score))
+    }
+    // The printed "Win over" is never more than a few points away.
+    assert.ok(wins - bank.breakEven(bank.tableFor(stake)) <= 7)
+  }
+})
+
 test('nobody is ever stuck, and rich players cannot take the rescue', () => {
   const b = { ...bank.opening(), chips: 60, stake: 1000 }
   assert.equal(bank.nextStake(b), 50)
