@@ -1172,6 +1172,25 @@ test('a short vault names its ways out, how often each makes the sum, and the ma
   await expect(door('getaway')).toContainText(
     `100 or more fills the tin: ${often(share('getaway', job.heist(at4, cased), 100))}`,
   )
+
+  // On a later vault it names what the balls have put in, because the plate counts on from there.
+  const later = () => {
+    for (let dealt = 1; dealt < enough; dealt++) {
+      const s = standing(1, dealt),
+        v = job.vault(s, cased),
+        to = job.act(s, line(v).actions.slice(0, 4), cased),
+        more = job.sure(job.heist(to, cased)) - v.target
+      if (more > 0) return { to, more }
+    }
+    throw none()
+  }
+  const { to, more } = later(),
+    held = tin.pay(signed, crew, crew[1], more).books
+  await put(page, desk(to, { books: signed }))
+  await expect(bar(page)).toHaveText(`${crew[1]} is paid · ${n(more)} for the tin`)
+  await expect(dialog(page).locator('.jobdoor')).toContainText(
+    `With the ${n(more)} from your balls in it, ${n(tin.full - held.tin)} more fills it, and that pays ${tin.next(held, 1, crew)[0]}.`,
+  )
   expect(errors).toEqual([])
 })
 
