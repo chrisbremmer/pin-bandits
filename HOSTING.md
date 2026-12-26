@@ -68,12 +68,12 @@ Read from Cloudflare’s [Workers](https://developers.cloudflare.com/workers/pla
 
 ## The friends' copy of 3.0
 
-The 3.0 prototypes have an address of their own, <https://pin-bandits-3.pages.dev>. It opens on their card, has no password, and runs the league, so a crew can share Today's Vault. It has its own worker (`pin-bandits-3-game`), rooms and league, and shares nothing with the live game but the free plan's daily requests. Browsers keep saves by address, so nobody's chips are touched either.
+The 3.0 prototypes have an address of their own, <https://pinbandits.pages.dev>. It opens on their card, has no password, and runs the league, so a crew can share Today's Vault. It has its own worker (`pin-bandits-3-game`), rooms and league, and shares nothing with the live game but the free plan's daily requests. Browsers keep saves by address, so nobody's chips are touched either. Its first address, `pin-bandits-3.pages.dev`, sends people on: to change that one, add `--project-name pin-bandits-3` to the last command below.
 
 ```sh
 npm run friends          # try it here, on port 8789
 npm run friends:deploy   # put a new version online
-npm run friends:address  # only once, or when pages-friends/ changes
+npm run friends:address  # only when pages-friends/ changes
 ```
 
 Deploy with these and not with a bare `wrangler deploy`: from this folder that replaces the live game. To close it, run `npx wrangler delete -c wrangler.friends.jsonc`, which also deletes every crew and result.

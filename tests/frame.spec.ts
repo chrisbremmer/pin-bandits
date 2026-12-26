@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { breathe } from './support'
 import { aim, aimY } from '../src/aim'
 import { initPhysics, shoot } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
@@ -47,7 +48,7 @@ async function open(page: Page, hash: string, n: number) {
 async function settled(page: Page) {
   await expect(page.locator('dialog[open] > [inert], #controls[inert]')).toHaveCount(0)
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(200)
+  await breathe(page)
 }
 /** The first vault of a job, as the page deals it. */
 async function firstVault(page: Page, scale = 0) {

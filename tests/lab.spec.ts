@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { breathe } from './support'
 import * as bank from '../src/bank'
 import { cups as printed } from '../src/games/setup'
 import { nudgesLeft, twistById, twists } from '../src/games/twist'
@@ -35,7 +36,7 @@ async function perform(page: Page, control: Locator) {
     if (!document.querySelector('dialog[open]')) (nodes[0] as HTMLButtonElement | undefined)?.click()
   })
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(200)
+  await breathe(page)
 }
 async function pick(page: Page, id: string, label = 'Lab heist') {
   await command(page, 'lab:' + id).click()
@@ -466,6 +467,7 @@ test('every twist leaves the controls on screen on a phone held sideways', async
     for (const twist of twists) {
       await command(page, 'options').click()
       await command(page, 'lab').click()
+      await breathe(page)
       await command(page, 'lab:' + twist.id).click()
       await expect(page.locator('#tracker .twist b')).toHaveText(twist.name)
       for (const el of await page.locator('nav button, .launch, .tilt button, #vault, .scorebox').all()) {
@@ -487,6 +489,7 @@ for (const feel of ['today', 'line', 'save'] as const)
     const list = async () => {
       await command(page, 'options').click()
       await command(page, 'lab').click()
+      await breathe(page)
       await command(page, 'lab:feel-' + feel).click()
     }
     await list()
@@ -501,6 +504,7 @@ for (const feel of ['today', 'line', 'save'] as const)
       const own = id === 'readable' ? 'save' : feel
       const twist = twistById(id)
       const g = start(0, undefined, twist, own === 'save' ? 'save' : undefined)
+      await breathe(page)
       await command(page, 'lab:' + id).click()
       await expect(dialog(page)).toHaveCount(0)
       await expect(page.locator('#best')).toHaveText(labels[own])

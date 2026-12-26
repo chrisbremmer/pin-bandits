@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { breathe } from './support'
 
 // The Cloudflare copy in Cloudflare's own runtime, on this computer only.
 const password = 'raccoon & co'
@@ -218,8 +219,12 @@ test('the friends’ copy opens on the 3.0 card, and its league outlives a resta
     await page.goto(first.url + '/' + hash)
     return page
   }
-  const press = (page: Page, id: string) =>
-    page.locator(`[data-cmd="${id}"]:visible`).first().click({ timeout: 30000 })
+  const press = async (page: Page, id: string) => {
+    const button = page.locator(`[data-cmd="${id}"]:visible`).first()
+    await button.waitFor({ timeout: 30000 })
+    await breathe(page)
+    await button.click({ timeout: 30000 })
+  }
   const look = async (page: Page, how: string) => {
     await press(page, 'today:look')
     for (const lane of ['2', '4']) {

@@ -13,6 +13,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { breathe } from './support'
 import { version } from '../src/challenge'
 import { halves } from '../src/games/twist'
 import type { Chalk, Crew, Daily, Glass, Identity, Table } from '../src/league'
@@ -127,7 +128,7 @@ async function tonight(page: Page) {
 }
 /** One settled input, as tests/journey.spec.ts makes them. */
 async function perform(page: Page, control: Locator) {
-  await page.waitForTimeout(200)
+  await breathe(page)
   await control.click()
   await page.locator('[data-cmd="skip"]:visible').evaluateAll((nodes) => {
     if (!document.querySelector('dialog[open]')) (nodes[0] as HTMLButtonElement | undefined)?.click()

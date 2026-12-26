@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { breathe } from './support'
 import { initPhysics } from '../src/physics'
 import { start, type Game } from '../src/rules'
 import * as job from '../src/job'
@@ -155,11 +156,14 @@ test('a ring stands round a button for whoever walks with Tab, and for nobody el
   await page.keyboard.press('Enter')
   await expect(page.locator('.jobplate')).toBeVisible()
   await command(page, 'options').focus()
+  await breathe(page)
   await page.keyboard.press('Enter')
   const close = page.locator('dialog[open] [data-cmd="close"]')
   await expect(close).toBeFocused()
   expect(await ring(close)).toBe('solid')
+  await breathe(page)
   await close.click()
+  await breathe(page)
   await command(page, 'options').click()
   await expect(close).toBeFocused()
   expect(await ring(close)).toBe('none')

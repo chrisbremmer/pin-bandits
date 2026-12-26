@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { breathe } from './support'
 import { version } from '../src/challenge'
 import type { Daily } from '../src/league'
 import { lockOf, shotAt, shots, type Shot } from '../src/odds'
@@ -94,7 +95,7 @@ async function open(
 async function settled(page: Page) {
   await expect(page.locator('dialog[open] > [inert], #controls[inert]')).toHaveCount(0)
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(200)
+  await breathe(page)
 }
 /** What the league tells this page, asked with this page's own key. */
 const ask = <T>(page: Page, op: string, body: object = {}) =>
@@ -145,7 +146,9 @@ const glowing = (page: Page) =>
   )
 /** From the front page to the paper, and from there to the two free balls. */
 async function lookRound(page: Page) {
-  await command(page, 'today:look').click({ timeout: 30000 })
+  await command(page, 'today:look').waitFor({ timeout: 30000 })
+  await breathe(page)
+  await command(page, 'today:look').click()
   await expect(page.locator('.tell')).toContainText('You have balls')
   await settled(page)
 }
@@ -295,6 +298,8 @@ test('a vault of the Job and a run of Today’s Vault each come back as they wer
 
   // Today's vault offers its second ball, and gives the table back once it is left.
   await to('today:open')
+  await command(page, 'today:resume').waitFor()
+  await breathe(page)
   await command(page, 'today:resume').click()
   await expect.poll(() => table(page)).toEqual(run)
   await ball(page, { lane: 3, rail: 1 })
@@ -401,6 +406,8 @@ test('the front page says where somebody stands in each', async ({ page }) => {
   await pass(page).click()
   await settled(page)
   await act(page, 'today:open').click()
+  await command(page, 'today:resume').waitFor()
+  await breathe(page)
   await command(page, 'today:resume').click()
   await expect(page.locator('.lockplate')).toBeVisible()
   await settled(page)

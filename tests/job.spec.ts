@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { breathe } from './support'
 import * as bank from '../src/bank'
 import { encode } from '../src/challenge'
 import { cues } from '../src/flight'
@@ -271,7 +272,7 @@ async function perform(page: Page, control: Locator) {
     if (!document.querySelector('dialog[open]')) (nodes[0] as HTMLButtonElement | undefined)?.click()
   })
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(200)
+  await breathe(page)
 }
 /** A whole heist on a vault, worked out from the rules: four drops without a
  * nudge, each the best or the worst the vault allows next, then the Getaway. */

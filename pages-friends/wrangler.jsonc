@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  // The address: https://pin-bandits-3.pages.dev
-  "name": "pin-bandits-3",
+  // The address: https://pinbandits.pages.dev
+  "name": "pinbandits",
   "pages_build_output_dir": "./site",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,

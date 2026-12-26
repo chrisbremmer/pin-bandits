@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { breathe } from './support'
 import * as bank from '../src/bank'
 import { aim, aimY, saveAimY } from '../src/aim'
 import { lead } from '../src/flight'
@@ -56,7 +57,7 @@ async function open(page: Page, reducedMotion: 'reduce' | 'no-preference' = 'red
 }
 async function settled(page: Page) {
   await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
-  await page.waitForTimeout(200)
+  await breathe(page)
 }
 // One settled input, as tests/journey.spec.ts makes them.
 async function perform(page: Page, control: Locator) {
@@ -114,6 +115,7 @@ async function lab(page: Page) {
   await command(page, 'lab').click()
   await expect(dialog(page).locator('h2')).toHaveText('The Lab')
   await expect(dialog(page).locator('.labrow')).toHaveCount(twists.length)
+  await breathe(page)
 }
 async function getaway(page: Page, g: Game) {
   await expect(dialog(page)).toContainText('Vault open!')
@@ -336,6 +338,7 @@ test('the Lab switch sets the feel of every heist, and one vault plays both ways
   await expect(command(page, 'lab:feel-line')).toBeFocused()
   await expect(dialog(page).locator('.labrow')).toHaveCount(twists.length)
   const twist = twistById('short-fuse')!
+  await breathe(page)
   await command(page, 'lab:' + twist.id).click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(page.locator('#best')).toHaveText('Lab · aim line')
@@ -494,9 +497,9 @@ test('a double tap on Drop does not skip the ride, and a tap on the glass is not
   await command(page, 'drop').click()
   const thumb = (await command(page, 'skip').boundingBox())!
   const [x, y] = [thumb.x + thumb.width / 2, thumb.y + thumb.height / 2]
-  await page.clock.runFor(180)
+  await page.clock.runFor(130)
   await page.mouse.click(x, y)
-  await page.clock.runFor(180)
+  await page.clock.runFor(130)
   await page.mouse.click(x, y)
   await page.clock.runFor(60)
   // Still the first of the four balls, and still on its way down.
