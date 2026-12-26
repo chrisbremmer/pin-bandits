@@ -311,7 +311,6 @@ test('antes move real chips, lend to a short stack and leave a solo heist waitin
 test('a save cannot replace the chips in the middle of a round', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'duel')
   const bo = await join(browser, code, 'Bo', phone)
-  await room(bo, 'ready').click()
   await room(ada, 'next').click()
   await expect(bo.locator('#party')).toHaveCount(0)
   await bo.locator('.purse').click()

@@ -80,9 +80,11 @@ test('copy a save, bring it back on another phone and play a paid heist with it'
     'pb-name': 'Ada',
   })
   if (browserName === 'chromium') await old.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  // Only Chromium lets a test read the clipboard back.
+  else await old.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
   await openSave(old)
   await card(old, 'save:copy').click()
-  await expect(old.locator('#copied')).toContainText('Paste it into your notes or a message to yourself.')
+  await expect(old.locator('#copied')).toContainText(/paste it into your notes or a message to yourself\./i)
   const copy =
     browserName === 'chromium'
       ? await old.evaluate(() => navigator.clipboard.readText())
