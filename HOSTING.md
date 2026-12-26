@@ -66,18 +66,19 @@ Read from Cloudflare’s [Workers](https://developers.cloudflare.com/workers/pla
 | See errors as they happen                 | `npx wrangler tail`                      |
 | Take it offline for good                  | `npx wrangler delete`                    |
 
-## The league is not hosted
+## The friends' copy of 3.0
 
-`npm run party` runs the league (`server/league.mjs`). The hosted copy does not, and answers no request for it. The rules are ready to move: the shot table says enough about each shot to know what it lights, and the league tests deal and check every night from it alone. Still missing:
+The 3.0 prototypes have an address of their own, <https://pin-bandits-3.pages.dev>. It opens on their card, has no password, and runs the league, so a crew can share Today's Vault. It has its own worker (`pin-bandits-3-game`), rooms and league, and shares nothing with the live game but the free plan's daily requests. Browsers keep saves by address, so nobody's chips are touched either.
 
-| Missing            | Why                                                                                                                                                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A way in           | `worker/index.mjs` passes on `/api/party` only, and only there does it tell a signed-out page in JSON that the password ran out. `src/league.ts` would also have to reload the page then, as the party’s client does                   |
-| A place to live    | A Durable Object of its own, with a binding and a migration in `wrangler.jsonc`                                                                                                                                                        |
-| A record in parts  | The league saves its whole record after every change. Cloudflare keeps up to 8 MB in one value, and about 400 people playing every day would fill that. The league takes 500                                                           |
-| Room to compute    | The free plan allows 10 ms of computing for a request. Reading the glass takes up to 10 ms on a new Mac, nearly all of it for what one more friend and three of them might still bring. That would be worked out once a night and kept |
-| Limits at the door | How often one address may ask, enrol or join is counted in `server/party.mjs`, not in the rules                                                                                                                                        |
-| Stand-ins          | `scripts/standins.ts` works on the local file                                                                                                                                                                                          |
+```sh
+npm run friends          # try it here, on port 8789
+npm run friends:deploy   # put a new version online
+npm run friends:address  # only once, or when pages-friends/ changes
+```
+
+Deploy with these and not with a bare `wrangler deploy`: from this folder that replaces the live game. To close it, run `npx wrangler delete -c wrangler.friends.jsonc`, which also deletes every crew and result.
+
+The league is one record in one Durable Object, saved whole after every change. Cloudflare keeps up to 8 MB in one value, and about 400 people playing every day would fill that. The live game has no league: nothing in `wrangler.jsonc` binds one, so it answers no request for it.
 
 ## How it works
 

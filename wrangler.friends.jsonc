@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The friends' copy of the 3.0 prototypes, beside the live game and apart from it:
+  // its own worker, rooms and league. The address players use is in pages-friends/.
+  "name": "pin-bandits-3-game",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  // Anybody with the link can play.
+  "vars": { "OPEN": "yes" },
+  "assets": { "directory": "friends.nosync", "binding": "ASSETS", "run_worker_first": true },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "DOOR", "class_name": "Door" },
+      { "name": "LEAGUE", "class_name": "League" },
+    ],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Door", "League"] }],
+}

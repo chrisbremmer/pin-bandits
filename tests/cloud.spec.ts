@@ -198,3 +198,61 @@ test('plain http never sees the password page', async ({ request }) => {
     expect(await answer.text()).not.toContain('password')
   }
 })
+
+test('the friends’ copy opens on the 3.0 card, and its league outlives a restart', async ({ browser }) => {
+  test.setTimeout(120000)
+  if (!existsSync('friends.nosync/index.html')) throw new Error('Run npm run friends:build first.')
+  const folder = state()
+  const port = next++
+  const open = () =>
+    wrangler(port, folder, '.', ['dev', '-c', 'wrangler.friends.jsonc', '--persist-to', folder])
+  const first = await open()
+  const phone = async (hash = '') => {
+    const visit = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: 'reduce',
+      permissions: ['clipboard-read', 'clipboard-write'],
+    })
+    visits.push(visit)
+    const page = await visit.newPage()
+    await page.goto(first.url + '/' + hash)
+    return page
+  }
+  const press = (page: Page, id: string) =>
+    page.locator(`[data-cmd="${id}"]:visible`).first().click({ timeout: 30000 })
+  const look = async (page: Page, how: string) => {
+    await press(page, 'today:look')
+    for (const lane of ['2', '4']) {
+      await page.waitForTimeout(300)
+      await page.keyboard.press(lane)
+      await press(page, 'drop')
+      await expect(page.locator('#app.flight')).toBeVisible()
+      await expect(page.locator('#app:not(.flight), dialog[open]').first()).toBeVisible({ timeout: 30000 })
+    }
+    await press(page, 'today:sign:' + how)
+  }
+  // No password, and the card instead of the live game.
+  const ada = await phone()
+  await expect(ada.locator('dialog[open] .bill h2')).toHaveText('Pin Bandits 3.0', { timeout: 30000 })
+  await expect(ada.locator('.bill [data-cmd="today:open"]')).toBeEnabled()
+  await expect(ada.locator('.bill')).not.toContainText('The computer plays the crew')
+  await ada.locator('.bill [data-cmd="today:open"]').click()
+  await look(ada, 'alone')
+  await press(ada, 'today:found')
+  await press(ada, 'today:invite')
+  const invite = /#today\/\w{10}$/.exec(await ada.evaluate(() => navigator.clipboard.readText()))![0]
+
+  await first.stop()
+  await open()
+  const bo = await phone(invite)
+  await expect(bo.locator('dialog[open] .seen')).toContainText('has looked', { timeout: 30000 })
+  await look(bo, 'crew')
+  const crews = () =>
+    ada.evaluate(async () => {
+      const { token } = JSON.parse(localStorage.getItem('pb-league')!)
+      const body = JSON.stringify({ version: 'pb3', op: 'me', token })
+      const headers = { 'Content-Type': 'application/json' }
+      return (await (await fetch('/api/league', { method: 'POST', headers, body })).json()).crews
+    })
+  await expect.poll(crews, { timeout: 30000 }).toMatchObject([{ size: 2 }])
+})

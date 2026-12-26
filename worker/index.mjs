@@ -3,6 +3,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { version } from '../src/challenge.ts'
 import { supply } from '../src/shot.ts'
+import { createLeague } from '../server/league.mjs'
 import { createLobby, limits, PartyError, roomKey } from '../server/lobby.mjs'
 import { meter } from '../server/meter.mjs'
 import { policy } from '../server/policy.mjs'
@@ -72,6 +73,45 @@ export class Room extends DurableObject {
   }
 }
 
+/** The crews' record for Today's Vault. There is one of these, and only where the
+ * settings bind it: the friends' copy has a league and the live game has none. */
+export class League extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env)
+    this.mayAsk = meter(240, 60, Date.now)
+    this.mayEnrol = meter(40, 0.5, Date.now)
+    ctx.blockConcurrencyWhile(async () => {
+      const saved = await ctx.storage.get('league')
+      this.league = createLeague({
+        // A record that cannot be read throws here, so nothing is ever saved over it.
+        load: () => saved && JSON.parse(saved),
+        save: (state) => (this.changed = state),
+      })
+      await this.keep()
+    })
+  }
+  async play(data, who) {
+    try {
+      if (!this.mayAsk(who)) throw new PartyError('Too many requests. Wait a moment.', 'busy', 429)
+      if (['enroll', 'crew', 'join'].includes(data?.op) && !this.mayEnrol(who))
+        throw new PartyError('Too many new names. Wait a moment.', 'busy', 429)
+      return { status: 200, body: this.league(data) }
+    } catch (error) {
+      if (!(error instanceof PartyError)) throw error
+      return { status: error.status, body: { error: error.message, code: error.code } }
+    } finally {
+      // Stored before anyone hears about it, as a room is.
+      await this.keep()
+    }
+  }
+  async keep() {
+    if (!this.changed) return
+    const text = JSON.stringify(this.changed)
+    this.changed = undefined
+    await this.ctx.storage.put('league', text)
+  }
+}
+
 /** Counts password guesses and new rooms for everyone together. */
 export class Door extends DurableObject {
   constructor(ctx, env) {
@@ -127,7 +167,8 @@ async function read(request, max) {
   return new TextDecoder('utf-8', { fatal: true }).decode(all)
 }
 
-async function party(request, env, who) {
+/** What a page asked, once it is sure that it was one of ours. */
+async function asked(request) {
   if (request.method !== 'POST') throw new PartyError('Use the game to talk to this server.', 'invalid', 405)
   if (!/^application\/json(\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type') ?? ''))
     throw new PartyError('Use the game to talk to this server.', 'invalid', 415)
@@ -141,6 +182,16 @@ async function party(request, env, who) {
     if (error instanceof PartyError) throw error
     throw new PartyError('Unreadable request.')
   }
+  return data
+}
+
+async function crews(request, env, who) {
+  const { status, body } = await env.LEAGUE.getByName('league').play(await asked(request), who)
+  return json(body, status)
+}
+
+async function party(request, env, who) {
+  const data = await asked(request)
   // These need no room. The lobby gives the usual answer or complaint.
   const op = data?.op
   if (op !== 'create' && !(typeof data?.code === 'string' && /^[A-Z2-9]{10}$/.test(data.code)))
@@ -158,14 +209,16 @@ export default {
     if (moved) return moved
     const { pathname } = new URL(request.url)
     const password = env.PARTY_PASSWORD
-    // Fail shut rather than open to the whole internet.
-    if (typeof password !== 'string' || password.length < 8)
+    // The friends' copy says so in its settings. Anything else fails shut rather than
+    // open to the whole internet.
+    const open = env.OPEN === 'yes'
+    if (!open && (typeof password !== 'string' || password.length < 8))
       return new Response('This vault has no password yet. See HOSTING.md.', {
         status: 503,
         headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
       })
     const who = request.headers.get('cf-connecting-ip') ?? ''
-    if (!(await known(request, password))) {
+    if (!open && !(await known(request, password))) {
       if (pathname === '/api/party')
         return json({ error: 'Enter the password again.', code: 'password' }, 401)
       if (pathname !== '/' || request.method !== 'POST') return ask(401, '', request.method === 'HEAD')
@@ -177,17 +230,19 @@ export default {
         ? welcome(request, password)
         : ask(401, 'That’s not it. Try again.')
     }
-    if (pathname === '/api/party')
+    const answer =
+      pathname === '/api/party' ? party : pathname === '/api/league' && env.LEAGUE ? crews : undefined
+    if (answer)
       try {
-        return await party(request, env, who)
+        return await answer(request, env, who)
       } catch (error) {
         if (error instanceof PartyError)
           return json({ error: error.message, code: error.code, boot }, error.status)
-        console.error('Party request failed:', error?.name ?? 'Error')
+        console.error('Request failed:', pathname, error?.name ?? 'Error')
         return json({ error: 'Something went wrong. Try again.', code: 'server' }, 500)
       }
     // Signing in twice, for example from the back button.
-    if (request.method === 'POST' && pathname === '/') return welcome(request, password)
+    if (!open && request.method === 'POST' && pathname === '/') return welcome(request, password)
     const file = await env.ASSETS.fetch(request)
     const response = new Response(file.body, file)
     response.headers.set('Content-Security-Policy', policy)

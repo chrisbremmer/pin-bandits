@@ -28,6 +28,10 @@
     "cloud": "npm run build && wrangler dev --port 8788 --var PARTY_PASSWORD:try-it-out",
     "cloud:deploy": "npm run build && wrangler deploy",
     "cloud:address": "cd pages && wrangler pages deploy --branch main",
+    "friends:build": "tsc --noEmit && VITE_FRONT=preview vite build --outDir friends.nosync --emptyOutDir",
+    "friends": "npm run friends:build && wrangler dev -c wrangler.friends.jsonc --port 8789",
+    "friends:deploy": "npm run friends:build && wrangler deploy -c wrangler.friends.jsonc",
+    "friends:address": "cd pages-friends && wrangler pages deploy --branch main",
     "test:party": "node --import tsx --test server/party.test.mjs server/league.test.mjs server/demo.test.mjs server/preview.test.mjs"
   },
   "license": "UNLICENSED",

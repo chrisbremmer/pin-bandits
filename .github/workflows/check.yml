@@ -35,7 +35,7 @@ jobs:
           cache: npm
       - run: npm ci
       # The party and cloud tests play the built game.
-      - run: npm run build
+      - run: npm run build && npm run friends:build
       # The runner image already has the libraries Chromium needs.
       - run: npx playwright install --only-shell chromium
       - name: Browser tests, part ${{ matrix.part }} of 5

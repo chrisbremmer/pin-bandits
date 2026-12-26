@@ -65,7 +65,7 @@ import { dropName, marked, unmarked } from './games/kit'
 import type { Cabinet, Frame } from './frame'
 import { labBack, labPanel, labPick, labTable } from './lab'
 import { jobDesk } from './jobdesk'
-import { calls, previewDesk } from './preview'
+import { calls, front, previewDesk } from './preview'
 import { choice } from './choice'
 import { addressed, createToday } from './today'
 
@@ -1583,7 +1583,8 @@ async function boot() {
   const invite = party.takeInvite()
   desk.mail()
   // This address is a door and not a place, so it is gone before the first board reads it.
-  const called = calls(location.hash)
+  const called =
+    calls(location.hash) || (front && !location.hash && !invite && !today.waiting() && !desk.back())
   if (called) clearHash()
   // Read before another table is laid, which would end the visit. An address goes first,
   // and so does a heist with chips on it.

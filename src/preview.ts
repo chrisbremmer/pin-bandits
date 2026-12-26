@@ -66,6 +66,8 @@ const acts: Act[] = [
 const store = 'pb-preview'
 /** The card's own address. Today's Vault has another one. */
 export const calls = (hash: string) => hash === '#preview'
+/** The friends' copy is nothing but these, so there the card is the front page. */
+export const front = import.meta.env?.VITE_FRONT === 'preview'
 
 /** What the card says of the league: why nobody can play with it from this page, or
  * nothing, and whether the crew that waits in it is the demo's. */
@@ -133,9 +135,11 @@ export function previewDesk(host: Memory & { show(html: string): void; jobs(): J
     <p>None of this is for chips.${acts.some(stands) ? '' : ' Start with tonight’s job.'}</p>
     <div class="acts">${acts.map(act).join('')}</div>
     <p class="fine">${
-      out()
-        ? `The 3.0 ticket leads back here. ${button('preview:away', 'Take it down', 'putaway')}`
-        : 'The ticket is down. An address ending in #preview brings it back.'
+      front
+        ? 'Nothing here touches your chips in the live game.'
+        : out()
+          ? `The 3.0 ticket leads back here. ${button('preview:away', 'Take it down', 'putaway')}`
+          : 'The ticket is down. An address ending in #preview brings it back.'
     }</p></div>`
   /** The league is asked while the card is read. Without one its acts say so and stay shut. */
   async function wire() {
