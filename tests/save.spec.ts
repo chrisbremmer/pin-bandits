@@ -2,6 +2,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test'
 import * as bank from '../src/bank'
 import { pack, unpack, type Save } from '../src/save'
 import { loadWardrobe, saveable } from '../src/wardrobe'
+import { breathe } from './support'
 
 test.use({
   launchOptions: async ({ browserName }, use) => {
@@ -63,6 +64,8 @@ async function openSave(page: Page) {
   await card(page, 'save').click()
 }
 async function bring(page: Page, text: string) {
+  // A paste takes a person longer than a double tap.
+  await breathe(page)
   await page.fill('#paste', text)
   await card(page, 'save:read').click()
 }

@@ -1571,8 +1571,8 @@ kbd {
     font-size: 26px;
   }
   .intro {
-    margin: 10px 0;
-    gap: 7px;
+    margin: 6px 0;
+    gap: 5px;
   }
   .intro li {
     grid-template-columns: 62px 1fr;
@@ -1589,7 +1589,7 @@ kbd {
     font-size: 17px;
   }
   dialog:has(.intro) p {
-    margin: 8px 0;
+    margin: 5px 0;
   }
   .aside {
     font-size: 14px;
