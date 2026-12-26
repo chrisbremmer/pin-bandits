@@ -1996,6 +1996,10 @@ dialog .ware {
   .door .odds {
     font-size: 15px;
   }
+  .door:has(.odds) {
+    gap: 6px;
+    padding-inline: 6px;
+  }
   .door:has(.odds) > svg {
     display: none;
   }

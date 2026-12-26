@@ -106,6 +106,23 @@ for (const [width, height] of [
     expect(errors).toEqual([])
   })
 
+test('the longest odds a door can print fit one line on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const errors = await open(page)
+  for (let i = 0; i < 4; i++) await drop(page)
+  const odds = page.locator('.doorlist .door .odds').first()
+  const lines = (text: string) =>
+    odds.evaluate((el, text) => {
+      el.textContent = text
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length
+    }, text)
+  expect(await lines('Doubles your buy-in about 4 times in 5')).toBe(1)
+  expect(await lines('Pays 1,370 or more half of the time')).toBe(1)
+  expect(errors).toEqual([])
+})
+
 test('a refresh resumes the same heist and never charges or rerolls', async ({ page }) => {
   const errors = await open(page)
   await drop(page)
