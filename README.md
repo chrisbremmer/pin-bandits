@@ -37,7 +37,9 @@ Tap the chip counter for the bank.
 - The Fence sells balls and cabinet finishes at fixed prices. They change looks only.
 - A heist survives a refresh. A vault you have already played is free play, with no buy-in and no payout.
 
-Balances live in each browser. Clearing site data clears them, and a determined friend can edit theirs. The [bankroll report](ECONOMY.md) shows what each table returns.
+Balances live in each browser. Clearing site data clears them, and Safari on an iPhone does that by itself after about a week without a visit. To keep a copy, open **The bank → Your save** (or **Settings → Your save**), press **Copy my save** and paste the text into your notes or a message to yourself. The same page brings it back, also on another phone, shows what it would replace first, and can undo that once. The text holds chips, looks and the heist on the table, but no names, friends or party seats. A stored save the game cannot read is set aside and never written over.
+
+A determined friend can edit their balance. The [bankroll report](ECONOMY.md) shows what each table returns.
 
 ## Play with friends
 
@@ -86,7 +88,7 @@ npm run dev
 | `npm run shots` | Rebuild the hosted server’s shot table. See [HOSTING.md](HOSTING.md) |
 | `npm run portable` | One offline HTML file in `portable/` |
 
-Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules.
+Rapier runs the balls at 120 fixed steps per second. A replay depends on the physics version, board geometry, draws and scoring, so change the rules version in `src/challenge.ts` with any of them. Rules live in `src/rules.ts` and `src/games`. Chips live only in `src/bank.ts` and never reach the rules. The copied text is made and read in `src/save.ts`. It points into the lists of looks, outfits, trails, bonuses and buy-ins by position, so append to those lists only.
 
 ## Host it
 

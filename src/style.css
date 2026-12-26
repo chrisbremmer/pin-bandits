@@ -1120,8 +1120,87 @@ dialog input[type='checkbox'] {
   font-size: clamp(16px, 7cqw, 24px);
   color: #fcefce;
 }
-#invalid {
+#invalid,
+#refused {
   color: #ffbb84;
+}
+dialog textarea:not([hidden]) {
+  display: block;
+  width: 100%;
+  /* Smaller text makes an iPhone zoom in. */
+  font: 600 16px 'Barlow Condensed';
+  line-height: 1.25;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: inherit;
+  background: #011420;
+  border: 1px solid #b69450;
+  margin: 10px auto;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+#paste::placeholder {
+  color: #b9ab8c;
+}
+#copied:empty,
+#refused:empty {
+  display: none;
+}
+#copied,
+.said {
+  color: #95ffe0;
+}
+dialog .quiet {
+  display: block;
+  margin: 4px auto 0;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0;
+  /* The commas are for whoever hears it read out. */
+  font-size: 0;
+}
+.versus > div {
+  padding: 10px 6px;
+  border-radius: 10px;
+  background: #03202e;
+  box-shadow: inset 0 0 0 1px #b6843f;
+}
+.versus b {
+  font: 400 20px 'Lilita One';
+  color: #ffdf9c;
+}
+.versus span {
+  display: block;
+  margin-top: 5px;
+  font-size: 17px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+/* A phone held sideways: both saves as a sentence, with the buttons in sight. */
+@media (max-height: 460px) {
+  dialog:has(.versus) {
+    width: min(640px, 94vw);
+    padding: 14px 18px;
+  }
+  .versus {
+    font-size: 17px;
+  }
+  .versus b {
+    display: block;
+  }
+  .versus span {
+    display: inline;
+  }
 }
 @media (max-aspect-ratio: 6/5) {
   .roommsg {
@@ -1503,6 +1582,11 @@ kbd {
   }
   .aside {
     font-size: 14px;
+  }
+  dialog:has(.intro) .quiet {
+    margin-top: 0;
+    padding: 6px 12px;
+    font-size: 15px;
   }
 }
 @media (max-height: 460px) {

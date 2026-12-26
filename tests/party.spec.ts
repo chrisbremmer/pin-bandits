@@ -308,6 +308,21 @@ test('antes move real chips, lend to a short stack and leave a solo heist waitin
   await expect(ada.locator('.balls .full')).toHaveCount(3)
 })
 
+test('a save cannot replace the chips in the middle of a round', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', phone)
+  await room(ada, 'next').click()
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await bo.locator('.purse').click()
+  await bo.locator('dialog [data-cmd=save]').click()
+  await expect(bo.locator('dialog[open]')).toContainText('Finish your party round first')
+  await expect(bo.locator('dialog [data-cmd="save:copy"]')).toBeVisible()
+  await expect(bo.locator('#paste, dialog [data-cmd="save:undo"]')).toHaveCount(0)
+  await bo.locator('dialog .close').click()
+  await bo.locator('dialog .close').click()
+  await move(bo, 'drop')
+})
+
 test('party, solo and practice never trap or free-ride each other', async ({ browser }) => {
   const ride = (page: Page) =>
     page.evaluate(() => (JSON.parse(localStorage.getItem('pb-bank')!) as { ride: unknown }).ride)

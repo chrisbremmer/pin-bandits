@@ -185,6 +185,20 @@ export const opening = (): Bank => ({
   antes: {},
 })
 
+export type Health = 'empty' | 'ok' | 'broken' | 'newer'
+/** Whether a stored text can be read, before anything is written over it. */
+export function health(
+  raw: string | null | undefined,
+  sound = (x: Record<string, unknown>) => x.v === 1 && Number.isSafeInteger(x.chips) && Number(x.chips) >= 0,
+): Health {
+  if (!raw) return 'empty'
+  try {
+    const x = JSON.parse(raw)
+    return typeof x?.v === 'number' && x.v > 1 ? 'newer' : x && sound(x) ? 'ok' : 'broken'
+  } catch {
+    return 'broken'
+  }
+}
 export function load(raw?: string | null): Bank {
   const fresh = opening()
   let x: Partial<Bank>
