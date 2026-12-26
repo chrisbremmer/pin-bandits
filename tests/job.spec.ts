@@ -1419,12 +1419,15 @@ test('the second half of a double tap picks no gadget and skips no ball', async 
   test.setTimeout(90000)
   const v = job.deal(seed, 0, 0, 0, [], cased),
     g = line(v)
-  // A cracked vault, taken with a quick double tap that lands on the first card it can.
-  const errors = await open(page, { still: false, job: desk(played(seed, ...g.actions.slice(0, 4))) })
+  // A cracked vault, taken with a quick double tap that lands on the first card it can. Where
+  // that will lie is looked up beforehand: a slow browser would take longer than two taps do.
+  const paid = desk(played(seed, ...g.actions.slice(0, 4))),
+    errors = await open(page, { still: false, job: paid })
+  await tap(page, 'job:go')
   await settled(page)
-  await dialog(page).locator('[data-cmd="job:go"]').click()
-  await expect(heading(page)).toHaveText('Paid in full')
   const card = (await dialog(page).locator('.gadget').first().boundingBox())!
+  await put(page, paid)
+  await tap(page, 'job:go')
   await page.mouse.click(card.x + card.width / 2, card.y + card.height / 2)
   await expect(heading(page)).toHaveText('Paid in full')
   expect(await sheet(page)).toMatchObject({ state: 'offer', kit: [] })
