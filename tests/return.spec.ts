@@ -461,6 +461,8 @@ test('however many names a ball has, the buttons under them stay in a low window
       [1440, 900],
     ]) {
       await page.setViewportSize({ width, height })
+      // Another window alone does not lose it, with nothing printed anew.
+      if (name) await expect(name).toBeInViewport({ ratio: 1 })
       for (const more of [0, 1, 2, 3]) {
         expect(await widen(page, more)).toBeGreaterThanOrEqual(more)
         // Other sentences come with another print of the glass.
