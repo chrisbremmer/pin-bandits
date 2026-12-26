@@ -1628,15 +1628,11 @@ dialog .demo p {
   .offer {
     grid-template-columns: 1fr;
   }
-  /* However many names a ball has, the buttons under them stay in view. The names that do
-     not fit over them slide, and fade out where there is more to see. */
+  /* The names that do not fit over the buttons slide, and fade out where there is more to see. */
   .chips {
-    --room: max(48px, 100dvh - 690px);
-    min-height: min(94px, var(--room));
-    max-height: var(--room);
     padding: 2px;
     overflow-y: auto;
-    scroll-padding-bottom: 22px;
+    scroll-padding-bottom: min(22px, 100% - 46px);
     scrollbar-width: thin;
     scrollbar-color: #c78735 #0000;
   }
@@ -1645,10 +1641,49 @@ dialog .demo p {
     mask-image: linear-gradient(#000 calc(100% - 22px), #0000);
   }
 }
+/* However many names a ball has, and however many lines the sentences take, the buttons stay
+   in view: the panel is no higher than the window, rim and all, and only the names give way.
+   One row of them always stays. */
+@media (aspect-ratio > 6/5) and (min-height: 621px) {
+  #right:has(div.chips) {
+    max-height: calc(100dvh - 16px);
+  }
+  #right:has(div.chips) #panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #controls:has(div.chips) {
+    display: grid;
+    grid-template-rows: auto minmax(57px, auto);
+    min-height: 0;
+  }
+  div.chips {
+    grid-area: 2/1;
+    min-height: 0;
+  }
+  /* Beside them, and as high as two rows. It keeps that room open where the window has it. */
+  #controls:has(div.chips):before {
+    content: '';
+    grid-area: 2/1;
+    height: 103px;
+  }
+  /* Margins do not run into one another in here. */
+  div.chips + .tilt {
+    width: 100%;
+    margin-top: max(0px, 5% - 9px);
+  }
+  div.chips ~ button {
+    justify-self: center;
+  }
+}
 /* Three names in three rows are as much as a low window holds. */
 @media (min-aspect-ratio: 6/5) and (min-height: 621px) and (max-height: 880px) {
-  .chips {
-    --room: max(48px, 100dvh - 620px);
+  #right:has(.lockplate) {
+    gap: 15px;
+  }
+  #right:has(.lockplate) nav {
+    margin-bottom: 0;
   }
   .lockplate {
     --cell: clamp(26px, 11cqw, 36px);

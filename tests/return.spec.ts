@@ -1,7 +1,14 @@
 // Coming back to Today's Vault: what friends did meanwhile, and what there is to send them.
 // The league is the real local server without stand-ins, on a clock that a test can push on.
 // Run `npm run build` first.
-import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -394,6 +401,24 @@ test('whoever picks the chute where a nudged line starts gets a ball of their ow
   expect(playing!.actions).toEqual([{ type: 'drop', lane: line.lane, rail: line.rail }])
 })
 
+/** Sets the sentences beside the board wider until they need so many lines more. Another
+ * browser may do that to them, and so may the words of another night. */
+const widen = (page: Page, more: number) =>
+  page.evaluate((more) => {
+    const id = 'wider'
+    const style = document.getElementById(id) ?? Object.assign(document.createElement('style'), { id })
+    document.head.append(style)
+    const lines = () =>
+      [...document.querySelectorAll<HTMLElement>('.lockplate p > *, .offer small')]
+        .map((el) => Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)))
+        .reduce((a, b) => a + b)
+    style.textContent = ''
+    const were = lines()
+    for (let em = 0; lines() < were + more && em < 0.5; em += 0.002)
+      style.textContent = `#panel :is(p, small) { letter-spacing: ${em}em }`
+    return lines() - were
+  }, more)
+
 test('however many names a ball has, the buttons under them stay in a low window', async ({ browser }) => {
   const ann = await wire('Copper Fox')
   const crew = await ann.ask<Crew>('crew', { name: 'Copper Boots' })
@@ -418,7 +443,8 @@ test('however many names a ball has, the buttons under them stay in a low window
       .evaluateAll((tabs) => tabs.map((t) => t.querySelectorAll('i').length))
     return all.indexOf(Math.max(...all))
   }
-  await command(page, 'today:ball:' + (await busy())).click()
+  const full = command(page, 'today:ball:' + (await busy()))
+  await full.click()
   expect(await chips.count()).toBeGreaterThan(5)
   for (const height of [860, 768, 700]) {
     await page.setViewportSize({ width: 1366, height })
@@ -426,6 +452,34 @@ test('however many names a ball has, the buttons under them stay in a low window
       await expect(command(page, id)).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThan(2)
   }
+  // The names give up what the sentences take, down to one row of them.
+  const holds = async (name?: Locator) => {
+    for (const [width, height] of [
+      [1366, 860],
+      [1366, 768],
+      [1366, 700],
+      [1440, 900],
+    ])
+      for (const more of [0, 1, 2, 3]) {
+        await page.setViewportSize({ width, height })
+        expect(await widen(page, more)).toBeGreaterThanOrEqual(more)
+        // Other sentences come with another print of the glass.
+        await full.click()
+        for (const id of ['frame:exit', 'today:crack', 'today:later', 'today:odds'])
+          await expect(command(page, id)).toBeInViewport({ ratio: 1 })
+        if (name) await expect(name).toBeInViewport({ ratio: 1 })
+        const [over, rim, row] = await page.evaluate(() => {
+          const box = (what: string) => document.querySelector(what)!.getBoundingClientRect()
+          const high = document.documentElement.scrollHeight
+          return [high - innerHeight, innerHeight - box('#panel').bottom, box('.chips').height]
+        })
+        expect(over).toBeLessThan(2)
+        expect(rim).toBeGreaterThanOrEqual(7)
+        expect(row).toBeGreaterThanOrEqual(48)
+      }
+    await widen(page, 0)
+  }
+  await holds()
   await page.setViewportSize({ width: 1366, height: 768 })
   // The last of them is there as well, and stays under the pointer that picks it.
   const last = page.locator('.chip:enabled').last()
@@ -435,6 +489,9 @@ test('however many names a ball has, the buttons under them stay in a low window
   await expect(last).toHaveAttribute('aria-pressed', 'true')
   await expect(last).toBeInViewport({ ratio: 1 })
   expect(Math.abs((await last.boundingBox())!.y - before!.y)).toBeLessThan(30)
+  // The name that Drop goes by is not lost when the window or the sentences change.
+  await holds(last)
+  await page.setViewportSize({ width: 1366, height: 768 })
   await command(page, 'today:crack').click()
   await command(page, 'today:hold')
     .click({ timeout: 1500 })

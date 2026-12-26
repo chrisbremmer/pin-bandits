@@ -764,7 +764,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         }
         const glass = { game: g, at: s.at, lines: lines(on), plan: plan(g), crew: crowd(on) }
         const now = s.at === g.step ? s.on : undefined
-        room()
+        queueMicrotask(room)
         const next = s.going ? undefined : nights.get(on)!.glass!.next
         const row = page.chips({ ...glass, on: now, works: works(on), next })
         return page.tabs({ ...glass, lit: lit(g) }) + row
@@ -986,7 +986,7 @@ export function createToday(house: House, ticket: HTMLElement) {
         )
       },
       brief(g) {
-        room()
+        queueMicrotask(room)
         const glass = { game: g, at: s.at, lines: all(), crew: crowd(on) }
         return (
           page.tabs({ ...glass, lit: [], back: true }) +
@@ -1619,13 +1619,19 @@ export function createToday(house: House, ticket: HTMLElement) {
   /** There may be more names than there is room for: on a phone the row is longer than the
    * screen, and in a low window there are more rows than fit over the buttons. The name that
    * Drop goes by is in view. */
-  function room() {
-    queueMicrotask(() => {
-      const row = document.querySelector('.chips')
-      row?.classList.toggle('more', row.scrollHeight > row.clientHeight + 1)
-      row?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    })
+  function room(resized = false) {
+    const row = document.querySelector('.chips')
+    if (!row) return
+    const { scrollTop } = row
+    // The fade takes room itself, so it is off while the names are measured. Nobody sees that.
+    row.classList.remove('more')
+    const more = row.classList.toggle('more', row.scrollHeight > row.clientHeight + 1)
+    row.scrollTop = scrollTop
+    // The one long row of a phone stays where the thumb has slid it.
+    if (more || !resized)
+      row.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
+  addEventListener('resize', () => room(true))
   /** The shot that is picked out may hang further along than the screen is wide. */
   function bring() {
     const row = document.querySelector('.chips')
