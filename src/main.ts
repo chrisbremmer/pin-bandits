@@ -37,19 +37,23 @@ import { sound } from './sound'
 import { canRecord, playCard, record, saveClip, shareClip, type Clip } from './clips'
 import { party } from './party'
 import * as bank from './bank'
+import { cheer, tier } from './cheer'
 import {
   bankPanel,
-  behind,
   brokePanel,
-  counted,
+  comparePanel,
+  doorOdds,
   doubler,
   fencePanel,
   headline,
   intro,
   nextHeist,
   oddsPanel,
+  outdatedPanel,
   paid,
+  savePanel,
   stakeStrip,
+  unreadPanel,
   wareArt,
 } from './cashier'
 import { chipIcon, openScene, payoutShow } from './crate'
@@ -57,8 +61,19 @@ import './finishes.css'
 import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
+import { pack, unpack, type Run, type Save } from './save'
+import { guard } from './taps'
+import {
+  earnedPanel,
+  equip,
+  loadWardrobe,
+  recordRun,
+  saveable,
+  trailColors,
+  wardrobeHealth,
+  wardrobePanel,
+} from './wardrobe'
 import { golden } from './moment'
-import { earnedPanel, equip, loadWardrobe, recordRun, saveable, trailColors, wardrobePanel } from './wardrobe'
 import './twist.css'
 import { chuteShut, nudgesLeft, onBoard, scaled, setupDrops } from './games/twist'
 import { dropName, marked, unmarked } from './games/kit'
@@ -147,10 +162,69 @@ function read(k: string) {
     return memory.get(k)
   }
 }
+// What a player owns. A page that cannot read it must never write over it.
+const belongings = ['pb-bank', 'pb-wardrobe', 'pb-run']
+/** A newer version of the game has saved here, so this page keeps its hands off. */
+let outdated = false
+const health = (k: string, text: string | null) =>
+  k === 'pb-bank' ? bank.health(text) : k === 'pb-wardrobe' ? wardrobeHealth(text) : 'ok'
+/** Looks at what is stored now, whatever this tab has heard, and says hands off. */
+function sealed(k: string) {
+  if (outdated || !belongings.includes(k)) return outdated && belongings.includes(k)
+  let text: string | null
+  try {
+    if (belongings.some((x) => health(x, localStorage.getItem(x)) === 'newer')) {
+      outdate()
+      return true
+    }
+    text = localStorage.getItem(k)
+  } catch {
+    return false
+  }
+  if (health(k, text) !== 'broken') return false
+  try {
+    setAside(k, text!)
+    return false
+  } catch {
+    return true
+  }
+}
+/** Every unreadable text gets a key of its own. The same text needs only one. */
+function setAside(k: string, text: string) {
+  let at = k + '-unread'
+  for (let i = 2; (localStorage.getItem(at) ?? text) !== text; i++) at = k + '-unread-' + i
+  localStorage.setItem(at, text)
+}
+function unread() {
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => /^pb-(bank|wardrobe)-unread/.test(k))
+      .sort()
+      .map((k) => localStorage.getItem(k))
+      .join('\n')
+  } catch {
+    return ''
+  }
+}
+function outdate() {
+  outdated = true
+  // Boot tells it itself. Later on a ball in the air lands first.
+  const tell = () => (busy ? setTimeout(tell, 300) : pop(outdatedPanel(), 'outdated'))
+  if (game) setTimeout(tell)
+}
 function save(k: string, v: string) {
   memory.set(k, v)
+  if (sealed(k)) return
   try {
     localStorage.setItem(k, v)
+  } catch {
+    /* private mode */
+  }
+}
+function forget(k: string) {
+  memory.delete(k)
+  try {
+    localStorage.removeItem(k)
   } catch {
     /* private mode */
   }
@@ -158,27 +232,41 @@ function save(k: string, v: string) {
 let reduced = read('pb-motion')
   ? read('pb-motion') === '1'
   : matchMedia('(prefers-reduced-motion:reduce)').matches
+const found = belongings.map((k) => health(k, read(k) ?? null))
+outdated = found.includes('newer')
 const wardrobe = loadWardrobe(read('pb-wardrobe'))
 let vault = bank.load(read('pb-bank'))
 let receipt: bank.Receipt | undefined
+// The buy-in this heist was played with. It outlives the settling, also by another tab.
+let rode: bank.Ride | null = null
 const bankSave = () => save('pb-bank', bank.dump(vault))
 const purseChanged = () => (busy || watching ? stats(game) : HUD(game))
 // The newest tab wins. Two tabs must not each keep their own balance or their
 // own version of the heist on the table.
 addEventListener('storage', (e) => {
   if (!e.key?.startsWith('pb-')) return
+  if (belongings.includes(e.key)) {
+    if (outdated) return
+    const state = health(e.key, e.newValue)
+    if (state === 'newer') outdate()
+    // What is in hand stands. The next save sets a broken text aside.
+    if (state === 'newer' || state === 'broken') return
+  }
   if (e.newValue === null) memory.delete(e.key)
   else memory.set(e.key, e.newValue)
   if (e.key === 'pb-wardrobe') Object.assign(wardrobe, loadWardrobe(e.newValue))
-  if (!game || !['pb-bank', 'pb-run'].includes(e.key)) return
-  const mine = riding() && game.phase !== 'done'
+  if (!['pb-bank', 'pb-run'].includes(e.key)) return
+  const mine = !!game && riding() && game.phase !== 'done',
+    bet = JSON.stringify(vault.ride)
   if (e.key === 'pb-bank') vault = bank.load(e.newValue)
-  if (busy) return
+  if (!game || busy) return
   skin()
   if (mine && !riding()) {
     begin()
     toast('That heist ended in another tab')
-  } else if (mine && e.key === 'pb-run') begin()
+    // A save brought back over there sends its heist first and its bank second.
+    // Until both are here, the heist on screen must not be refunded.
+  } else if (mine && (e.key === 'pb-run' ? lastRun() : bet !== JSON.stringify(vault.ride))) begin()
   else purseChanged()
 })
 /** The buy-in on the table belongs to the board on screen. */
@@ -187,14 +275,24 @@ const riding = () =>
 const staking = (g: Game) => !frame && !g.practice && !party.active && g.phase === 'setup' && g.step === 0
 // A heist in progress survives a refresh. Reloading never buys a second try.
 function log(seed: number, actions: Action[]) {
-  save('pb-run', JSON.stringify({ version, seed, actions }))
+  // Another tab may have put a different heist on the table meanwhile.
+  if (vault.ride?.seed === seed) save('pb-run', JSON.stringify({ version, seed, actions }))
+}
+/** The inputs of the heist on the table, if they are stored and still valid. */
+function lastRun(): Run | undefined {
+  try {
+    const run = JSON.parse(read('pb-run') ?? '')
+    if (run.version === version && run.seed === vault.ride?.seed && Array.isArray(run.actions)) return run
+  } catch {
+    /* nothing to resume */
+  }
 }
 function restore(): Game | undefined {
   if (!vault.ride) return
   try {
-    const run = JSON.parse(read('pb-run') ?? '')
-    if (run.version !== version || run.seed !== vault.ride.seed || !Array.isArray(run.actions)) throw 0
-    return (run.actions as Action[]).reduce(advance, start(run.seed))
+    const run = lastRun()
+    if (!run) throw 0
+    return run.actions.reduce(advance, start(run.seed))
   } catch {
     bank.refund(vault)
     bankSave()
@@ -222,7 +320,16 @@ function pop(html: string, kind: string, closable = true) {
   if (!closable && !busy) dialog.insertAdjacentHTML('beforeend', preview.ticket())
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
-  let first = dialog.querySelector<HTMLElement>('[autofocus]')
+  // A key meant for the last ball must not find a door or Double down in focus.
+  const lead = kind === 'doors' ? h : null
+  if (lead) {
+    lead.tabIndex = -1
+    // Nor scroll the card away under itself.
+    lead.onkeydown = (e) => {
+      if (e.key === ' ') e.preventDefault()
+    }
+  }
+  let first = lead ?? dialog.querySelector<HTMLElement>('[autofocus]')
   if (!dialog.open) {
     // The browser would focus a button by itself and scroll down to it, Safari only once the card
     // is on the screen. It finds none to focus, and the card opens at its top.
@@ -450,14 +557,13 @@ function present(g: Game) {
     showBoard(g)
     HUD(g)
     const { odds } = frame ?? {},
-      // Whoever has seen the doors of the Job reads the same about these, before doubling down.
-      told = riding() && preview.visited()
+      ride = riding() ? vault.ride : null
     pop(
       doors(
         g,
         false,
-        riding() ? doubler(vault, g.setup) + (told ? counted() : '') : (frame?.doors?.(g) ?? ''),
-        odds ? (m) => odds(g, m) : told ? (m) => behind(vault, g, m) : undefined,
+        ride ? doubler(vault, g) : (frame?.doors?.(g) ?? ''),
+        odds ? (m) => odds(g, m) : frame ? undefined : (m) => doorOdds(ride, g, m),
         !!odds,
       ),
       'doors',
@@ -530,6 +636,7 @@ function fresh(g: Game, outside?: Frame, aim?: Aim) {
   today.table(outside)
   labTable(outside, g.actions)
   receipt = undefined
+  rode = riding() ? vault.ride : null
   earned = []
   party.screen(g.practice || frame ? -1 : g.seed)
   // A heist of the player's own is no visit. What had made way for one is parked now.
@@ -743,7 +850,7 @@ function result() {
   }
 }
 let cashed = false
-type Show = { slow?: boolean; onFrame?: (canvas: HTMLCanvasElement) => void }
+type Show = { plain?: boolean; slow?: boolean; onFrame?: (canvas: HTMLCanvasElement) => void }
 async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 | 0 | 1> {
   if (after.paths.length) {
     const hits = new Set(before.phase === 'setup' ? before.tags : before.hits)
@@ -772,13 +879,9 @@ async function animate(before: Game, after: Game, show: Show = {}): Promise<-1 |
     )
   }
   if (!physical(before) && before.phase !== 'doors')
-    await reveal($('#room'), before, after, reduced, !!frame?.short?.(before) || lost(after))
+    await reveal($('#room'), before, after, reduced, !!frame?.short?.(before) || show.plain)
   return 0
 }
-/** A heist that ends with less than was bought in for. Its last play has nothing to cheer. */
-const lost = (g: Game) => g.phase === 'done' && riding() && bank.quote(vault.ride!, total(g)).net < 0
-// Thresholds follow one action's real award, never how close it came.
-const tier = (n: number) => (n >= 700 ? 3 : n >= 400 ? 2 : n >= 220 ? 1 : 0)
 let lastInput = 0,
   dropped = 0,
   pressed = 0,
@@ -803,7 +906,10 @@ async function act(a: Action) {
   }
   let after = advance(before, a)
   const staked = riding()
-  if (staked) log(after.seed, after.actions)
+  if (staked) {
+    rode = vault.ride
+    log(after.seed, after.actions)
+  }
   frame?.log?.(after.actions)
   busy = true
   if (after.paths.length) dropped = performance.now()
@@ -815,7 +921,7 @@ async function act(a: Action) {
   HUD(before)
   bandit.react(physical(before) ? 'watch' : 'aim')
   try {
-    const nudge = await animate(before, after)
+    const nudge = await animate(before, after, { plain: cheer(before, after, rode).plain })
     // The display previews the unnudged ball. Only the chosen one is scored.
     if (a.type === 'drop' && live && nudge) after = advance(before, { ...a, nudge })
   } finally {
@@ -830,8 +936,7 @@ async function act(a: Action) {
   sight(after)
   if (staked) log(after.seed, after.actions)
   frame?.log?.(after.actions)
-  const added = tally(after) - tally(before),
-    house = lost(after)
+  const added = tally(after) - tally(before)
   if (after.phase === 'done' && !after.practice && !frame) keep(after)
   if (!after.practice && !frame) party.publish(after)
   stats(after)
@@ -839,50 +944,61 @@ async function act(a: Action) {
   // A heist still short of what its frame asks has nothing to cheer yet, whatever
   // this input paid. The input that gets it there is the frame's own moment.
   const moment = frame?.moment?.(),
-    short = !!frame?.short?.(before) || house,
+    short = !!frame?.short?.(before),
     // The board has just said that no mark was struck. Whatever else the ball paid, no gold flies over that.
     missed = unmarked(before, after)
+  const { show, label, plain, mood } = cheer(before, after, rode)
+  // A frame may count something else than points, and the size of a cheer goes by what it counts.
+  const size = frame ? tier(added) : show
+  // Coins in the air mean chips won.
+  const bits = plain ? 'sparks' : 'coins'
   // Picking a room or a tunnel pays nothing by itself, and is no miss.
   const pick = !added && ['choose', 'quiet', 'chase', 'tunnel', 'gild', 'upgrade'].includes(a.type)
   if (moment) bandit.react('jackpot')
   else if (pick) bandit.react('idle')
   else if (short || missed) bandit.react(added && after.phase !== 'done' ? 'tag' : 'wince')
+  else if (!frame) bandit.react(mood)
   // Where something else than points counts, the frame has its own word for a ball.
-  else if (added || !frame?.points)
-    bandit.react(tier(added) > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
+  else if (added || !frame.points)
+    bandit.react(size > 1 ? 'jackpot' : added >= 100 ? 'cheer' : added ? 'tag' : 'wince')
   if (moment) {
     busy = true
     await moment
     if (run !== epoch) return
     busy = false
-  } else if (tier(added) && !short && !missed) {
+  } else if (size && !short && !missed) {
     busy = true
-    sound.play(tier(added) > 1 ? 'fanfare' : 'win')
+    sound.play(size > 1 ? 'fanfare' : 'win')
     await celebrate({
       points: added,
-      label:
-        after.phase === 'done'
-          ? titles[after.mode!]
-          : (dropName(before) ?? after.events.at(-1)?.label ?? 'Big haul'),
-      tier: tier(added) as 1 | 2 | 3,
+      label: after.phase === 'done' ? label : (dropName(before) ?? label),
+      tier: size,
       reduced,
     })
     if (run !== epoch) return
     busy = false
     // A ball or a throw that leaves a vault short throws no gold, whatever it paid.
-  } else if (added && physical(before) && !missed && golden(short, after.phase))
-    burst($('.face'), 0.5, 0.92, 'coins')
-  const show = frame?.landed?.(after)
-  if (show) {
+  } else if (added && physical(before) && !missed && golden(short, after.phase)) {
+    burst($('.face'), 0.5, 0.92, bits)
+    // The results page would cover the last points in the same instant.
+    if (plain && after.phase === 'done') {
+      busy = true
+      await new Promise((r) => setTimeout(r, 900))
+      if (run !== epoch) return
+      busy = false
+    }
+  }
+  const landed = frame?.landed?.(after)
+  if (landed) {
     busy = true
-    await show
+    await landed
     if (run !== epoch) return
     busy = false
     lastInput = performance.now()
   }
   if (after.phase === 'doors' || after.phase === 'done') {
     // Nothing has held the table yet, so the last count is read before a card goes over it.
-    if (short && !moment && (frame || tier(added))) {
+    if (short && !moment) {
       busy = true
       await new Promise((r) => setTimeout(r, 900))
       if (run !== epoch) return
@@ -899,6 +1015,7 @@ async function act(a: Action) {
       $('.face'),
       after.mode === 'motherlode' && after.phase === 'reels' ? 'motherlode' : after.phase,
       reduced,
+      bits,
     )
     if (run !== epoch) return
     busy = false
@@ -943,7 +1060,9 @@ async function watch(g: Game, i: number, film = false) {
     after = frames[i + 1],
     a = g.actions[i],
     run = epoch,
-    points = total(after) - total(before)
+    points = total(after) - total(before),
+    // One's own heist sounds the way it did when the chips were on it.
+    { plain } = cheer(before, after, g === game ? rode : null)
   close()
   watching = true
   busy = true
@@ -970,6 +1089,7 @@ async function watch(g: Game, i: number, film = false) {
         let tape: ReturnType<typeof record> | undefined
         try {
           await animate(before, after, {
+            plain,
             slow: true,
             onFrame: (canvas) => {
               tape ??= record({ ...meta, canvas, audio })
@@ -982,17 +1102,17 @@ async function watch(g: Game, i: number, film = false) {
           throw e
         }
       } else {
-        const card = playCard({ ...meta, lines })
+        const card = playCard({ ...meta, lines, plain })
         const tape = record({ ...meta, canvas: card.canvas, audio })
         try {
-          await Promise.all([card.play(() => tape.frame()), animate(before, after)])
+          await Promise.all([card.play(() => tape.frame()), animate(before, after, { plain })])
           clip = await tape.stop()
         } catch (e) {
           tape.cancel()
           throw e
         }
       }
-    } else await animate(before, after, { slow: true })
+    } else await animate(before, after, { plain, slow: true })
   } catch (e) {
     if (!film) throw e
     console.warn('Clip failed', e)
@@ -1104,7 +1224,133 @@ async function crate() {
     `<div class="actions">${ware ? btn('use:' + ware.id, 'Use it', 'red') : ''}${vault.crates ? btn('crate', `Open another (${vault.crates})`, ware ? '' : 'red') : ''}${btn('close', 'Done')}</div>${btn('odds', 'Crate odds', 'minor')}`,
   )
 }
-/** A nudge is spent, by button, key or a tap on the glass alike. */
+// ---- The save page --------------------------------------------------------------
+let from = '',
+  offered: Save | undefined
+/** The save that was here before the last one was brought back. */
+function before(): (Save & { then: string }) | undefined {
+  try {
+    const old = JSON.parse(read('pb-undo') ?? ''),
+      chips = JSON.stringify(old.bank)
+    if (bank.health(chips) === 'ok')
+      return { ...old, bank: bank.load(chips), wardrobe: loadWardrobe(JSON.stringify(old.wardrobe)) }
+  } catch {
+    /* nothing to undo */
+  }
+}
+/** Changes with every heist that is bought or finished, and with nothing else. */
+const played = (b: bank.Bank) => b.heists + ':' + b.seen.at(-1)
+/** The way back, if nothing was played on the save brought back last. Whoever
+ * pastes the wrong save first must not lose their own with the second. */
+function wayBack() {
+  const old = before()
+  return old?.then === played(vault) ? old : undefined
+}
+/** Stores the way back, but only if what comes next fits in this browser too. */
+function secure(next: Save) {
+  const old = wayBack() ?? { day: bank.today(), bank: vault, wardrobe, run: lastRun() }
+  const text = JSON.stringify({ ...old, then: played(next.bank) })
+  const room = JSON.stringify([next, vault.antes]).length + 100
+  try {
+    localStorage.getItem('pb-undo')
+  } catch {
+    // Blocked storage: this visit lives in memory alone.
+    save('pb-undo', text)
+    return true
+  }
+  try {
+    localStorage.setItem('pb-undo', text + ' '.repeat(room))
+  } catch {
+    return false
+  }
+  save('pb-undo', text)
+  return true
+}
+function savePage(said?: string) {
+  if (outdated) {
+    pop(outdatedPanel(), 'outdated')
+    return
+  }
+  if (modal !== 'save') from = modal
+  offered = undefined
+  pop(savePanel({ said, undo: before()?.bank.chips, party: party.active, unread: !!unread() }), 'save')
+}
+function leaveSave() {
+  if (from === 'intro') pop(intro(vault), 'intro')
+  else if (from === 'unread') pop(unreadPanel(found[0] === 'broken', found[1] === 'broken'), 'unread')
+  else if (from === 'bank' || from === 'options') go(from)
+  else {
+    modal = ''
+    go('close')
+  }
+}
+async function copyOut(text: string) {
+  const field = $('#copy') as HTMLTextAreaElement,
+    line = $('#copied')
+  try {
+    await navigator.clipboard.writeText(text)
+    field.hidden = true
+    line.textContent = 'Copied. Paste it into your notes or a message to yourself.'
+  } catch {
+    field.value = text
+    field.hidden = false
+    field.select()
+    line.textContent = 'Copy the text above and paste it into your notes or a message to yourself.'
+  }
+  line.scrollIntoView({ block: 'nearest' })
+}
+/** Everything a player owns is swapped at once. Antes belong to parties joined
+ * from this device, so they stay. */
+function replace(next: Save) {
+  vault = { ...next.bank, antes: vault.antes }
+  Object.assign(wardrobe, next.wardrobe)
+  // The heist first: another tab picks it up when it hears of the bank.
+  save('pb-run', JSON.stringify(next.run ?? null))
+  save('pb-wardrobe', saveable(wardrobe))
+  bankSave()
+  // A challenge that is over must not come up again.
+  if (rival && game.phase === 'done') clearHash()
+  // Whoever has a save has met the game.
+  if (from === 'intro') save('pb-intro', '1')
+  if (from === 'intro' || from === 'unread') from = ''
+  suspended = undefined
+  skin()
+  begin()
+  // A heist that was closed on its last shot shows its receipt first.
+  if (game.phase === 'done') toast('Your save is back')
+  else {
+    modal = 'save'
+    savePage(`Done. You have ${vault.chips.toLocaleString('en-US')} chips.`)
+  }
+}
+function saving(what?: string) {
+  if (what === 'copy') void copyOut(pack({ bank: vault, wardrobe, run: lastRun() }))
+  else if (what === 'unread')
+    // Antes are listed by the code of the party room, and that is nobody's business.
+    void copyOut(unread().replace(/("antes":\{)[^}]*/g, '$1'))
+  else if (what === 'read') {
+    const got = unpack(($('#paste') as HTMLTextAreaElement).value)
+    if (typeof got === 'string') {
+      $('#refused').textContent = got
+      return
+    }
+    offered = got
+    const old = before()?.bank.chips
+    pop(comparePanel(got, { bank: vault, wardrobe }, wayBack() ? { kept: old } : { gone: old }), 'save')
+  } else if (what && (party.active || sealed('pb-bank'))) savePage()
+  else if (what === 'take' && offered) {
+    if (secure(offered)) replace(offered)
+    else savePage('This browser has no room left, so nothing was changed.')
+  } else if (what === 'undo' && before()) {
+    offered = before()
+    pop(comparePanel(offered!, { bank: vault, wardrobe }, { undo: true }), 'save')
+  } else if (what === 'back' && offered && before()) {
+    forget('pb-undo')
+    replace(offered)
+  } else savePage()
+}
+/** A nudge is spent, by button, key or a tap on the glass alike. It is written down for all
+ * three, so that a refresh never buys a second try. */
 function nudged(direction: -1 | 1, glass: boolean) {
   if (pending) pending.book([...pending.actions, { ...pending.drop, nudge: direction }])
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
@@ -1148,13 +1394,11 @@ function go(id: string) {
   const [cmd, arg, num] = id.split(':')
   switch (cmd) {
     case 'close':
-      if (modal === 'intro') {
-        close()
-        save('pb-intro', '1')
-        if (invited) party.open(invited)
-        invited = ''
+      if (modal === 'save') {
+        leaveSave()
         break
       }
+      if (modal === 'intro') save('pb-intro', '1')
       if (game.phase === 'done') result()
       else if (game.phase === 'doors') present(game)
       else {
@@ -1163,6 +1407,16 @@ function go(id: string) {
         close()
         if (came) welcome()
       }
+      if (invited) party.open(invited)
+      invited = ''
+      break
+    case 'save':
+      saving(arg)
+      break
+    case 'reload':
+      // The invite left the address at boot, and the newer page needs it.
+      if (invited) history.replaceState(null, '', '#party.' + invited)
+      location.reload()
       break
     case 'drop': {
       // The space bar does what the button does, so it needs one on the table, and not one
@@ -1362,7 +1616,7 @@ function go(id: string) {
       pop(
         `<h2>Settings</h2><div class="switches"><label><input type="checkbox" id="music" ${sound.music ? 'checked' : ''}> Music</label><label><input type="checkbox" id="effects" ${sound.effects ? 'checked' : ''}> Sound effects</label><label><input type="checkbox" id="motion" ${reduced ? 'checked' : ''}> Reduce motion</label></div><label for="code">Challenge code</label>
   <input type="text" id="code" placeholder="Paste a code or link" autocomplete="off" maxlength="1024">
-  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${desk.parked()}${wayOut()}<div class="actions">${btn('lab', icon('FlaskConical') + ' Lab')}</div>`,
+  <p id="invalid" role="status"></p>${btn('join', 'Start challenge', 'red')}<p>Starts a new heist against your friend.</p><div class="actions">${btn('guide', 'How to play')}${btn('practice', 'Practice')}</div>${desk.parked()}<div class="actions">${btn('save', 'Your save')}${wayOut()}</div><div class="actions">${btn('lab', icon('FlaskConical') + ' Lab')}</div>`,
         'options',
       )
       break
@@ -1438,6 +1692,7 @@ function go(id: string) {
       break
   }
 }
+guard()
 app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
   if (!el || !game) return
@@ -1446,7 +1701,7 @@ app.addEventListener('click', (e) => {
   if (frame && e.detail) el.blur()
   // Skip comes up under the thumb that pressed Drop. The second half of a double tap is
   // not a skip, and where one nudge has to last the heist it would cost that one.
-  if (el.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
+  if (frame && el.dataset.cmd === 'skip' && e.detail && performance.now() - dropped < 400) return
   // Drop and the rail come back under a finger that was only hurrying the kit's count along.
   if (frame && e.detail && pressed <= lastInput && el.matches('.launch, .tilt *')) return
   // And where Crack it now or Hold was. A double tap keeps to its spot.
@@ -1563,7 +1818,7 @@ const met = () => read('pb-intro') || vault.heists || vault.ride
 function welcome() {
   if (!met() && !frame && !dialog.open && !party.active) pop(intro(vault), 'intro')
 }
-/** An invite that waits for the introduction to be over. */
+/** An invite that waits for the introduction or a word about the save. */
 let invited = ''
 async function boot() {
   await initPhysics()
@@ -1649,9 +1904,21 @@ async function boot() {
   // room. Today's vault explains itself, to those who came for it.
   const linked = addressed(location.hash)
   if (linked) come()
+  const lost = ['pb-bank', 'pb-wardrobe'].filter((_, i) => found[i] === 'broken')
   // Whoever has only ever been here for today's vault is not met by another game.
   const came = linked || (!frame && !dialog.open && !met() && today.known())
-  if (came || today.waiting()) {
+  if (outdated || lost.length) {
+    // A word about the save comes before everything else.
+    invited = invite ?? ''
+    // Saving sets the unreadable text aside, so it is told only once.
+    if (lost.includes('pb-bank')) bankSave()
+    if (lost.includes('pb-wardrobe')) save('pb-wardrobe', saveable(wardrobe))
+    pop(
+      outdated ? outdatedPanel() : unreadPanel(found[0] === 'broken', found[1] === 'broken'),
+      outdated ? 'outdated' : 'unread',
+    )
+    if (been()) void today.boot(false)
+  } else if (came || today.waiting()) {
     arrived = !linked && (frame || riding()) ? game.seed : undefined
     void today.boot(linked, came).then((there) => {
       arrived = undefined

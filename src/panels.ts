@@ -40,6 +40,7 @@ import { counts } from './games/setup'
 import { getaways } from './games/help'
 import { headed } from './moment'
 import { jobMet, jobProgress, missing, nudgesLeft, openDoors, rate, setupDrops, waiting } from './games/twist'
+import { nudge, plays as counted } from './games/odds'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
 import cove from './media/scene-cove.webp'
@@ -106,6 +107,15 @@ const pitches: Record<Mode, string> = {
   wheel: 'Spin inward through three rings. Every ring adds.',
   motherlode: 'Wild reels, molten gold and five golden balls.',
 }
+// Beside its odds a door has room for one short line.
+const short: Record<Mode, string> = {
+  reels: 'Free spins and tumbling wins.',
+  diamond: 'Lock gems and pick tools.',
+  dynamite: 'Blow safes, choose a tunnel.',
+  getaway: 'Volley, precision or pursuit.',
+  wheel: 'Three rings, and each one adds.',
+  motherlode: 'Wild reels and golden balls.',
+}
 const details = Object.fromEntries(
   modes.map((m) => [m, [pictures[m], helpText[m].key, pitches[m]]]),
 ) as Record<Mode, [Icon, string, string]>
@@ -125,8 +135,10 @@ const machines = (all: Mode[], g: Game) =>
   all.length
     ? `<p class="waits">${icon('LockKeyhole')} <b>${named(all)}</b> ${all.length > 1 ? 'are' : 'is'} lit. The machines open ${once(g)}.</p>`
     : ''
-/** `held` is a vault that pays nothing yet, so it is not called open. */
-export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string, held = !!odds) {
+/** `held` is a vault that pays nothing yet, so it is not called open. `odds` says how often an open door gets a heist somewhere. A heist for chips has them on a line of
+ * their own, under what the room is. */
+export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string, held = false) {
+  const chips = !!odds && !held
   // Practice plays the printed game, whatever twist is on the table.
   const twist = practice ? null : g.twist
   const shut = twist?.shut ?? []
@@ -156,11 +168,11 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
       ? 'Bricked up · ' + twist!.name
       : ok
         ? (pays === 100 ? '' : `<em${pays < 100 ? ' class="less"' : ''}>Pays ${share(pays)}.</em> `) +
-          (odds?.(m) ?? tip)
+          (chips ? short[m] : (odds?.(m) ?? tip))
         : key + ' · ' + progress[m]
     return button(
       (practice ? 'try:' : 'choose:') + m,
-      `<i>${icon(pic)}</i><span><b>${titles[m]}</b><small>${note}</small></span>${icon(bricked ? 'X' : ok ? 'Play' : 'LockKeyhole')}`,
+      `<i>${icon(pic)}</i><span><b>${titles[m]}</b><small>${note}</small>${ok && chips ? `<small class="odds">${odds!(m)}</small>` : ''}</span>${icon(bricked ? 'X' : ok ? 'Play' : 'LockKeyhole')}`,
       'door ' + m + (bricked ? ' shut' : ''),
       ok ? '' : 'disabled',
     )
@@ -171,7 +183,7 @@ export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) =
     : held
       ? `<h2>${missing(g) ? headed(missing(g), opened.length) : 'Pick a door'}</h2>`
       : `<h2>Vault open!</h2><p>Choose one bonus. Keep your ${g.setup.toLocaleString('en-US')} points.</p>`
-  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later, g)}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
+  return `${head}${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}${shut.map(row).join('')}</div>${machines(later, g)}${chips ? `<p class="fine">Counted over ${counted.toLocaleString('en-US')} plays of each room, picked blind.</p>` : ''}${locked.length ? `<details><summary>${locked.length} locked door${locked.length > 1 ? 's' : ''}</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 /** How the doors stand while the balls are dropped, beside the lights of the symbols. A vault
  * that is still short counts its ways out, and says what lights the second. */
@@ -207,6 +219,19 @@ export function keys(g: Game) {
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${key(m)}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
+/** What came of every nudge there is, out of a hundred, and where that misleads. */
+export function nudgeOdds() {
+  const share = (cups: number[]) => {
+    const all = cups.reduce((sum, n) => sum + n)
+    return cups.map((n) => Math.round((100 * n) / all))
+  }
+  const [yours, other] = share([0, 1, 2].map((i) => nudge.cup.reduce((sum, cups) => sum + cups[i], 0)))
+  const contrary = nudge.cup.flatMap((cups, i) => {
+    const [mine, theirs] = share(cups)
+    return theirs > mine ? ` At ${venues[i].name} it is ${mine} your way and ${theirs} the other.` : []
+  })
+  return `Of 100 nudges about ${yours} end in a cup further your way, ${other} further the other way and ${100 - yours - other} in the same cup.${contrary.join('')}`
+}
 /** Every room behind a door: what opens it, how it plays and what it pays. `getaway` is the
  * share of its prices that the Getaway pays tonight. */
 export function rooms(getaway = 100) {
@@ -227,7 +252,7 @@ export function guide(door = false) {
   return `<h2>How to play</h2>
  <ol class="steps"><li><b>Buy in.</b> Pick your chips. Bigger tables pay more and ask for a better score.</li>
  <li><b>Aim.</b> Pick a chute, tilt the rail and drop.</li>
- <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride.</li>
+ <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride. ${nudgeOdds()}</li>
  <li><b>Tag.</b> Each new symbol pays 20 and helps open a bonus.</li>
  <li><b>Crack it.</b> After four drops, choose one bonus, or double down first. Your score sets the payout.</li></ol>
  <h3>The bonuses</h3>${rooms()}

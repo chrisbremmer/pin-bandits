@@ -1,10 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import * as bank from '../src/bank'
 import { version } from '../src/challenge'
-import { chance, often, plays } from '../src/games/odds'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
-import { site } from '../src/tricks'
 
 // What the chip table says at the end of a heist, when the buy-in is gone and when it is not.
 test.use({ viewport: { width: 390, height: 844 } })
@@ -188,28 +186,17 @@ test('a tap on the glass nudges the ball without a jolt, as it always has, and a
   expect(errors).toEqual([])
 })
 
-test('the doors say how often each brings the buy-in back, once somebody has seen the prototypes', async ({
-  page,
-}) => {
-  const before = drops([4, -1], [3, -1], [0, 1], [4, -1]),
-    g = play(1, before),
-    even = bank.breakEven(bank.tableFor(100)) - g.setup,
-    getaway = command(page, 'choose:getaway')
-  expect(even).toBeGreaterThan(0)
-  const errors = await table(page, 1, before)
-  // The game that everybody has: what a room is like, and no numbers.
-  await expect(dialog(page).locator('h2')).toHaveText('Vault open!')
-  await expect(getaway).toContainText('Three-ball volley, a precision job or a police chase.')
-  await expect(dialog(page)).not.toContainText('Counted over')
-
+test('the doors of a heist for chips read the same to whoever has seen the prototypes', async ({ page }) => {
+  const errors = await table(page, 1, drops([4, -1], [3, -1], [0, 1], [4, -1]))
+  const read = async () => {
+    await expect(dialog(page).locator('h2')).toHaveText('Vault open!', { timeout: 30000 })
+    await expect(command(page, 'choose:getaway').locator('.odds')).toContainText(/chips/)
+    await expect(command(page, 'raise')).toBeVisible()
+    return dialog(page).locator('.bet, .doorlist, .fine').allInnerTexts()
+  }
+  const before = await read()
   await page.addInitScript(() => localStorage.setItem('pb-preview', 'away'))
   await page.reload()
-  await expect(dialog(page).locator('h2')).toHaveText('Vault open!', { timeout: 30000 })
-  await expect(getaway.locator('small')).toHaveText(
-    `Gets your chips back ${often(chance('getaway', site(1), null, even))}.`,
-  )
-  // They stand with the one chance to double, before anybody takes it.
-  await expect(command(page, 'raise')).toBeVisible()
-  await expect(dialog(page)).toContainText(`Counted over ${plays.toLocaleString('en-US')} plays of each room`)
+  expect(await read()).toEqual(before)
   expect(errors).toEqual([])
 })

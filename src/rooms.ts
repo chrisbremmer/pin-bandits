@@ -16,6 +16,8 @@ const scenes: Partial<Record<Game['phase'], [Mount, Reveal]>> = {
   wheel: [wheel, turn],
   gild: [gild, pour],
 }
+// The pour's chimes climb the same notes as the win jingle.
+const jingles = ['win', 'fanfare', 'gild']
 // Keyed by element, so a spectator view can play beside the cabinet.
 const active = new Map<HTMLElement, AbortController>()
 
@@ -37,8 +39,8 @@ export function room(host: HTMLElement, g: Game, act: (a: Action) => void) {
 
 // All state changes happened in the rules layer. This controller can interrupt a
 // reveal at any point without advancing the game or drawing another outcome.
-// `plain` is for a heist still short of what it was asked for: the same reveal
-// without a win sound or gold in the air.
+// `plain` is for a heist that has not won a chip yet, or is still short of what it was
+// asked for: the same reveal without a win sound or gold in the air.
 export async function reveal(host: HTMLElement, before: Game, after: Game, reduced: boolean, plain = false) {
   skipRoom(host)
   const scene = scenes[before.phase]
@@ -69,13 +71,14 @@ export async function reveal(host: HTMLElement, before: Game, after: Game, reduc
   const heard = new Set<string>()
   const fx: Fx = {
     reduced,
+    plain,
     wait: (ms) => (reduced ? Promise.resolve(live()) : pause(ms)),
     hold: (ms) => pause(reduced ? 800 : ms),
     sound(name) {
       // A settled frame plays each cue once instead of a stack of them.
       if (!live() || (reduced && heard.has(name))) return
       heard.add(name)
-      sound(host, plain && ['win', 'fanfare'].includes(name) ? 'cup' : name)
+      sound(host, plain && jingles.includes(name) ? 'cup' : name)
     },
     async count(el, from, to, ms) {
       if (!el || reduced || from === to) {

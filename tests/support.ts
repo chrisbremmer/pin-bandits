@@ -1,6 +1,8 @@
+import type { Page } from '@playwright/test'
 import { shoot, type Path } from '../src/physics'
 import { supply } from '../src/shot'
 import { cups as faces } from '../src/games/setup'
+import { settle } from '../src/taps'
 
 /** A spread of setup drops in the two venues with throwing machines. */
 export function* arcs(): Generator<{ p: Path; venue: number }> {
@@ -52,3 +54,5 @@ export function rigged<T>(shot: (step: number, lane: number) => Fake, run: () =>
     supply(shoot)
   }
 }
+/** A button that has just come up where another was pressed waits for a second look. So do people. */
+export const breathe = (page: Page) => page.waitForTimeout(settle + 50)

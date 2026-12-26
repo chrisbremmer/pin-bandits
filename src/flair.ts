@@ -672,12 +672,14 @@ const cards: Record<string, [string, string]> = {
   gild: ['Gild a cup', '#b4730f'],
   gold: ['The golden volley', '#b4730f'],
 }
-/** Cover `host` with a shut vault door on the current frame, then open it onto
+/** What a rich room throws as its door opens is `bits`: coins only where chips are won.
+ * Cover `host` with a shut vault door on the current frame, then open it onto
  * whatever the caller has just put there. Resolves within 900 ms. */
 export async function vaultTransition(
   host: HTMLElement,
   phase: string,
   reduced = false,
+  bits: Bits = 'coins',
   title?: string,
 ): Promise<void> {
   host.querySelectorAll(':scope > .vt').forEach((x) => x.remove())
@@ -695,7 +697,7 @@ export async function vaultTransition(
   host.append(el)
   const run = perform(el, reduced ? 700 : 860, true, 90)
   if (rich && !reduced)
-    setTimeout(() => el.isConnected && burst(host, 0.5, 0.44, 'coins', { count: 16, power: 0.9 }), 430)
+    setTimeout(() => el.isConnected && burst(host, 0.5, 0.44, bits, { count: 16, power: 0.9 }), 430)
   await run.done
 }
 

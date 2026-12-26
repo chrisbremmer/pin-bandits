@@ -16,6 +16,7 @@
     "twists": "node --import tsx scripts/twists.ts",
     "job": "node --import tsx scripts/job.ts",
     "doors": "node --import tsx scripts/doors.ts",
+    "jobdoors": "node --import tsx scripts/jobdoors.ts",
     "nights": "node --import tsx scripts/nights.ts",
     "feel": "node --import tsx scripts/feel.ts",
     "physics": "node --import tsx scripts/physics.ts",

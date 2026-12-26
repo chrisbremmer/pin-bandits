@@ -5,7 +5,7 @@ import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
 import { shoot, using } from '../src/shot'
 import { allows } from '../src/games/twist'
-import { chance, getawayHere } from '../src/games/odds'
+import { chance, getawayHere } from '../src/games/jobodds'
 import * as job from '../src/job'
 import { reader } from '../worker/shots'
 

@@ -7,6 +7,8 @@ export type Mount = (host: HTMLElement, g: Game, act: (a: Action) => void) => vo
 export interface Fx {
   /** True when motion is reduced. Every wait then resolves at once. */
   reduced: boolean
+  /** True while the heist has not won a chip. Nothing then celebrates. */
+  plain: boolean
   /** Resolves false when the player skips or the room has gone. */
   wait(ms: number): Promise<boolean>
   /** Final pause on the settled frame, kept even with reduced motion. */

@@ -35,7 +35,7 @@ test('the price list of a job has what its Getaway pays, and the ordinary one is
   )
   for (const [i, [name, pay]] of job.chase.lines.entries()) {
     const printed = helpText.chase.lines[i][1]
-    if (name === 'Turbo') assert.equal(pay, printed)
+    if (['Turbo', 'First district'].includes(name)) assert.equal(pay, printed)
     else
       assert.equal(
         pay,

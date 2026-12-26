@@ -1,6 +1,13 @@
 // Live rooms need the party server and the production build, so this file runs
 // its own server. Run `npm run build` first.
-import { test, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +15,7 @@ import { join as within } from 'node:path'
 import { version } from '../src/challenge'
 import { initPhysics } from '../src/physics'
 import { advance, start, type Action, type Game } from '../src/rules'
+import { breathe } from './support'
 
 test.use({
   launchOptions: async ({ browserName }, use) => {
@@ -165,6 +173,8 @@ test('a duel stays sealed, streams to a watcher, ties honestly and offers a rema
   await expect(room(vi, 'roster')).toContainText('Drop 1 of 4')
 
   for (let i = 0; i < 4; i++) await move(bo, 'drop')
+  // No chips ride on a round, so its doors speak of points.
+  await expect(bo.locator('dialog[open] .door .odds').first()).toHaveText(/^Pays .* half of the time$/)
   await move(bo, 'choose:getaway')
   // Ada learns that Bo is on a bonus, and nothing about which or how.
   await expect(plate(ada)).toContainText('On the bonus')
@@ -208,9 +218,11 @@ test('a duel stays sealed, streams to a watcher, ties honestly and offers a rema
   await expect(bo.locator('.balls .full')).toHaveCount(4)
   await plate(bo).click()
   await room(bo, 'leave').click()
+  await breathe(bo)
   await room(bo, 'leave').click()
   await expect(room(bo, 'friends')).toContainText(/Ada\s*0 \+1 tied/)
   await room(bo, 'clear').click()
+  await breathe(bo)
   await room(bo, 'clear').click()
   await expect(room(bo, 'friends')).not.toContainText('Ada')
 })
@@ -264,6 +276,7 @@ test('a duel with an ante asks first, holds the pot through a refresh and pays i
   await expect(plate(bo)).toContainText('Pot 1,000')
   await plate(ada).click()
   await room(ada, 'off').click()
+  await breathe(ada)
   await room(ada, 'off').click()
   for (const page of [ada, bo])
     await expect
@@ -313,9 +326,25 @@ test('antes move real chips, lend to a short stack and leave a solo heist waitin
   // Leaving the room brings the unfinished heist back with its buy-in.
   await ada.locator('dialog[open]:not(#party) [data-cmd=party]').click()
   await room(ada, 'leave').click()
+  await breathe(ada)
   if (await room(ada, 'leave').isVisible()) await room(ada, 'leave').click()
   await expect(ada.locator('#score')).toHaveText(solo)
   await expect(ada.locator('.balls .full')).toHaveCount(3)
+})
+
+test('a save cannot replace the chips in the middle of a round', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  const bo = await join(browser, code, 'Bo', phone)
+  await room(ada, 'next').click()
+  await expect(bo.locator('#party')).toHaveCount(0)
+  await bo.locator('.purse').click()
+  await bo.locator('dialog [data-cmd=save]').click()
+  await expect(bo.locator('dialog[open]')).toContainText('Finish your party round first')
+  await expect(bo.locator('dialog [data-cmd="save:copy"]')).toBeVisible()
+  await expect(bo.locator('#paste, dialog [data-cmd="save:undo"]')).toHaveCount(0)
+  await bo.locator('dialog .close').click()
+  await bo.locator('dialog .close').click()
+  await move(bo, 'drop')
 })
 
 test('party, solo and practice never trap or free-ride each other', async ({ browser }) => {
@@ -479,6 +508,32 @@ test('a refresh and a dropped connection both resume the same run', async ({ bro
   await expect(receipt(bo)).toContainText('Waiting for Ada')
 })
 
+test('a double tap in the crew room neither drops a ball nor leaves the crew', async ({ browser }) => {
+  const { page: ada, code } = await host(browser, 'Ada', 'duel')
+  await join(browser, code, 'Bo', phone)
+  const twice = async (on: Locator) => {
+    // The crew page is drawn anew with every bit of news, so a button may be gone for a moment.
+    let box: Awaited<ReturnType<Locator['boundingBox']>> = null
+    await expect.poll(async () => (box = await on.boundingBox())).toBeTruthy()
+    const { x, y, width, height } = box!
+    const tap = () => ada.touchscreen.tap(x + width / 2, y + height / 2)
+    await tap()
+    await ada.waitForTimeout(150)
+    await tap()
+    await ada.waitForTimeout(300)
+  }
+  await twice(room(ada, 'leave'))
+  await expect(room(ada, 'leave')).toContainText('Leave for good?')
+  await expect(room(ada, 'roster')).toContainText('Bo')
+  await twice(room(ada, 'next'))
+  await expect(ada.locator('#party')).toHaveCount(0)
+  await plate(ada).click()
+  await twice(room(ada, 'play'))
+  await expect(ada.locator('#party')).toHaveCount(0)
+  await expect(ada.locator('#app.flight')).toHaveCount(0)
+  await expect(ada.locator('.balls .full')).toHaveCount(4)
+})
+
 test('the host can hand over, remove a quiet player and survive a restart', async ({ browser }) => {
   const { page: ada, code } = await host(browser, 'Ada', 'tour')
   const bo = await join(browser, code, 'Bo', phone)
@@ -489,12 +544,14 @@ test('the host can hand over, remove a quiet player and survive a restart', asyn
   await plate(ada).click()
   await room(ada, 'leave').click()
   await expect(room(ada, 'leave')).toContainText('Leave for good?')
+  await breathe(ada)
   await room(ada, 'leave').click()
   await expect(room(ada, 'create')).toBeVisible()
   // Bo inherits the room, and Cy never plays.
   await receipt(bo, 'room').click()
   await expect(room(bo, 'roster')).toContainText(/Bo\s*Host/)
   await room(bo, 'remove:3').click()
+  await breathe(bo)
   await room(bo, 'remove:3').click()
   await expect(title(bo)).toHaveText('You win the round')
   await plate(cy).click()
@@ -599,6 +656,7 @@ test('static hosting explains the server and still works alone', async ({ browse
   await page.reload()
   await plate(page).click({ timeout: 20000 })
   await room(page, 'leave').click()
+  await breathe(page)
   await room(page, 'leave').click()
   await expect(plate(page)).toHaveCount(0)
 })

@@ -533,6 +533,10 @@ dialog h2,
 dialog h2 {
   padding: 0 29px;
 }
+/* The heading of the doors card holds the focus and does nothing with it. */
+dialog h2:focus {
+  outline: none;
+}
 dialog h3 {
   color: #ffdd99;
   letter-spacing: 0.08em;
@@ -574,6 +578,13 @@ dialog p {
   color: #fff0cf;
   font-size: 16px;
   font-weight: 600;
+}
+.door .odds {
+  color: #8ff6e3;
+}
+.door:has(.odds) {
+  gap: 9px;
+  padding-inline: 10px;
 }
 .door:disabled {
   opacity: 0.75;
@@ -1134,8 +1145,87 @@ dialog input[type='checkbox'] {
   font-size: clamp(16px, 7cqw, 24px);
   color: #fcefce;
 }
-#invalid {
+#invalid,
+#refused {
   color: #ffbb84;
+}
+dialog textarea:not([hidden]) {
+  display: block;
+  width: 100%;
+  /* Smaller text makes an iPhone zoom in. */
+  font: 600 16px 'Barlow Condensed';
+  line-height: 1.25;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: inherit;
+  background: #011420;
+  border: 1px solid #b69450;
+  margin: 10px auto;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+#paste::placeholder {
+  color: #b9ab8c;
+}
+#copied:empty,
+#refused:empty {
+  display: none;
+}
+#copied,
+.said {
+  color: #95ffe0;
+}
+dialog .quiet {
+  display: block;
+  margin: 4px auto 0;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0;
+  /* The commas are for whoever hears it read out. */
+  font-size: 0;
+}
+.versus > div {
+  padding: 10px 6px;
+  border-radius: 10px;
+  background: #03202e;
+  box-shadow: inset 0 0 0 1px #b6843f;
+}
+.versus b {
+  font: 400 20px 'Lilita One';
+  color: #ffdf9c;
+}
+.versus span {
+  display: block;
+  margin-top: 5px;
+  font-size: 17px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+/* A phone held sideways: both saves as a sentence, with the buttons in sight. */
+@media (max-height: 460px) {
+  dialog:has(.versus) {
+    width: min(640px, 94vw);
+    padding: 14px 18px;
+  }
+  .versus {
+    font-size: 17px;
+  }
+  .versus b {
+    display: block;
+  }
+  .versus span {
+    display: inline;
+  }
 }
 @media (max-aspect-ratio: 6/5) {
   .roommsg {
@@ -1557,8 +1647,8 @@ kbd {
     font-size: 26px;
   }
   .intro {
-    margin: 10px 0;
-    gap: 7px;
+    margin: 6px 0;
+    gap: 5px;
   }
   .intro li {
     grid-template-columns: 62px 1fr;
@@ -1575,10 +1665,15 @@ kbd {
     font-size: 17px;
   }
   dialog:has(.intro) p {
-    margin: 8px 0;
+    margin: 5px 0;
   }
   .aside {
     font-size: 14px;
+  }
+  dialog:has(.intro) .quiet {
+    margin-top: 0;
+    padding: 6px 12px;
+    font-size: 15px;
   }
 }
 @media (max-height: 460px) {
@@ -1636,6 +1731,7 @@ kbd {
 }
 .rules .line strong {
   text-align: right;
+  text-wrap: balance;
 }
 .venue-line {
   text-align: left;
@@ -2057,6 +2153,30 @@ dialog .ware {
 @media (orientation: landscape) and (max-height: 465px) {
   .ticket:before {
     display: none;
+  }
+}
+/* Two lines and the odds in the room that a door had for two lines. */
+@media (max-aspect-ratio: 6/5) {
+  .door .odds {
+    font-size: 15px;
+  }
+  .door:has(.odds) {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .door:has(.odds) > svg {
+    display: none;
+  }
+}
+@media (max-height: 800px) {
+  .bet {
+    margin: 4px 0;
+  }
+  .bet p {
+    margin: 4px auto;
+  }
+  .door:has(.odds) {
+    padding-block: 7px;
   }
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 700px) {

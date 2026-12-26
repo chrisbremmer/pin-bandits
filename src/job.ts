@@ -100,7 +100,7 @@ export const lean: Record<string, number> = {
 }
 /** What the Getaway pays on a job, in percent. It is always open and cannot be
  * failed, so at the full rate it was a gift in front of every target and beat
- * most doors a player had worked to open. See `npm run doors`. */
+ * most doors a player had worked to open. See `npm run jobdoors`. */
 export const getaway = 50
 /** Percent a location moves a target, in venue order: Neon Vegas scores low and
  * the Underworld high, and a job must not be won or lost on where it ends. */

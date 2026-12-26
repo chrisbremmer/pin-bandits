@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { breathe } from './support'
 
 test('invalid link, blocked storage, rapid input and interrupted flights', async ({ page }) => {
   await page.addInitScript(() => {
@@ -29,6 +30,7 @@ test('invalid link, blocked storage, rapid input and interrupted flights', async
     Object.defineProperty(document, 'hidden', { configurable: true, value: false })
     document.dispatchEvent(new Event('visibilitychange'))
   })
+  await breathe(page)
   await page.locator('[data-cmd=resume]').click()
   await expect(page.locator('.balls .full')).toHaveCount(3, { timeout: 15000 })
   await expect(page.locator('#score')).not.toHaveText('0000')

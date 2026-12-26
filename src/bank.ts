@@ -185,6 +185,20 @@ export const opening = (): Bank => ({
   antes: {},
 })
 
+export type Health = 'empty' | 'ok' | 'broken' | 'newer'
+/** Whether a stored text can be read, before anything is written over it. */
+export function health(
+  raw: string | null | undefined,
+  sound = (x: Record<string, unknown>) => x.v === 1 && Number.isSafeInteger(x.chips) && Number(x.chips) >= 0,
+): Health {
+  if (!raw) return 'empty'
+  try {
+    const x = JSON.parse(raw)
+    return typeof x?.v === 'number' && x.v > 1 ? 'newer' : x && sound(x) ? 'ok' : 'broken'
+  } catch {
+    return 'broken'
+  }
+}
 export function load(raw?: string | null): Bank {
   const fresh = opening()
   let x: Partial<Bank>
@@ -297,6 +311,15 @@ export function quote(ride: Ride, score: number): Receipt {
     net: paid - risked,
     crate: m >= crateMultiplier,
   }
+}
+/** The score already pays back more than it cost. Points only go up, so nothing after it can lose. */
+export const ahead = (ride: Pick<Ride, 'stake' | 'raised'>, score: number) =>
+  quote({ seed: 0, ...ride }, score).net > 0
+/** The lowest score that wins a chip. Payouts round down, so that is a few points past break-even. */
+export function winsAt(stake: number) {
+  let score = breakEven(tableFor(stake))
+  while (payout(stake, score) <= stake) score++
+  return score
 }
 export function settle(b: Bank, g: Game): Receipt | undefined {
   if (!b.ride || g.practice || g.phase !== 'done' || g.seed !== b.ride.seed) return

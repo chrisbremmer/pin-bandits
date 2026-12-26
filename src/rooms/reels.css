@@ -125,6 +125,14 @@
     transform: scale(1.3) rotate(-7deg);
   }
 }
+/* Which symbols paid still has to be seen, but it does not glow or dance. */
+.pb-plain .pb-line {
+  background: #fffaf0;
+  box-shadow: inset 0 0 0 0.8cqw #a5744a;
+}
+.pb-plain .pb-line svg {
+  animation: none;
+}
 .pb-pop {
   animation: pb-pop 0.22s ease-in both;
 }
@@ -151,6 +159,9 @@
 }
 .pb-stretch {
   background: radial-gradient(#fff8d2, #ffb52e);
+}
+.pb-plain .pb-stretch {
+  background: #fffaf0;
 }
 @keyframes pb-unfold {
   from {
@@ -217,6 +228,10 @@
     inset 0 0 0 0.35cqw #fff,
     0 0 2.4cqw #ffb52c;
   animation: pb-stamp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1.4);
+}
+.pb-plain .pb-steps .on {
+  box-shadow: inset 0 0 0 0.35cqw #fff;
+  animation: none;
 }
 .pb-lamps {
   display: flex;

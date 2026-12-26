@@ -1,3 +1,4 @@
+import { health } from './bank'
 import type { Game } from './rules'
 import type { Mode } from './games/setup'
 
@@ -161,6 +162,9 @@ export function loadWardrobe(raw?: string | null): Store {
   equip(store, String(data.trail))
   return store
 }
+/** Whether a stored wardrobe can be read, before anything is written over it. */
+export const wardrobeHealth = (raw?: string | null) =>
+  health(raw, (x) => !!x.stats && typeof x.stats === 'object')
 export const saveable = (store: Store) => JSON.stringify(store)
 
 export function progress(store: Store): Progress[] {

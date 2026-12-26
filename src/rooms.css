@@ -228,6 +228,13 @@
   font-size: 8cqw;
   animation-duration: 1.5s;
 }
+/* Points before a heist is ahead: the same facts without the glitter. */
+.pb-plain .pb-flag {
+  color: #fff6cf;
+  -webkit-text-stroke-color: #4a1207;
+  font-size: 8cqw;
+  animation-duration: 0.95s;
+}
 @keyframes pb-flag {
   0% {
     transform: scale(0.4) rotate(-6deg);

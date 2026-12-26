@@ -953,7 +953,8 @@ export function machine(p: Part, venue: number): Stamp {
     })
   if (p.kind === 'vortex')
     return stamp('whirl', 46, (c) => {
-      circle(c, 0, 0, 44, radial(c, 0, 0, 44, ['#01060f', '#02283f', '#0c6f93', '#2aa8c900']))
+      // The rim is where it catches: a ball is gone once its middle is over it.
+      circle(c, 0, 0, p.r - 1, radial(c, 0, 0, p.r, ['#01060f', '#02283f', '#0c6f93']))
       for (let arm = 0; arm < 3; arm++)
         for (const [w, color] of [
           [7, '#0b4d6b'],
@@ -963,7 +964,7 @@ export function machine(p: Part, venue: number): Stamp {
           c.beginPath()
           for (let k = 0; k <= 26; k++) {
             const a = (arm * round) / 3 + k * 0.17,
-              r = 38 * Math.pow(0.925, k)
+              r = (p.r - 6) * Math.pow(0.925, k)
             c.lineTo(r * Math.cos(a), r * Math.sin(a))
           }
           c.lineWidth = w
@@ -971,6 +972,7 @@ export function machine(p: Part, venue: number): Stamp {
           c.strokeStyle = color
           c.stroke()
         }
+      ring(c, 0, 0, p.r - 1, '#aef1ff', 2)
       circle(c, 0, 0, 5, '#000812')
     })
   if (p.kind === 'cannon')
@@ -1247,7 +1249,7 @@ export function husk(p: Part, venue: number): Stamp {
     })
   if (p.kind === 'vortex')
     return stamp('calm', 46, (c) => {
-      for (const r of [14, 24, 34]) ring(c, 0, 0, r, '#7fe3f355', 2)
+      for (const r of [p.r / 3, (p.r * 2) / 3, p.r - 1]) ring(c, 0, 0, r, '#7fe3f355', 2)
     })
   if (p.kind === 'chip')
     return stamp('dark' + p.r, p.r + 4, (c) => {
