@@ -68,6 +68,8 @@
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
+  /* The browser's own flash over a field that is tapped. */
+  -webkit-tap-highlight-color: transparent;
 }
 .pp-scroll {
   position: relative;

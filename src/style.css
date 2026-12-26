@@ -512,6 +512,8 @@ dialog {
   border: 0;
   font-size: 18px;
   text-align: center;
+  /* Two quick taps on the paper do not zoom in. */
+  touch-action: manipulation;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #c99041 transparent;
@@ -632,6 +634,8 @@ dialog input[type='checkbox'] {
 #url {
   width: 100%;
   padding: 10px;
+  /* An iPhone zooms in on a field with smaller print. */
+  font-size: 16px;
   background: #031928;
   border: 1px solid #f5c46e;
   border-radius: 7px;
