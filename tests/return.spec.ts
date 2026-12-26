@@ -280,15 +280,20 @@ test('the next morning begins with what came of last night, once', async ({ brow
   await page.goto('about:blank')
   await look(bob)
   await crack(bob, await planned(4, mine.slice(0, 2), 1))
-  // The answer about last night gets lost on the way, once. The next paper asks again.
-  let lost = 0
+  // The answers about last night get lost on the way to this paper, which asks as it comes and
+  // once more when it is up. The next one asks again.
+  let lost = 0,
+    cut = true
   await page.route('**/api/league', (route) => {
     const { op, day: on } = route.request().postDataJSON()
-    return op === 'table' && on !== day() && !lost++ ? route.abort() : route.continue()
+    if (!cut || op !== 'table' || on === day()) return route.continue()
+    lost++
+    return route.abort()
   })
   await again(page, 20 * hour)
-  expect(lost).toBe(1)
+  expect(lost).toBeGreaterThan(0)
   await expect(dialog(page)).not.toContainText('Last night')
+  cut = false
   await again(page)
   const last = dialog(page).locator('.news').first()
   await expect(last.locator('b')).toHaveText('Last night')
