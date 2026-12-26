@@ -133,3 +133,27 @@ for (const [width, height] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await page.close()
   })
+
+test('a whirlpool is drawn as wide as it catches, fresh and spent', async ({ page }) => {
+  await page.goto('/')
+  const [catches, fresh, spent] = await page.evaluate(async () => {
+    const [art, { fit }] = await Promise.all([
+      import(/* @vite-ignore */ String('/src/board-art.ts')),
+      import(/* @vite-ignore */ String('/src/tricks.ts')),
+    ])
+    const pool = fit(2, 0).find((p: { kind?: string }) => p.kind === 'vortex')
+    /** How far from its middle a stamp has any paint. */
+    const reach = ({ canvas, half }: { canvas: HTMLCanvasElement; half: number }) => {
+      const w = canvas.width,
+        { data } = canvas.getContext('2d')!.getImageData(0, 0, w, w)
+      let far = 0
+      for (let i = 0; i < w * w; i++)
+        if (data[i * 4 + 3] > 8)
+          far = Math.max(far, Math.hypot((i % w) + 0.5 - w / 2, Math.floor(i / w) + 0.5 - w / 2))
+      return (far * 2 * half) / w
+    }
+    return [pool.r, reach(art.machine(pool, 2)), reach(art.husk(pool, 2))]
+  })
+  expect(Math.abs(fresh - catches)).toBeLessThan(1)
+  expect(Math.abs(spent - catches)).toBeLessThan(1)
+})

@@ -7,6 +7,9 @@ import { chipIcon, crateIcon } from './crate'
 import { button, icon } from './panels'
 import { longDay, type Save } from './save'
 import { outfits, owns } from './wardrobe'
+import { chance, half, often } from './games/odds'
+import { unlocked, type Game, type Mode } from './rules'
+import { site } from './tricks'
 
 const n = (x: number) => x.toLocaleString('en-US')
 const coins = (x: number) => `<span class="coins">${chipIcon()}${bank.chips(x)}</span>`
@@ -33,7 +36,7 @@ export function intro(b: Bank) {
     [
       icon('ArrowLeft') + icon('ArrowRight'),
       'Nudge',
-      'When time slows, <span class="touch">tap left or right</span><span class="keyed">press <kbd>←</kbd> or <kbd>→</kbd></span> to knock the ball.',
+      'When time slows, <span class="touch">tap left or right</span><span class="keyed">press <kbd>←</kbd> or <kbd>→</kbd></span> to knock the ball. It won’t always go your way.',
     ],
     [icon('Moon') + icon('Star') + icon('Zap'), 'Tag', 'Hit symbols to score and open better bonuses.'],
     [icon('Vault'), 'Cash in', 'Finish with a bonus. The ones you unlock beat Getaway.'],
@@ -46,25 +49,49 @@ export function intro(b: Bank) {
   <p class="aside">Play chips only. The full guide is under ${icon('CircleHelp')}</p>`
 }
 
-/** Shown with the doors: what is riding, and the one chance to double it. */
-export function doubler(b: Bank, setup: number) {
+/** Shown with the doors: what is riding, and the one chance to double it. Doubling
+ * changes what a score is worth and never how often it comes, so the words say both. */
+export function doubler(b: Bank, g: Game) {
   if (!b.ride) return ''
   const { stake, raised } = b.ride,
-    even = bank.breakEven(bank.tableFor(stake))
-  const need = Math.max(0, even - setup)
-  const line = need
-    ? `Your bonus needs <b>${n(need)}</b> more to get your chips back.`
-    : 'You are already in profit. The bonus is all gravy.'
+    need = bank.winsAt(stake) - g.setup
+  const best = Math.max(...unlocked(g.tags).map((door) => chance(door, site(g.seed), g.tags.length, need)))
+  const line =
+    need > 0
+      ? `<b>${n(need)}</b> more point${need > 1 ? 's win' : ' wins'} chips.`
+      : 'You are ahead. This heist cannot lose.'
+  const odds =
+    need > 0
+      ? best
+        ? ` Your best door wins ${often(best)}, doubled or not.`
+        : ' No door won from here in our count.'
+      : ''
   return `<div class="bet"><p>${line}</p>${
     raised
       ? `<div class="riding">${chipIcon()} Doubled. ${bank.chips(stake * 2)} riding.</div>`
       : button(
           'raise',
-          `<b>Double down</b><small>${bank.canRaise(b) ? 'Add ' + bank.chips(stake) + ' chips, double the payout' : 'Needs ' + bank.chips(stake) + ' more chips'}</small>`,
+          `<b>Double down</b><small>${bank.canRaise(b) ? `Add ${bank.chips(stake)} chips, double the payout.${odds}` : 'Needs ' + bank.chips(stake) + ' more chips'}</small>`,
           'raise',
           bank.canRaise(b) ? '' : 'disabled',
         )
   }</div>`
+}
+/** How often a door wins chips or, for a heist that is ahead, doubles the buy-in.
+ * With that done, or with no chips on the table, what it pays half of the time. */
+export function doorOdds(ride: bank.Ride | null, g: Game, door: Mode) {
+  const venue = site(g.seed),
+    tags = g.tags.length
+  const says = (goal: number, does: string, never: string) => {
+    const p = chance(door, venue, tags, goal - g.setup)
+    return p ? `${does} ${often(p)}` : never
+  }
+  if (ride && !bank.ahead(ride, g.setup))
+    return says(bank.winsAt(ride.stake), 'Wins chips', 'Never won chips from here in our count')
+  const twice = ride && bank.doubles(bank.tableFor(ride.stake))
+  if (twice && g.setup < twice)
+    return says(twice, 'Doubles your buy-in', 'Never doubled a buy-in from here in our count')
+  return `Pays ${n(half(door, venue, tags))} or more half of the time`
 }
 
 export const headline = (r: Receipt) =>
@@ -142,9 +169,11 @@ export function bankPanel(b: Bank) {
 
 const rarities = Object.keys(bank.odds) as bank.Rarity[]
 export function oddsPanel(b: Bank) {
+  const purse = (r: bank.Rarity) => bank.chips(bank.purse[r] * bank.unit(b))
   return `<h2>Crate odds</h2><p>Every crate holds one prize, decided the moment you open it. Nothing raises or lowers these odds.</p>
   ${rarities.map((r) => `<div class="line"><i class="gem ${r}"></i>${r[0].toUpperCase() + r.slice(1)}<strong>${bank.odds[r]}%</strong></div>`).join('')}
-  <p>Rare and better give a collectible you do not own. Common crates are mostly chips. Finish a set and it pays ${rarities.map((r) => bank.chips(bank.purse[r] * bank.unit(b))).join(', ')} chips instead.</p>
+  <p>A common crate holds each common piece you do not own 1 time in 16, and else ${purse('common')} chips. A rarer one always holds a piece you do not own, each as likely.</p>
+  <p>Own them all and it holds chips instead: ${rarities.map((r) => `${purse(r)} ${r}`).join(', ')}.</p>
   <p>You get one crate every ${bank.heistsPerCrate} heists, one for any payout of ${pays(bank.crateMultiplier)} or better, and two a week from daily gifts. Crates are never for sale.</p>
   <div class="actions">${button('bank', 'Back to the bank')}</div>`
 }

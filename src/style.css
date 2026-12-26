@@ -563,6 +563,13 @@ dialog p {
   font-size: 16px;
   font-weight: 600;
 }
+.door .odds {
+  color: #8ff6e3;
+}
+.door:has(.odds) {
+  gap: 9px;
+  padding-inline: 10px;
+}
 .door:disabled {
   opacity: 0.75;
   filter: saturate(0.35);
@@ -1644,6 +1651,7 @@ kbd {
 }
 .rules .line strong {
   text-align: right;
+  text-wrap: balance;
 }
 .venue-line {
   text-align: left;
@@ -2065,6 +2073,30 @@ dialog .ware {
 @media (orientation: landscape) and (max-height: 465px) {
   .ticket:before {
     display: none;
+  }
+}
+/* Two lines and the odds in the room that a door had for two lines. */
+@media (max-aspect-ratio: 6/5) {
+  .door .odds {
+    font-size: 15px;
+  }
+  .door:has(.odds) {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .door:has(.odds) > svg {
+    display: none;
+  }
+}
+@media (max-height: 800px) {
+  .bet {
+    margin: 4px 0;
+  }
+  .bet p {
+    margin: 4px auto;
+  }
+  .door:has(.odds) {
+    padding-block: 7px;
   }
 }
 @media (max-aspect-ratio: 6/5) and (max-height: 700px) {
