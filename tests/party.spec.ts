@@ -319,6 +319,8 @@ test('party, solo and practice never trap or free-ride each other', async ({ bro
   await ada.locator('[data-cmd=drop]').click()
   await plate(ada).click()
   await expect(ada.locator('dialog[open] .door').first()).toBeVisible({ timeout: 30000 })
+  // No chips ride on a round, so its doors speak of points.
+  await expect(ada.locator('dialog[open] .door .odds').first()).toHaveText(/^Pays .* half of the time$/)
   await ada.waitForTimeout(250)
   await ada.locator('[data-cmd="choose:getaway"]').click()
   await expect(ada.locator('#app')).toHaveAttribute('data-phase', 'getaway')

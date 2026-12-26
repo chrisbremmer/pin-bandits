@@ -27,6 +27,7 @@ import * as bank from './bank'
 import {
   bankPanel,
   brokePanel,
+  doorOdds,
   doubler,
   fencePanel,
   headline,
@@ -335,7 +336,12 @@ function present(g: Game) {
   if (g.phase === 'doors') {
     showBoard(g)
     HUD(g)
-    pop(doors(g, false, riding() ? doubler(vault, g.setup) : ''), 'doors', false)
+    const ride = riding() ? vault.ride : null
+    pop(
+      doors(g, false, ride ? doubler(vault, g) : '', (door) => doorOdds(ride, g, door)),
+      'doors',
+      false,
+    )
   } else if (g.phase === 'done') result()
   else display(g)
 }

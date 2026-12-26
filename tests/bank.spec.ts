@@ -63,6 +63,49 @@ test('a heist charges the buy-in, offers one double and pays by score', async ({
   expect(errors).toEqual([])
 })
 
+for (const [width, height] of [
+  [390, 844],
+  [844, 390],
+  [1366, 768],
+])
+  test(`the doors say their odds for chips and for points at ${width} × ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const errors = await open(page)
+    const odds = page.locator('.doorlist .door .odds')
+    const readable = async () => {
+      await expect(odds).toHaveCount(await page.locator('.doorlist .door').count())
+      await expect(page.locator('dialog .fine')).toHaveText(/^Counted over 20,000 plays/)
+      // One line each, so no door grows.
+      for (const el of await odds.all()) expect((await el.boundingBox())!.height).toBeLessThan(24)
+    }
+    for (let i = 0; i < 4; i++) await drop(page)
+    const score = Number(await page.locator('#score').textContent())
+    const says =
+      score < bank.winsAt(100)
+        ? /^Wins chips /
+        : score < 1100
+          ? /^Doubles your buy-in /
+          : /^Pays [\d,]+ or more/
+    await expect(odds.first()).toHaveText(says)
+    await expect(page.locator('.bet p')).toHaveText(
+      score < bank.winsAt(100) ? `${bank.winsAt(100) - score} more points win chips.` : /^You are ahead/,
+    )
+    await readable()
+    // The same vault again is free play, and nothing rides on it.
+    await command(page, 'choose:getaway').click()
+    await expect(command(page, 'drop')).toBeVisible()
+    await page.waitForTimeout(250)
+    await drop(page)
+    await command(page, 'rematch').click()
+    await expect(page.locator('.stake.free')).toBeVisible()
+    await page.waitForTimeout(250)
+    for (let i = 0; i < 4; i++) await drop(page)
+    await expect(odds.first()).toHaveText(/^Pays [\d,]+ or more half of the time$/)
+    await expect(page.locator('.bet')).toHaveCount(0)
+    await readable()
+    expect(errors).toEqual([])
+  })
+
 test('a refresh resumes the same heist and never charges or rerolls', async ({ page }) => {
   const errors = await open(page)
   await drop(page)

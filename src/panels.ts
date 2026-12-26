@@ -35,6 +35,7 @@ import {
 } from 'lucide'
 import { helpText, motherlodeTags, titles, unlocked, type Game, type Mode } from './rules'
 import { counts } from './games/setup'
+import { nudge, plays as counted } from './games/odds'
 import { venues } from './tricks'
 import vegas from './media/scene-vegas.webp'
 import cove from './media/scene-cove.webp'
@@ -98,12 +99,22 @@ const pitches: Record<Mode, string> = {
   wheel: 'Spin inward through three rings. Every ring adds.',
   motherlode: 'Wild reels, molten gold and five golden balls.',
 }
+// Beside its odds a door has room for one short line.
+const short: Record<Mode, string> = {
+  reels: 'Free spins and tumbling wins.',
+  diamond: 'Lock gems and pick tools.',
+  dynamite: 'Blow safes, choose a tunnel.',
+  getaway: 'Volley, precision or pursuit.',
+  wheel: 'Three rings, and each one adds.',
+  motherlode: 'Wild reels and golden balls.',
+}
 const details = Object.fromEntries(
   modes.map((m) => [m, [pictures[m], helpText[m].key, pitches[m]]]),
 ) as Record<Mode, [Icon, string, string]>
 export const button = (id: string, text: string, cls = '', attrs = '') =>
   `<button type="button" class="${cls}" data-cmd="${id}" ${attrs}>${text}</button>`
-export function doors(g: Game, practice = false, bet = '') {
+/** `odds` says how often an open door gets a heist somewhere. */
+export function doors(g: Game, practice = false, bet = '', odds?: (door: Mode) => string) {
   const opened = practice ? modes : unlocked(g.tags)
   const c = counts(g.tags)
   const progress = {
@@ -125,19 +136,25 @@ export function doors(g: Game, practice = false, bet = '') {
       ok = opened.includes(m)
     return button(
       (practice ? 'try:' : 'choose:') + m,
-      `<i>${icon(pic)}</i><span><b>${titles[m]}</b><small>${ok ? tip : key + ' · ' + progress[m]}</small></span>${icon(ok ? 'Play' : 'LockKeyhole')}`,
+      `<i>${icon(pic)}</i><span><b>${titles[m]}</b><small>${ok ? (odds ? short[m] : tip) : key + ' · ' + progress[m]}</small>${ok && odds ? `<small class="odds">${odds(m)}</small>` : ''}</span>${icon(ok ? 'Play' : 'LockKeyhole')}`,
       'door ' + m,
       ok ? '' : 'disabled',
     )
   }
   const locked = modes.filter((m) => !opened.includes(m))
-  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p>${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}</div>${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
+  return `<h2>${practice ? 'Practice' : 'Vault open!'}</h2><p>${practice ? 'Try any bonus. Your scores stay off the record.' : 'Choose one bonus. Keep your ' + g.setup + ' points.'}</p>${bet}<div class="doorlist">${[...opened].reverse().map(row).join('')}</div>${odds ? `<p class="fine">Counted over ${counted.toLocaleString('en-US')} plays of each room, picked blind.</p>` : ''}${locked.length ? `<details><summary>${locked.length} locked doors</summary>${locked.map(row).join('')}</details>` : ''}`
 }
 export function keys(g: Game) {
   const open = unlocked(g.tags)
   return `<h2>Bonus keys</h2><p>Collect distinct pins. Each lit door stays open until you choose one after four drops.</p>
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${open.includes(m) ? 'Open' : details[m][1]}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
+}
+/** What came of every nudge there is, out of a hundred. */
+export function nudges() {
+  const all = nudge.cup.reduce((sum, n) => sum + n),
+    [yours, other] = nudge.cup.map((n) => Math.round((100 * n) / all))
+  return `Of 100 nudges about ${yours} end in a cup further your way, ${other} further the other way and ${100 - yours - other} in the same cup.`
 }
 export function guide() {
   const rules = (m: keyof typeof helpText, name: string, pic: Icon) =>
@@ -149,7 +166,7 @@ export function guide() {
   return `<h2>How to play</h2>
  <ol class="steps"><li><b>Buy in.</b> Pick your chips. Bigger tables pay more and ask for a better score.</li>
  <li><b>Aim.</b> Pick a chute, tilt the rail and drop.</li>
- <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride.</li>
+ <li><b>Nudge.</b> Time slows once per drop. Knock the ball left or right, or let it ride. ${nudges()}</li>
  <li><b>Tag.</b> Each new symbol pays 20 and helps open a bonus.</li>
  <li><b>Crack it.</b> After four drops, choose one bonus, or double down first. Your score sets the payout.</li></ol>
  <h3>The bonuses</h3>${rules('getaway', titles.getaway, 'Car')}${rules('quiet', 'Quiet Crack', 'Moon')}${rules('chase', 'Pursuit', 'Zap')}${modes
