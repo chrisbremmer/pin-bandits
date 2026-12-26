@@ -770,9 +770,12 @@ async function crate() {
     `<div class="actions">${ware ? btn('use:' + ware.id, 'Use it', 'red') : ''}${vault.crates ? btn('crate', `Open another (${vault.crates})`, ware ? '' : 'red') : ''}${btn('close', 'Done')}</div>${btn('odds', 'Crate odds', 'minor')}`,
   )
 }
+/** Written down for all three ways to nudge, so that a refresh never buys a second try. */
+function nudged(direction: -1 | 1) {
+  if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
+}
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
-  if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   app.classList.add('nudged')
   navigator.vibrate?.(18)
@@ -1106,12 +1109,16 @@ document.addEventListener('visibilitychange', () => {
 let invited = ''
 async function boot() {
   await initPhysics()
-  board = await createBoard($('#board'), (n) => {
-    if (game && !busy && physical(game) && !side(game)) {
-      lane = n
-      display(game)
-    }
-  })
+  board = await createBoard(
+    $('#board'),
+    (n) => {
+      if (game && !busy && physical(game) && !side(game)) {
+        lane = n
+        display(game)
+      }
+    },
+    nudged,
+  )
   $('#load').remove()
   app.classList.toggle('still', reduced)
   skin()

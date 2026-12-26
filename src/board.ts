@@ -74,7 +74,12 @@ type Note = { text: string; x: number; y: number; size: number; color: string; a
 const calm = { x: 300, y: 360, zoom: 1 }
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
 
-export async function createBoard(host: HTMLElement, select: (lane: number) => void) {
+export async function createBoard(
+  host: HTMLElement,
+  select: (lane: number) => void,
+  /** The one nudge of this drop is spent, by button, key or a tap on the glass. */
+  nudged: (direction: -1 | 1) => void = () => {},
+) {
   // Letters are printed into the enamel, so wait briefly for their face.
   const face = document.fonts?.load('bold 24px "Lilita One"').catch(() => undefined)
   await Promise.all([loadArt(), Promise.race([face, new Promise((r) => setTimeout(r, 1500))])])
@@ -1024,7 +1029,9 @@ export async function createBoard(host: HTMLElement, select: (lane: number) => v
     })
   }
   function nudge(direction: -1 | 1): boolean {
-    return !paused && !!flight?.nudge(direction)
+    if (paused || !flight?.nudge(direction)) return false
+    nudged(direction)
+    return true
   }
 
   return {
