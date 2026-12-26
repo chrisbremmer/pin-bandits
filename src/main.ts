@@ -49,6 +49,7 @@ import costumes from './media/outfits.webp'
 import { createBandit } from './bandit'
 import { burst, celebrate, lights, vaultTransition } from './flair'
 import { pack, unpack, type Run, type Save } from './save'
+import { guard } from './taps'
 import {
   earnedPanel,
   equip,
@@ -270,7 +271,18 @@ function pop(html: string, kind: string, closable = true) {
   dialog.innerHTML = (closable ? btn('close', icon('X'), 'round close', 'aria-label="Close"') : '') + html
   const h = dialog.querySelector('h2')
   if (h) h.id = 'headline'
+  // A key meant for the last ball must not find a door or Double down in focus.
+  const lead = kind === 'doors' ? h : null
+  if (lead) {
+    lead.tabIndex = -1
+    lead.autofocus = true
+    // Nor scroll the card away under itself.
+    lead.onkeydown = (e) => {
+      if (e.key === ' ') e.preventDefault()
+    }
+  }
   if (!dialog.open) dialog.showModal()
+  lead?.focus({ preventScroll: true })
   dialog.scrollTop = 0
 }
 function close() {
@@ -1013,9 +1025,12 @@ function saving(what?: string) {
     replace(offer)
   } else savePage()
 }
+/** Written down for all three ways to nudge, so that a refresh never buys a second try. */
+function nudged(direction: -1 | 1) {
+  if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
+}
 function nudge(direction: -1 | 1) {
   if (!board.nudge(direction)) return
-  if (pending) log(pending.seed, [...pending.actions, { ...pending.drop, nudge: direction }])
   $(`[data-cmd="nudge:${direction}"]`)?.classList.add('hit')
   app.classList.add('nudged')
   navigator.vibrate?.(18)
@@ -1279,6 +1294,7 @@ function go(id: string) {
       break
   }
 }
+guard()
 app.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-cmd]')
   if (el && game) go(el.dataset.cmd!)
@@ -1357,12 +1373,16 @@ document.addEventListener('visibilitychange', () => {
 let invited = ''
 async function boot() {
   await initPhysics()
-  board = await createBoard($('#board'), (n) => {
-    if (game && !busy && physical(game) && !side(game)) {
-      lane = n
-      display(game)
-    }
-  })
+  board = await createBoard(
+    $('#board'),
+    (n) => {
+      if (game && !busy && physical(game) && !side(game)) {
+        lane = n
+        display(game)
+      }
+    },
+    nudged,
+  )
   $('#load').remove()
   app.classList.toggle('still', reduced)
   skin()

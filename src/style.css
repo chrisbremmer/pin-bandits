@@ -521,6 +521,10 @@ dialog h2,
 dialog h2 {
   padding: 0 29px;
 }
+/* The heading of the doors card holds the focus and does nothing with it. */
+dialog h2:focus {
+  outline: none;
+}
 dialog h3 {
   color: #ffdd99;
   letter-spacing: 0.08em;
