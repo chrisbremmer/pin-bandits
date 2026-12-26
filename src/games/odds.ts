@@ -1,15 +1,19 @@
 // How often a room pays what is still needed, measured by playing every room
 // thousands of times with no plan at all. `npm run doors` measures it again and
 // rewrites src/games/odds.json, which holds, for each room, what it pays at
-// least as often as each of the levels says.
+// least as often as each of the levels says. A room that pays in lumps is held
+// by its sums instead, each with the share of plays that reach it.
 import { advance, type Action, type Game } from '../rules'
 import { using, type Shoot } from '../shot'
 import { cupsAt, rate, type Twist } from './twist'
 import type { Mode } from './setup'
 import table from './odds.json' with { type: 'json' }
 
+/** What a room pays at each of the levels, or its sums with the share that reaches each. */
+export type Pays = number[] | number[][]
 export const { levels, plays } = table
-const rooms: Record<string, number[]> = table.rooms
+const rooms: Record<string, Pays> = table.rooms
+const inLumps = (pays: Pays): pays is number[][] => Array.isArray(pays[0])
 /** A room draws its luck from the seed alone, unless it is played on the pegs.
  * There the location counts, and any contract that prices cups or machines. */
 export const place = (mode: Mode, venue: number, twist: Twist | null) =>
@@ -17,8 +21,10 @@ export const place = (mode: Mode, venue: number, twist: Twist | null) =>
     ? [mode, venue, twist && (cupsAt(twist, true) || twist.machines) ? twist.id : 'printed'].join(' ')
     : mode
 
-/** How often a room pays this much or more, read off what it pays at each level. */
-export function reaches(pays: number[], need: number) {
+/** How often a room pays this much or more, read off what the table holds of it. */
+export function reaches(pays: Pays, need: number) {
+  // Nothing is paid between two sums, so whoever needs a little more than one needs the next.
+  if (inLumps(pays)) return pays.find(([sum]) => sum >= need)?.[1] ?? 0
   const i = pays.findIndex((n) => n >= need)
   if (i < 0) return 0
   if (!i) return 1
@@ -31,8 +37,11 @@ export function reaches(pays: number[], need: number) {
 export const chance = (mode: Mode, venue: number, twist: Twist | null, points: number) =>
   reaches(rooms[place(mode, venue, twist)], (points * 100) / rate(twist, mode))
 /** What a door pays half the time, or more. */
-export const half = (mode: Mode, venue: number, twist: Twist | null) =>
-  Math.floor((rooms[place(mode, venue, twist)][levels.indexOf(0.5)] * rate(twist, mode)) / 100)
+export function half(mode: Mode, venue: number, twist: Twist | null) {
+  const pays = rooms[place(mode, venue, twist)],
+    evenly = inLumps(pays) ? pays.findLast(([, share]) => share >= 0.5)![0] : pays[levels.indexOf(0.5)]
+  return Math.floor((evenly * rate(twist, mode)) / 100)
+}
 
 const sides = [-1, 1],
   volleys: Action[] = sides.flatMap((rail) => [

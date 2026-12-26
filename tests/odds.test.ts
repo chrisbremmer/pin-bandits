@@ -34,8 +34,9 @@ test('every door has odds at every location and under every contract, and they o
         assert.ok(p >= 0 && p <= last, name + ' at ' + need)
         last = p
       }
-      // What it pays half of the time is what the odds say it does.
-      assert.ok(Math.abs(chance(mode, venue, twist, half(mode, venue, twist)) - 0.5) < 0.02, name)
+      // What it pays half of the time is what the odds say it does, and it is no less than half.
+      const evenly = chance(mode, venue, twist, half(mode, venue, twist))
+      assert.ok(Math.abs(evenly - 0.5) < 0.02 && evenly > 0.5 - 1e-9, name)
     }
   })
 })
@@ -55,6 +56,34 @@ test('a rate moves the odds with the awards: at half pay a room has to roll twic
   assert.equal(reaches(pays, 300), levels[3])
   assert.ok(Math.abs(reaches(pays, 250) - (levels[2] + levels[3]) / 2) < 1e-9)
   assert.equal(reaches(pays, 100 * levels.length), 0)
+})
+
+test('a room that pays in lumps says of every need the chance of the next sum it pays', () => {
+  // Somebody 5 short of 300 needs just what somebody 145 short of 150 more does.
+  const pays = [
+    [150, 1],
+    [300, 0.5],
+    [500, 0.2],
+  ]
+  for (const [need, says] of [
+    [0, 1],
+    [150, 1],
+    [151, 0.5],
+    [295, 0.5],
+    [300, 0.5],
+    [305, 0.2],
+    [500, 0.2],
+    [501, 0],
+  ])
+    assert.equal(reaches(pays, need), says, need + '')
+  // So it is with the wheel, which pays 500 and then hardly anything before 550.
+  for (let need = 505; need <= 550; need += 5)
+    assert.equal(chance('wheel', 0, null, need), chance('wheel', 0, null, 550), need + '')
+  assert.ok(chance('wheel', 0, null, 500) - chance('wheel', 0, null, 505) > 0.1)
+  // Every award there is a multiple of ten, so a rate moves the sums and nothing is lost to rounding.
+  const pockets = twistById('empty-pockets')!
+  for (let need = 0; need <= 1600; need += 2)
+    assert.equal(chance('wheel', 0, pockets, (3 * need) / 2), chance('wheel', 0, null, need), need + '')
 })
 
 test('on a job a door the player had to open usually pays more than the one that is always open', () => {
@@ -81,24 +110,50 @@ function turn(g: Game, R: (n: number) => number): Action {
   const sealed = (g.tunnel < 0 ? g.safes : g.chamber).flatMap((n, i) => (n ? [] : [i]))
   return { type: 'pick', index: sealed[R(sealed.length)] }
 }
+const dice = (s: number) => (n: number) => {
+  s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+  return Math.floor((s / 4294967296) * n)
+}
+const byLuck = ['reels', 'wheel', 'diamond', 'dynamite'] as const
+const played = (mode: Mode, rounds: number, R: (n: number) => number, twist?: Twist) =>
+  Array.from({ length: rounds }, () => {
+    let g = start(R(2 ** 30), mode, twist)
+    while (g.phase !== 'done') g = advance(g, turn(g, R))
+    return g.bonus
+  })
 test('the odds a door prints are the odds of its room, played again on other boards', () => {
-  let s = 7
-  const R = (n: number) => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
-    return Math.floor((s / 4294967296) * n)
-  }
-  const rounds = 2500
-  for (const mode of ['reels', 'wheel', 'diamond', 'dynamite'] as const) {
-    const pays = Array.from({ length: rounds }, () => {
-      let g = start(R(2 ** 30), mode)
-      while (g.phase !== 'done') g = advance(g, turn(g, R))
-      return g.bonus
-    })
+  const R = dice(7),
+    rounds = 2500
+  for (const mode of byLuck) {
+    const pays = played(mode, rounds, R)
     for (const need of [200, 400, 600, 800, 1000, 1400]) {
       const seen = pays.filter((n) => n >= need).length / rounds
       const said = chance(mode, 0, null, need)
       // Three standard errors, and a little for reading between two levels.
       assert.ok(Math.abs(seen - said) < 0.045, [mode, need, seen, said.toFixed(3)].join(' '))
+    }
+  }
+})
+
+test('at no need, and at no rate, is a chance better than the plays bear out', () => {
+  const R = dice(8),
+    rounds = 20000
+  const nights: [(typeof byLuck)[number], Twist | null][] = [
+    ...byLuck.map((mode): [typeof mode, null] => [mode, null]),
+    ['wheel', twistById('empty-pockets')!],
+    ['dynamite', twistById('demolition-night')!],
+  ]
+  for (const [mode, twist] of nights) {
+    const pays = played(mode, rounds, R, twist ?? undefined).sort((a, b) => a - b)
+    // The needs that a score can leave, which go up in fives: a room pays in tens at the least.
+    for (let need = 100, below = 0; need <= 1500; need += 5) {
+      while (pays[below] < need) below++
+      const seen = 1 - below / rounds,
+        said = chance(mode, 0, twist, need),
+        words = [mode, twist?.id, need, seen, said.toFixed(3)].join(' ')
+      // The sums of the wheel are worked out, so there only the luck of these plays is left.
+      assert.ok(said - seen < (mode === 'wheel' ? 0.015 : 0.03), words)
+      if (mode === 'wheel') assert.ok(seen - said < 0.02, words)
     }
   }
 })

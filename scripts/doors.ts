@@ -1,5 +1,8 @@
 // npm run doors             how often each room pays what a vault still needs
+// npm run doors -- wheel    measure only the rooms whose name starts like this
 // npm run doors -- --write  replace src/games/odds.json with what was measured
+//
+// What was not measured stays in the table digit for digit.
 //
 // The doors of a job print these odds, so they are measured and never felt.
 // Every room is played by somebody with no plan: each choice a room offers is
@@ -11,13 +14,21 @@ import { advance, atTunnels, start, titles, type Action, type Game, type Mode } 
 import { venues } from '../src/tricks'
 import { motherlodeTags } from '../src/games/setup'
 import { cupsAt, twistById, type Twist } from '../src/games/twist'
+import { rings } from '../src/games/wheel'
 import { contracts, getaway } from '../src/job'
 import * as odds from '../src/games/odds'
+import table from '../src/games/odds.json' with { type: 'json' }
 const { levels, place, reaches } = odds
 await initPhysics()
 
+const before: Record<string, odds.Pays> = table.rooms
+const only = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? ''
+if (!Object.keys(before).some((key) => key.startsWith(only))) throw Error('No room is called ' + only)
 const plays = Number(process.env.PB_PLAYS ?? odds.plays)
-let s = 20261225
+// The doors say one number of plays for every room.
+if (only && plays !== odds.plays) throw Error(`The other rooms were played ${odds.plays} times`)
+const seed = 20261225
+let s = seed
 function R(n: number) {
   s = (s + 0x6d2b79f5) | 0
   let t = Math.imul(s ^ (s >>> 15), 1 | s)
@@ -75,7 +86,48 @@ function room(mode: Mode, venue: number, twist: Twist | null) {
   return g.bonus
 }
 
-const rooms: Record<string, number[]> = {}
+/** A room by the sums it pays, each with the share of plays that reach it. One that hardly
+ * ever comes is left out, and whoever needs it reads the chance of the next one up: at most
+ * half of one play in a hundred too little, and never too much. */
+function bySum(paid: Map<number, number>, whole: number) {
+  const held: number[][] = []
+  let reached = 0
+  for (const [sum, n] of [...paid].sort(([a], [b]) => b - a)) {
+    reached += n
+    if (reached === whole || reached - (held[0]?.[1] ?? 0) >= whole / 200) held.unshift([sum, reached])
+  }
+  return held.map(([sum, n]) => [sum, Math.floor((n / whole) * 1e4) / 1e4])
+}
+/** What the Big Score pays. Every wedge of a ring is as likely as the next, so the rings are
+ * worked out, and only the two rooms behind a wedge are played. */
+function bigScore() {
+  // Luck of its own: the rooms after it get the same as ever.
+  const luck = s
+  s = seed
+  const whole = rings.reduce((n, ring) => n * ring.length, plays),
+    paid = new Map<number, number>()
+  const pay = (sum: number, n: number) => paid.set(sum, (paid.get(sum) ?? 0) + n)
+  /** One play of the room behind a wedge of the outer wheel. */
+  function open(wedge: number) {
+    let g: Game
+    do g = advance(start(R(2 ** 30), 'wheel'), { type: 'wheel' })
+    while (g.rings[0] !== wedge)
+    while (g.phase !== 'done') g = advance(g, next(g))
+    return g.bonus
+  }
+  function turn(ring: number, pot: number, n: number) {
+    const part = n / rings[ring].length
+    for (const [i, { add, times, key, child }] of rings[ring].entries())
+      if (child) for (let k = 0; k < plays; k++) pay(open(i), part / plays)
+      else if (key) turn(ring + 1, pot * times + add, part)
+      else pay(pot * times + add, part)
+  }
+  turn(0, 0, whole)
+  s = luck
+  return bySum(paid, whole)
+}
+
+const rooms: Record<string, odds.Pays> = {}
 const modes = Object.keys(titles) as Mode[]
 const priced = contracts.map((id) => twistById(id)!).filter((t) => cupsAt(t, true) || t.machines)
 for (const mode of modes)
@@ -83,8 +135,22 @@ for (const mode of modes)
     for (const twist of [null, ...priced]) {
       const key = place(mode, venue, twist)
       if (rooms[key]) continue
+      if (!key.startsWith(only)) {
+        rooms[key] = before[key]
+        continue
+      }
       const pays = Array.from({ length: plays }, () => room(mode, venue, twist)).sort((a, b) => b - a)
-      rooms[key] = levels.map((level) => pays[Math.ceil(level * plays) - 1])
+      const line = levels.map((level) => pays[Math.ceil(level * plays) - 1])
+      // A room that pays in lumps pays nothing between two of them, and a line there says of the
+      // next one that it comes more often than it does. Everything is paid in fives, so it is at
+      // its worst 5 above a sum. No door may say a chance much better than it is.
+      const over = pays.map((_, i) => reaches(line, (pays[i + 1] ?? 0) + 5) - (i + 1) / plays)
+      if (mode === 'wheel') rooms[key] = bigScore()
+      else if (Math.max(...over) > 0.03) {
+        const paid = new Map<number, number>()
+        for (const n of pays) paid.set(n, (paid.get(n) ?? 0) + 1)
+        rooms[key] = bySum(paid, plays)
+      } else rooms[key] = line
     }
 
 if (process.argv.includes('--write')) {
