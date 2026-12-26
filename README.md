@@ -32,7 +32,7 @@ Tap the chip counter for the bank.
 
 - Everyone starts with 1,000 chips. The exact payout tables are on screen. Bigger tables pay more and ask for a better score.
 - Below 50 chips the house gives you 500, free, every time.
-- The doors say how often each bonus wins chips from where you stand, or doubles the buy-in once you are ahead. That is counted, not guessed: `src/games/odds.json` holds 20,000 plays of every room with random choices, and the words never round up. Double down changes what is won or lost, never how often.
+- The doors say how often each bonus wins chips from where you stand, or doubles the buy-in once you are ahead. That is counted, not guessed: `src/games/odds.json` holds 20,000 plays of every room with random choices, the Getaway once for every number of tagged symbols, and the words never round up. Double down changes what is won or lost, never how often.
 - One gift a day. Missed days cost nothing.
 - A crate every three heists, and one for any payout of ×5 or better. Crates are never sold. Their odds are printed in the game: 60% common, 27% rare, 10% epic, 3% legendary.
 - The Fence sells balls and cabinet finishes at fixed prices. They change looks only.

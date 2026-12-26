@@ -2,7 +2,7 @@
 // as the next. The Getaway holds three heists behind one door, and this player
 // takes its volley half of the time and else one of the other two.
 import { shoot, type Path } from '../src/physics'
-import { advance, atTunnels, start, type Action, type Game, type Mode } from '../src/rules'
+import { advance, atTunnels, start, unlocked, type Action, type Game, type Mode } from '../src/rules'
 import { settle } from '../src/games/getaway'
 import { payline, strip, tumble } from '../src/games/reels'
 import { motherlodeTags } from '../src/games/setup'
@@ -21,7 +21,6 @@ type Dice = ReturnType<typeof dice>
 const side = (R: Dice) => (R(2) ? 1 : -1)
 function next(g: Game, R: Dice): Action {
   switch (g.phase) {
-    case 'setup':
     case 'quiet':
       return { type: 'drop', lane: R(5), rail: side(R) }
     case 'getaway': {
@@ -49,20 +48,43 @@ function next(g: Game, R: Dice): Action {
       throw Error(g.phase)
   }
 }
-const symbols = [0, 1, 2, 3, 4, 5, 6, 7, 8]
-/** The tags of somebody who has just opened the Motherlode. */
-function seven(R: Dice) {
-  const tags = [...symbols]
-  while (tags.length > motherlodeTags) tags.splice(R(tags.length), 1)
-  return tags
+/** One way to come to the doors: a board, its tags, and how many ways of dropping lead there. */
+type Heist = { board: number; tags: number[]; ways: number }
+/** Every way that four drops, nudged or not, can end at a location. */
+export function heists(venue: number) {
+  const all: Heist[] = []
+  // Five locations and six settings of the top pins make thirty different boards.
+  for (let board = venue; board < 30; board += venues.length) {
+    // A set of tags is nine bits. Every drop adds what it hits.
+    let ways = new Map([[0, 1]])
+    for (let step = 0; step < 4; step++) {
+      const then = new Map<number, number>()
+      for (let lane = 0; lane < 5; lane++)
+        for (const rail of [-1, 1])
+          for (const nudge of [-1, 0, 1]) {
+            const hit = shoot(board, step, lane, rail, nudge).hits.reduce((set, id) => set | (1 << id), 0)
+            for (const [had, n] of ways) then.set(had | hit, (then.get(had | hit) ?? 0) + n)
+          }
+      ways = then
+    }
+    for (const [set, n] of ways)
+      all.push({ board, tags: [...Array(9).keys()].filter((id) => set & (1 << id)), ways: n })
+  }
+  return all
 }
-/** What one room pays on a random board at this location. */
-export function room(mode: Mode, venue: number, R: Dice) {
-  let g = start(R(2 ** 29) * venues.length + venue)
-  // A symbol tagged on the way there pays more as a lock on the pegs behind the door.
-  if (mode === 'getaway') while (g.phase === 'setup') g = advance(g, next(g, R))
-  const tags = mode === 'getaway' ? g.tags : mode === 'motherlode' ? seven(R) : symbols
-  g = advance({ ...g, phase: 'doors', tags }, { type: 'choose', mode })
+/** The heists that a door's odds are counted on. Where a tagged symbol pays more, that is
+ * those with this many: any number for the Getaway, and what just opens the Motherlode. */
+export const ready = (all: Heist[], mode: Mode, tags: number) =>
+  all.filter((h) =>
+    mode === 'getaway' || mode === 'motherlode'
+      ? h.tags.length === (mode === 'getaway' ? tags : motherlodeTags)
+      : unlocked(h.tags).includes(mode),
+  )
+/** What one room pays after one of these heists, with luck that nobody has seen. */
+export function room(mode: Mode, from: Heist[], R: Dice) {
+  let at = R(from.reduce((sum, h) => sum + h.ways, 0))
+  const { board, tags } = from.find((h) => (at -= h.ways) < 0)!
+  let g = advance({ ...start(R(2 ** 27) * 30 + board), phase: 'doors', tags }, { type: 'choose', mode })
   while (g.phase !== 'done') g = advance(g, next(g, R))
   return g.bonus
 }
@@ -84,21 +106,20 @@ export function paying() {
 }
 
 /** Every setup shot there is, nudged each way, against the same shot left alone: how many
- * end in a cup further that way, further the other way and in the same one, and how many
- * score more, less and the same on a board with no symbol tagged yet. */
+ * end in a cup further that way, further the other way and in the same one at each location,
+ * and how many score more, less and the same on a board with no symbol tagged yet. */
 export function nudged() {
-  const cup = [0, 0, 0],
+  const cup = venues.map(() => [0, 0, 0]),
     points = [0, 0, 0]
   const count = (into: number[], more: number) => into[more > 0 ? 0 : more ? 1 : 2]++
   const worth = (p: Path) => settle([p], 'setup', []).points
-  // Five locations and six settings of the top pins make thirty different boards.
   for (let seed = 0; seed < 30; seed++)
     for (let step = 0; step < 4; step++)
       for (let lane = 0; lane < 5; lane++)
         for (const rail of [-1, 1])
           for (const way of [-1, 1]) {
             const [was, is] = [0, way].map((nudge) => shoot(seed, step, lane, rail, nudge))
-            count(cup, (is.cup - was.cup) * way)
+            count(cup[seed % venues.length], (is.cup - was.cup) * way)
             count(points, worth(is) - worth(was))
           }
   return { cup, points }

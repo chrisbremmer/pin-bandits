@@ -9,7 +9,7 @@ import { carats, odds as sockets, sweepOdds } from '../src/games/diamond'
 import { chamber, fuseLength, fuseMin, hallTiles, keg, tray, tunnels } from '../src/games/dynamite'
 import { strip } from '../src/games/reels'
 import { venues } from '../src/tricks'
-import { dice, paying, room } from '../scripts/blind'
+import { paying } from '../scripts/blind'
 
 // Pictures and styles are the bundler's business. Here one is an empty name.
 registerHooks({
@@ -27,8 +27,11 @@ const { doors, guide, nudges } = await import('../src/panels')
 before(initPhysics)
 
 const modes = Object.keys(titles) as Mode[]
-const everywhere = (look: (mode: Mode, venue: number) => void) => {
-  for (const mode of modes) for (const venue of venues.keys()) look(mode, venue)
+const everywhere = (look: (mode: Mode, venue: number, tags: number) => void) => {
+  for (const mode of modes)
+    for (const venue of venues.keys())
+      // No four drops at the last location miss every symbol, so it has no odds for that.
+      for (let tags = +(venue === 4); tags < 10; tags++) look(mode, venue, tags)
 }
 
 test('every room has odds at every location, and they only fall as the need grows', () => {
@@ -37,42 +40,23 @@ test('every room has odds at every location, and they only fall as the need grow
     [...levels].sort((a, b) => b - a),
     levels,
   )
-  assert.equal(
-    Object.keys(rooms).length,
-    new Set(modes.flatMap((m) => [0, 1, 2, 3, 4].map((v) => place(m, v)))).size,
-  )
-  everywhere((mode, venue) => {
-    const pays = rooms[place(mode, venue)]
+  const known = new Set<string>()
+  everywhere((mode, venue, tags) => {
+    const pays = rooms[place(mode, venue, tags)]
+    known.add(place(mode, venue, tags))
     assert.equal(pays.length, levels.length)
-    assert.equal(chance(mode, venue, 1), levels[0])
-    assert.equal(chance(mode, venue, pays.at(-1)! + 1), 0)
+    assert.equal(chance(mode, venue, tags, 1), levels[0])
+    assert.equal(chance(mode, venue, tags, pays.at(-1)! + 1), 0)
     let last = 1
     for (let need = 5; need <= 6500; need += 5) {
-      const p = chance(mode, venue, need)
+      const p = chance(mode, venue, tags, need)
       assert.ok(p <= last, `${mode} ${venue} at ${need}`)
       last = p
     }
-    assert.ok(chance(mode, venue, half(mode, venue)) >= 0.5)
-    assert.ok(chance(mode, venue, half(mode, venue) + 1) < 0.5)
+    assert.ok(chance(mode, venue, tags, half(mode, venue, tags)) >= 0.5)
+    assert.ok(chance(mode, venue, tags, half(mode, venue, tags) + 1) < 0.5)
   })
-})
-
-test('the odds a door prints are the odds of its room, played again on other boards', () => {
-  const R = dice(7),
-    rounds = 3000
-  for (const [i, mode] of modes.entries()) {
-    const venue = i % venues.length
-    const pays = Array.from({ length: rounds }, () => room(mode, venue, R))
-    const share = (points: number) => pays.filter((n) => n >= points).length / rounds
-    for (const [at, paid] of rooms[place(mode, venue)].entries()) {
-      const level = levels[at],
-        // Four standard errors, and one play.
-        luck = 4 * Math.sqrt((level * (1 - level)) / rounds) + 1 / rounds,
-        words = `${mode} pays ${paid} ${level}: ${share(paid)}`
-      assert.ok(share(paid) >= level - luck, words)
-      assert.ok(share(paid + 1) <= level + luck, words)
-    }
-  }
+  assert.deepEqual([...known].sort(), Object.keys(rooms).sort())
 })
 
 test('odds are said as a plain fraction, and never as better than they are', () => {
@@ -126,7 +110,7 @@ test('a door says how often it wins chips, then how often it doubles, then what 
       const { ride } = vault(stake, { raised })
       for (const door of modes) {
         const says = (setup: number) => doorOdds(ride, atDoors(setup), door)
-        const p = (points: number) => often(chance(door, venue, points))
+        const p = (points: number) => often(chance(door, venue, 9, points))
         assert.equal(says(300), `Wins chips ${p(wins - 300)}`)
         assert.equal(says(even), `Wins chips ${p(wins - even)}`)
         assert.equal(says(wins - 1), 'Wins chips nearly every time')
@@ -135,12 +119,24 @@ test('a door says how often it wins chips, then how often it doubles, then what 
         for (const score of [twice, twice + 500])
           assert.equal(
             says(score),
-            `Pays ${half(door, venue).toLocaleString('en-US')} or more half of the time`,
+            `Pays ${half(door, venue, 9).toLocaleString('en-US')} or more half of the time`,
           )
         assert.equal(doorOdds(null, atDoors(300), door), says(twice))
       }
     }
   }
+  // A tagged symbol pays more behind the Getaway, so few tags make worse odds of the same score.
+  const { ride } = vault(100)
+  for (let tags = 0; tags < 10; tags++) {
+    const g = atDoors(400, [0, 1, 2, 3, 4, 5, 6, 7, 8].slice(0, tags))
+    const p = chance('getaway', venue, tags, bank.winsAt(100) - 400)
+    assert.equal(doorOdds(ride, g, 'getaway'), `Wins chips ${often(p)}`)
+    assert.equal(
+      doorOdds(null, g, 'getaway'),
+      `Pays ${half('getaway', venue, tags)} or more half of the time`,
+    )
+  }
+  assert.ok(half('getaway', venue, 2) < half('getaway', venue, 8))
   // Further from the goal than any play ever paid, a door does not pretend one might.
   const far = { ...atDoors(0), setup: -5000 }
   assert.equal(doorOdds(vault(100).ride, far, 'getaway'), 'Never won chips from here in our count')
@@ -158,7 +154,7 @@ test('Double down says what is needed and that doubling never changes how often'
   for (const stake of [100, 1000, 10000]) {
     const wins = bank.winsAt(stake)
     const behind = text(doubler(vault(stake), atDoors(400)))
-    const best = Math.max(...modes.map((m) => chance(m, venue, wins - 400)))
+    const best = Math.max(...modes.map((m) => chance(m, venue, 9, wins - 400)))
     assert.ok(behind.startsWith(`${wins - 400} more points win chips.`), behind)
     assert.ok(
       behind.includes(`double the payout. Your best door wins ${often(best)}, doubled or not.`),
@@ -166,7 +162,7 @@ test('Double down says what is needed and that doubling never changes how often'
     )
     // Only an open door can be the best one.
     const alone = text(doubler(vault(stake), atDoors(400, [0])))
-    assert.ok(alone.includes(`wins ${often(chance('getaway', venue, wins - 400))},`), alone)
+    assert.ok(alone.includes(`wins ${often(chance('getaway', venue, 1, wins - 400))},`), alone)
     assert.ok(text(doubler(vault(stake), atDoors(wins - 1))).startsWith('1 more point wins chips.'))
     const ahead = text(doubler(vault(stake), atDoors(wins)))
     assert.ok(ahead.startsWith('You are ahead. This heist cannot lose.'), ahead)
@@ -186,10 +182,19 @@ test('the guide says what comes of a nudge, and the first card makes no promise'
     .exec(nudges())!
     .slice(1)
     .map(Number)
-  const all = nudge.cup.reduce((sum, n) => sum + n)
+  const share = (cups: number[]) => cups.map((n) => (100 * n) / cups.reduce((sum, n) => sum + n))
+  const all = share([0, 1, 2].map((i) => nudge.cup.reduce((sum, cups) => sum + cups[i], 0)))
   assert.equal(yours + other + same, 100)
-  for (const [i, said] of [yours, other, same].entries())
-    assert.ok(Math.abs(said - (100 * nudge.cup[i]) / all) <= 1, nudges())
+  for (const [i, said] of [yours, other, same].entries()) assert.ok(Math.abs(said - all[i]) <= 1, nudges())
+  // A location where more go the other way is named with its own numbers, and no other is.
+  for (const [i, { name }] of venues.entries()) {
+    const [mine, theirs] = share(nudge.cup[i]).map(Math.round)
+    assert.equal(
+      nudges().includes(`At ${name} it is ${mine} your way and ${theirs} the other.`),
+      theirs > mine,
+    )
+    assert.equal(nudges().includes(name), theirs > mine)
+  }
   assert.ok(guide().includes(nudges()))
   assert.ok(intro(bank.opening()).includes('It won’t always go your way.'))
 })

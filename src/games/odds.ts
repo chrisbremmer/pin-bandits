@@ -27,13 +27,15 @@ export const { plays, spin, nudge } = table
 /** One level for each way to say it, and last the best that any play paid. */
 export const levels = [...words.map(([p]) => p), 1 / plays]
 export const rooms: Record<string, number[]> = table.rooms
-/** A room draws its luck from the seed alone, unless it is played on the pegs. */
-export const place = (mode: Mode, venue: number) =>
-  mode === 'getaway' || mode === 'motherlode' ? mode + ' ' + venue : mode
+/** A room draws its luck from the seed alone, unless it is played on the pegs. There a tagged
+ * symbol pays more, so the Getaway, which opens with any number of them, has odds for each. */
+export const place = (mode: Mode, venue: number, tags: number) =>
+  mode === 'getaway' ? `${mode} ${venue} ${tags}` : mode === 'motherlode' ? `${mode} ${venue}` : mode
 
 /** The best level at which a room pays this much or more, or 0 if no play ever did.
  * Between two levels it is the lower one, so no door says better than was counted. */
-export const chance = (mode: Mode, venue: number, points: number) =>
-  levels[rooms[place(mode, venue)].findIndex((n) => n >= points)] ?? 0
+export const chance = (mode: Mode, venue: number, tags: number, points: number) =>
+  levels[rooms[place(mode, venue, tags)].findIndex((n) => n >= points)] ?? 0
 /** What a room pays half of the time, or more. */
-export const half = (mode: Mode, venue: number) => rooms[place(mode, venue)][levels.indexOf(0.5)]
+export const half = (mode: Mode, venue: number, tags: number) =>
+  rooms[place(mode, venue, tags)][levels.indexOf(0.5)]

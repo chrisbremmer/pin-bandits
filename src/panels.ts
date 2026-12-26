@@ -150,11 +150,18 @@ export function keys(g: Game) {
  ${modes.map((m) => `<div class="line">${icon(details[m][0])} ${titles[m]} <strong>${open.includes(m) ? 'Open' : details[m][1]}</strong></div>`).join('')}
  <div class="actions">${button('guide', 'How to play')}${button('close', 'Back to game', 'red')}</div>`
 }
-/** What came of every nudge there is, out of a hundred. */
+/** What came of every nudge there is, out of a hundred, and where that misleads. */
 export function nudges() {
-  const all = nudge.cup.reduce((sum, n) => sum + n),
-    [yours, other] = nudge.cup.map((n) => Math.round((100 * n) / all))
-  return `Of 100 nudges about ${yours} end in a cup further your way, ${other} further the other way and ${100 - yours - other} in the same cup.`
+  const share = (cups: number[]) => {
+    const all = cups.reduce((sum, n) => sum + n)
+    return cups.map((n) => Math.round((100 * n) / all))
+  }
+  const [yours, other] = share([0, 1, 2].map((i) => nudge.cup.reduce((sum, cups) => sum + cups[i], 0)))
+  const contrary = nudge.cup.flatMap((cups, i) => {
+    const [mine, theirs] = share(cups)
+    return theirs > mine ? ` At ${venues[i].name} it is ${mine} your way and ${theirs} the other.` : []
+  })
+  return `Of 100 nudges about ${yours} end in a cup further your way, ${other} further the other way and ${100 - yours - other} in the same cup.${contrary.join('')}`
 }
 export function guide() {
   const rules = (m: keyof typeof helpText, name: string, pic: Icon) =>

@@ -52,7 +52,7 @@ export function doubler(b: Bank, g: Game) {
   if (!b.ride) return ''
   const { stake, raised } = b.ride,
     need = bank.winsAt(stake) - g.setup
-  const best = Math.max(...unlocked(g.tags).map((door) => chance(door, site(g.seed), need)))
+  const best = Math.max(...unlocked(g.tags).map((door) => chance(door, site(g.seed), g.tags.length, need)))
   const line =
     need > 0
       ? `<b>${n(need)}</b> more point${need > 1 ? 's win' : ' wins'} chips.`
@@ -77,9 +77,10 @@ export function doubler(b: Bank, g: Game) {
 /** How often a door wins chips or, for a heist that is ahead, doubles the buy-in.
  * With that done, or with no chips on the table, what it pays half of the time. */
 export function doorOdds(ride: bank.Ride | null, g: Game, door: Mode) {
-  const venue = site(g.seed)
+  const venue = site(g.seed),
+    tags = g.tags.length
   const says = (goal: number, does: string, never: string) => {
-    const p = chance(door, venue, goal - g.setup)
+    const p = chance(door, venue, tags, goal - g.setup)
     return p ? `${does} ${often(p)}` : never
   }
   if (ride && !bank.ahead(ride, g.setup))
@@ -87,7 +88,7 @@ export function doorOdds(ride: bank.Ride | null, g: Game, door: Mode) {
   const twice = ride && bank.doubles(bank.tableFor(ride.stake))
   if (twice && g.setup < twice)
     return says(twice, 'Doubles your buy-in', 'Never doubled a buy-in from here in our count')
-  return `Pays ${n(half(door, venue))} or more half of the time`
+  return `Pays ${n(half(door, venue, tags))} or more half of the time`
 }
 
 export const headline = (r: Receipt) =>

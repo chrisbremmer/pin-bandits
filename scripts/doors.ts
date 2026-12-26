@@ -7,18 +7,23 @@ import { initPhysics } from '../src/physics'
 import { titles, type Mode } from '../src/rules'
 import { venues } from '../src/tricks'
 import { levels, place, plays } from '../src/games/odds'
-import { dice, nudged, paying, room } from './blind'
+import { dice, heists, nudged, paying, ready, room } from './blind'
 await initPhysics()
 
 const R = dice(20261225)
 const rooms: Record<string, number[]> = {}
-for (const mode of Object.keys(titles) as Mode[])
-  for (const venue of venues.keys()) {
-    const key = place(mode, venue)
-    if (rooms[key]) continue
-    const pays = Array.from({ length: plays }, () => room(mode, venue, R)).sort((a, b) => b - a)
-    rooms[key] = levels.map((level) => pays[Math.ceil(level * plays) - 1])
-  }
+for (const venue of venues.keys()) {
+  const all = heists(venue)
+  for (const mode of Object.keys(titles) as Mode[])
+    for (let tags = 0; tags < 10; tags++) {
+      const key = place(mode, venue, tags),
+        from = ready(all, mode, tags)
+      // At some locations no four drops miss every symbol.
+      if (rooms[key] || !from.length) continue
+      const pays = Array.from({ length: plays }, () => room(mode, from, R)).sort((a, b) => b - a)
+      rooms[key] = levels.map((level) => pays[Math.ceil(level * plays) - 1])
+    }
+}
 
 const table = { plays, rooms, spin: paying(), nudge: nudged() }
 if (process.argv.includes('--write')) {
@@ -27,7 +32,7 @@ if (process.argv.includes('--write')) {
 }
 const need = [200, 400, 600, 800, 1000, 1200]
 console.log(`${plays} plays a room. How often each pays at least this much, in percent:\n`)
-console.log(`| Room | ${need.join(' | ')} | Half pay |`)
+console.log(`| Room, location, tags | ${need.join(' | ')} | Half pay |`)
 console.log('|---|' + '---:|'.repeat(need.length + 1))
 for (const [key, pays] of Object.entries(rooms)) {
   const share = (n: number) => +(100 * (levels[pays.findIndex((paid) => paid >= n)] ?? 0)).toFixed(1)
@@ -35,7 +40,6 @@ for (const [key, pays] of Object.entries(rooms)) {
 }
 const { cup, points } = table.nudge
 console.log(`\nA spin with nothing held pays ${(100 * table.spin).toFixed(1)}% of the time.`)
-console.log(
-  `Of ${cup[0] + cup[1] + cup[2]} nudges, further that way, the other way, same cup: ${cup.join(', ')}.`,
-)
+console.log('Nudges that end in a cup further that way, the other way, in the same cup:')
+for (const [i, { name }] of venues.entries()) console.log(`${name}: ${cup[i].join(', ')}.`)
 console.log(`Points up, down, same: ${points.join(', ')}.`)
